@@ -757,6 +757,9 @@ function applyCrashDamage(dmg, msg) {
 let activeCombatMission = false;
 const inMuchCityWeaponBan = () => currentMapId === 'much' && !activeCombatMission;
 
+// Startpunkt, wenn noch keiner gewaehlt wurde: die Wohnung an der Hauptstrasse (gleiche Stelle wie der
+// Knopf im Startdialog). So fragt das Spiel beim Start nie nach einem Punkt; aendern kann man ihn im Menue.
+const DEFAULT_SPAWN = { x: 255, z: -44, yaw: Math.PI, label: 'Hauptstraße / Wohnung' };
 function applyProfileSpawnToWorld() {
   const sp = profile.spawnPoint;
   if (!sp || currentMapId !== 'much') return;
@@ -1025,8 +1028,7 @@ const eventBoards = createEventBoardSystem({
   onCloseModal: () => { if (state === 'map') lock(); },
   onOpenStartLock: () => {
     if (state === 'ready' && gameMode === 'explore') {
-      if (!profile.spawnPoint) openExploreDialog();
-      else beginExplore();
+      beginExplore();                      // Startpunkt notfalls als Vorgabe, kein Nachfragen
     } else if (state !== 'playing') {
       lock();
     }
@@ -2480,8 +2482,8 @@ function onPlayStart(){
 function startClick(){
   audio.ensure();
   if (gameMode !== 'explore') { lock(); return; }
-  // Startpunkt und Name sind gemerkt: ohne Nachfragen los. Geaendert wird beides im Menue (Knopf Startpunkt).
-  if (profile.spawnPoint && (localStorage.getItem('rod.name') || '').trim()) beginExplore();
+  // Ist der Name gemerkt, geht es ohne Nachfragen los (Startpunkt notfalls als Vorgabe, siehe beginExplore).
+  if ((localStorage.getItem('rod.name') || '').trim()) beginExplore();
   else openExploreDialog();
 }
 document.addEventListener('pointerlockchange', ()=>{
@@ -4511,10 +4513,7 @@ function openExploreDialog(){
 function beginExplore(){
   const name = (($('exName')?.value || '').trim() || localStorage.getItem('rod.name') || '').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, 16);
   if (!name) { openExploreDialog(); $('exMsg').textContent = 'Bitte gib zuerst einen Namen ein.'; $('exName').focus(); return; }
-  if (!profile.spawnPoint) {
-    $('exMsg').textContent = 'Bitte klicke zuerst auf die Karte (oder ein Ziel), wo du in Much starten willst.';
-    return;
-  }
+  if (!profile.spawnPoint) profile.setSpawnPoint(DEFAULT_SPAWN);   // ohne eigene Wahl: Vorgabe, nie nachfragen
   localStorage.setItem('rod.name', name);
   presence.setName(name);
   audio.ensure();
