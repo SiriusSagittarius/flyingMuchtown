@@ -1,0 +1,658 @@
+/**
+ * Bodenfahrzeuge: 3D-Modelle (Ferrari 458, Enduro, Carbon-Bike, Weihnachtsschlitten) + Fahrphysik.
+ * Kompatibel mit groundAt(x, z), collide/pushOutObstacles und WebAudio-Sound.
+ */
+import * as THREE from 'three';
+import { getSharedGLTFLoader } from './gltf-loader.js?v=1';
+
+const FERRARI_URL = new URL('../assets/models/gallery/vehicles/ferrari.glb', import.meta.url).href;
+const FERRARI_AO_URL = new URL('../assets/models/gallery/vehicles/ferrari_ao.png', import.meta.url).href;
+const BIKE_URL = new URL('../assets/models/gallery/vehicles/CarbonFrameBike.glb', import.meta.url).href;
+const SLEIGH_URL = new URL('../assets/models/gallery/vehicles/santa_sleigh.glb', import.meta.url).href;
+
+const glbCache = new Map();
+let aoTexCache = null;
+
+function loadCachedGLB(url, renderer) {
+  if (!glbCache.has(url)) {
+    const loader = getSharedGLTFLoader(renderer);
+    glbCache.set(url, loader.loadAsync(url).then((g) => g.scene));
+  }
+  return glbCache.get(url).then((scene) => scene.clone(true));
+}
+
+function getFerrariAoTexture() {
+  if (!aoTexCache) aoTexCache = new THREE.TextureLoader().load(FERRARI_AO_URL);
+  return aoTexCache;
+}
+
+const SPECS = {
+  moto: {
+    id: 'moto',
+    name: 'Bergische Enduro',
+    maxSpeed: 33,       // ~119 km/h normal, ~138 km/h mit Boost
+    boostMul: 1.18,
+    accel: 22,
+    brake: 30,
+    reverseMax: 7,
+    turnRate: 2.35,
+    radius: 0.7,
+    camDist: 4.1,
+    camHeight: 1.9,
+    leanMax: 0.42,
+    wheelR: 0.35,
+  },
+  car: {
+    id: 'car',
+    name: 'Ferrari 458 Italia',
+    maxSpeed: 49.5,     // ~178 km/h normal, ~210 km/h mit Boost
+    boostMul: 1.18,
+    accel: 26,
+    brake: 38,
+    reverseMax: 12,
+    turnRate: 2.05,
+    radius: 1.25,
+    camDist: 6.0,
+    camHeight: 2.35,
+    leanMax: 0.05,
+    wheelR: 0.36,
+  },
+  bike: {
+    id: 'bike',
+    name: 'Carbon-Mountainbike',
+    maxSpeed: 13.8,     // ~50 km/h normal, ~58 km/h mit Boost
+    boostMul: 1.17,
+    accel: 13,
+    brake: 22,
+    reverseMax: 3.5,
+    turnRate: 2.65,
+    radius: 0.55,
+    camDist: 3.4,
+    camHeight: 1.65,
+    leanMax: 0.36,
+    wheelR: 0.36,
+  },
+  sleigh: {
+    id: 'sleigh',
+    name: 'Weihnachtsschlitten',
+    maxSpeed: 36.5,     // ~131 km/h normal, ~155 km/h mit Boost
+    boostMul: 1.18,
+    accel: 21,
+    brake: 28,
+    reverseMax: 8,
+    turnRate: 2.0,
+    radius: 1.05,
+    camDist: 6.3,
+    camHeight: 2.5,
+    leanMax: 0.16,
+    wheelR: 0.35,
+  },
+};
+
+function makeWheel(r, w) {
+  const g = new THREE.Group();
+  const tireMat = new THREE.MeshStandardMaterial({ color: '#1a1d22', roughness: 0.85, metalness: 0.1 });
+  const rimMat = new THREE.MeshStandardMaterial({ color: '#cfd6de', roughness: 0.3, metalness: 0.8 });
+  const tire = new THREE.Mesh(new THREE.CylinderGeometry(r, r, w, 18), tireMat);
+  tire.rotation.z = Math.PI / 2;
+  tire.castShadow = true;
+  const rim = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.62, r * 0.62, w + 0.02, 12), rimMat);
+  rim.rotation.z = Math.PI / 2;
+  const spoke = new THREE.Mesh(new THREE.BoxGeometry(w + 0.03, r * 1.15, 0.06), rimMat);
+  g.add(tire, rim, spoke);
+  g.traverse((o) => { if (o.isMesh) o.raycast = () => {}; });
+  return g;
+}
+
+function clearGroup(g) {
+  while (g.children.length) g.remove(g.children[0]);
+}
+
+function markVehicleMeshes(obj) {
+  obj.traverse((o) => {
+    if (o.isMesh) {
+      o.castShadow = true;
+      o.raycast = () => {};
+    }
+  });
+}
+
+/** Motorrad (Sport-Enduro). Gibt { root, wheels, frontSteer, brakeMat, leanGroup } zurück. */
+export function buildMotoModel(paint = '#e64227') {
+  const root = new THREE.Group();
+  const leanGroup = new THREE.Group();
+  root.add(leanGroup);
+
+  const paintMat = new THREE.MeshStandardMaterial({ color: paint, roughness: 0.32, metalness: 0.45 });
+  const darkMat = new THREE.MeshStandardMaterial({ color: '#22262c', roughness: 0.65, metalness: 0.35 });
+  const chromeMat = new THREE.MeshStandardMaterial({ color: '#d7dde4', roughness: 0.2, metalness: 0.9 });
+  const seatMat = new THREE.MeshStandardMaterial({ color: '#1b1b1e', roughness: 0.9 });
+  const headMat = new THREE.MeshBasicMaterial({ color: '#fff8d6' });
+  const brakeMat = new THREE.MeshBasicMaterial({ color: '#a81414' });
+
+  const rearWheel = makeWheel(0.35, 0.18);
+  rearWheel.position.set(0, 0.35, 0.72);
+  leanGroup.add(rearWheel);
+
+  const frontSteer = new THREE.Group();
+  frontSteer.position.set(0, 0.35, -0.78);
+  const frontWheel = makeWheel(0.35, 0.14);
+  frontSteer.add(frontWheel);
+
+  for (const sx of [-0.1, 0.1]) {
+    const fork = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.72, 8), chromeMat);
+    fork.position.set(sx, 0.34, 0.08);
+    fork.rotation.x = 0.28;
+    frontSteer.add(fork);
+  }
+  const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.74, 8), darkMat);
+  bar.rotation.z = Math.PI / 2;
+  bar.position.set(0, 0.68, 0.18);
+  frontSteer.add(bar);
+  const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.14, 0.1), headMat);
+  lamp.position.set(0, 0.56, 0.02);
+  frontSteer.add(lamp);
+  leanGroup.add(frontSteer);
+
+  const frame = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.32, 1.05), darkMat);
+  frame.position.set(0, 0.52, 0.0);
+  const tank = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.24, 0.52), paintMat);
+  tank.position.set(0, 0.78, -0.24);
+  tank.rotation.x = -0.15;
+  const fairing = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.26, 0.36), paintMat);
+  fairing.position.set(0, 0.76, -0.58);
+  fairing.rotation.x = 0.45;
+  const seat = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.11, 0.62), seatMat);
+  seat.position.set(0, 0.74, 0.26);
+  const tail = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.12, 0.45), paintMat);
+  tail.position.set(0, 0.76, 0.68);
+  tail.rotation.x = 0.18;
+  const tailLamp = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.06, 0.05), brakeMat);
+  tailLamp.position.set(0, 0.78, 0.9);
+  const exhaust = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.05, 0.75, 8), chromeMat);
+  exhaust.rotation.x = Math.PI / 2 - 0.15;
+  exhaust.position.set(0.17, 0.45, 0.48);
+
+  leanGroup.add(frame, tank, fairing, seat, tail, tailLamp, exhaust);
+  markVehicleMeshes(leanGroup);
+
+  return { root, leanGroup, wheels: [rearWheel, frontWheel], frontSteer, brakeMat };
+}
+
+/**
+ * Ferrari 458 Italia (lädt `ferrari.glb` inkl. lenkbaren Vorderrädern & AO-Bodenschatten).
+ */
+export function buildCarModel(paint = '#d81e18', { renderer = null } = {}) {
+  const root = new THREE.Group();
+  const leanGroup = new THREE.Group();
+  root.add(leanGroup);
+
+  const wheels = [];
+  const frontSteers = [];
+  const brakeMat = new THREE.MeshStandardMaterial({
+    color: '#a01010',
+    emissive: '#600808',
+    emissiveIntensity: 0.9,
+    roughness: 0.25,
+    metalness: 0.2,
+  });
+
+  // Dezenter Platzhalter bis `ferrari.glb` fertig dekodiert ist
+  const ph = new THREE.Mesh(
+    new THREE.BoxGeometry(1.85, 0.52, 4.1),
+    new THREE.MeshStandardMaterial({ color: paint, roughness: 0.35, metalness: 0.5 }),
+  );
+  ph.position.set(0, 0.56, 0);
+  leanGroup.add(ph);
+
+  loadCachedGLB(FERRARI_URL, renderer).then((carScene) => {
+    const assembly = new THREE.Group();
+    const carModel = carScene.getObjectByName('RootNode') || carScene;
+    assembly.add(carModel);
+
+    const bodyMat = new THREE.MeshPhysicalMaterial({
+      color: paint,
+      metalness: 0.68,
+      roughness: 0.22,
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.05,
+    });
+    const detailsMat = new THREE.MeshStandardMaterial({ color: '#d8dee6', metalness: 0.85, roughness: 0.24 });
+    const glassMat = new THREE.MeshPhysicalMaterial({
+      color: '#c9e2f2',
+      metalness: 0.25,
+      roughness: 0.06,
+      transparent: true,
+      opacity: 0.55,
+    });
+
+    const bodyMesh = carModel.getObjectByName('body');
+    if (bodyMesh) bodyMesh.material = bodyMat;
+    for (const part of ['rim_fl', 'rim_fr', 'rim_rl', 'rim_rr', 'trim']) {
+      const m = carModel.getObjectByName(part);
+      if (m) m.material = detailsMat;
+    }
+    const glassMesh = carModel.getObjectByName('glass');
+    if (glassMesh) glassMesh.material = glassMat;
+    const redLights = carModel.getObjectByName('lights_red');
+    if (redLights) redLights.material = brakeMat;
+
+    assembly.updateMatrixWorld(true);
+    const box = new THREE.Box3().setFromObject(assembly);
+    carModel.position.y -= box.min.y;
+
+    for (const wName of ['wheel_fl', 'wheel_fr']) {
+      const w = carModel.getObjectByName(wName);
+      if (w && w.parent) {
+        const piv = new THREE.Group();
+        piv.position.copy(w.position);
+        w.position.set(0, 0, 0);
+        w.parent.add(piv);
+        piv.add(w);
+        frontSteers.push(piv);
+        wheels.push(w);
+      }
+    }
+    for (const wName of ['wheel_rl', 'wheel_rr']) {
+      const w = carModel.getObjectByName(wName);
+      if (w) wheels.push(w);
+    }
+
+    const aoMesh = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.655 * 4, 1.3 * 4),
+      new THREE.MeshBasicMaterial({
+        map: getFerrariAoTexture(),
+        blending: THREE.MultiplyBlending,
+        premultipliedAlpha: true,
+        transparent: true,
+        depthWrite: false,
+        polygonOffset: true,
+        polygonOffsetFactor: -1,
+        toneMapped: false,
+      }),
+    );
+    aoMesh.rotation.x = -Math.PI / 2;
+    aoMesh.position.y = 0.018;
+    aoMesh.renderOrder = 2;
+    assembly.add(aoMesh);
+
+    markVehicleMeshes(assembly);
+    aoMesh.castShadow = false;
+    clearGroup(leanGroup);
+    leanGroup.add(assembly);
+  }).catch((err) => {
+    console.warn('Ferrari glTF Ladefehler:', err);
+  });
+
+  return { root, leanGroup, wheels, frontSteers, brakeMat };
+}
+
+/**
+ * Carbon-Mountainbike (lädt `CarbonFrameBike.glb` mit rotierenden Rädern & lenkbarem Lenker).
+ */
+export function buildBikeModel({ renderer = null } = {}) {
+  const root = new THREE.Group();
+  const leanGroup = new THREE.Group();
+  root.add(leanGroup);
+
+  const wheels = [];
+  const frontSteers = [];
+
+  const ph = new THREE.Mesh(
+    new THREE.BoxGeometry(0.32, 0.85, 1.65),
+    new THREE.MeshStandardMaterial({ color: '#3b424d', roughness: 0.45, metalness: 0.4 }),
+  );
+  ph.position.set(0, 0.55, 0);
+  leanGroup.add(ph);
+
+  loadCachedGLB(BIKE_URL, renderer).then((bikeScene) => {
+    const assembly = new THREE.Group();
+    bikeScene.rotation.y = -Math.PI / 2; // Front nach -Z ausrichten
+    bikeScene.traverse((o) => { if (/^Shadow/i.test(o.name)) o.visible = false; });
+    assembly.add(bikeScene);
+
+    assembly.updateMatrixWorld(true);
+    const rawBox = new THREE.Box3().setFromObject(assembly);
+    const rawSz = new THREE.Vector3();
+    rawBox.getSize(rawSz);
+    const scale = 1.9 / Math.max(rawSz.z, rawSz.x, rawSz.y, 0.001);
+    bikeScene.scale.multiplyScalar(scale);
+
+    assembly.updateMatrixWorld(true);
+    const b = new THREE.Box3().setFromObject(assembly);
+    const ctr = new THREE.Vector3();
+    b.getCenter(ctr);
+    bikeScene.position.set(-ctr.x, -b.min.y, -ctr.z);
+
+    // Lenker inkl. Gabel & Vorderrad sauber im lokalen Raum von `assembly` (parent === null) neu verankern
+    assembly.updateMatrixWorld(true);
+    const lenker = bikeScene.getObjectByName('Lenker');
+    const radVorn = bikeScene.getObjectByName('RadVorn');
+    const radHinten = bikeScene.getObjectByName('RadHinten');
+
+    if (lenker) {
+      const lb = new THREE.Box3().setFromObject(lenker);
+      const lc = new THREE.Vector3();
+      lb.getCenter(lc);
+      const steerPivot = new THREE.Group();
+      steerPivot.position.set(0, lc.y, lc.z + 0.05);
+      assembly.add(steerPivot);
+      steerPivot.attach(lenker);
+      frontSteers.push(steerPivot);
+
+      if (radVorn) {
+        steerPivot.updateMatrixWorld(true);
+        const vb = new THREE.Box3().setFromObject(radVorn);
+        const vc = new THREE.Vector3();
+        vb.getCenter(vc);
+        steerPivot.worldToLocal(vc);
+        const frontWheelPiv = new THREE.Group();
+        frontWheelPiv.position.copy(vc);
+        steerPivot.add(frontWheelPiv);
+        frontWheelPiv.attach(radVorn);
+        wheels.push(frontWheelPiv);
+      }
+    }
+    if (radHinten) {
+      assembly.updateMatrixWorld(true);
+      const rb = new THREE.Box3().setFromObject(radHinten);
+      const rc = new THREE.Vector3();
+      rb.getCenter(rc);
+      const rearWheelPiv = new THREE.Group();
+      rearWheelPiv.position.copy(rc);
+      assembly.add(rearWheelPiv);
+      rearWheelPiv.attach(radHinten);
+      wheels.push(rearWheelPiv);
+    }
+
+    markVehicleMeshes(assembly);
+    clearGroup(leanGroup);
+    leanGroup.add(assembly);
+  }).catch((err) => {
+    console.warn('CarbonFrameBike glTF Ladefehler:', err);
+  });
+
+  return { root, leanGroup, wheels, frontSteers };
+}
+
+/**
+ * Festlicher Weihnachtsschlitten mit zwei Rentieren (lädt `santa_sleigh.glb`).
+ */
+export function buildSleighModel({ renderer = null } = {}) {
+  const root = new THREE.Group();
+  const leanGroup = new THREE.Group();
+  root.add(leanGroup);
+
+  const ph = new THREE.Mesh(
+    new THREE.BoxGeometry(1.1, 0.7, 3.2),
+    new THREE.MeshStandardMaterial({ color: '#b5121b', roughness: 0.35, metalness: 0.25 }),
+  );
+  ph.position.set(0, 0.45, 0);
+  leanGroup.add(ph);
+
+  loadCachedGLB(SLEIGH_URL, renderer).then((sleighScene) => {
+    const assembly = new THREE.Group();
+    assembly.add(sleighScene);
+    assembly.updateMatrixWorld(true);
+    const b = new THREE.Box3().setFromObject(assembly);
+    const ctr = new THREE.Vector3();
+    b.getCenter(ctr);
+    sleighScene.position.set(-ctr.x, -b.min.y, -ctr.z);
+    markVehicleMeshes(assembly);
+    clearGroup(leanGroup);
+    leanGroup.add(assembly);
+  }).catch((err) => {
+    console.warn('Weihnachtsschlitten glTF Ladefehler:', err);
+  });
+
+  return { root, leanGroup, wheels: [], frontSteers: [] };
+}
+
+/**
+ * Fahrzeug-Steuerung im Spiel (Ferrari, Enduro, Carbon-Bike, Weihnachtsschlitten).
+ */
+export function createVehicleController({ scene, groundAt, audio, onCrash, renderer = null }) {
+  const models = {
+    moto: buildMotoModel('#e64227'),
+    car: buildCarModel('#d81e18', { renderer }),
+    bike: buildBikeModel({ renderer }),
+    sleigh: buildSleighModel({ renderer }),
+  };
+  for (const m of Object.values(models)) {
+    m.root.visible = false;
+    scene.add(m.root);
+  }
+
+  let active = null; // null | 'moto' | 'car' | 'bike' | 'sleigh'
+  const pos = new THREE.Vector3();
+  let heading = Math.PI;
+  let speed = 0; // Vorwärts m/s (negativ = rückwärts)
+  let vy = 0;
+  let onGround = true;
+  let steer = 0;
+  let lean = 0;
+  let wheelRot = 0;
+  let camLookYaw = 0; // relative Abweichung vom Fahrzeugheck, klingt weich ab
+  let camPitch = 0.18;
+
+  // WebAudio Sound passend je Fahrzeugtyp (Ferrari, Enduro, leichtes Rad / Schlitten-Gleitton)
+  let eng = null;
+  function stopEngine() {
+    if (!eng) return;
+    const e = eng;
+    eng = null;
+    try {
+      e.g.gain.setTargetAtTime(0, e.c.currentTime, 0.08);
+      e.o.stop(e.c.currentTime + 0.35);
+    } catch { /* schon gestoppt */ }
+  }
+  function updateEngine(frac, rev) {
+    const c = audio?.ctx;
+    if (!c || audio.muted || !active) { stopEngine(); return; }
+    if (!eng) {
+      const o = c.createOscillator();
+      const f = c.createBiquadFilter();
+      const g = c.createGain();
+      o.type = active === 'moto' || active === 'car' ? 'sawtooth' : 'sine';
+      f.type = 'lowpass';
+      f.frequency.value = active === 'car' ? 780 : active === 'moto' ? 620 : 480;
+      g.gain.value = 0;
+      o.connect(f).connect(g).connect(c.destination);
+      o.start();
+      eng = { o, f, g, c };
+    }
+    const t = c.currentTime;
+    const isQuiet = active === 'bike' || active === 'sleigh';
+    const baseF = active === 'moto' ? 68 : active === 'car' ? 74 : active === 'sleigh' ? 190 : 120;
+    const spanF = active === 'moto' ? 175 : active === 'car' ? 215 : active === 'sleigh' ? 140 : 90;
+    const gainScale = isQuiet ? 0.25 : 1.0;
+    eng.o.frequency.setTargetAtTime(baseF + spanF * Math.min(1.25, frac + (rev ? 0.15 : 0)), t, 0.05);
+    eng.g.gain.setTargetAtTime((0.028 + 0.042 * frac) * gainScale * (audio.volume ?? 0.85), t, 0.06);
+  }
+
+  const _fwd = new THREE.Vector3();
+  const _camGoal = new THREE.Vector3();
+
+  return {
+    get active() { return active; },
+    get speed() { return Math.abs(speed); },
+    get signedSpeed() { return speed; },
+    get heading() { return heading; },
+    get position() { return pos; },
+    get radius() { return active ? SPECS[active].radius : 0.4; },
+    get spec() { return active ? SPECS[active] : null; },
+
+    mount(type, startPos, startYaw, cam = null) {
+      if (!SPECS[type]) return;
+      const sp = SPECS[type];
+      for (const [k, m] of Object.entries(models)) m.root.visible = k === type;
+      if (active !== type) stopEngine();
+      active = type;
+      pos.set(startPos.x, groundAt(startPos.x, startPos.z), startPos.z);
+      heading = startYaw;
+      speed = 0;
+      vy = 0;
+      onGround = true;
+      steer = 0;
+      lean = 0;
+      camLookYaw = 0;
+      camPitch = 0.18;
+      models[type].root.position.copy(pos);
+      models[type].root.rotation.order = 'YXZ';
+      models[type].root.rotation.set(0, heading, 0);
+      if (cam) {
+        const dist = sp.camDist;
+        cam.position.set(
+          pos.x + Math.sin(heading) * dist * Math.cos(camPitch),
+          pos.y + sp.camHeight + Math.sin(camPitch) * dist * 0.7,
+          pos.z + Math.cos(heading) * dist * Math.cos(camPitch),
+        );
+        const cg = groundAt(cam.position.x, cam.position.z);
+        if (cam.position.y < cg + 0.8) cam.position.y = cg + 0.8;
+        cam.lookAt(pos.x, pos.y + 1.15, pos.z);
+      }
+      audio?.play?.('hit_metal', { volume: 0.4, pitch: 0.8 });
+    },
+
+    dismount() {
+      if (!active) return null;
+      const exitPos = pos.clone();
+      const exitYaw = heading;
+      models[active].root.visible = false;
+      active = null;
+      speed = 0;
+      stopEngine();
+      return { pos: exitPos, yaw: exitYaw };
+    },
+
+    reset() {
+      for (const m of Object.values(models)) m.root.visible = false;
+      active = null;
+      speed = 0;
+      stopEngine();
+    },
+
+    quiet() {
+      stopEngine();
+    },
+
+    addCameraDelta(dYaw, dPitch) {
+      camLookYaw = THREE.MathUtils.clamp(camLookYaw + dYaw, -1.6, 1.6);
+      camPitch = THREE.MathUtils.clamp(camPitch - dPitch, -0.15, 0.85);
+    },
+
+    /** Bei Kollision mit Wand: Geschwindigkeit abbauen und bei hartem Crash Schaden melden. */
+    onBlockedImpact(preX, preZ, postX, postZ) {
+      const push = Math.hypot(postX - preX, postZ - preZ);
+      if (push > 0.04 && Math.abs(speed) > 9) {
+        const impactKmh = Math.abs(speed) * 3.6;
+        speed *= 0.35;
+        if (impactKmh > 48) onCrash?.(Math.min(28, (impactKmh - 42) * 0.35));
+      } else if (push > 0.08) {
+        speed *= 0.72;
+      }
+      pos.x = postX;
+      pos.z = postZ;
+    },
+
+    update(dt, inp, camera) {
+      if (!active) return;
+      const sp = SPECS[active];
+      const throttle = (inp.forward ? 1 : 0) - (inp.brake ? 1 : 0);
+      const steerIn = (inp.left ? 1 : 0) - (inp.right ? 1 : 0);
+      const handbrake = !!inp.handbrake;
+      const top = sp.maxSpeed * (inp.boost ? sp.boostMul : 1);
+
+      if (throttle > 0) {
+        speed += sp.accel * (inp.boost ? 1.28 : 1) * dt;
+      } else if (throttle < 0) {
+        if (speed > 1) speed -= sp.brake * dt;
+        else speed -= sp.accel * 0.55 * dt;
+      } else {
+        speed *= Math.exp(-(handbrake ? 5.5 : 1.4) * dt);
+        if (Math.abs(speed) < 0.08) speed = 0;
+      }
+      if (handbrake && speed > 0) speed = Math.max(0, speed - sp.brake * 0.85 * dt);
+      speed = THREE.MathUtils.clamp(speed, -sp.reverseMax, top);
+
+      // Lenkung: reagiert ab kleiner Fahrt, wird bei hohem Tempo sanfter
+      const steerTarget = steerIn * 0.52;
+      steer += (steerTarget - steer) * Math.min(1, 10 * dt);
+      const speedFactor = Math.min(1, Math.abs(speed) / 7);
+      const dirSign = speed >= -0.2 ? 1 : -1;
+      const highSpeedDamp = 1 - 0.35 * Math.min(1, Math.abs(speed) / sp.maxSpeed);
+      heading += steerIn * sp.turnRate * speedFactor * highSpeedDamp * dirSign * dt;
+
+      _fwd.set(-Math.sin(heading), 0, -Math.cos(heading));
+      pos.addScaledVector(_fwd, speed * dt);
+
+      // Schwerkraft & Gelände-Folge
+      const gy = groundAt(pos.x, pos.z);
+      if (pos.y > gy + 0.08 || vy > 0) {
+        vy -= 22 * dt;
+        pos.y += vy * dt;
+        if (pos.y <= gy) {
+          pos.y = gy;
+          vy = 0;
+          onGround = true;
+        } else {
+          onGround = false;
+        }
+      } else {
+        pos.y = gy;
+        vy = 0;
+        onGround = true;
+      }
+
+      // Steigung & Querneigung aus dem Gelände abtasten
+      const sampleD = active === 'car' || active === 'sleigh' ? 1.35 : 0.75;
+      const yf = groundAt(pos.x + _fwd.x * sampleD, pos.z + _fwd.z * sampleD);
+      const yb = groundAt(pos.x - _fwd.x * sampleD, pos.z - _fwd.z * sampleD);
+      const slopePitch = Math.atan2(yf - yb, sampleD * 2);
+
+      const leanTarget = -steerIn * sp.leanMax * speedFactor;
+      lean += (leanTarget - lean) * Math.min(1, 8 * dt);
+
+      const m = models[active];
+      m.root.position.copy(pos);
+      m.root.rotation.order = 'YXZ';
+      m.root.rotation.y = heading;
+      m.root.rotation.x = slopePitch;
+      m.leanGroup.rotation.z = lean;
+      if (active === 'sleigh') {
+        const trot = Math.min(1, Math.abs(speed) / 9);
+        const phase = performance.now() * 0.011;
+        m.leanGroup.position.y = trot * (0.06 + Math.abs(Math.sin(phase)) * 0.08);
+        m.leanGroup.rotation.x = Math.sin(phase) * 0.03 * trot;
+      }
+
+      // Räder drehen & einschlagen + Bremslichter
+      wheelRot -= (speed * dt) / (sp.wheelR || 0.35);
+      for (const w of m.wheels) w.rotation.x = wheelRot;
+      if (m.frontSteer) m.frontSteer.rotation.y = steer;
+      if (m.frontSteers) for (const p of m.frontSteers) p.rotation.y = steer;
+      if (m.brakeMat) {
+        const braking = (throttle < 0 && speed > 0.3) || handbrake;
+        m.brakeMat.color.set(braking ? '#ff2424' : '#801010');
+        if (m.brakeMat.emissive) m.brakeMat.emissive.set(braking ? '#ff1e1e' : '#550606');
+      }
+
+      // Verfolgerkamera hinter dem Fahrzeug
+      if (!inp.mouseMovedRecently) camLookYaw *= Math.exp(-2.2 * dt);
+      const camYaw = heading + camLookYaw;
+      const dist = sp.camDist + 0.7 * (Math.abs(speed) / sp.maxSpeed);
+      const ch = sp.camHeight;
+      _camGoal.set(
+        pos.x + Math.sin(camYaw) * dist * Math.cos(camPitch),
+        pos.y + ch + Math.sin(camPitch) * dist * 0.7,
+        pos.z + Math.cos(camYaw) * dist * Math.cos(camPitch),
+      );
+      const cg = groundAt(_camGoal.x, _camGoal.z);
+      if (_camGoal.y < cg + 0.8) _camGoal.y = cg + 0.8;
+      camera.position.lerp(_camGoal, 1 - Math.exp(-12 * dt));
+      camera.lookAt(pos.x, pos.y + 1.15, pos.z);
+
+      updateEngine(Math.abs(speed) / sp.maxSpeed, throttle > 0);
+    },
+  };
+}

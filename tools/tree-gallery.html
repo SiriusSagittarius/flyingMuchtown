@@ -1,0 +1,224 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Flying Much – 3D Baum-Auswahl (C1–C5, CC0)</title>
+  <style>
+    * { box-sizing: border-box; }
+    html, body { margin: 0; height: 100%; overflow: hidden; background: #101720; color: #e8eef5; font: 500 14px/1.4 system-ui, sans-serif; }
+    #c { position: fixed; inset: 0; width: 100%; height: 100%; display: block; cursor: grab; }
+    #c:active { cursor: grabbing; }
+    #topbar {
+      position: fixed; top: 12px; left: 12px; right: 12px; z-index: 10;
+      display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+      background: rgba(11, 17, 24, 0.88); border: 1px solid rgba(255,255,255,0.14);
+      padding: 10px 14px; border-radius: 12px; backdrop-filter: blur(6px);
+    }
+    .title { font-weight: 900; font-size: 16px; color: #ffd24a; letter-spacing: .5px; }
+    .sub { font-size: 12px; color: #9fb0c2; }
+    .filters { display: flex; gap: 6px; flex-wrap: wrap; }
+    button {
+      padding: 6px 12px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.18);
+      background: rgba(255,255,255,0.06); color: #fff; font: 700 12.5px system-ui, sans-serif; cursor: pointer;
+    }
+    button.on { background: #ff8a3d; border-color: #ffd24a; color: #1d1000; }
+    #labels { position: fixed; inset: 0; pointer-events: none; z-index: 5; }
+    .lbl {
+      position: absolute; transform: translate(-50%, -100%);
+      background: rgba(8, 13, 19, 0.86); border: 1px solid rgba(255, 210, 74, 0.45);
+      border-radius: 7px; padding: 3px 8px; text-align: center; white-space: nowrap;
+      font-size: 11px; line-height: 1.25; box-shadow: 0 3px 10px rgba(0,0,0,0.45);
+    }
+    .lbl b { color: #ffd24a; }
+    .lbl span { color: #98b0c4; font-size: 10px; display: block; }
+  </style>
+</head>
+<body>
+  <canvas id="c"></canvas>
+  <div id="labels"></div>
+  <div id="topbar">
+    <div>
+      <div class="title">🌳 Aktive Bäume in Flying Much (C1–C5 · CC0 Texturiert)</div>
+      <div class="sub">Ziehen = Kamera drehen · Mausrad = Zoom · Klick auf Filter für Laub- oder Nadelbäume</div>
+    </div>
+    <div class="filters">
+      <button class="on" data-kind="all">Alle (5)</button>
+      <button data-kind="leafy">Laubbäume (C1–C3)</button>
+      <button data-kind="conif">Tannen (C4–C5)</button>
+    </div>
+  </div>
+
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "../vendor/three/three.module.js",
+      "three/examples/jsm/": "../vendor/three/examples/jsm/"
+    }
+  }
+  </script>
+  <script type="module">
+    import * as THREE from 'three';
+    import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+
+    const canvas = document.getElementById('c');
+    const labelsEl = document.getElementById('labels');
+    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+    renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+    renderer.setSize(innerWidth, innerHeight);
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.08;
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color('#6f96c4');
+    scene.fog = new THREE.Fog('#89add4', 45, 130);
+
+    const camera = new THREE.PerspectiveCamera(44, innerWidth / innerHeight, 0.2, 240);
+    scene.add(new THREE.HemisphereLight('#eef5ff', '#3a4a2b', 1.35));
+    const sun = new THREE.DirectionalLight('#fff2da', 2.4);
+    sun.position.set(18, 32, 22);
+    scene.add(sun);
+
+    const ground = new THREE.Mesh(
+      new THREE.PlaneGeometry(140, 100),
+      new THREE.MeshLambertMaterial({ color: '#4c7036' }),
+    );
+    ground.rotation.x = -Math.PI / 2;
+    scene.add(ground);
+
+    const TARGET_H = 6.8;
+    const cards = [];
+
+    function normalizeTree(obj) {
+      obj.updateMatrixWorld(true);
+      obj.traverse((c) => {
+        if (!c.isMesh) return;
+        const mats = Array.isArray(c.material) ? c.material : [c.material];
+        for (const m of mats) {
+          if (m?.alphaMode === 'MASK' || m?.alphaTest > 0 || m?.map) {
+            m.side = THREE.DoubleSide;
+            if (m.alphaTest === 0 && m.transparent === false && m.map) m.alphaTest = 0.4;
+          }
+        }
+      });
+      const box = new THREE.Box3().setFromObject(obj);
+      const size = new THREE.Vector3();
+      box.getSize(size);
+      const scale = TARGET_H / Math.max(0.001, size.y);
+      obj.scale.multiplyScalar(scale);
+      obj.updateMatrixWorld(true);
+      const box2 = new THREE.Box3().setFromObject(obj);
+      const center = new THREE.Vector3();
+      box2.getCenter(center);
+      obj.position.x -= center.x;
+      obj.position.z -= center.z;
+      obj.position.y -= box2.min.y;
+      const wrap = new THREE.Group();
+      wrap.add(obj);
+      return wrap;
+    }
+
+    const catalog = await (await fetch('../assets/models/trees/catalog.json')).json();
+    const loader = new GLTFLoader();
+    await Promise.all(catalog.trees.map(async (it, i) => {
+      const gltf = await loader.loadAsync(`../assets/models/trees/${it.file}`);
+      const model = normalizeTree(gltf.scene);
+      const root = new THREE.Group();
+      const pad = new THREE.Mesh(
+        new THREE.CylinderGeometry(2.2, 2.4, 0.14, 18),
+        new THREE.MeshLambertMaterial({ color: '#3a552a' }),
+      );
+      pad.position.y = 0.07;
+      model.position.y = 0.14;
+      root.add(pad, model);
+      scene.add(root);
+
+      const el = document.createElement('div');
+      el.className = 'lbl';
+      el.innerHTML = `<b>${it.code} · ${it.name}</b><span>${it.tris} Tris · ${it.kind === 'conif' ? 'Nadelbaum' : 'Laubbaum'}</span>`;
+      labelsEl.appendChild(el);
+      cards.push({ ...it, group: root, spinTarget: model, el, idx: i });
+    }));
+
+    const targetCam = new THREE.Vector3(0, 3.4, 0);
+    let camYaw = 0, camPitch = 0.24, camDist = 30;
+
+    function layout(kind) {
+      const vis = cards.filter((c) => kind === 'all' || c.kind === kind);
+      const spacingX = 8.4;
+      for (const c of cards) {
+        const idx = vis.indexOf(c);
+        c.group.visible = idx >= 0;
+        c.el.style.display = idx >= 0 ? 'block' : 'none';
+        if (idx >= 0) {
+          c.group.position.set((idx - (vis.length - 1) / 2) * spacingX, 0, 0);
+        }
+      }
+      camDist = vis.length <= 3 ? 23 : 33;
+      camPitch = 0.22;
+      camYaw = 0;
+    }
+    layout('all');
+
+    document.querySelectorAll('[data-kind]').forEach((b) => {
+      b.addEventListener('click', () => {
+        document.querySelectorAll('[data-kind]').forEach((x) => x.classList.remove('on'));
+        b.classList.add('on');
+        layout(b.dataset.kind);
+      });
+    });
+
+    let drag = false, px = 0, py = 0;
+    canvas.addEventListener('mousedown', (e) => { drag = true; px = e.clientX; py = e.clientY; });
+    addEventListener('mouseup', () => { drag = false; });
+    addEventListener('mousemove', (e) => {
+      if (!drag) return;
+      camYaw -= (e.clientX - px) * 0.006;
+      camPitch = THREE.MathUtils.clamp(camPitch + (e.clientY - py) * 0.005, 0.05, 1.25);
+      px = e.clientX; py = e.clientY;
+    });
+    canvas.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      camDist = THREE.MathUtils.clamp(camDist + e.deltaY * 0.03, 10, 80);
+    }, { passive: false });
+
+    addEventListener('resize', () => {
+      camera.aspect = innerWidth / innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(innerWidth, innerHeight);
+    });
+
+    const proj = new THREE.Vector3();
+    let last = performance.now();
+    window.__GALLERY_READY__ = true;
+    window.__GALLERY_COUNT__ = cards.length;
+
+    function frame(now) {
+      requestAnimationFrame(frame);
+      const dt = Math.min(0.05, (now - last) / 1000);
+      last = now;
+      camera.position.set(
+        targetCam.x + Math.sin(camYaw) * camDist * Math.cos(camPitch),
+        targetCam.y + Math.sin(camPitch) * camDist,
+        targetCam.z + Math.cos(camYaw) * camDist * Math.cos(camPitch),
+      );
+      camera.lookAt(targetCam);
+      for (const c of cards) {
+        if (!c.group.visible) continue;
+        c.spinTarget.rotation.y += dt * 0.35;
+        proj.set(c.group.position.x, -0.1, c.group.position.z + 2.4).project(camera);
+        if (proj.z < 1) {
+          c.el.style.left = `${(proj.x * 0.5 + 0.5) * innerWidth}px`;
+          c.el.style.top = `${(-proj.y * 0.5 + 0.5) * innerHeight}px`;
+          c.el.style.display = 'block';
+        } else {
+          c.el.style.display = 'none';
+        }
+      }
+      renderer.render(scene, camera);
+    }
+    requestAnimationFrame(frame);
+  </script>
+</body>
+</html>

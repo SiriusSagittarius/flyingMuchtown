@@ -1,0 +1,571 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Flying Much – 3D Asset-Galerie (Waffen, Geschütze, Charaktere, Fahrzeuge &amp; Billard)</title>
+  <style>
+    * { box-sizing: border-box; }
+    html, body { margin: 0; height: 100%; overflow: hidden; background: #0e141c; color: #e8eef5; font: 500 14px/1.4 system-ui, sans-serif; }
+    #c { position: fixed; inset: 0; width: 100%; height: 100%; display: block; cursor: grab; }
+    #c:active { cursor: grabbing; }
+    #topbar {
+      position: fixed; top: 10px; left: 12px; right: 12px; z-index: 12;
+      display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+      background: rgba(11, 17, 24, 0.9); border: 1px solid rgba(255,255,255,0.14);
+      padding: 10px 14px; border-radius: 12px; backdrop-filter: blur(6px);
+    }
+    .title { font-weight: 900; font-size: 16px; color: #ffd24a; letter-spacing: .4px; }
+    .sub { font-size: 12px; color: #9fb0c2; }
+    .tabs { display: flex; gap: 6px; flex-wrap: wrap; }
+    button {
+      padding: 7px 12px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.18);
+      background: rgba(255,255,255,0.06); color: #fff; font: 700 12.5px system-ui, sans-serif; cursor: pointer;
+    }
+    button.on { background: #ff8a3d; border-color: #ffd24a; color: #1d1000; }
+    #labels { position: fixed; inset: 0; pointer-events: none; z-index: 5; }
+    .lbl {
+      position: absolute; transform: translate(-50%, 0);
+      background: rgba(8, 13, 19, 0.9); border: 1px solid rgba(255, 210, 74, 0.45);
+      border-radius: 6px; padding: 2px 6px; text-align: center;
+      max-width: 136px; white-space: normal; word-break: break-word;
+      font-size: 10px; line-height: 1.2; box-shadow: 0 3px 10px rgba(0,0,0,0.45);
+    }
+    .lbl b { color: #ffd24a; }
+    .lbl span { color: #98b0c4; font-size: 9.5px; display: block; }
+    #benchUi {
+      position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); z-index: 15; display: none;
+      gap: 10px; align-items: center; flex-wrap: wrap; padding: 12px 16px; border-radius: 12px;
+      background: rgba(11, 17, 24, 0.92); border: 1px solid rgba(255, 210, 74, 0.5);
+      max-width: 96vw;
+    }
+    #benchUi label { display: flex; flex-direction: column; gap: 3px; font-size: 11px; font-weight: 700; color: #ffd24a; }
+    #benchUi select {
+      padding: 6px 10px; border-radius: 7px; background: #182330; color: #fff;
+      border: 1px solid rgba(255,255,255,0.2); font: 600 12.5px system-ui, sans-serif;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="c"></canvas>
+  <div id="labels"></div>
+  <div id="topbar">
+    <div>
+      <div class="title">🧰 Asset-Galerie für Flying Much (CC0 3D-Modelle)</div>
+      <div class="sub">Ziehen = Kamera drehen · Mausrad = Zoom · Klick auf Tab zum Durchschauen</div>
+    </div>
+    <div class="tabs">
+      <button class="on" data-tab="weapons">🔫 Waffen (46)</button>
+      <button data-tab="attachments">🔭 Zielvorrichtungen &amp; Module (25)</button>
+      <button data-tab="bench">🔧 Waffen-Konfigurator</button>
+      <button data-tab="turrets">🛡️ Geschütze, Flaks &amp; Gatling (13)</button>
+      <button data-tab="characters">🧑 Charaktere &amp; Soldatin (33)</button>
+      <button data-tab="vehicles">🏎️ Fahrzeuge &amp; Schlitten (3)</button>
+      <button data-tab="arcade">🎱 Billardhalle &amp; Dart (4)</button>
+      <button data-tab="billiard2p">🕹️ 2-Spieler Billard (16 Kugeln)</button>
+    </div>
+  </div>
+
+  <div id="billiardOverlay" style="position:fixed;inset:92px 12px 12px;z-index:16;display:none;overflow:auto;align-items:center;justify-content:center;"></div>
+
+  <div id="benchUi">
+    <label>Grundwaffe
+      <select id="cfgBody">
+        <option value="mod_Body_AR_1">Sturmgewehr AR-1</option>
+        <option value="mod_Body_AR_3">Sturmgewehr AR-3</option>
+        <option value="mod_Body_AR4">Sturmgewehr AR-4</option>
+        <option value="mod_Body_AR_5">Sturmgewehr AR-5</option>
+        <option value="mod_Body_AR_6">Sturmgewehr AR-6</option>
+        <option value="mod_Body_Sniper_1">Scharfschützengewehr 1</option>
+        <option value="mod_Body_Sniper_2">Scharfschützengewehr 2</option>
+        <option value="mod_Body_SMG_1">Maschinenpistole SMG-1</option>
+        <option value="mod_Body_SMG_2">Maschinenpistole SMG-2</option>
+        <option value="mod_Body_Pistol_1">Pistole 1</option>
+        <option value="mod_Body_Pistol_2">Pistole 2</option>
+        <option value="mod_Body_Pistol_3">Pistole 3</option>
+        <option value="mod_Body_Grenade_1">Granatwerfer-Body</option>
+      </select>
+    </label>
+    <label>Zielvorrichtung
+      <select id="cfgSight">
+        <option value="">Ohne Visier</option>
+        <option value="mod_Scope_1" selected>Zielfernrohr 8x (Q)</option>
+        <option value="mod_Scope_2">Sniper-Optik 12x (Q)</option>
+        <option value="mod_Sight_1">Rotpunkt-Visier (Q)</option>
+        <option value="mod_Sight_2">Holo-Visier (Q)</option>
+        <option value="mod_Sight_3">Reflex-Optik (Q)</option>
+        <option value="k_scope-large-a">Lang-Optik A (K)</option>
+        <option value="k_scope-large-b">Lang-Optik B (K)</option>
+        <option value="k_scope-small">Kompakt-Rotpunkt (K)</option>
+      </select>
+    </label>
+    <label>Lauf / Schalldämpfer
+      <select id="cfgBarrel">
+        <option value="">Standard</option>
+        <option value="mod_Barrel_AR_1" selected>Sturmgewehr-Lauf 1</option>
+        <option value="mod_Barrel_AR_3">Sturmgewehr-Lauf 3</option>
+        <option value="mod_Barrel_Sniper_1">Präzisionslauf 1</option>
+        <option value="mod_Barrel_Sniper_2">Präzisionslauf 2</option>
+        <option value="mod_Barrel_Pistol_1">Pistolenlauf 1</option>
+        <option value="mod_Barrel_Pistol_2">Pistolenlauf 2</option>
+        <option value="mod_Barrel_Single">Kompakt-Einzellauf</option>
+        <option value="k_silencer-small">Schalldämpfer Kompakt (K)</option>
+        <option value="k_silencer-larger">Schalldämpfer Groß (K)</option>
+      </select>
+    </label>
+    <label>Griff / Vorderschaft
+      <select id="cfgGrip">
+        <option value="">Ohne</option>
+        <option value="mod_Grip_AR_1" selected>Taktik-Griff AR-1</option>
+        <option value="mod_Grip_AR_6">Vorderschaft AR-6</option>
+        <option value="mod_Grip_Sniper_1">Sniper-Griff 1</option>
+        <option value="mod_Grip_Sniper_2">Sniper-Griff 2</option>
+        <option value="mod_Grip_SMG_1">Sturmgriff SMG</option>
+        <option value="mod_Grip_Pistol_1">Pistolengriff 1</option>
+        <option value="mod_Grip_Pistol_2">Pistolengriff 2</option>
+      </select>
+    </label>
+    <label>Magazin / Trommel
+      <select id="cfgMag">
+        <option value="">Ohne</option>
+        <option value="mod_Magazine_AR" selected>Groß-Magazin AR</option>
+        <option value="mod_Magazine_SMG_1">Stangenmagazin SMG</option>
+        <option value="mod_Magazine_Sniper_1">Sniper-Magazin</option>
+        <option value="mod_Cylinder_Pistol_1">Revolver-Trommel</option>
+      </select>
+    </label>
+    <label>Schulterstütze
+      <select id="cfgStock">
+        <option value="">Ohne</option>
+        <option value="mod_Stock_AR_1" selected>Taktik-Stütze AR-1</option>
+        <option value="mod_Stock_AR_4">Skelett-Stütze AR-4</option>
+        <option value="mod_Stock_AR_6">Schwere Stütze AR-6</option>
+        <option value="mod_Stock_Sniper_1">Sniper-Stütze 1</option>
+        <option value="mod_Stock_Sniper_3">Sniper-Stütze 3</option>
+        <option value="mod_Stock_SMG_1">Klappstütze SMG</option>
+        <option value="mod_Stock_Pistol_3">Anschlag-Stütze</option>
+        <option value="mod_Stock_2">Schulterstütze 2</option>
+      </select>
+    </label>
+  </div>
+
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "../vendor/three/three.module.js",
+      "three/examples/jsm/": "../vendor/three/examples/jsm/"
+    }
+  }
+  </script>
+  <script type="module">
+    import * as THREE from 'three';
+    import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+    import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
+    import { KTX2Loader } from 'three/examples/jsm/loaders/KTX2Loader.js';
+    import { mountBilliard2P } from '../assets/models/gallery/arcade/billiard_2p_game.js';
+
+    const canvas = document.getElementById('c');
+    const labelsEl = document.getElementById('labels');
+    const benchUi = document.getElementById('benchUi');
+    const billiardOverlay = document.getElementById('billiardOverlay');
+    let unmountBilliard = null;
+
+    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+    renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+    renderer.setSize(innerWidth, innerHeight);
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.12;
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color('#202b38');
+    scene.fog = new THREE.Fog('#202b38', 50, 140);
+    // Einfache Studio-Umgebungsreflexion für metallische Autolacke & Felgen (ohne externes HDRI)
+    {
+      const ec = document.createElement('canvas');
+      ec.width = 256; ec.height = 128;
+      const g = ec.getContext('2d');
+      const gr = g.createLinearGradient(0, 0, 0, 128);
+      gr.addColorStop(0.0, '#cfe4ff');
+      gr.addColorStop(0.45, '#fff6ea');
+      gr.addColorStop(0.55, '#68798e');
+      gr.addColorStop(1.0, '#1e2733');
+      g.fillStyle = gr;
+      g.fillRect(0, 0, 256, 128);
+      g.fillStyle = 'rgba(255,252,240,0.9)';
+      g.fillRect(36, 16, 48, 18);
+      g.fillRect(156, 20, 64, 14);
+      const envTex = new THREE.CanvasTexture(ec);
+      envTex.mapping = THREE.EquirectangularReflectionMapping;
+      envTex.colorSpace = THREE.SRGBColorSpace;
+      scene.environment = envTex;
+    }
+
+    const camera = new THREE.PerspectiveCamera(44, innerWidth / innerHeight, 0.1, 240);
+    scene.add(new THREE.HemisphereLight('#f2f7ff', '#2e3844', 1.45));
+    const sun = new THREE.DirectionalLight('#fff4e2', 2.2);
+    sun.position.set(14, 24, 18);
+    scene.add(sun);
+    const fill = new THREE.DirectionalLight('#9bc4ff', 0.85);
+    fill.position.set(-16, 10, -14);
+    scene.add(fill);
+
+    const floor = new THREE.Mesh(
+      new THREE.PlaneGeometry(220, 160),
+      new THREE.MeshStandardMaterial({ color: '#273444', roughness: 0.85 }),
+    );
+    floor.rotation.x = -Math.PI / 2;
+    scene.add(floor);
+
+    const grid = new THREE.GridHelper(160, 80, 0x45586d, 0x2c3b4c);
+    grid.position.y = 0.01;
+    scene.add(grid);
+
+    const catalog = await (await fetch('../assets/models/gallery/catalog.json')).json();
+    const dracoLoader = new DRACOLoader().setDecoderPath('../vendor/three/examples/jsm/libs/draco/gltf/');
+    const ktx2Loader = new KTX2Loader().setTranscoderPath('../vendor/three/examples/jsm/libs/basis/').detectSupport(renderer);
+    const loader = new GLTFLoader().setDRACOLoader(dracoLoader).setKTX2Loader(ktx2Loader);
+    const mixers = [];
+
+    function normalizeForTab(obj, targetSize, tab, fileName = '') {
+      if (tab === 'vehicles') {
+        if (fileName.includes('CarbonFrameBike')) {
+          obj.rotation.y = -Math.PI / 2;
+          obj.traverse((o) => { if (/^Shadow/i.test(o.name)) o.visible = false; });
+        } else if (fileName.includes('ferrari')) {
+          const body = obj.getObjectByName('body');
+          if (body?.material) {
+            body.material = new THREE.MeshPhysicalMaterial({
+              color: 0xd81e18, metalness: 0.65, roughness: 0.22, clearcoat: 1.0, clearcoatRoughness: 0.05,
+            });
+          }
+          const glass = obj.getObjectByName('glass');
+          if (glass?.material) {
+            glass.material = new THREE.MeshPhysicalMaterial({
+              color: 0xffffff, metalness: 0.25, roughness: 0.05, transmission: 0.72, transparent: true, opacity: 0.62,
+            });
+          }
+        }
+      }
+      obj.updateMatrixWorld(true);
+      const box = new THREE.Box3().setFromObject(obj);
+      const size = new THREE.Vector3();
+      box.getSize(size);
+      let goal = targetSize;
+      if (tab === 'characters' && fileName.includes('/k_')) goal = targetSize * 0.68;
+      if (tab === 'arcade' && fileName.includes('billiard_hall_room')) goal = 6.2;
+      if (tab === 'vehicles') {
+        goal = fileName.includes('CarbonFrameBike') ? 2.2 : fileName.includes('santa_sleigh') ? 4.3 : 4.5;
+      }
+      const dim = tab === 'weapons' || tab === 'attachments' || tab === 'vehicles' || (tab === 'arcade' && fileName.includes('billiard_hall_room'))
+        ? Math.max(size.x, size.y, size.z, 0.001)
+        : Math.max(size.y, size.x * 0.65, size.z * 0.65, 0.001);
+      obj.scale.multiplyScalar(goal / dim);
+      obj.updateMatrixWorld(true);
+      const b2 = new THREE.Box3().setFromObject(obj);
+      const ctr = new THREE.Vector3();
+      b2.getCenter(ctr);
+      obj.position.x -= ctr.x;
+      obj.position.z -= ctr.z;
+      obj.position.y -= b2.min.y;
+      const wrap = new THREE.Group();
+      wrap.add(obj);
+      return wrap;
+    }
+
+    const groups = new Map();
+    const benchGroup = new THREE.Group();
+    scene.add(benchGroup);
+    let curTab = 'weapons';
+
+    const targetSizes = {
+      weapons: 2.25,
+      attachments: 1.5,
+      turrets: 2.5,
+      characters: 2.1,
+      vehicles: 4.3,
+      arcade: 3.0,
+    };
+
+    const camDefaults = {
+      weapons: { dist: 33, pitch: 0.58, yaw: 0, ty: 0.9 },
+      attachments: { dist: 23, pitch: 0.54, yaw: 0, ty: 0.75 },
+      bench: { dist: 4.8, pitch: 0.18, yaw: 0.36, ty: 1.05 },
+      turrets: { dist: 25, pitch: 0.56, yaw: 0.10, ty: 1.0 },
+      characters: { dist: 30, pitch: 0.52, yaw: 0, ty: 1.0 },
+      vehicles: { dist: 14.5, pitch: 0.42, yaw: 0.28, ty: 0.85 },
+      arcade: { dist: 15.5, pitch: 0.42, yaw: 0.08, ty: 1.2 },
+      billiard2p: { dist: 15.5, pitch: 0.42, yaw: 0.08, ty: 1.2 },
+    };
+
+    const targetCam = new THREE.Vector3(0, 0.9, 0);
+    let camYaw = 0, camPitch = 0.58, camDist = 33;
+
+    async function loadTab(tab) {
+      for (const [k, g] of groups) {
+        g.root.visible = k === tab;
+        for (const el of g.labels) el.style.display = k === tab ? 'block' : 'none';
+      }
+      benchGroup.visible = tab === 'bench';
+      benchUi.style.display = tab === 'bench' ? 'flex' : 'none';
+      curTab = tab;
+
+      if (tab === 'billiard2p') {
+        billiardOverlay.style.display = 'flex';
+        if (!unmountBilliard) unmountBilliard = mountBilliard2P(billiardOverlay);
+        return;
+      } else {
+        billiardOverlay.style.display = 'none';
+      }
+
+      const cd = camDefaults[tab] || camDefaults.weapons;
+      camDist = cd.dist; camPitch = cd.pitch; camYaw = cd.yaw; targetCam.y = cd.ty;
+
+      if (tab === 'bench') {
+        await rebuildBench();
+        return;
+      }
+      if (groups.has(tab)) return;
+
+      const items = catalog.categories[tab] || [];
+      const root = new THREE.Group();
+      scene.add(root);
+      const cards = [];
+      const labels = [];
+
+      const cols = tab === 'vehicles' ? 3 : tab === 'arcade' ? 2 : tab === 'turrets' ? 5 : tab === 'attachments' ? 6 : 8;
+      const spacingX = tab === 'vehicles' ? 6.2 : tab === 'arcade' ? 7.6 : tab === 'turrets' ? 4.6 : tab === 'characters' ? 4.0 : tab === 'attachments' ? 3.95 : 4.4;
+      const spacingZ = tab === 'vehicles' ? 5.6 : tab === 'arcade' ? 6.4 : tab === 'turrets' ? 5.8 : tab === 'characters' ? 4.9 : tab === 'attachments' ? 4.1 : 4.3;
+      const rows = Math.ceil(items.length / cols);
+
+      await Promise.all(items.map(async (it, idx) => {
+        const gltf = await loader.loadAsync(`../assets/models/gallery/${it.file}`);
+        const holder = new THREE.Group();
+        const model = normalizeForTab(gltf.scene, targetSizes[tab] || 2.3, tab, it.file);
+        if (gltf.animations && gltf.animations.length && tab === 'characters') {
+          const mx = new THREE.AnimationMixer(gltf.scene);
+          const clip = gltf.animations.find((a) => /^idle$/i.test(a.name))
+            || gltf.animations.find((a) => /idle/i.test(a.name))
+            || gltf.animations[0];
+          mx.clipAction(clip).play();
+          mx.update(0.25);
+          mixers.push(mx);
+        }
+
+        const rPad = tab === 'vehicles' ? 2.45 : (tab === 'arcade' && it.file.includes('billiard_hall_room')) ? 3.4 : (tab === 'arcade' ? 1.85 : 1.15);
+        const pad = new THREE.Mesh(
+          new THREE.CylinderGeometry(rPad, rPad * 1.06, 0.1, 24),
+          new THREE.MeshStandardMaterial({ color: '#1b2633', roughness: 0.65 }),
+        );
+        pad.position.y = 0.05;
+        model.position.y = tab === 'weapons' || tab === 'attachments' ? 0.5 : 0.1;
+        holder.add(pad, model);
+
+        const r = Math.floor(idx / cols), col = idx % cols;
+        holder.position.set(
+          (col - (cols - 1) / 2) * spacingX,
+          0,
+          (r - (rows - 1) / 2) * spacingZ,
+        );
+        root.add(holder);
+
+        const el = document.createElement('div');
+        el.className = 'lbl';
+        el.innerHTML = `<b>${it.code} · ${it.name}</b><span>${it.src || it.kind || ''}</span>`;
+        labelsEl.appendChild(el);
+        labels.push(el);
+        cards.push({ holder, spin: model, el, tab, rPad });
+      }));
+
+      groups.set(tab, { root, cards, labels });
+    }
+
+    const modCache = new Map();
+    async function loadMod(name) {
+      if (!name) return null;
+      if (!modCache.has(name)) {
+        const gltf = await loader.loadAsync(`../assets/models/gallery/weapons/${name}.glb`);
+        if (name.startsWith('k_')) {
+          const wrap = new THREE.Group();
+          gltf.scene.rotation.y = Math.PI / 2;
+          gltf.scene.scale.setScalar(0.75);
+          wrap.add(gltf.scene);
+          modCache.set(name, wrap);
+        } else {
+          modCache.set(name, gltf.scene);
+        }
+      }
+      return modCache.get(name).clone(true);
+    }
+
+    async function rebuildBench() {
+      while (benchGroup.children.length) benchGroup.remove(benchGroup.children[0]);
+      const bodyN = document.getElementById('cfgBody').value;
+      const sightN = document.getElementById('cfgSight').value;
+      const barrelN = document.getElementById('cfgBarrel').value;
+      const gripN = document.getElementById('cfgGrip').value;
+      const magN = document.getElementById('cfgMag').value;
+      const stockN = document.getElementById('cfgStock').value;
+
+      const assembly = new THREE.Group();
+      const body = await loadMod(bodyN);
+      if (body) assembly.add(body);
+
+      assembly.updateMatrixWorld(true);
+      const bb = new THREE.Box3().setFromObject(body || assembly);
+      const bCenter = new THREE.Vector3();
+      const bSize = new THREE.Vector3();
+      bb.getCenter(bCenter);
+      bb.getSize(bSize);
+
+      const isPistol = bodyN.includes('Pistol');
+      const isSmg = bodyN.includes('SMG');
+      const isSniper = bodyN.includes('Sniper');
+
+      // Quaternius Modular Pack Achsen: -X hinten (Stütze), +X vorne (Lauf), +Y oben (Optik), -Y unten (Mag/Griff)
+      const attach = async (name, calcPos) => {
+        if (!name) return;
+        const m = await loadMod(name);
+        if (!m) return;
+        m.updateMatrixWorld(true);
+        const mb = new THREE.Box3().setFromObject(m);
+        const mc = new THREE.Vector3();
+        mb.getCenter(mc);
+        const pos = calcPos(mb, mc);
+        m.position.copy(pos);
+        assembly.add(m);
+      };
+
+      if (sightN) {
+        await attach(sightN, (mb, mc) => new THREE.Vector3(
+          (isPistol ? bCenter.x - 0.04 : isSniper ? bCenter.x + 0.04 : bCenter.x + 0.02) - mc.x,
+          bb.max.y - 0.014 - mb.min.y,
+          -mc.z,
+        ));
+      }
+      if (barrelN) {
+        const isSilencer = barrelN.includes('silencer');
+        const overlap = isSilencer ? 0.04 : isSniper ? 0.42 : isPistol ? 0.08 : 0.14;
+        await attach(barrelN, (mb, mc) => new THREE.Vector3(
+          bb.max.x - overlap - mb.min.x,
+          bb.max.y - (isSilencer ? 0.075 : 0.055) - (isSilencer ? mc.y : mb.max.y),
+          -mc.z,
+        ));
+      }
+      if (gripN && !isPistol) {
+        await attach(gripN, (mb, mc) => new THREE.Vector3(
+          bb.min.x * 0.35 - mb.min.x - 0.08,
+          bb.max.y - 0.04 - mb.max.y,
+          -mc.z,
+        ));
+      }
+      if (magN) {
+        await attach(magN, (mb, mc) => new THREE.Vector3(
+          (isPistol ? bb.min.x + 0.14 : bCenter.x + 0.08) - mc.x,
+          bb.min.y + (isPistol ? 0.06 : 0.09) - mb.max.y,
+          -mc.z,
+        ));
+      }
+      if (stockN && !isPistol) {
+        await attach(stockN, (mb, mc) => new THREE.Vector3(
+          bb.min.x + 0.08 - mb.max.x,
+          bb.max.y - 0.01 - mb.max.y,
+          -mc.z,
+        ));
+      }
+
+      assembly.updateMatrixWorld(true);
+      const totalBox = new THREE.Box3().setFromObject(assembly);
+      const tCtr = new THREE.Vector3();
+      const tSz = new THREE.Vector3();
+      totalBox.getCenter(tCtr);
+      totalBox.getSize(tSz);
+      assembly.position.sub(tCtr);
+
+      const gun = new THREE.Group();
+      gun.add(assembly);
+      const s = 3.2 / Math.max(tSz.x, tSz.y, tSz.z, 0.001);
+      gun.scale.setScalar(s);
+      gun.position.y = 1.15;
+      gun.rotation.y = 0.25;
+
+      const ped = new THREE.Mesh(
+        new THREE.CylinderGeometry(1.6, 1.8, 0.14, 24),
+        new THREE.MeshStandardMaterial({ color: '#1b2633' }),
+      );
+      ped.position.y = 0.07;
+      benchGroup.add(ped, gun);
+      benchGroup.userData.gun = gun;
+    }
+
+    benchUi.querySelectorAll('select').forEach((sel) => sel.addEventListener('change', rebuildBench));
+
+    document.querySelectorAll('[data-tab]').forEach((b) => {
+      b.addEventListener('click', () => {
+        document.querySelectorAll('[data-tab]').forEach((x) => x.classList.remove('on'));
+        b.classList.add('on');
+        loadTab(b.dataset.tab);
+      });
+    });
+
+    await loadTab('weapons');
+
+    let drag = false, px = 0, py = 0;
+    canvas.addEventListener('mousedown', (e) => { drag = true; px = e.clientX; py = e.clientY; });
+    addEventListener('mouseup', () => { drag = false; });
+    addEventListener('mousemove', (e) => {
+      if (!drag) return;
+      camYaw -= (e.clientX - px) * 0.006;
+      camPitch = THREE.MathUtils.clamp(camPitch + (e.clientY - py) * 0.005, 0.04, 1.3);
+      px = e.clientX; py = e.clientY;
+    });
+    canvas.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      camDist = THREE.MathUtils.clamp(camDist + e.deltaY * 0.03, 3, 90);
+    }, { passive: false });
+
+    addEventListener('resize', () => {
+      camera.aspect = innerWidth / innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(innerWidth, innerHeight);
+    });
+
+    const proj = new THREE.Vector3();
+    let last = performance.now();
+    window.__ASSET_GALLERY__ = { loadTab, curTab: () => curTab, tabCount: (t) => groups.get(t)?.cards.length || 0 };
+
+    function frame(now) {
+      requestAnimationFrame(frame);
+      const dt = Math.min(0.05, (now - last) / 1000);
+      last = now;
+      for (const mx of mixers) mx.update(dt);
+      if (benchGroup.visible && benchGroup.userData.gun) benchGroup.userData.gun.rotation.y += dt * 0.4;
+
+      camera.position.set(
+        targetCam.x + Math.sin(camYaw) * camDist * Math.cos(camPitch),
+        targetCam.y + Math.sin(camPitch) * camDist,
+        targetCam.z + Math.cos(camYaw) * camDist * Math.cos(camPitch),
+      );
+      camera.lookAt(targetCam);
+
+      const g = groups.get(curTab);
+      if (g) {
+        for (const c of g.cards) {
+          if (curTab !== 'arcade') c.spin.rotation.y += dt * 0.45;
+          const lblZ = c.holder.position.z + (c.rPad ? c.rPad + 0.15 : 1.25);
+          proj.set(c.holder.position.x, -0.02, lblZ).project(camera);
+          if (proj.z < 1) {
+            c.el.style.left = `${(proj.x * 0.5 + 0.5) * innerWidth}px`;
+            c.el.style.top = `${(-proj.y * 0.5 + 0.5) * innerHeight}px`;
+            c.el.style.display = 'block';
+          } else {
+            c.el.style.display = 'none';
+          }
+        }
+      }
+      renderer.render(scene, camera);
+    }
+    requestAnimationFrame(frame);
+  </script>
+</body>
+</html>

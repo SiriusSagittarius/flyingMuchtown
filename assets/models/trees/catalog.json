@@ -1,0 +1,55 @@
+{
+  "license": "CC0 1.0 Universal (Public Domain) — frei verwendbar, auch kommerziell, ohne Pflicht zur Namensnennung",
+  "trees": [
+    {
+      "code": "C1",
+      "pack": "quaternius-textured",
+      "file": "quaternius-textured/CommonTree_1.glb",
+      "name": "Laubbaum texturiert 1",
+      "kind": "leafy",
+      "tris": 6265,
+      "kb": 603.5,
+      "source": "Quaternius Stylized Nature MegaKit (CC0)"
+    },
+    {
+      "code": "C2",
+      "pack": "quaternius-textured",
+      "file": "quaternius-textured/CommonTree_2.glb",
+      "name": "Laubbaum texturiert 2",
+      "kind": "leafy",
+      "tris": 5648,
+      "kb": 546.4,
+      "source": "Quaternius Stylized Nature MegaKit (CC0)"
+    },
+    {
+      "code": "C3",
+      "pack": "quaternius-textured",
+      "file": "quaternius-textured/CommonTree_3.glb",
+      "name": "Laubbaum texturiert 3",
+      "kind": "leafy",
+      "tris": 3505,
+      "kb": 418.1,
+      "source": "Quaternius Stylized Nature MegaKit (CC0)"
+    },
+    {
+      "code": "C4",
+      "pack": "quaternius-textured",
+      "file": "quaternius-textured/Pine_1.glb",
+      "name": "Tanne texturiert 1",
+      "kind": "conif",
+      "tris": 3947,
+      "kb": 364.8,
+      "source": "Quaternius Stylized Nature MegaKit (CC0)"
+    },
+    {
+      "code": "C5",
+      "pack": "quaternius-textured",
+      "file": "quaternius-textured/Pine_2.glb",
+      "name": "Tanne texturiert 2",
+      "kind": "conif",
+      "tris": 3648,
+      "kb": 349.6,
+      "source": "Quaternius Stylized Nature MegaKit (CC0)"
+    }
+  ]
+}

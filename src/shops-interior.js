@@ -1,0 +1,835 @@
+/**
+ * Begehbare Geschäfte in Much:
+ * - Eingangs-Marker vor den echten Ladenfronten auf der Hauptstraße (aus nrw-level.js).
+ * - Eigene 3D-Innenraum-Szene (interiorScene) je Ladentyp:
+ *   - clothes:  Klamottenladen (Ernsting's family, Renani fashion trends, Strick & Chic) mit 3D-Avatar-Vorschau
+ *   - food:     Döner / Grill / Bäcker (Hazal, Rathaus-Grill, Heimann, Wok Mei) mit rotierendem Dönerspieß
+ *   - pharmacy: Apotheke (Hirsch-Apotheke) für HP & Panzerung
+ *   - billiard: Billardhalle (Billard-Vereinsheim) mit voll spielbarem 3D-Billardtisch
+ *   - vehicles: Fahrschule / Autohaus (Fahrschule Neukirchen) mit Motorrad & Auto auf Podesten
+ */
+import * as THREE from 'three';
+import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
+import { getSharedGLTFLoader } from './gltf-loader.js?v=1';
+import { OUTFIT_CATALOG, VEHICLE_CATALOG } from './profile.js?v=3';
+import { createFlyer } from './flyer.js?v=9';
+import { applyOutfitToFlyer } from './outfit.js?v=3';
+import { buildMotoModel, buildCarModel, buildBikeModel, buildSleighModel } from './vehicles.js?v=3';
+import { createBilliardTable } from './billiard.js';
+
+const DANCER_URL = new URL('../assets/models/gallery/characters/Michelle.glb', import.meta.url).href;
+let dancerTemplatePromise = null;
+
+function loadDancerTemplate(renderer = null) {
+  if (!dancerTemplatePromise) {
+    const loader = getSharedGLTFLoader(renderer);
+    dancerTemplatePromise = loader.loadAsync(DANCER_URL).then((gltf) => {
+      gltf.scene.traverse((o) => {
+        if (!o.isMesh) return;
+        o.frustumCulled = false;
+        o.castShadow = true;
+        o.receiveShadow = true;
+      });
+      return { scene: gltf.scene, animations: gltf.animations || [] };
+    });
+  }
+  return dancerTemplatePromise;
+}
+
+const SHOP_RULES = [
+  { re: /vr-bank|kreissparkasse|sparkasse|volksbank/i, kind: 'bank', icon: '🏦', label: 'Bank & Konto' },
+  { re: /ernsting|renani|strick/i, kind: 'clothes', icon: '👕', label: 'Klamottenladen' },
+  { re: /hazal|rathaus-grill|heimann|wok mei/i, kind: 'food', icon: '🥙', label: 'Essen & Döner' },
+  { re: /apotheke/i, kind: 'pharmacy', icon: '💊', label: 'Apotheke' },
+  { re: /billard/i, kind: 'billiard', icon: '🎱', label: 'Billardhalle' },
+  { re: /fahrschule/i, kind: 'vehicles', icon: '🚗', label: 'Fahrzeughandel' },
+];
+
+const FOOD_MENU = [
+  { id: 'doener', name: '🥙 Döner Kebab', desc: 'Frisch vom Spieß · +50 ❤️ Leben', price: 35, hp: 50, armor: 0 },
+  { id: 'pizza', name: '🍕 Lahmacun / Pizza', desc: 'Knusprig & sättigend · +85 ❤️ Leben', price: 50, hp: 85, armor: 0 },
+  { id: 'ayran', name: '🥤 Ayran / Kaffee', desc: 'Erfrischung · +25 ❤️ Leben', price: 15, hp: 25, armor: 0 },
+];
+
+const PHARMACY_MENU = [
+  { id: 'bandage', name: '🩹 Verbandspäckchen', desc: 'Schnelle Hilfe · +45 ❤️ Leben', price: 30, hp: 45, armor: 0 },
+  { id: 'medkit', name: '💊 Erste-Hilfe-Medizin', desc: 'Stellt Leben voll her · +100 ❤️', price: 55, hp: 100, armor: 0 },
+  { id: 'vest', name: '🛡️ Schutzweste', desc: 'Fängt Aufprallschaden ab · +100 🛡️ Panzerung', price: 75, hp: 0, armor: 100 },
+  { id: 'combo', name: '⚡ Komplett-Kur', desc: 'Volle Energie · +100 ❤️ & +100 🛡️', price: 95, hp: 100, armor: 100 },
+];
+
+function classifyShop(name) {
+  for (const r of SHOP_RULES) if (r.re.test(name || '')) return r;
+  return null;
+}
+
+function makeIconSprite(emoji, bg = '#ffd24a') {
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const g = c.getContext('2d');
+  g.fillStyle = 'rgba(10,16,24,0.88)';
+  g.beginPath(); g.arc(64, 64, 52, 0, Math.PI * 2); g.fill();
+  g.strokeStyle = bg; g.lineWidth = 6; g.stroke();
+  g.font = '58px "Segoe UI Emoji", "Apple Color Emoji", sans-serif';
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillText(emoji, 64, 68);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false });
+  const sp = new THREE.Sprite(mat);
+  sp.scale.set(1.25, 1.25, 1);
+  sp.raycast = () => {};
+  return sp;
+}
+
+function buildNpc(shirtCol = '#2a628f') {
+  const g = new THREE.Group();
+  const skin = new THREE.MeshStandardMaterial({ color: '#e5b899', roughness: 0.7 });
+  const shirt = new THREE.MeshStandardMaterial({ color: shirtCol, roughness: 0.7 });
+  const hair = new THREE.MeshStandardMaterial({ color: '#2b211a', roughness: 0.85 });
+  const torso = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.72, 0.28), shirt);
+  torso.position.y = 1.18;
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.18, 12, 10), skin);
+  head.position.y = 1.72;
+  const cap = new THREE.Mesh(new THREE.SphereGeometry(0.185, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.55), hair);
+  cap.position.y = 1.74;
+  g.add(torso, head, cap);
+  return g;
+}
+
+export function createShopSystem({
+  scene,
+  profile,
+  audio,
+  getFlyerTemplate,
+  onToast,
+  onLeaveToStreet,
+  onProfileApplied,
+  onVehicleSelected,
+  renderer = null,
+}) {
+  const markerGroup = new THREE.Group();
+  markerGroup.name = 'shopEntrances';
+  scene.add(markerGroup);
+
+  const entrances = []; // { shop, kind, icon, label, x, y, z, ring }
+  let active = null;    // { shop, kind, exitPos, exitYaw }
+  let interiorScene = null;
+  let intCamera = new THREE.PerspectiveCamera(72, innerWidth / innerHeight, 0.08, 60);
+  let intPos = new THREE.Vector3(0, 1.65, 2.8);
+  let intYaw = 0;
+  let intPitch = 0;
+  let animObjects = [];
+  let animMixers = [];
+  let previewFlyer = null;
+  let billiard = null;
+  let shopTab = 'suit';
+  let dragging = false;
+  let showShopMarkers = !!profile.showShops;
+
+  const panel = document.getElementById('shopPanel');
+  const bHud = document.getElementById('billiardHud');
+  const bInfo = document.getElementById('billiardInfo');
+  const bPower = document.getElementById('billiardPower');
+  const bPowerVal = document.getElementById('billiardPowerVal');
+
+  // Billard-UI verkabeln
+  bPower?.addEventListener('input', () => {
+    const p = Number(bPower.value) / 100;
+    if (bPowerVal) bPowerVal.textContent = `${bPower.value}%`;
+    billiard?.setPower(p);
+  });
+  document.getElementById('billiardLeftBtn')?.addEventListener('click', () => billiard?.rotateAim(0.16));
+  document.getElementById('billiardRightBtn')?.addEventListener('click', () => billiard?.rotateAim(-0.16));
+  document.getElementById('billiardShootBtn')?.addEventListener('click', () => billiard?.shoot());
+  document.getElementById('billiardLeaveBtn')?.addEventListener('click', () => stopBilliard());
+
+  // Maus-Ziehen zum Umsehen im Laden
+  addEventListener('mousedown', (e) => {
+    if (active && e.target?.id === 'game') dragging = true;
+  });
+  addEventListener('mouseup', () => { dragging = false; });
+  addEventListener('mousemove', (e) => {
+    if (!active || !dragging) return;
+    if (billiard?.playing) {
+      billiard.rotateAim(-e.movementX * 0.005);
+      return;
+    }
+    intYaw -= e.movementX * 0.0032;
+    intPitch = THREE.MathUtils.clamp(intPitch - e.movementY * 0.0032, -0.85, 0.85);
+  });
+
+  function clearMarkers() {
+    while (markerGroup.children.length) {
+      const o = markerGroup.children[0];
+      markerGroup.remove(o);
+      o.traverse((c) => {
+        if (c.geometry) c.geometry.dispose();
+        if (c.material) c.material.dispose();
+      });
+    }
+    entrances.length = 0;
+  }
+
+  /** Setzt leuchtende Eingangs-Marker vor den passenden Geschäften in Much. */
+  function setShops(shops, groundAt) {
+    clearMarkers();
+    if (!Array.isArray(shops)) return;
+    const ringGeo = new THREE.RingGeometry(0.75, 1.05, 24);
+    ringGeo.rotateX(-Math.PI / 2);
+
+    for (const s of shops) {
+      const rule = classifyShop(s.name);
+      if (!rule || !s.center || !s.normal) continue;
+      const x = s.center[0] + s.normal[0] * 2.1;
+      const z = s.center[1] + s.normal[1] * 2.1;
+      const y = groundAt ? groundAt(x, z) : (s.base || 0);
+
+      const mat = new THREE.MeshBasicMaterial({
+        color: rule.kind === 'billiard' ? '#4eff9e' : rule.kind === 'bank' ? '#6ce3ff' : rule.kind === 'pharmacy' ? '#58e0ff' : '#ffd24a',
+        transparent: true,
+        opacity: 0.75,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      });
+      const ring = new THREE.Mesh(ringGeo.clone(), mat);
+      ring.position.set(x, y + 0.08, z);
+      ring.raycast = () => {};
+      const sprite = makeIconSprite(rule.icon, mat.color.getStyle());
+      sprite.position.set(x, y + 2.35, z);
+
+      const isShopItem = rule.kind !== 'billiard' && rule.kind !== 'bank';
+      ring.visible = !isShopItem || showShopMarkers;
+      sprite.visible = !isShopItem || showShopMarkers;
+
+      markerGroup.add(ring, sprite);
+      entrances.push({ shop: s, ...rule, x, y, z, ring, sprite, isShopItem });
+    }
+  }
+
+  function setMarkersVisible(vis) {
+    showShopMarkers = !!vis;
+    for (const e of entrances) {
+      if (e.isShopItem) {
+        e.ring.visible = showShopMarkers;
+        e.sprite.visible = showShopMarkers;
+      }
+    }
+  }
+
+  function nearestEntrance(pos) {
+    let best = null, bd = 7.2;
+    for (const e of entrances) {
+      const d = Math.hypot(pos.x - e.x, pos.z - e.z);
+      const dy = Math.abs(pos.y - (e.y + 1.5));
+      if (d < bd && dy < 7.5) {
+        bd = d;
+        best = e;
+      }
+    }
+    return best;
+  }
+
+  function attachDancerNpc(slot, sc, fallbackCol) {
+    const fallback = buildNpc(fallbackCol);
+    slot.add(fallback);
+    loadDancerTemplate(renderer).then((tpl) => {
+      if (sc.userData.disposed || !tpl?.scene) return;
+      const model = cloneSkinned(tpl.scene);
+      model.traverse((o) => {
+        if (!o.isMesh) return;
+        o.frustumCulled = false;
+        o.castShadow = true;
+        o.receiveShadow = true;
+      });
+      model.updateMatrixWorld(true);
+      const box = new THREE.Box3().setFromObject(model);
+      const size = new THREE.Vector3();
+      box.getSize(size);
+      const scale = 1.68 / Math.max(0.01, size.y);
+      model.scale.multiplyScalar(scale);
+      model.updateMatrixWorld(true);
+      const b2 = new THREE.Box3().setFromObject(model);
+      const ctr = new THREE.Vector3();
+      b2.getCenter(ctr);
+      model.position.x -= ctr.x;
+      model.position.z -= ctr.z;
+      model.position.y -= b2.min.y;
+
+      slot.clear();
+      slot.add(model);
+
+      if (tpl.animations.length) {
+        const mx = new THREE.AnimationMixer(model);
+        const clip = tpl.animations.find((a) => /samba|dance/i.test(a.name))
+          || tpl.animations.find((a) => !/tpose/i.test(a.name))
+          || tpl.animations[0];
+        if (clip) {
+          mx.clipAction(clip).play();
+          mx.update(0.05);
+          animMixers.push(mx);
+        }
+      }
+    }).catch((err) => {
+      console.warn('[shops] Tänzerin konnte nicht geladen werden:', err);
+    });
+  }
+
+  function buildInteriorRoom(kind, shopName) {
+    animObjects = [];
+    animMixers = [];
+    previewFlyer = null;
+    billiard = null;
+
+    const sc = new THREE.Scene();
+    sc.background = new THREE.Color(kind === 'billiard' ? '#1a2420' : '#1b222c');
+    sc.add(new THREE.HemisphereLight('#fff6e8', '#4a4036', 1.45));
+    const roomLight = new THREE.PointLight('#fff4df', kind === 'billiard' ? 2.4 : 2.0, 18, 1.1);
+    roomLight.position.set(0, 3.05, -0.4);
+    sc.add(roomLight);
+    const dir = new THREE.DirectionalLight('#fff2da', 0.95);
+    dir.position.set(2, 3.6, 3);
+    sc.add(dir);
+
+    const W = 11, D = 9, H = 3.8;
+    const floorColors = { clothes: '#c9bba5', food: '#a87d56', pharmacy: '#dce6ec', billiard: '#3a2a20', vehicles: '#303640', bank: '#222e3c' };
+    const wallColors = { clothes: '#f2ede4', food: '#f5e1c3', pharmacy: '#f4f9fb', billiard: '#2f4538', vehicles: '#28313d', bank: '#e7eef4' };
+
+    const floor = new THREE.Mesh(
+      new THREE.PlaneGeometry(W, D),
+      new THREE.MeshStandardMaterial({ color: floorColors[kind] || '#c8c4bc', roughness: 0.75 }),
+    );
+    floor.rotation.x = -Math.PI / 2;
+    floor.receiveShadow = true;
+    sc.add(floor);
+
+    const ceil = new THREE.Mesh(
+      new THREE.PlaneGeometry(W, D),
+      new THREE.MeshStandardMaterial({
+        color: kind === 'billiard' ? '#243029' : '#ebe7df',
+        emissive: kind === 'billiard' ? '#131d17' : '#3a342c',
+        roughness: 0.9,
+      }),
+    );
+    ceil.rotation.x = Math.PI / 2;
+    ceil.position.y = H;
+    sc.add(ceil);
+
+    const wallMat = new THREE.MeshStandardMaterial({ color: wallColors[kind] || '#ece8e0', roughness: 0.85 });
+    const makeWall = (w, h, x, y, z, ry) => {
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), wallMat);
+      m.position.set(x, y, z);
+      m.rotation.y = ry;
+      sc.add(m);
+    };
+    makeWall(W, H, 0, H / 2, -D / 2, 0);
+    makeWall(W, H, 0, H / 2, D / 2, Math.PI);
+    makeWall(D, H, -W / 2, H / 2, 0, Math.PI / 2);
+    makeWall(D, H, W / 2, H / 2, 0, -Math.PI / 2);
+
+    // Ausgangstür hinten (+Z)
+    const door = new THREE.Mesh(
+      new THREE.BoxGeometry(1.5, 2.4, 0.14),
+      new THREE.MeshStandardMaterial({ color: '#3b4d5e', roughness: 0.45 }),
+    );
+    door.position.set(0, 1.2, D / 2 - 0.08);
+    const exitPad = new THREE.Mesh(
+      new THREE.RingGeometry(0.55, 0.75, 20),
+      new THREE.MeshBasicMaterial({ color: '#4eff9e', side: THREE.DoubleSide }),
+    );
+    exitPad.rotation.x = -Math.PI / 2;
+    exitPad.position.set(0, 0.02, D / 2 - 1.0);
+    sc.add(door, exitPad);
+
+    // Tresen (außer in Billardhalle, dort links seitlich)
+    const counterX = kind === 'billiard' ? -3.4 : 0;
+    const counterZ = kind === 'billiard' ? -2.8 : -2.6;
+    const counter = new THREE.Mesh(
+      new THREE.BoxGeometry(kind === 'billiard' ? 2.4 : 4.2, 1.05, 0.85),
+      new THREE.MeshStandardMaterial({ color: kind === 'pharmacy' ? '#eef5f7' : '#5e3c26', roughness: 0.5 }),
+    );
+    counter.position.set(counterX, 0.52, counterZ);
+    sc.add(counter);
+
+    const npcSlot = new THREE.Group();
+    npcSlot.position.set(counterX, 0, counterZ - 0.72);
+    if (kind === 'billiard') npcSlot.rotation.y = 0.55;
+    sc.add(npcSlot);
+    attachDancerNpc(npcSlot, sc, kind === 'pharmacy' ? '#e8f4f8' : kind === 'food' ? '#d93c28' : '#2a628f');
+
+    // Ladenspezifische Einrichtung
+    if (kind === 'food') {
+      // Rotierender Dönerspieß hinter der Theke + Tische
+      const skewer = new THREE.Group();
+      skewer.position.set(-1.3, 1.55, -3.5);
+      const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 1.15, 8), new THREE.MeshStandardMaterial({ color: '#ccc', metalness: 0.8 }));
+      const meat = new THREE.Mesh(new THREE.ConeGeometry(0.28, 0.85, 14), new THREE.MeshStandardMaterial({ color: '#7a4526', roughness: 0.7 }));
+      meat.rotation.x = Math.PI;
+      const grillGlow = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.9, 0.45), new THREE.MeshBasicMaterial({ color: '#ff6020' }));
+      grillGlow.position.set(-0.42, 0, 0);
+      skewer.add(rod, meat);
+      sc.add(skewer, grillGlow);
+      grillGlow.position.set(-1.72, 1.55, -3.5);
+      animObjects.push({ obj: skewer, spinY: 1.6 });
+
+      for (const tx of [-3.4, 3.4]) {
+        const tbl = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.55, 0.06, 16), new THREE.MeshStandardMaterial({ color: '#d8b48a' }));
+        tbl.position.set(tx, 0.75, 0.8);
+        const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.14, 0.75, 10), new THREE.MeshStandardMaterial({ color: '#222' }));
+        leg.position.set(tx, 0.37, 0.8);
+        sc.add(tbl, leg);
+      }
+    } else if (kind === 'pharmacy') {
+      const green = new THREE.MeshBasicMaterial({ color: '#2bd97a' });
+      const cross1 = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.26, 0.08), green);
+      const cross2 = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.9, 0.08), green);
+      cross1.position.set(0, 2.55, -D / 2 + 0.08);
+      cross2.position.set(0, 2.55, -D / 2 + 0.08);
+      sc.add(cross1, cross2);
+      // Medikamenten-Regal
+      const shelf = new THREE.Mesh(new THREE.BoxGeometry(3.8, 2.0, 0.35), new THREE.MeshStandardMaterial({ color: '#dfe8ec' }));
+      shelf.position.set(0, 1.1, -D / 2 + 0.25);
+      sc.add(shelf);
+      const boxCols = ['#2bd97a', '#4fd2ff', '#ff7b7b', '#ffd24a'];
+      for (let i = 0; i < 12; i++) {
+        const box = new THREE.Mesh(
+          new THREE.BoxGeometry(0.22, 0.28, 0.18),
+          new THREE.MeshStandardMaterial({ color: boxCols[i % boxCols.length] }),
+        );
+        box.position.set(-1.5 + (i % 6) * 0.58, 1.05 + Math.floor(i / 6) * 0.55, -D / 2 + 0.45);
+        sc.add(box);
+      }
+    } else if (kind === 'clothes') {
+      // Kleiderständer links & rechts + Live-3D-Avatar auf Podest!
+      const rackMat = new THREE.MeshStandardMaterial({ color: '#bfc6ce', metalness: 0.8, roughness: 0.2 });
+      const shirtCols = ['#e23b2e', '#2b7fff', '#39a85b', '#f3b72f', '#262b33', '#eef3f8'];
+      for (const rx of [-3.4, 3.4]) {
+        const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 2.6, 8), rackMat);
+        bar.rotation.x = Math.PI / 2;
+        bar.position.set(rx, 1.45, 0.4);
+        sc.add(bar);
+        for (let k = 0; k < 4; k++) {
+          const shirt = new THREE.Mesh(
+            new THREE.BoxGeometry(0.14, 0.65, 0.42),
+            new THREE.MeshStandardMaterial({ color: shirtCols[(k + (rx > 0 ? 3 : 0)) % shirtCols.length] }),
+          );
+          shirt.position.set(rx, 1.08, -0.5 + k * 0.6);
+          sc.add(shirt);
+        }
+      }
+      const pod = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.85, 0.95, 0.16, 24),
+        new THREE.MeshStandardMaterial({ color: '#2b3442', roughness: 0.3, metalness: 0.4 }),
+      );
+      pod.position.set(-1.4, 0.08, 0.2);
+      sc.add(pod);
+      const tmpl = getFlyerTemplate?.();
+      if (tmpl) {
+        const f = createFlyer(tmpl, 'soldat');
+        f.g.position.set(-1.4, 0.16, 0.2);
+        f.g.rotation.y = 0.45;
+        applyOutfitToFlyer(f.model, profile.outfit);
+        sc.add(f.g);
+        previewFlyer = f;
+        animObjects.push({ obj: f.g, spinY: 0.65 });
+      }
+    } else if (kind === 'vehicles') {
+      const podMat = new THREE.MeshStandardMaterial({ color: '#1b222c', roughness: 0.35, metalness: 0.5 });
+      const spots = [
+        { x: -3.5, z: 0.7, r: 1.0, model: buildBikeModel({ renderer }), s: 0.9 },
+        { x: -1.35, z: -0.5, r: 1.15, model: buildMotoModel('#e64227'), s: 0.92 },
+        { x: 1.25, z: -0.6, r: 1.75, model: buildCarModel('#d81e18', { renderer }), s: 0.65 },
+        { x: 3.6, z: 0.75, r: 1.45, model: buildSleighModel({ renderer }), s: 0.58 },
+      ];
+      spots.forEach((sp, idx) => {
+        const p = new THREE.Mesh(new THREE.CylinderGeometry(sp.r, sp.r * 1.07, 0.14, 24), podMat);
+        p.position.set(sp.x, 0.07, sp.z);
+        sp.model.root.position.set(sp.x, 0.14, sp.z);
+        sp.model.root.scale.setScalar(sp.s);
+        sc.add(p, sp.model.root);
+        animObjects.push({ obj: sp.model.root, spinY: idx % 2 === 0 ? 0.5 : -0.45 });
+      });
+    } else if (kind === 'bank') {
+      // Bank-Tresen mit Schutzscheibe & Stahltresor hinten
+      const glass = new THREE.Mesh(
+        new THREE.BoxGeometry(4.0, 1.0, 0.06),
+        new THREE.MeshPhysicalMaterial({ color: '#c4e6ff', roughness: 0.1, transparent: true, opacity: 0.45 }),
+      );
+      glass.position.set(0, 1.55, -2.25);
+      const vault = new THREE.Mesh(
+        new THREE.CylinderGeometry(1.15, 1.15, 0.25, 28),
+        new THREE.MeshStandardMaterial({ color: '#7b8794', metalness: 0.85, roughness: 0.28 }),
+      );
+      vault.rotation.x = Math.PI / 2;
+      vault.position.set(3.2, 1.55, -D / 2 + 0.12);
+      const wheel = new THREE.Mesh(
+        new THREE.TorusGeometry(0.42, 0.05, 10, 24),
+        new THREE.MeshStandardMaterial({ color: '#ffd24a', metalness: 0.9, roughness: 0.2 }),
+      );
+      wheel.position.set(3.2, 1.55, -D / 2 + 0.26);
+      sc.add(glass, vault, wheel);
+      animObjects.push({ obj: wheel, spinY: 0 });
+    } else if (kind === 'billiard') {
+      billiard = createBilliardTable(sc, {
+        onPocket: (ball) => {
+          profile.addCoins(30);
+          audio?.pickup?.();
+          onToast?.(`🎱 Kugel #${ball.num} versenkt! +30 🪙`);
+        },
+        onWin: () => {
+          profile.addCoins(100);
+          profile.bumpStat('billiardWins', 1);
+          audio?.pickup?.();
+          onToast?.('🏆 Tisch abgeräumt! +100 🪙 Siegbonus!');
+        },
+        onSound: (evt) => {
+          if (evt === 'pocket') audio?.pickup?.();
+          else if (evt === 'shoot' || evt === 'clack') audio?.play?.('hit_metal', { volume: 0.45, pitch: 1.4 });
+          else if (evt === 'rail') audio?.play?.('hit_metal', { volume: 0.2, pitch: 0.9 });
+        },
+        onHudUpdate: ({ sunk, total, moving, power }) => {
+          if (bInfo) bInfo.textContent = `🎱 Billard · Versenkt: ${sunk}/${total} · +30 🪙/Kugel ${moving ? '(läuft…)' : '(bereit)'}`;
+          if (bPower) bPower.value = String(Math.round(power * 100));
+          if (bPowerVal) bPowerVal.textContent = `${Math.round(power * 100)}%`;
+        },
+      });
+    }
+
+    return sc;
+  }
+
+  function renderPanel() {
+    if (!panel || !active) return;
+    const { shop, kind } = active;
+    const header = `
+      <div class="sp-head">
+        <div>
+          <div class="sp-title">${active.icon} ${shop.name}</div>
+          <div class="sp-sub">🪙 ${profile.coins} Coins · ❤️ ${Math.round(profile.hp)} · 🛡️ ${Math.round(profile.armor)}</div>
+        </div>
+        <button type="button" class="sp-buy" id="spExitBtn">🚪 Raus [F]</button>
+      </div>`;
+
+    let body = '';
+    if (kind === 'food' || kind === 'pharmacy') {
+      const items = kind === 'food' ? FOOD_MENU : PHARMACY_MENU;
+      body = `<div class="sp-list">${items.map((it) => `
+        <div class="sp-item">
+          <div class="sp-item-info">
+            <span class="sp-item-name">${it.name}</span>
+            <span class="sp-item-desc">${it.desc}</span>
+          </div>
+          <button type="button" class="sp-buy" data-consumable="${it.id}">${it.price} 🪙</button>
+        </div>`).join('')}</div>`;
+    } else if (kind === 'clothes') {
+      const cats = [
+        ['suit', 'Anzug'],
+        ['visor', 'Visier'],
+        ['hat', 'Kopf'],
+        ['glasses', 'Brille'],
+        ['cape', 'Umhang'],
+      ];
+      const tabs = `<div class="sp-tabs">${cats.map(([k, lbl]) =>
+        `<button type="button" class="sp-tab${shopTab === k ? ' on' : ''}" data-tab="${k}">${lbl}</button>`).join('')}</div>`;
+      const list = OUTFIT_CATALOG[shopTab] || [];
+      const rows = list.map((it) => {
+        const owned = profile.ownsItem(it.id);
+        const equipped = profile.outfit[shopTab] === it.id;
+        const lbl = equipped ? '✓ Angezogen' : owned ? 'Anziehen' : `${it.price} 🪙`;
+        return `
+          <div class="sp-item">
+            <div class="sp-item-info">
+              <span class="sp-item-name">${it.color ? `<span style="display:inline-block;width:12px;height:12px;border-radius:3px;background:${it.color};border:1px solid #fff;margin-right:6px;vertical-align:middle"></span>` : ''}${it.name}</span>
+              <span class="sp-item-desc">${equipped ? 'Aktiv an deinem Avatar' : owned ? 'Bereits in deinem Schrank' : 'Im Laden kaufen'}</span>
+            </div>
+            <button type="button" class="sp-buy${equipped ? ' eq' : ''}" data-outfit="${shopTab}:${it.id}">${lbl}</button>
+          </div>`;
+      }).join('');
+      body = `${tabs}<div class="sp-list">${rows}</div>`;
+    } else if (kind === 'vehicles') {
+      const rows = VEHICLE_CATALOG.map((v) => {
+        const owned = profile.ownsVehicle(v.id);
+        const eq = profile.activeVehicle === v.id;
+        const lbl = eq ? '✓ Aktiv' : owned ? 'Auswählen' : `${v.price} 🪙`;
+        return `
+          <div class="sp-item">
+            <div class="sp-item-info">
+              <span class="sp-item-name">${v.icon} ${v.name}</span>
+              <span class="sp-item-desc">${v.desc}</span>
+            </div>
+            <button type="button" class="sp-buy${eq ? ' eq' : ''}" data-veh="${v.id}">${lbl}</button>
+          </div>`;
+      }).join('');
+      body = `<div class="sp-list">${rows}</div>`;
+    } else if (kind === 'bank') {
+      const bankTitle = shop.name.includes('Sparkasse') ? 'Kreissparkasse Much' : 'VR-Bank Rhein-Sieg';
+      const curProv = profile.bankProvider;
+      body = `
+        <div class="sp-item" style="background:rgba(30,52,72,0.55);border-color:rgba(108,227,255,0.45)">
+          <div class="sp-item-info">
+            <span class="sp-item-name">🏦 Konto bei: ${curProv === 'sparkasse' ? 'Kreissparkasse' : 'VR-Bank Rhein-Sieg'}</span>
+            <span class="sp-item-desc">Bargeld: <b>${profile.coins} 🪙</b> · Bankkonto (gesichert): <b style="color:#6ce3ff">${profile.bankBalance} 🪙</b></span>
+          </div>
+          <button type="button" class="sp-buy" id="spBankSwitch">${bankTitle.includes('Sparkasse') ? 'Zur Sparkasse wechseln' : 'Zur VR-Bank wechseln'}</button>
+        </div>
+        <div class="sp-list">
+          <div class="sp-item">
+            <div class="sp-item-info"><span class="sp-item-name">💵 Geld einzahlen &amp; sichern</span><span class="sp-item-desc">Schützt verdiente Coins im Bankkonto</span></div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap">
+              <button type="button" class="sp-buy" data-bank="dep:100">+100</button>
+              <button type="button" class="sp-buy" data-bank="dep:500">+500</button>
+              <button type="button" class="sp-buy" data-bank="dep:all">Alles</button>
+            </div>
+          </div>
+          <div class="sp-item">
+            <div class="sp-item-info"><span class="sp-item-name">🏧 Geld abheben</span><span class="sp-item-desc">Als Bargeld mitnehmen zum Einkaufen</span></div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap">
+              <button type="button" class="sp-buy" data-bank="wit:100">100 🪙</button>
+              <button type="button" class="sp-buy" data-bank="wit:500">500 🪙</button>
+              <button type="button" class="sp-buy" data-bank="wit:all">Alles</button>
+            </div>
+          </div>
+        </div>`;
+    } else if (kind === 'billiard') {
+      body = `
+        <div class="sp-item">
+          <div class="sp-item-info">
+            <span class="sp-item-name">🎱 Am Billardtisch spielen</span>
+            <span class="sp-item-desc">Jede versenkte Kugel gibt +30 🪙, Tisch abräumen +100 🪙!</span>
+          </div>
+          <button type="button" class="sp-buy" id="spStartBilliardBtn">Spielen [F]</button>
+        </div>
+        <div style="font-size:12px;color:var(--muted);line-height:1.45">
+          Im Raum kannst du dich mit <b>WASD</b> frei bewegen (Maus ziehen zum Umsehen). Am Tisch startest du jederzeit das Billardspiel!
+        </div>`;
+    }
+
+    panel.innerHTML = `${header}${body}`;
+    panel.style.display = 'flex';
+
+    panel.querySelector('#spExitBtn')?.addEventListener('click', () => exit());
+    panel.querySelector('#spStartBilliardBtn')?.addEventListener('click', () => startBilliard());
+    panel.querySelector('#spBankSwitch')?.addEventListener('click', () => {
+      profile.setBankProvider?.(profile.bankProvider === 'sparkasse' ? 'vrbank' : 'sparkasse');
+      audio?.pickup?.();
+      renderPanel();
+    });
+    panel.querySelectorAll('[data-bank]').forEach((b) => b.addEventListener('click', () => {
+      const [op, raw] = b.dataset.bank.split(':');
+      const val = raw === 'all' ? 'all' : Number(raw);
+      const res = op === 'dep' ? profile.deposit?.(val) : profile.withdraw?.(val);
+      if (!res?.ok) { onToast?.(res?.reason || 'Aktion nicht möglich'); return; }
+      audio?.pickup?.();
+      onProfileApplied?.();
+      onToast?.(op === 'dep' ? `🏦 +${res.amount} 🪙 im Konto gesichert!` : `💵 ${res.amount} 🪙 abgehoben!`);
+      renderPanel();
+    }));
+    panel.querySelectorAll('[data-tab]').forEach((b) => b.addEventListener('click', () => {
+      shopTab = b.dataset.tab;
+      renderPanel();
+    }));
+    panel.querySelectorAll('[data-consumable]').forEach((b) => b.addEventListener('click', () => {
+      const id = b.dataset.consumable;
+      const item = [...FOOD_MENU, ...PHARMACY_MENU].find((x) => x.id === id);
+      if (!item) return;
+      if (!profile.spendCoins(item.price)) {
+        onToast?.(`Nicht genug Coins (fehlen ${item.price - profile.coins} 🪙)`);
+        return;
+      }
+      profile.heal(item.hp, item.armor);
+      audio?.pickup?.();
+      onToast?.(`${item.name} gekauft! ❤️ ${Math.round(profile.hp)} · 🛡️ ${Math.round(profile.armor)}`);
+      onProfileApplied?.();
+      renderPanel();
+    }));
+    panel.querySelectorAll('[data-outfit]').forEach((b) => b.addEventListener('click', () => {
+      const [cat, id] = b.dataset.outfit.split(':');
+      const res = profile.buyOrEquipOutfit(cat, id);
+      if (!res.ok) {
+        onToast?.(res.reason);
+        return;
+      }
+      if (previewFlyer) applyOutfitToFlyer(previewFlyer.model, profile.outfit);
+      onProfileApplied?.();
+      audio?.pickup?.();
+      onToast?.(`👕 ${res.item.name} ausgerüstet!`);
+      renderPanel();
+    }));
+    panel.querySelectorAll('[data-veh]').forEach((b) => b.addEventListener('click', () => {
+      const id = b.dataset.veh;
+      const res = profile.buyVehicle(id);
+      if (!res.ok) {
+        onToast?.(res.reason);
+        return;
+      }
+      audio?.pickup?.();
+      onVehicleSelected?.(id);
+      onToast?.(`Fahrzeug gewählt!`);
+      renderPanel();
+    }));
+  }
+
+  function startBilliard() {
+    if (!billiard || billiard.playing) return;
+    billiard.setPlaying(true);
+    if (panel) panel.style.display = 'none';
+    if (bHud) bHud.style.display = 'flex';
+  }
+
+  function stopBilliard() {
+    if (!billiard || !billiard.playing) return;
+    billiard.setPlaying(false);
+    if (bHud) bHud.style.display = 'none';
+    if (active) renderPanel();
+  }
+
+  function enter(entrance, playerPos, playerYaw) {
+    if (!entrance || active) return;
+    const rule = { kind: entrance.kind, icon: entrance.icon, label: entrance.label };
+    active = {
+      shop: entrance.shop,
+      name: entrance.shop.name,
+      ...rule,
+      exitPos: playerPos.clone(),
+      exitYaw: playerYaw,
+    };
+    interiorScene = buildInteriorRoom(rule.kind, entrance.shop.name);
+    intPos.set(0, 1.65, 2.7);
+    intYaw = 0;
+    intPitch = 0;
+    dragging = false;
+    profile.bumpStat('shopsVisited', 1);
+    document.exitPointerLock?.();
+    renderPanel();
+    audio?.play?.('hit_metal', { volume: 0.35, pitch: 1.1 });
+    onToast?.(`${rule.icon} Willkommen bei ${entrance.shop.name}!`);
+  }
+
+  function exit() {
+    if (!active) return;
+    stopBilliard();
+    if (panel) panel.style.display = 'none';
+    if (bHud) bHud.style.display = 'none';
+    const back = { pos: active.exitPos, yaw: active.exitYaw };
+    if (interiorScene) interiorScene.userData.disposed = true;
+    for (const mx of animMixers) mx.stopAllAction();
+    animMixers = [];
+    active = null;
+    interiorScene = null;
+    previewFlyer = null;
+    billiard = null;
+    dragging = false;
+    onLeaveToStreet?.(back);
+  }
+
+  function update(dt, keys, cameraAspect) {
+    // Außenwelt-Marker animieren
+    const now = performance.now() * 0.003;
+    for (const e of entrances) {
+      e.ring.scale.setScalar(1 + 0.08 * Math.sin(now + e.x));
+    }
+    if (!active || !interiorScene) return;
+
+    intCamera.aspect = cameraAspect;
+    intCamera.updateProjectionMatrix();
+
+    for (const a of animObjects) a.obj.rotation.y += (a.spinY ?? 0.5) * dt;
+    for (const mx of animMixers) mx.update(dt);
+    if (previewFlyer) previewFlyer.animate(dt, 'Hover', 'Hover', { lean: 0, sh: false, mg: false });
+
+    if (billiard) {
+      billiard.update(dt, billiard.playing ? intCamera : null, billiard.playing ? {
+        left: !!(keys['KeyA'] || keys['ArrowLeft']),
+        right: !!(keys['KeyD'] || keys['ArrowRight']),
+        up: !!(keys['KeyW'] || keys['ArrowUp']),
+        down: !!(keys['KeyS'] || keys['ArrowDown']),
+      } : null);
+      if (billiard.playing) return;
+    }
+
+    // Im Laden laufen
+    const spd = 3.8;
+    const turn = (keys['ArrowLeft'] ? 1 : 0) - (keys['ArrowRight'] ? 1 : 0);
+    intYaw += turn * 2.1 * dt;
+    const fwdX = -Math.sin(intYaw), fwdZ = -Math.cos(intYaw);
+    const rgtX = Math.cos(intYaw), rgtZ = -Math.sin(intYaw);
+    let mx = 0, mz = 0;
+    if (keys['KeyW'] || keys['ArrowUp']) { mx += fwdX; mz += fwdZ; }
+    if (keys['KeyS'] || keys['ArrowDown']) { mx -= fwdX; mz -= fwdZ; }
+    if (keys['KeyD']) { mx += rgtX; mz += rgtZ; }
+    if (keys['KeyA']) { mx -= rgtX; mz -= rgtZ; }
+    const len = Math.hypot(mx, mz);
+    if (len > 0) {
+      intPos.x += (mx / len) * spd * dt;
+      intPos.z += (mz / len) * spd * dt;
+    }
+    intPos.x = THREE.MathUtils.clamp(intPos.x, -4.8, 4.8);
+    intPos.z = THREE.MathUtils.clamp(intPos.z, -1.7, 3.6);
+    intCamera.position.copy(intPos);
+    intCamera.rotation.set(intPitch, intYaw, 0, 'YXZ');
+  }
+
+  function handleKey(code) {
+    if (!active) return false;
+    if (billiard?.playing) {
+      if (code === 'Space') { billiard.shoot(); return true; }
+      if (code === 'Escape' || code === 'KeyF') { stopBilliard(); return true; }
+      return false;
+    }
+    if (code === 'KeyF') {
+      // In der Billardhalle nahe am Tisch -> Billard starten, sonst Laden verlassen
+      if (active.kind === 'billiard' && Math.hypot(intPos.x, intPos.z + 0.8) < 2.9 && intPos.z < 1.7) {
+        startBilliard();
+      } else {
+        exit();
+      }
+      return true;
+    }
+    if (code === 'Escape') { exit(); return true; }
+    return false;
+  }
+
+  function getInnerPrompt() {
+    if (!active) return null;
+    if (billiard?.playing) return null;
+    if (active.kind === 'billiard' && Math.hypot(intPos.x, intPos.z + 0.8) < 2.9 && intPos.z < 1.7) {
+      return { text: '🎱 [F] Billard spielen', action: () => startBilliard() };
+    }
+    if (intPos.z > 2.3) {
+      return { text: '🚪 [F] Laden verlassen', action: () => exit() };
+    }
+    return null;
+  }
+
+  return {
+    get active() { return !!active; },
+    get activeShop() { return active; },
+    get interiorScene() { return interiorScene; },
+    get interiorCamera() { return intCamera; },
+    get billiardPlaying() { return !!billiard?.playing; },
+    get entranceCount() { return entrances.length; },
+    get markersVisible() { return showShopMarkers; },
+    setMarkersVisible,
+    getMapPins() {
+      return entrances
+        .filter((e) => !e.isShopItem || showShopMarkers)
+        .map((e) => ({
+          x: e.x,
+          z: e.z,
+          icon: e.icon,
+          label: e.shop.name,
+          color: e.kind === 'bank' ? '#6ce3ff' : e.kind === 'billiard' ? '#4eff9e' : '#ffd24a',
+        }));
+    },
+    setShops,
+    clearMarkers,
+    nearestEntrance,
+    enter,
+    exit,
+    startBilliard,
+    stopBilliard,
+    handleKey,
+    getInnerPrompt,
+    update,
+  };
+}
