@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<base href="../" />
+<meta charset="utf-8" />
+<title>Waffen mit Haenden von der Seite</title>
+</head>
+<body>
+<!-- Nur lokal: alle Waffen im Hueftanschlag von rechts, mit Haenden. Rote Linie = Soll-Lage der
+     Griff-Hinterkante (REFERENZ), gruen = gemessene Griff-Hinterkante, blau = Stuetzhand.
+     ?nur=a,b  Speichert pruef/seite<N>.png (8 Waffen je Blatt). -->
+<div id="log">start…</div>
+<script type="importmap">
+{ "imports": { "three": "./vendor/three/three.module.js",
+               "three/examples/jsm/": "./vendor/three/examples/jsm/",
+               "three/addons/": "./vendor/three/examples/jsm/" } }
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { Arsenal } from './src/arsenal.js?v=20';
+import { REFERENZ } from './src/attachments.js?v=4';
+const logEl = document.getElementById('log');
+const log = (t) => { logEl.textContent += '\n' + t; };
+addEventListener('error', (e) => log('FEHLER: ' + e.message));
+addEventListener('unhandledrejection', (e) => log('FEHLER: ' + (e.reason?.message || e.reason)));
+const q = new URLSearchParams(location.search);
+const PW = 600, PH = 300;
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setSize(PW, PH);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.autoClear = false;
+const camera = new THREE.PerspectiveCamera(75, 16 / 9, 0.05, 500);
+camera.updateMatrixWorld(true);
+const arsenal = new Arsenal({ renderer, camera, audioManager: null });
+await arsenal.init();
+const ids = q.get('nur') ? q.get('nur').split(',') : arsenal.manifest.weapons.filter((e) => !e.versteckt).map((e) => e.id);
+// orthografisch von rechts: Masse direkt ablesbar (1 px = 2 mm)
+const S = 0.002;
+const cam = new THREE.OrthographicCamera(-PW / 2 * S, PW / 2 * S, PH / 2 * S, -PH / 2 * S, 0.01, 10);
+const PRO = 8;
+let blatt = null, g = null, nr = 1;
+const neuesBlatt = () => { blatt = document.createElement('canvas'); blatt.width = PW * 2; blatt.height = PH * PRO / 2; g = blatt.getContext('2d'); g.fillStyle = '#10161f'; g.fillRect(0, 0, blatt.width, blatt.height); };
+const speichern = async () => { const png = await new Promise((r) => blatt.toBlob(r, 'image/png')); await fetch('/__save?path=pruef/seite' + nr + '.png', { method: 'POST', body: png }); nr++; };
+neuesBlatt();
+for (const [i, id] of ids.entries()) {
+  await arsenal.loadWeapon(id);
+  arsenal.equip(id, true);
+  for (let k = 0; k < 120; k++) arsenal.update(1 / 60, {});
+  const s = arsenal.slots.get(id), e = s.entry;
+  const vc = arsenal.vmCtx.viewCamera;
+  vc.updateMatrixWorld(true);
+  e.group.updateMatrixWorld(true);
+  // Kamera rechts neben der Waffe, Blick quer zur Laufachse (Waffen-Raum), Waffe mittig
+  const box = new THREE.Box3().setFromObject(e.group);
+  const mitte = box.getCenter(new THREE.Vector3());
+  const ax = new THREE.Vector3(1, 0, 0).transformDirection(e.group.matrixWorld);
+  const up = new THREE.Vector3(0, 1, 0).transformDirection(e.group.matrixWorld);
+  cam.position.copy(mitte).addScaledVector(ax, 2);
+  cam.up.copy(up);
+  cam.lookAt(mitte);
+  cam.updateMatrixWorld(true);
+  renderer.setClearColor(0x3a4250, 1);
+  renderer.clear(true, true, true);
+  renderer.render(arsenal.vmCtx.viewScene, cam);
+  const x0 = (i % 2) * PW, y0 = Math.floor((i % PRO) / 2) * PH;
+  g.drawImage(renderer.domElement, x0, y0);
+  // Linien an Waffen-z: Punkt im Waffenraum -> Bild
+  const pz = (z, farbe, txt, yo) => {
+    const p = new THREE.Vector3(0, 0, z).applyMatrix4(e.group.matrixWorld).project(cam);
+    const x = x0 + (p.x * 0.5 + 0.5) * PW;
+    g.strokeStyle = farbe; g.lineWidth = 1; g.beginPath(); g.moveTo(x, y0); g.lineTo(x, y0 + PH); g.stroke();
+    g.fillStyle = farbe; g.font = '11px system-ui'; g.fillText(txt, x + 3, y0 + yo);
+  };
+  const n = e.model.nodes;
+  const einhand = s.definition.quelle?.hands === 1;
+  pz(einhand ? REFERENZ.pistole.griffHinten : REFERENZ.gewehr.griffHinten, '#ff5050', 'Soll', 14);
+  if (n.griffHinten !== undefined) pz(n.griffHinten, '#50ff80', 'gemessen', 28);
+  if (n.handZ !== undefined) pz(n.handZ, '#50a0ff', 'Stuetzhand', 42);
+  g.fillStyle = '#e6eef7'; g.font = 'bold 13px system-ui'; g.fillText(id + (s.definition.ausgerichtet === null ? '  (nicht ausgerichtet)' : ''), x0 + 6, y0 + PH - 8);
+  log(id + ' ok');
+  if ((i + 1) % PRO === 0) { await speichern(); neuesBlatt(); }
+}
+if (ids.length % PRO) await speichern();
+log('fertig.');
+</script>
+</body>
+</html>

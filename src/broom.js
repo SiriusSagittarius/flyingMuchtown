@@ -174,6 +174,12 @@ export function createBroom({ camera, help, audio, groundAt, player, onCast, onM
     get spiralFov() { return (mv.on ? moveFov(mv.t / mv.dur) : 0) + (boosting ? 7 * Math.min(1, vel.length() / MAX_SPEED) : 0); },
     /** Läuft gerade ein Manöver? */
     get moving() { return mv.on; },
+    /**
+     * Versatz der Manöver-Bahn gegenüber dem geraden Flug (Weltmeter) oder null.
+     * Die 3rd-Person-Kamera zieht ihn ab, damit sie bei Looping und Spirale ruhig steht
+     * und sich nur die Figur dreht (selfCamPush in main.js).
+     */
+    get moveOff() { return mv.on ? mv.prevOff : null; },
     /** Name des laufenden Manövers ('' ohne). */
     get move() { return mv.on ? mv.move : ''; },
     get boosting() { return boosting; },

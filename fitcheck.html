@@ -1,0 +1,368 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8" />
+<title>Waffen: Lage pruefen und Vorschaubilder erzeugen</title>
+<style>
+  body { margin:0; background:#0d1118; color:#d9e6f2; font:14px/1.5 system-ui,sans-serif; padding:16px 20px; }
+  h1 { font-size:17px; margin:0 0 10px; }
+  #log { font-family:"Courier New",monospace; font-size:12px; color:#8fa3b8; white-space:pre-wrap; margin:10px 0; }
+  img { display:block; margin:6px 0; max-width:100%; background:#111822; }
+</style>
+</head>
+<body>
+<h1>Waffen: Lage pruefen und Vorschaubilder erzeugen</h1>
+<div id="log">start…</div>
+<div id="out"></div>
+
+<script type="importmap">
+{ "imports": { "three": "./vendor/three/three.module.js",
+               "three/examples/jsm/": "./vendor/three/examples/jsm/",
+               "three/addons/": "./vendor/three/examples/jsm/" } }
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
+import { autoFitGlb } from './src/arsenal.js?v=13';
+import { loadWeaponManifest, entryToWeapon } from './src/weapon-manifest.js?v=5';
+import { fitAttachment, messeSitze } from './src/attachments.js?v=2';
+import { WEAPON_DEFS } from './src/weapons/defs.js';
+
+const logEl = document.getElementById('log');
+const log = (t) => { logEl.textContent += '\n' + t; };
+window.__fertig = false;
+window.__fehler = [];
+addEventListener('error', (e) => { window.__fehler.push(String(e.message || e.error)); log('FEHLER: ' + (e.message || e.error)); });
+addEventListener('unhandledrejection', (e) => { window.__fehler.push(String(e.reason?.message || e.reason)); log('FEHLER: ' + (e.reason?.message || e.reason)); });
+
+const draco = new DRACOLoader().setDecoderPath('./vendor/three/examples/jsm/libs/draco/gltf/');
+const loader = new GLTFLoader().setDRACOLoader(draco);
+
+// ---------------------------------------------------------------- Renderer
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.setClearAlpha(0);
+
+function neueSzene() {
+  const scene = new THREE.Scene();
+  // gleiche Lichtstimmung wie das Blickfeld im Spiel (src/weapons/lite.js)
+  for (const [col, int, dir] of [['#ffd9b0', 2.2, [-0.45, 0.75, 0.55]], ['#9ec4ff', 0.55, [0.6, -0.15, 0.5]],
+                                 ['#ffb070', 1.3, [0.2, 0.35, -0.9]], ['#ff9a5c', 0.45, [-0.2, -0.86, 0.47]]]) {
+    const l = new THREE.DirectionalLight(col, int); l.position.fromArray(dir); scene.add(l, l.target);
+  }
+  scene.add(new THREE.HemisphereLight('#8ea0cc', '#3a2c26', 0.55));
+  return scene;
+}
+
+/** Laedt ein Modell und wendet genau die Transformation des Spiels darauf an. */
+async function fit(entry, manifest) {
+  const w = entryToWeapon(manifest, entry, WEAPON_DEFS);
+  const gltf = await loader.loadAsync(w.glb.url);
+  gltf.scene.updateMatrixWorld(true);
+  const boxes = [];
+  gltf.scene.traverse((o) => {
+    if (!o.isMesh) return;
+    const b = o.geometry.boundingBox ?? (o.geometry.computeBoundingBox(), o.geometry.boundingBox);
+    boxes.push(b.clone().applyMatrix4(o.matrixWorld));
+  });
+  if (!boxes.length) throw new Error('kein Mesh');
+  const m4 = autoFitGlb(w, boxes);
+  const grp = new THREE.Group();
+  gltf.scene.traverse((o) => {
+    if (!o.isMesh) return;
+    const geo = o.geometry.clone();
+    geo.applyMatrix4(o.matrixWorld);
+    geo.applyMatrix4(m4);
+    const src = o.material;
+    const mat = new THREE.MeshStandardMaterial({
+      color: src.color ?? 0xffffff, map: src.map ?? null, normalMap: src.normalMap ?? null,
+      roughness: src.roughness ?? 0.8, metalness: src.metalness ?? 0,
+    });
+    grp.add(new THREE.Mesh(geo, mat));
+  });
+  // dieselbe Messung wie im Spiel: Schiene, Handschutz, Flanke aus den Eckpunkten
+  messeSitze(w, grp.children, { kimme: true });
+  const box = new THREE.Box3().setFromObject(grp);
+  return { w, grp, box };
+}
+
+/** Striche: Schussachse -Z durch die Muendung, Punkte an Muendung und Kimme. */
+function marker(w) {
+  const g = new THREE.Group();
+  const mz = w.nodes.muzzle, si = w.nodes.sight;
+  const linie = new THREE.Line(
+    new THREE.BufferGeometry().setFromPoints([
+      new THREE.Vector3(mz[0], mz[1], mz[2] + 1.2), new THREE.Vector3(mz[0], mz[1], mz[2] - 1.6)]),
+    new THREE.LineBasicMaterial({ color: 0x33ff88 }));
+  g.add(linie);
+  for (const [p, col] of [[mz, 0xff3b30], [si, 0x40a9ff]]) {
+    const d = new THREE.Mesh(new THREE.SphereGeometry(0.012, 10, 8), new THREE.MeshBasicMaterial({ color: col }));
+    d.position.fromArray(p); g.add(d);
+  }
+  // Augpunkt (0,0,0) = Kamera des Spielers
+  const eye = new THREE.Mesh(new THREE.SphereGeometry(0.014, 10, 8), new THREE.MeshBasicMaterial({ color: 0xffcc40 }));
+  g.add(eye);
+  return g;
+}
+
+// ------------------------------------------------- Vorschaubild (960 x 320)
+async function vorschau(f) {
+  const PW = 960, PH = 320;
+  renderer.setSize(PW, PH);
+  const scene = neueSzene();
+  const pivot = new THREE.Group();
+  const mid = f.box.getCenter(new THREE.Vector3());
+  f.grp.position.sub(mid);
+  pivot.add(f.grp);
+  pivot.rotation.y = 0.22;      // leicht aus der Seitenansicht
+  pivot.rotation.x = 0.10;
+  scene.add(pivot);
+  const FOV = 28;
+  const cam = new THREE.PerspectiveCamera(FOV, PW / PH, 0.01, 50);
+  // Kamera links der Waffe: der Lauf (-Z) zeigt im Bild nach links, wie bei den alten Bildern
+  cam.up.set(0, 1, 0);
+  // Abstand so, dass die Waffe den Rahmen fuellt (laengste Kante ~ 88 % der Bildbreite)
+  pivot.updateMatrixWorld(true);
+  const bb = new THREE.Box3().setFromObject(pivot);
+  const s2 = bb.getSize(new THREE.Vector3());
+  const breite = Math.max(s2.z, s2.x), hoehe = s2.y;
+  const t = Math.tan((FOV * Math.PI) / 360);
+  const dBreite = breite / 0.88 / (2 * t * (PW / PH));
+  const dHoehe = hoehe / 0.80 / (2 * t);
+  const d = Math.max(dBreite, dHoehe) + breite * 0.5;
+  cam.position.set(-d, 0, 0);
+  cam.lookAt(0, 0, 0);
+  // Aufheller aus Kamerarichtung, sonst versinken die dunklen Modelle im Schwarz
+  const fill = new THREE.DirectionalLight('#ffffff', 1.6);
+  fill.position.set(-1, 0.35, 0.25);
+  scene.add(fill, fill.target);
+  renderer.render(scene, cam);
+  pivot.remove(f.grp);
+  f.grp.position.add(mid);
+  return await new Promise((r) => renderer.domElement.toBlob(r, 'image/webp', 0.92));
+}
+
+// --------------------------------------------- Pruefbild: drei Ansichten
+const PANE = 320, PH2 = 230;
+function ansicht(f, art) {
+  renderer.setSize(PANE, PH2);
+  const scene = neueSzene();
+  scene.add(f.grp);
+  const mk = marker(f.w);
+  scene.add(mk);
+  const box = new THREE.Box3().setFromObject(f.grp);
+  const r = box.getSize(new THREE.Vector3()).length() || 0.5;
+  let cam;
+  if (art === 'fp' && f.nah) {
+    // Nahaufnahme auf den Sitz des Aufsatzes - aus der Gesamtansicht sieht man dort nichts
+    const [px, py, pz] = f.nah.punkt;
+    const d = Math.max(0.12, f.nah.r * 2.6);
+    cam = new THREE.PerspectiveCamera(30, PANE / PH2, 0.005, 50);
+    // von der Seite, auf der der Aufsatz sitzt - sonst schaut die Kamera durch die Waffe
+    cam.position.set(px + (px > 0.004 ? d : -d), py + d * 0.22, pz + d * 0.1);
+    cam.lookAt(px, py, pz);
+  } else if (art === 'fp') {
+    // So sieht der Spieler es: Auge im Ursprung, Blick nach -Z
+    cam = new THREE.PerspectiveCamera(55, PANE / PH2, 0.01, 50);
+    cam.position.set(0, 0, 0.02);
+    cam.lookAt(0, 0, -1);
+  } else if (art === 'seite') {
+    cam = new THREE.PerspectiveCamera(32, PANE / PH2, 0.01, 50);
+    cam.position.set(-r * 2.2, 0.05, -r * 0.3);
+    cam.lookAt(0, 0, -r * 0.3);
+  } else { // oben
+    cam = new THREE.PerspectiveCamera(32, PANE / PH2, 0.01, 50);
+    cam.position.set(0, r * 2.2, -r * 0.3);
+    cam.up.set(0, 0, -1);
+    cam.lookAt(0, 0, -r * 0.3);
+  }
+  renderer.render(scene, cam);
+  scene.remove(f.grp); scene.remove(mk);
+  const c = document.createElement('canvas');
+  c.width = PANE; c.height = PH2;
+  c.getContext('2d').drawImage(renderer.domElement, 0, 0);
+  return c;
+}
+
+const ZEILEN = 5;
+function blattStart() {
+  const c = document.createElement('canvas');
+  c.width = PANE * 3 + 170; c.height = PH2 * ZEILEN;
+  const g = c.getContext('2d');
+  g.fillStyle = '#10161f'; g.fillRect(0, 0, c.width, c.height);
+  return c;
+}
+function zeile(blatt, i, f, extra = []) {
+  const g = blatt.getContext('2d');
+  const y = i * PH2;
+  g.fillStyle = '#e6eef7'; g.font = 'bold 15px system-ui'; g.textBaseline = 'top';
+  g.fillText(f.w.id, 8, y + 10);
+  g.font = '12px system-ui'; g.fillStyle = '#90a4bb';
+  const b = new THREE.Box3().setFromObject(f.grp);
+  const s = b.getSize(new THREE.Vector3());
+  g.fillText(`x ${s.x.toFixed(2)}  y ${s.y.toFixed(2)}  z ${s.z.toFixed(2)}`, 8, y + 32);
+  g.fillText(`Muendung z ${f.w.nodes.muzzle[2].toFixed(3)}`, 8, y + 50);
+  g.fillText(`Kimme y ${f.w.nodes.sight[1].toFixed(3)}`, 8, y + 68);
+  extra.forEach((t, k) => {
+    g.fillStyle = t.startsWith('!') ? '#ff8a7a' : '#90a4bb';
+    g.fillText(t.replace(/^!/, ''), 8, y + 86 + k * 18);
+  });
+  g.fillStyle = '#90a4bb';
+  for (const [k, art] of [['seite', 'seite'], ['oben', 'oben'], ['Ich-Ansicht', 'fp']]) {
+    const idx = ['seite', 'oben', 'fp'].indexOf(art);
+    g.drawImage(ansicht(f, art), 170 + idx * PANE, y);
+    g.fillStyle = '#ffcc40'; g.font = '11px system-ui';
+    g.fillText(k, 176 + idx * PANE, y + PH2 - 18);
+    g.fillStyle = '#90a4bb';
+  }
+  g.strokeStyle = 'rgba(255,255,255,.12)';
+  g.beginPath(); g.moveTo(0, y + PH2 - 0.5); g.lineTo(blatt.width, y + PH2 - 0.5); g.stroke();
+}
+
+async function speichern(pfad, blob) {
+  const r = await fetch('/__save?path=' + encodeURIComponent(pfad), { method: 'POST', body: blob });
+  if (!r.ok) throw new Error('speichern ' + pfad + ': HTTP ' + r.status);
+}
+function blobVon(canvas, typ) {
+  return new Promise((r) => canvas.toBlob(r, typ, 0.92));
+}
+
+(async () => {
+  const m = await loadWeaponManifest();
+  const liste = [...m.weapons, ...m.turrets];
+  log(`${liste.length} Eintraege`);
+  let blatt = blattStart(), zi = 0, bn = 1;
+  const bericht = [];
+  for (const [i, e] of liste.entries()) {
+    try {
+      const f = await fit(e, m);
+      // Pruefzeile
+      zeile(blatt, zi, f);
+      zi++;
+      const b = new THREE.Box3().setFromObject(f.grp);
+      const s = b.getSize(new THREE.Vector3());
+      bericht.push({ id: e.id, label: e.label, klasse: e.class,
+        groesse: [+s.x.toFixed(3), +s.y.toFixed(3), +s.z.toFixed(3)],
+        laengsteAchse: s.z >= s.x && s.z >= s.y ? 'z' : (s.x >= s.y ? 'x' : 'y'),
+        muendung: f.w.nodes.muzzle.map((v) => +v.toFixed(3)),
+        rail: f.w.nodes.rail?.map((v) => +v.toFixed(3)),
+        griff: f.w.nodes.griff?.map((v) => +v.toFixed(3)),
+        unterlauf: f.w.nodes.unterlauf?.map((v) => +v.toFixed(3)),
+        kimme: f.w.nodes.sight.map((v) => +v.toFixed(3)),
+        box: { minZ: +b.min.z.toFixed(3), maxZ: +b.max.z.toFixed(3),
+               minY: +b.min.y.toFixed(3), maxY: +b.max.y.toFixed(3),
+               minX: +b.min.x.toFixed(3), maxX: +b.max.x.toFixed(3) } });
+      // Vorschaubild
+      await speichern('ui/armory/' + e.id + '.webp', await vorschau(f));
+      log(`(${i + 1}/${liste.length}) ${e.label} ok`);
+      if (zi === ZEILEN) { await speichern('pruef/blatt' + bn + '.png', await blobVon(blatt, 'image/png')); bn++; zi = 0; blatt = blattStart(); }
+    } catch (err) {
+      log(`(${i + 1}/${liste.length}) ${e.label} FEHLER: ${err.message}`);
+      bericht.push({ id: e.id, fehler: err.message });
+    }
+  }
+  if (zi) await speichern('pruef/blatt' + bn + '.png', await blobVon(blatt, 'image/png'));
+
+  // ---- Aufsaetze: nur anschauen und ein Bild machen. Sie laufen NICHT durch autoFitGlb,
+  // denn ein Visier hat keinen Lauf; sie werden nur mittig gestellt und auf 20 cm gebracht.
+  const anbau = m.attachments || [];
+  log(`${anbau.length} Aufsaetze`);
+  let ablatt = blattStart(), ai = 0, an = 1;
+  for (const [i, e] of anbau.entries()) {
+    try {
+      const basis = e.pathVon === 'basePath' ? m.basePath : (m.attachmentPath || './assets/models/attachments/');
+      const gltf = await loader.loadAsync(basis + e.file);
+      gltf.scene.updateMatrixWorld(true);
+      const roh = new THREE.Box3().setFromObject(gltf.scene);
+      const mid = roh.getCenter(new THREE.Vector3());
+      const size = roh.getSize(new THREE.Vector3());
+      const lang = Math.max(size.x, size.y, size.z) || 1;
+      const m4 = new THREE.Matrix4()
+        .makeScale(0.2 / lang, 0.2 / lang, 0.2 / lang)
+        .multiply(new THREE.Matrix4().makeTranslation(-mid.x, -mid.y, -mid.z));
+      const grp = new THREE.Group();
+      gltf.scene.traverse((o) => {
+        if (!o.isMesh) return;
+        const geo = o.geometry.clone();
+        geo.applyMatrix4(o.matrixWorld);
+        geo.applyMatrix4(m4);
+        const src = o.material;
+        grp.add(new THREE.Mesh(geo, new THREE.MeshStandardMaterial({
+          color: src.color ?? 0xffffff, map: src.map ?? null,
+          roughness: src.roughness ?? 0.8, metalness: src.metalness ?? 0 })));
+      });
+      const f = { w: { id: e.id, nodes: { muzzle: [0, 0, -0.11], sight: [0, 0.03, 0] } },
+                  grp, box: new THREE.Box3().setFromObject(grp) };
+      zeile(ablatt, ai, f);
+      ai++;
+      await speichern('ui/armory/aufsatz_' + e.id + '.webp', await vorschau(f));
+      log(`(${i + 1}/${anbau.length}) ${e.label} ok`);
+      if (ai === ZEILEN) { await speichern('pruef/aufsatz' + an + '.png', await blobVon(ablatt, 'image/png')); an++; ai = 0; ablatt = blattStart(); }
+    } catch (err) {
+      log(`(${i + 1}/${anbau.length}) ${e.label} FEHLER: ${err.message}`);
+    }
+  }
+  if (ai) await speichern('pruef/aufsatz' + an + '.png', await blobVon(ablatt, 'image/png'));
+
+  // ---- Aufsatz AN der Waffe: das Einzige, was wirklich zeigt, ob der Sitz stimmt.
+  const refId = 'ak47';
+  const refE = m.weapons.find((x) => x.id === refId);
+  const ref = await fit(refE, m);
+  bericht.push({ ref: refId, knoten: {
+    rail: ref.w.nodes.rail, unterlauf: ref.w.nodes.unterlauf,
+    seitenschiene: ref.w.nodes.seitenschiene, muzzle: ref.w.nodes.muzzle } });
+  log(`Steckpunkte ${refId}: rail ${JSON.stringify(ref.w.nodes.rail)} unterlauf ${JSON.stringify(ref.w.nodes.unterlauf)}`);
+  let sblatt = blattStart(), si = 0, sn = 1;
+  for (const [i, e] of anbau.entries()) {
+    try {
+      const basis = e.pathVon === 'basePath' ? m.basePath : (m.attachmentPath || './assets/models/attachments/');
+      const gltf = await loader.loadAsync(basis + e.file);
+      gltf.scene.updateMatrixWorld(true);
+      const boxen = [];
+      gltf.scene.traverse((o) => {
+        if (!o.isMesh) return;
+        const b = o.geometry.boundingBox ?? (o.geometry.computeBoundingBox(), o.geometry.boundingBox);
+        boxen.push(b.clone().applyMatrix4(o.matrixWorld));
+      });
+      const r = fitAttachment(e, boxen, ref.w.nodes);
+      const grp = new THREE.Group();
+      for (const kind of ref.grp.children) grp.add(kind.clone());
+      gltf.scene.traverse((o) => {
+        if (!o.isMesh) return;
+        const geo = o.geometry.clone();
+        geo.applyMatrix4(o.matrixWorld);
+        geo.applyMatrix4(r.m4);
+        const src = o.material;
+        grp.add(new THREE.Mesh(geo, new THREE.MeshStandardMaterial({
+          color: src.color ?? 0xffffff, map: src.map ?? null,
+          roughness: src.roughness ?? 0.8, metalness: src.metalness ?? 0 })));
+      });
+      const nodes = { ...ref.w.nodes, ...(r.nodes.sight ? { sight: r.nodes.sight } : {}),
+                      ...(r.nodes.muzzle ? { muzzle: r.nodes.muzzle } : {}) };
+      const mitte = r.box.getCenter(new THREE.Vector3());
+      const f = { w: { id: refId + ' + ' + e.id, nodes }, grp, box: new THREE.Box3().setFromObject(grp),
+                  nah: { punkt: [mitte.x, mitte.y, mitte.z], r: r.box.getSize(new THREE.Vector3()).length() * 0.5 } };
+      const extra = [`Bauart ${e.type}`];
+      if (r.nodes.ueberLauf !== undefined) {
+        const mm = r.nodes.ueberLauf * 1000;
+        const ok = mm >= 25 && mm <= 55;
+        extra.push(`${ok ? '' : '!'}Visier ${mm.toFixed(0)} mm ueber Lauf${ok ? '' : '  (soll 35-45)'}`);
+      }
+      zeile(sblatt, si, f, extra);
+      si++;
+      log(`(${i + 1}/${anbau.length}) ${refId} + ${e.label} ok`);
+      if (si === ZEILEN) { await speichern('pruef/sitz' + sn + '.png', await blobVon(sblatt, 'image/png')); sn++; si = 0; sblatt = blattStart(); }
+    } catch (err) {
+      log(`(${i + 1}/${anbau.length}) ${refId} + ${e.label} FEHLER: ${err.message}`);
+    }
+  }
+  if (si) await speichern('pruef/sitz' + sn + '.png', await blobVon(sblatt, 'image/png'));
+
+  await speichern('pruef/bericht.json', new Blob([JSON.stringify(bericht, null, 1)], { type: 'application/json' }));
+  log('fertig.');
+  window.__fertig = true;
+})();
+</script>
+</body>
+</html>

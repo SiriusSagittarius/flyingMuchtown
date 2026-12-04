@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<base href="../" />
+<meta charset="utf-8" />
+<title>Arme und Waffe im Anschlag von aussen</title>
+</head>
+<body style="background:#0d1118;color:#ccc">
+<!-- Nur lokal: zeigt Waffe und Arme im Anschlag aus der Ich-Sicht, von der Seite und von oben.
+     ?nur=a,b  ?auf=visier:holo  ?huefte=1 (statt Anschlag). Speichert pruef/arme.png -->
+<div id="log">start…</div>
+<script type="importmap">
+{ "imports": { "three": "./vendor/three/three.module.js",
+               "three/examples/jsm/": "./vendor/three/examples/jsm/",
+               "three/addons/": "./vendor/three/examples/jsm/" } }
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { Arsenal } from './src/arsenal.js?v=20';
+const logEl = document.getElementById('log');
+const log = (t) => { logEl.textContent += '\n' + t; };
+addEventListener('error', (e) => log('FEHLER: ' + e.message));
+addEventListener('unhandledrejection', (e) => log('FEHLER: ' + (e.reason?.message || e.reason)));
+const q = new URLSearchParams(location.search);
+const AUF = q.get('auf') ? Object.fromEntries(q.get('auf').split(',').map((x) => x.split(':'))) : null;
+const PW = q.has('gross') ? 720 : 360, PH = q.has('gross') ? 480 : 240;
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setSize(PW, PH);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.autoClear = false;
+const camera = new THREE.PerspectiveCamera(75, PW / PH, 0.05, 500);
+camera.updateMatrixWorld(true);
+const arsenal = new Arsenal({ renderer, camera, audioManager: null });
+arsenal.setSize?.(PW, PH);
+await arsenal.init();
+const seite = new THREE.PerspectiveCamera(35, PW / PH, 0.01, 20);
+const oben = new THREE.PerspectiveCamera(35, PW / PH, 0.01, 20);
+const ids = q.get('nur').split(',');
+const blatt = document.createElement('canvas');
+blatt.width = 150 + PW * 3; blatt.height = PH * ids.length;
+const g = blatt.getContext('2d');
+g.fillStyle = '#10161f'; g.fillRect(0, 0, blatt.width, blatt.height);
+function zeichne(cam, x, y) {
+  renderer.setClearColor(0x3a4250, 1);
+  renderer.clear(true, true, true);
+  renderer.render(arsenal.vmCtx.viewScene, cam);
+  g.drawImage(renderer.domElement, x, y);
+}
+for (const [i, id] of ids.entries()) {
+  await arsenal.loadWeapon(id);
+  if (AUF) await arsenal.setAufsaetze(id, AUF);
+  arsenal.equip(id, true);
+  for (let k = 0; k < 100; k++) arsenal.update(1 / 60, {});
+  for (let k = 0; k < 60; k++) arsenal.update(1 / 60, { aiming: !q.has('huefte') });
+  const vc = arsenal.vmCtx.viewCamera;
+  vc.updateMatrixWorld(true);
+  // Seiten- und Draufsicht im Kameraraum der Ich-Sicht (Auge = Ursprung, Blick -Z)
+  const inWelt = (x, y, z) => new THREE.Vector3(x, y, z).applyMatrix4(vc.matrixWorld);
+  seite.position.copy(inWelt(1.3, -0.05, -0.25)); seite.up.set(0, 1, 0).applyQuaternion(vc.quaternion); seite.lookAt(inWelt(0, -0.1, -0.25));
+  oben.position.copy(inWelt(0, 1.3, -0.25)); oben.up.set(0, 0, -1).applyQuaternion(vc.quaternion); oben.lookAt(inWelt(0, -0.1, -0.25));
+  seite.updateMatrixWorld(true); oben.updateMatrixWorld(true);
+  const y = i * PH;
+  renderer.setClearColor(0x3a4250, 1); renderer.clear(true, true, true);
+  arsenal.render(renderer);
+  g.drawImage(renderer.domElement, 150, y);
+  zeichne(seite, 150 + PW, y);
+  zeichne(oben, 150 + PW * 2, y);
+  g.fillStyle = '#e6eef7'; g.font = 'bold 13px system-ui'; g.fillText(id, 8, y + 18);
+  g.fillStyle = '#ffcc40'; g.font = '11px system-ui';
+  g.fillText('Ich-Sicht', 156, y + PH - 8); g.fillText('von rechts', 156 + PW, y + PH - 8); g.fillText('von oben', 156 + PW * 2, y + PH - 8);
+  if (AUF) g.fillText(Object.values(arsenal.activeSlot?.wahl || {}).join(', '), 8, y + 36);
+  log(id + ' ok');
+}
+const png = await new Promise((r) => blatt.toBlob(r, 'image/png'));
+await fetch('/__save?path=pruef/arme.png', { method: 'POST', body: png });
+log('fertig.');
+</script>
+</body>
+</html>

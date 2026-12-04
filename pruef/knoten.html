@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<base href="../" />
+<meta charset="utf-8" />
+<title>Knotenpunkte der Waffen</title>
+</head>
+<body>
+<!-- Nur lokal: gibt die Knotenpunkte (Griffe, Visier, Muendung) der Waffen im Blickfeld aus. -->
+<div id="log">start…</div>
+<script type="importmap">
+{ "imports": { "three": "./vendor/three/three.module.js",
+               "three/examples/jsm/": "./vendor/three/examples/jsm/",
+               "three/addons/": "./vendor/three/examples/jsm/" } }
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { Arsenal } from './src/arsenal.js?v=20';
+const logEl = document.getElementById('log');
+const log = (t) => { logEl.textContent += '\n' + t; };
+addEventListener('error', (e) => log('FEHLER: ' + e.message));
+addEventListener('unhandledrejection', (e) => log('FEHLER: ' + (e.reason?.message || e.reason)));
+const renderer = new THREE.WebGLRenderer();
+const camera = new THREE.PerspectiveCamera(75, 1.5, 0.05, 500);
+const arsenal = new Arsenal({ renderer, camera, audioManager: null });
+await arsenal.init();
+const r3 = (a) => Array.isArray(a) ? a.map((v) => +(+v).toFixed(3)) : (a?.isVector3 ? [a.x, a.y, a.z].map((v) => +v.toFixed(3)) : a);
+for (const id of new URLSearchParams(location.search).get('nur').split(',')) {
+  await arsenal.loadWeapon(id);
+  const e = arsenal.vmCtx.entries[id];
+  if (!e) { log(id + ' FEHLT'); continue; }
+  const n = e.model.nodes;
+  const box = new THREE.Box3().setFromObject(e.group);
+  const aus = { id, sight: r3(e.sight), muzzle: r3(e.muzzle), gripR: r3(n.gripR?.pos), gripL: r3(n.gripL?.pos),
+    griffVorn: n.griffVorn, griffHinten: n.griffHinten, bohrung: n.bohrung, rail: r3(n.rail), unterlauf: r3(n.unterlauf),
+    box: { min: r3(box.min), max: r3(box.max) }, haende: arsenal.slots.get(id)?.definition?.quelle?.hands };
+  log('KNOTEN ' + JSON.stringify(aus));
+}
+log('fertig.');
+</script>
+</body>
+</html>

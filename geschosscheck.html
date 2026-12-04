@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8" />
+<title>Geschosse pruefen</title>
+<style>
+  html, body { margin:0; background:#0d1118; color:#d9e6f2; font:14px/1.5 system-ui,sans-serif; overflow:hidden; }
+  #log { position:fixed; left:8px; top:8px; font-family:"Courier New",monospace; font-size:12px; color:#8fa3b8; white-space:pre-wrap; z-index:2; }
+  canvas { position:fixed; inset:0; }
+</style>
+</head>
+<body>
+<div id="log">start…</div>
+<script type="importmap">
+{ "imports": { "three": "./vendor/three/three.module.js",
+               "three/examples/jsm/": "./vendor/three/examples/jsm/",
+               "three/addons/": "./vendor/three/examples/jsm/" } }
+</script>
+<script type="module">
+// Lokales Pruefwerkzeug (wird nicht hochgeladen): feuert jede Waffe auf eine Wand in 18 m und haelt
+// vier Augenblicke fest - Muendung, im Flug, Einschlag, und einen Schuss beim Zielen.
+// Benutzt dieselbe Arsenal-Klasse und dieselben Geschosse wie das Spiel; muendungImBild ist eine
+// woertliche Kopie aus src/main.js.
+import * as THREE from 'three';
+import { Arsenal } from './src/arsenal.js?v=20';
+import { createProjectiles } from './src/projectiles.js?v=1';
+
+const logEl = document.getElementById('log');
+const log = (t) => { logEl.textContent += '\n' + t; };
+window.__fertig = false;
+window.__fehler = [];
+addEventListener('error', (e) => { window.__fehler.push(String(e.message)); log('FEHLER: ' + e.message); });
+addEventListener('unhandledrejection', (e) => { window.__fehler.push(String(e.reason?.message || e.reason)); log('FEHLER: ' + (e.reason?.message || e.reason)); });
+
+const W = innerWidth, H = innerHeight;
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setSize(W, H);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.05;
+renderer.autoClear = false;
+document.body.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color('#5d6b80');
+scene.add(new THREE.HemisphereLight('#cfe0ff', '#4a4038', 1.4));
+const sonne = new THREE.DirectionalLight('#fff1dc', 1.6);
+sonne.position.set(-6, 12, 4);
+scene.add(sonne);
+const boden = new THREE.Mesh(new THREE.PlaneGeometry(80, 80), new THREE.MeshStandardMaterial({ color: '#6f6a62', roughness: 0.95 }));
+boden.rotation.x = -Math.PI / 2;
+scene.add(boden);
+const wand = new THREE.Mesh(new THREE.BoxGeometry(24, 9, 0.5), new THREE.MeshStandardMaterial({ color: '#8d8a84', roughness: 0.9 }));
+wand.position.set(0, 4.5, -18);
+scene.add(wand);
+for (const x of [-5, 5]) {
+  const k = new THREE.Mesh(new THREE.BoxGeometry(1.2, 1.2, 1.2), new THREE.MeshStandardMaterial({ color: '#7a5a3a', roughness: 0.8 }));
+  k.position.set(x, 0.6, -9);
+  scene.add(k);
+}
+const ZIEL_Z = -18 + 0.25;
+
+const camera = new THREE.PerspectiveCamera(75, W / H, 0.05, 500);
+camera.position.set(0, 1.6, 0);
+camera.lookAt(0, 1.6, -1);
+camera.updateMatrixWorld(true);
+scene.add(camera);
+
+const arsenal = new Arsenal({ renderer, camera, audioManager: null });
+arsenal.setSize?.(W, H);
+const projectiles = createProjectiles(scene, camera);
+
+// --- woertlich aus src/main.js ---------------------------------------------------------------
+const GESCHOSS_STANDARD = { type: 'kugel' };
+const _muendung = new THREE.Vector3(), _mzA = new THREE.Vector3(), _mzB = new THREE.Vector3();
+function muendungImBild(out) {
+  const vm = arsenal.vm, vc = arsenal.vmCtx?.viewCamera;
+  if (!vm?.active || !vc) return null;
+  vm.muzzleWorld(_mzA);
+  vc.updateMatrixWorld();
+  const d = _mzA.distanceTo(vc.getWorldPosition(_mzB));
+  _mzA.project(vc);
+  if (!(d > 0.05 && d < 3 && Math.abs(_mzA.x) < 1.5 && Math.abs(_mzA.y) < 1.5)) return null;
+  camera.updateMatrixWorld();
+  camera.getWorldPosition(_mzB);
+  out.set(_mzA.x, _mzA.y, 0.5).unproject(camera).sub(_mzB).normalize();
+  return out.multiplyScalar(d).add(_mzB);
+}
+// ----------------------------------------------------------------------------------------------
+
+let letzterStart = null;
+arsenal.onShotFired = (def) => {
+  const g = def.projectile || GESCHOSS_STANDARD;
+  const from = muendungImBild(_muendung);
+  letzterStart = from ? from.clone() : null;
+  const start = from ? from.clone() : camera.position.clone().add(new THREE.Vector3(0, 0, -0.4));
+  const end = new THREE.Vector3(0, 1.6, ZIEL_Z);
+  projectiles.fire(g.type, start, end, {
+    farbe: g.color, speed: g.speed, groesse: g.size, schrot: g.pellets, streuung: g.spread, treffer: true,
+  });
+};
+
+const DT = 1 / 60;
+let zielen = false;
+function schritte(n) {
+  for (let i = 0; i < n; i++) {
+    arsenal.update(DT, { aiming: zielen });
+    projectiles.update(DT);
+  }
+}
+function bild() {
+  renderer.setClearColor(0x000000, 1);
+  renderer.clear(true, true, true);
+  renderer.render(scene, camera);
+  arsenal.render(renderer);
+  const c = document.createElement('canvas');
+  c.width = CW; c.height = CH;
+  c.getContext('2d').drawImage(renderer.domElement, 0, 0, CW, CH);
+  return c;
+}
+
+const CW = 560, CH = Math.round(560 * H / W), ZEILEN = 4, LBL = 200, SPALTEN = 4;
+function blattNeu() {
+  const c = document.createElement('canvas');
+  c.width = LBL + CW * SPALTEN; c.height = CH * ZEILEN;
+  const g = c.getContext('2d');
+  g.fillStyle = '#10161f'; g.fillRect(0, 0, c.width, c.height);
+  return c;
+}
+async function speichern(pfad, blob) {
+  const r = await fetch('/__save?path=' + encodeURIComponent(pfad), { method: 'POST', body: blob });
+  if (!r.ok) throw new Error('speichern ' + pfad + ': HTTP ' + r.status);
+}
+const png = (c) => new Promise((r) => c.toBlob(r, 'image/png'));
+
+(async () => {
+  await arsenal.init();
+  const nur = new URLSearchParams(location.search).get('nur');
+  let liste = [...arsenal.weaponsOfClass('primary'), ...arsenal.weaponsOfClass('secondary')].filter((w) => !w.melee);
+  const extra = ['stylized_crossbow', 'ak47', 'desert_eagle', 'ak_tripo'];
+  liste = liste.filter((w) => w.projectile && w.projectile.type !== 'bolzen' || extra.includes(w.id));
+  if (nur) liste = liste.filter((w) => nur.split(',').includes(w.id));
+  log(`${liste.length} Waffen`);
+  let blatt = blattNeu(), zi = 0, bn = 1;
+  const bericht = [];
+  for (const [i, w] of liste.entries()) {
+    try {
+      await arsenal.loadWeapon(w.id);
+      arsenal.equip(w.id, true);
+      zielen = false;
+      schritte(110);
+      const g = w.projectile || GESCHOSS_STANDARD;
+      const s = arsenal.activeSlot;
+      // Flugzeit bis zur Wand
+      arsenal._fire(s);
+      const art = { kugel: 320, bolzen: 85, puls: 130, plasma: 70, raygun: 55, laser: 0 }[g.type] ?? 320;
+      const v = g.speed || art;
+      const dist = letzterStart ? letzterStart.distanceTo(new THREE.Vector3(0, 1.6, ZIEL_Z)) : 18;
+      const flug = v > 0 ? dist / v : 0;
+      schritte(2);
+      const b1 = bild();
+      const mitte = Math.max(1, Math.round(flug * 0.45 / DT) - 2);
+      schritte(mitte);
+      const b2 = bild();
+      const rest = Math.max(1, Math.round(flug / DT) - 2 - mitte + 3);
+      schritte(rest);
+      const b3 = bild();
+      schritte(40);
+      // Zielen
+      zielen = true;
+      schritte(45);
+      arsenal._fire(s);
+      schritte(Math.max(2, Math.round(flug * 0.3 / DT)));
+      const b4 = bild();
+      zielen = false;
+      schritte(60);
+
+      const gc = blatt.getContext('2d');
+      const y = zi * CH;
+      [b1, b2, b3, b4].forEach((b, k) => gc.drawImage(b, LBL + k * CW, y));
+      gc.fillStyle = '#e6eef7'; gc.font = 'bold 14px system-ui'; gc.textBaseline = 'top';
+      gc.fillText(w.name, 8, y + 10);
+      gc.font = '12px system-ui'; gc.fillStyle = '#90a4bb';
+      gc.fillText(w.id, 8, y + 30);
+      gc.fillText(`${g.type}  ${g.color || ''}`, 8, y + 48);
+      gc.fillText(`Flug ${flug.toFixed(2)} s`, 8, y + 66);
+      gc.fillText(letzterStart ? 'Start an der Muendung' : 'Start: Bildmitte (keine Muendung)', 8, y + 84);
+      gc.fillStyle = '#ffcc40'; gc.font = '11px system-ui';
+      ['Muendung', 'im Flug', 'Einschlag', 'beim Zielen'].forEach((t, k) => gc.fillText(t, LBL + k * CW + 6, y + CH - 16));
+      gc.strokeStyle = 'rgba(255,255,255,.15)';
+      gc.beginPath(); gc.moveTo(0, y + CH - 0.5); gc.lineTo(blatt.width, y + CH - 0.5); gc.stroke();
+      bericht.push({ id: w.id, art: g.type, flug: +flug.toFixed(3), start: letzterStart?.toArray().map((x) => +x.toFixed(3)) ?? null });
+      zi++;
+      log(`(${i + 1}/${liste.length}) ${w.name} ok`);
+      if (zi === ZEILEN) { await speichern(`pruef/geschoss${bn}.png`, await png(blatt)); bn++; zi = 0; blatt = blattNeu(); }
+    } catch (err) {
+      log(`(${i + 1}/${liste.length}) ${w.name} FEHLER: ${err.message}`);
+      bericht.push({ id: w.id, fehler: err.message });
+    }
+  }
+  if (zi) await speichern(`pruef/geschoss${bn}.png`, await png(blatt));
+  await speichern('pruef/geschoss_bericht.json', new Blob([JSON.stringify(bericht, null, 1)]));
+  log('fertig.');
+  window.__fertig = true;
+})();
+</script>
+</body>
+</html>

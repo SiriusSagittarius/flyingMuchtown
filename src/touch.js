@@ -5,11 +5,10 @@
 // Mittelwert dieser ruhigen Zeit wird die Mitte (nicht der Moment des Antippens, da wackelt das Handy). Liegt das Handy
 // still (z. B. auf dem Tisch) oder ist es sehr weit gekippt, zählt die Neigung nicht.
 //
-// Knöpfe im Gamepad-Layout (wie ein PS4-Controller): links ein digitales Steuerkreuz, rechts △ ○ ✕ □, darüber die
-// Schultertasten L2/L1 und R1/R2, oben Pause, Navi (Karte mit Mitfliegern und Autopilot), Kamera, Ausrichten und
-// Neigung an/aus. Die Belegung wechselt mit dem Modus (setMode: 'fly' Besen, 'foot' zu Fuß, 'drive' Fahrzeug), siehe
-// MAPS. Wischen auf freier Fläche dreht die Sicht (auch ohne Sensor, z. B. wenn der Browser die Neigung nicht
-// freigibt), das Steuerkreuz lenkt ebenfalls ohne Sensor.
+// Bedienung im Gamepad-Stil: links ein Joystick (analog), rechts sechs Tasten als 2x3-Feld (Ansicht, HUD,
+// Zauber/Gatling, Trick, Bremse, Gas/Boost), oben Pause, Navi, Auf-/Absteigen, Ausrichten und Neigung an/aus.
+// Die Belegung wechselt mit dem Modus (setMode: 'fly' Besen, 'foot' zu Fuß, 'drive' Fahrzeug), siehe MAPS.
+// Tricks entstehen aus Joystick-Richtung + Trick-Taste (TRICKS). Wischen auf freier Fläche dreht die Sicht.
 // Browser geben die Neigungssensoren nur über HTTPS frei; iPhones fragen zusätzlich einmal nach Erlaubnis.
 
 const D = Math.PI / 180;
@@ -36,13 +35,13 @@ const dz = (v) => Math.sign(v) * Math.max(0, Math.abs(v) - DEAD);
 const clamp = (v, a) => Math.max(-a, Math.min(a, v));
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));    // Winkel auf -180° … 180°
 
-export function createTouch({ onPause, onNav, onTrick, onMove, onSpit, onAction, onCam, onBroom, onExit } = {}) {
-  // Zustand der gedrückten Knöpfe. Je Modus (Besen, zu Fuß, Fahrzeug) belegt das Steuerkreuz andere Felder,
-  // main.js liest immer dieselben Namen.
-  const st = { thrust: false, brake: false, up: false, down: false,
-    left: false, right: false, fwd: false, back: false, boost: false, hand: false, jump: false };
+export function createTouch({ onPause, onNav, onMove, onSpit, onAction, onCam, onHud, onBroom, onExit } = {}) {
+  // Zustand: Joystick und gedrückte Tasten. Je Modus (Besen, zu Fuß, Fahrzeug) liegt auf denselben Feldern
+  // etwas anderes, main.js liest immer dieselben Namen.
+  const st = { sx: 0, sy: 0,                 // Joystick, -1 … 1 (sy positiv = nach vorne)
+    thrust: false, brake: false, boost: false, fire: false, hand: false, jump: false };
   let mode = 'fly';                      // 'fly' | 'foot' | 'drive'
-  // Neigen ist aus, bis man es selbst einschaltet (Knopf 📱): gelenkt wird mit dem Steuerkreuz. Die Wahl bleibt
+  // Neigen ist aus, bis man es selbst einschaltet (Knopf 📱): gelenkt wird mit dem Joystick. Die Wahl bleibt
   // gespeichert, und ohne Neigen fragt das Spiel den Sensor gar nicht erst an (kein Erlaubnis-Dialog, kein Ausrichten).
   let tiltOn = localStorage.getItem('rod.tilt') === '1', hasTilt = false, roll = 0, tp = 0, roll0 = 0, tp0 = 0;
   let calibrated = false, cal = null, calProg = 0, resting = false, outSince = 0, doneUntil = 0, lastT = 0, lastTh = null;
@@ -142,71 +141,99 @@ export function createTouch({ onPause, onNav, onTrick, onMove, onSpit, onAction,
     if (html && hint.innerHTML !== html) hint.innerHTML = html;
   }
 
-  // ---------- Knöpfe: Layout wie ein Gamepad ----------
-  // Links ein digitales Steuerkreuz, rechts vier Tasten (△ ○ ✕ □), darüber die Schultertasten L1/L2 und R1/R2.
-  // Die Belegung hängt am Modus (setMode): Besen, zu Fuß oder Fahrzeug. Ein Knopf hält entweder ein Feld von st
-  // gedrückt (hold) oder löst beim Antippen etwas aus (tap); „click“ ist für Knöpfe, die ein Fenster öffnen
-  // (sonst landet der Klick, den der Browser nach dem Antippen nachschickt, schon im neuen Fenster).
-  const btns = {};                                     // Name → Knopf, cfg je Modus in b._cfg
-  const OFF = { label: '', hidden: true };
-  /** Belegung je Modus: name → { label, hold, tap, click, hidden } */
+  // ---------- Bedienung: Joystick links, sechs Tasten rechts (2x3) ----------
+  // Der Joystick gibt st.sx / st.sy (-1 … 1, sy positiv = nach vorne). Was er steuert, haengt am Modus:
+  // Besen = drehen und neigen, zu Fuss = laufen, Fahrzeug = lenken und Gas.
+  // Die Trick-Taste schaut nach, wohin der Joystick gerade zeigt, und loest danach das Manoever aus (TRICKS).
+  const btns = {};
+  const DEADZONE = 0.22;            // so weit muss der Daumen aus der Mitte, sonst zaehlt es als Mitte
+  const TRICK_MIN = 0.38;           // ab hier gilt der Joystick bei der Trick-Taste als "gedrueckt in Richtung"
+  const BOOST_HOLD = 0.9;           // s: so lange Gas halten, dann kommt zusaetzlich Boost
+  const TAP_MAX = 0.26;             // s: kuerzer getippt = Zauber statt Dauerfeuer
+  let stickId = null, stickEl = null, knobEl = null, stickR = 60, thrustT0 = 0;
+
+  /** Manoever je Joystick-Richtung, wenn die Trick-Taste gedrueckt wird. */
+  const TRICKS = [
+    // [dx, dy, move, dir, Name]   dy positiv = nach vorne
+    [0, 1, 'looping', 'fwd', 'Looping'],
+    [0, -1, 'looping', 'back', 'Looping rueckwaerts'],
+    [-1, 0, 'roll', 'left', 'Rolle links'],
+    [1, 0, 'roll', 'right', 'Rolle rechts'],
+    [-1, 1, 'spiral', 'left', 'Spirale links'],
+    [1, 1, 'spiral', 'right', 'Spirale rechts'],
+    [-1, -1, 'dance', '', 'Tanzen'],
+    [1, -1, 'liedown', '', 'Schlafen'],
+  ];
+  /** Welches Manoever passt zur aktuellen Joystick-Richtung? Mitte = Winken. */
+  function trickForStick() {
+    const x = st.sx, y = st.sy;
+    if (Math.hypot(x, y) < TRICK_MIN) return ['wave', ''];
+    let best = null, bestD = -2;
+    for (const [dx, dy, move, dir] of TRICKS) {
+      const l = Math.hypot(dx, dy);
+      const d = (x * dx + y * dy) / (l * Math.hypot(x, y));      // Richtungsaehnlichkeit
+      if (d > bestD) { bestD = d; best = [move, dir]; }
+    }
+    return best;
+  }
+
+  /** Belegung der sechs Tasten je Modus. hold = Feld in st, tap = beim Antippen, short = kurzes Antippen. */
   const MAPS = {
     fly: {
-      dup:    { label: '▲', hold: 'up' },
-      ddown:  { label: '▼', hold: 'down' },
-      dleft:  { label: '◀', hold: 'left' },
-      dright: { label: '▶', hold: 'right' },
-      cross:  { label: '✕<small>Schub</small>', hold: 'thrust' },
-      circle: { label: '○<small>Bremse</small>', hold: 'brake' },
-      square: { label: '□<small>Zauber</small>', tap: () => onSpit?.() },
-      tri:    { label: '△<small>Tricks</small>', tap: () => toggleTricks() },
-      l1:     { label: 'L1<small>Rolle ◀</small>', tap: () => onMove?.('roll', 'left') },
-      r1:     { label: 'R1<small>Rolle ▶</small>', tap: () => onMove?.('roll', 'right') },
-      l2:     { label: 'L2<small>Looping</small>', tap: () => onMove?.('looping', 'fwd') },
-      r2:     { label: 'R2<small>Boost</small>', hold: 'boost' },
+      view:  { label: '👁️<small>Ansicht</small>', tap: () => onCam?.() },
+      hud:   { label: '🙈<small>HUD</small>', tap: () => onHud?.() },
+      fire:  { label: '⚡<small>Zauber</small>', hold: 'fire', short: () => onSpit?.() },
+      trick: { label: '✨<small>Trick</small>', tap: () => { const [m, d] = trickForStick(); onMove?.(m, d); } },
+      brake: { label: '○<small>Bremse</small>', hold: 'brake' },
+      gas:   { label: '✕<small>Gas</small>', hold: 'thrust' },
     },
     foot: {
-      dup:    { label: '▲', hold: 'fwd' },
-      ddown:  { label: '▼', hold: 'back' },
-      dleft:  { label: '◀', hold: 'left' },
-      dright: { label: '▶', hold: 'right' },
-      cross:  { label: '✕<small>Springen</small>', hold: 'jump' },
-      circle: { label: '○<small>Ducken</small>', tap: () => onAction?.('crouch') },
-      square: { label: '□<small>Aktion</small>', tap: () => onAction?.('use') },
-      tri:    { label: '△<small>Besen</small>', tap: () => onBroom?.() },
-      l1:     OFF, r1: OFF, l2: OFF,
-      r2:     { label: 'R2<small>Sprint</small>', hold: 'boost' },
+      view:  { label: '👁️<small>Ansicht</small>', tap: () => onCam?.() },
+      hud:   { label: '🙈<small>HUD</small>', tap: () => onHud?.() },
+      fire:  { label: '✋<small>Aktion</small>', tap: () => onAction?.('use') },
+      trick: { label: '🧹<small>Besen</small>', tap: () => onBroom?.() },
+      brake: { label: '○<small>Ducken</small>', tap: () => onAction?.('crouch') },
+      gas:   { label: '✕<small>Springen</small>', hold: 'jump' },
     },
     drive: {
-      dup:    { label: '▲', hold: 'fwd' },            // eigenes Feld: ▲ und ✕ sollen sich nicht gegenseitig loslassen
-      ddown:  { label: '▼', hold: 'back' },
-      dleft:  { label: '◀', hold: 'left' },
-      dright: { label: '▶', hold: 'right' },
-      cross:  { label: '✕<small>Gas</small>', hold: 'thrust' },
-      circle: { label: '○<small>Bremse</small>', hold: 'brake' },
-      square: { label: '□<small>Handbremse</small>', hold: 'hand' },
-      tri:    { label: '△<small>Absteigen</small>', tap: () => onExit?.() },
-      l1:     OFF, r1: OFF, l2: OFF,
-      r2:     { label: 'R2<small>Boost</small>', hold: 'boost' },
+      view:  { label: '👁️<small>Ansicht</small>', tap: () => onCam?.() },
+      hud:   { label: '🙈<small>HUD</small>', tap: () => onHud?.() },
+      fire:  { label: '🅿️<small>Handbremse</small>', hold: 'hand' },
+      trick: { label: '🚶<small>Aussteigen</small>', tap: () => onExit?.() },
+      brake: { label: '○<small>Bremse</small>', hold: 'brake' },
+      gas:   { label: '✕<small>Gas</small>', hold: 'thrust' },
     },
   };
+
   function button(cls, cfg, name) {
     const b = document.createElement('button');
     b.className = 'tc-btn ' + cls; b.type = 'button';
     b._cfg = cfg || {};
+    let downAt = 0, holdTimer = 0;
     const press = (on) => {
       const c = b._cfg;
-      if (c.hold) st[c.hold] = on;
+      clearTimeout(holdTimer);
+      if (c.hold) {
+        // Tasten mit Kurz-Funktion (Zauber) halten erst nach TAP_MAX, sonst feuert ein Antippen mit
+        if (on && c.short) holdTimer = setTimeout(() => { if (b.classList.contains('on')) st[c.hold] = true; }, TAP_MAX * 1000);
+        else st[c.hold] = on;
+      }
+      if (c.hold === 'thrust') thrustT0 = on ? now() : 0;
       b.classList.toggle('on', on);
     };
     b.addEventListener('pointerdown', (e) => {
       e.preventDefault(); e.stopPropagation();
       try { b.setPointerCapture(e.pointerId); } catch { /* Zeiger schon weg */ }
-      press(true); b._cfg.tap?.();
+      downAt = now(); press(true); b._cfg.tap?.();
     });
     b.addEventListener('click', (e) => { e.stopPropagation(); b._cfg.click?.(); });
     for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture'])
-      b.addEventListener(ev, (e) => { e.stopPropagation(); press(false); });
+      b.addEventListener(ev, (e) => {
+        e.stopPropagation();
+        const c = b._cfg, wasOn = b.classList.contains('on');
+        press(false);
+        if (wasOn && c.short && now() - downAt < TAP_MAX) c.short();   // kurz getippt statt gehalten
+      });
     b.addEventListener('contextmenu', (e) => e.preventDefault());
     applyCfg(b, b._cfg);
     if (name) btns[name] = b;
@@ -214,56 +241,77 @@ export function createTouch({ onPause, onNav, onTrick, onMove, onSpit, onAction,
   }
   function applyCfg(b, cfg) {
     b._cfg = cfg || {};
-    if (b.innerHTML !== (b._cfg.label || '')) b.innerHTML = b._cfg.label || '';   // feste Beschriftungen aus diesem Modul
+    if (b.innerHTML !== (b._cfg.label || '')) b.innerHTML = b._cfg.label || '';
     b.style.display = b._cfg.hidden ? 'none' : '';
     b.classList.remove('on');
   }
-  let tricks = null;
-  function toggleTricks() { tricks?.classList.toggle('on'); }
+
+  /** Joystick: Daumen irgendwo auf der Flaeche aufsetzen, der Knopf folgt bis zum Rand. */
+  function buildStick() {
+    stickEl = document.createElement('div');
+    stickEl.className = 'tc-stick';
+    knobEl = document.createElement('div');
+    knobEl.className = 'tc-knob';
+    stickEl.append(knobEl);
+    const setFrom = (e) => {
+      const r = stickEl.getBoundingClientRect();
+      stickR = r.width / 2;
+      let dx = (e.clientX - (r.left + stickR)) / stickR;
+      let dy = -(e.clientY - (r.top + r.height / 2)) / (r.height / 2);
+      const l = Math.hypot(dx, dy);
+      if (l > 1) { dx /= l; dy /= l; }
+      const m = Math.hypot(dx, dy);
+      if (m < DEADZONE) { st.sx = 0; st.sy = 0; }
+      else {
+        const k = (m - DEADZONE) / (1 - DEADZONE) / m;      // Totzone herausrechnen, Richtung behalten
+        st.sx = dx * k; st.sy = dy * k;
+      }
+      knobEl.style.transform = `translate(${dx * stickR * 0.62}px, ${-dy * stickR * 0.62}px)`;
+    };
+    const stop = () => { stickId = null; st.sx = 0; st.sy = 0; knobEl.style.transform = 'translate(0,0)'; stickEl.classList.remove('on'); };
+    stickEl.addEventListener('pointerdown', (e) => {
+      e.preventDefault(); e.stopPropagation();
+      stickId = e.pointerId;
+      try { stickEl.setPointerCapture(e.pointerId); } catch { /* egal */ }
+      stickEl.classList.add('on'); setFrom(e);
+    });
+    stickEl.addEventListener('pointermove', (e) => { if (e.pointerId === stickId) { e.stopPropagation(); setFrom(e); } });
+    for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture'])
+      stickEl.addEventListener(ev, (e) => { if (e.pointerId === stickId) { e.stopPropagation(); stop(); } });
+    stickEl.addEventListener('contextmenu', (e) => e.preventDefault());
+    return stickEl;
+  }
+
   function build() {
     layer = document.createElement('div');
     layer.id = 'touchControls';
     layer.dataset.mode = mode;
     const map = MAPS[mode];
-    // Steuerkreuz links, vier Tasten rechts, Schultertasten darüber
-    const pad = document.createElement('div'); pad.className = 'tc-pad';
-    pad.append(button('tc-d tc-dup', map.dup, 'dup'), button('tc-d tc-ddown', map.ddown, 'ddown'),
-      button('tc-d tc-dleft', map.dleft, 'dleft'), button('tc-d tc-dright', map.dright, 'dright'));
-    const face = document.createElement('div'); face.className = 'tc-face';
-    face.append(button('tc-f tc-tri', map.tri, 'tri'), button('tc-f tc-circle', map.circle, 'circle'),
-      button('tc-f tc-cross', map.cross, 'cross'), button('tc-f tc-square', map.square, 'square'));
-    const sl = document.createElement('div'); sl.className = 'tc-sh tc-shl';
-    sl.append(button('tc-s', map.l2, 'l2'), button('tc-s', map.l1, 'l1'));
-    const sr = document.createElement('div'); sr.className = 'tc-sh tc-shr';
-    sr.append(button('tc-s', map.r1, 'r1'), button('tc-s', map.r2, 'r2'));
-    layer.append(pad, face, sl, sr,
+    const pads = document.createElement('div'); pads.className = 'tc-pads';
+    pads.append(                                        // 2 Spalten x 3 Zeilen, Gas unten rechts unterm Daumen
+      button('tc-p tc-view', map.view, 'view'), button('tc-p tc-hud', map.hud, 'hud'),
+      button('tc-p tc-fire', map.fire, 'fire'), button('tc-p tc-trick', map.trick, 'trick'),
+      button('tc-p tc-brake', map.brake, 'brake'), button('tc-p tc-gas', map.gas, 'gas'),
+    );
+    layer.append(buildStick(), pads,
       button('tc-pause', { label: '⏸', tap: () => onPause?.() }),
       button('tc-nav', { label: '🧭 Navi', click: () => onNav?.() }),
-      button('tc-cam', { label: '👁', tap: () => onCam?.() }, 'cam'),
+      button('tc-mount', { label: '🧹', tap: () => onBroom?.() }, 'mount'),
       button('tc-cal', { label: '⟲<span class="tc-long"> Mitte</span>', tap: () => api.calibrate() }),
     );
-    // Trick-Menü: △ klappt es auf, ein Trick klappt es wieder zu
-    tricks = document.createElement('div');
-    tricks.className = 'tc-trickmenu';
-    for (const [move, dir, label] of [['trick', '', '✨ Trick'], ['spiral', 'left', '🌀 Spirale ◀'], ['spiral', 'right', '🌀 Spirale ▶'],
-      ['wave', '', '👋 Winken'], ['handstand', '', '🤸 Handstand'], ['liedown', '', '😎 Hinlegen'], ['dance', '', '💃 Tanzen']])
-      tricks.append(button('tc-trick', { label, tap: () => { tricks.classList.remove('on'); onTrick?.(move, dir); } }));
-    // Absteigen gehört mit ins Menü: auf dem Handy gibt es sonst keinen Weg vom Besen herunter (am PC die Taste B)
-    tricks.append(button('tc-trick', { label: '🧹 Absteigen', tap: () => { tricks.classList.remove('on'); onBroom?.(); } }));
-    layer.append(tricks);
     tiltBtn = button('tc-tilt', { label: '', tap: () => {
       tiltOn = !tiltOn;
       localStorage.setItem('rod.tilt', tiltOn ? '1' : '0');
       syncTilt();
-      if (tiltOn) startTilt();                     // Antippen ist die Nutzergeste, die iPhones für den Sensor brauchen
+      if (tiltOn) startTilt();                     // Antippen ist die Nutzergeste, die iPhones fuer den Sensor brauchen
     } });
     layer.append(tiltBtn);
     hint = document.createElement('div');
     hint.className = 'tc-hint';
     layer.append(hint);
-    if (btns.cam) btns.cam.style.display = mode === 'fly' ? '' : 'none';
+    syncMode();
     syncTilt(); syncHint();
-    // Wischen auf der freien Fläche: Sicht drehen
+    // Wischen auf der freien Flaeche: Sicht drehen
     let last = null;
     layer.addEventListener('pointerdown', (e) => { if (e.target === layer) { last = { id: e.pointerId, x: e.clientX, y: e.clientY }; try { layer.setPointerCapture(e.pointerId); } catch { /* egal */ } } });
     layer.addEventListener('pointermove', (e) => {
@@ -273,18 +321,31 @@ export function createTouch({ onPause, onNav, onTrick, onMove, onSpit, onAction,
     for (const ev of ['pointerup', 'pointercancel']) layer.addEventListener(ev, (e) => { if (last && e.pointerId === last.id) last = null; });
     document.body.appendChild(layer);
   }
+  /** Beschriftungen und Sichtbarkeit an den Modus anpassen. */
+  function syncMode() {
+    if (!layer) return;
+    layer.dataset.mode = mode;
+    for (const name in MAPS[mode]) if (btns[name]) applyCfg(btns[name], MAPS[mode][name]);
+    if (btns.mount) btns.mount.style.display = mode === 'fly' ? '' : 'none';   // absteigen nur auf dem Besen
+  }
   function syncTilt() {
     if (tiltBtn) applyCfg(tiltBtn, { ...tiltBtn._cfg, label: '📱<span class="tc-long"> Neigen:</span> ' + (tiltOn ? 'AN' : 'AUS') });
     syncHint();
   }
-  /** Alle gehaltenen Knöpfe loslassen (Moduswechsel, Ein- und Ausblenden). */
+  /** Alle gehaltenen Knoepfe loslassen (Moduswechsel, Ein- und Ausblenden). */
   function release() {
-    for (const k in st) st[k] = false;
-    for (const b of layer ? layer.querySelectorAll('.tc-btn.on') : []) b.classList.remove('on');
+    for (const k in st) st[k] = typeof st[k] === 'number' ? 0 : false;
+    thrustT0 = 0; stickId = null;
+    if (knobEl) knobEl.style.transform = 'translate(0,0)';
+    for (const b of layer ? layer.querySelectorAll('.tc-btn.on, .tc-stick.on') : []) b.classList.remove('on');
   }
 
   const api = {
-    get state() { return st; },
+    get state() {
+      // Gas laenger als BOOST_HOLD gehalten: zusaetzlich Boost (eine Taste fuer beides)
+      st.boost = st.thrust && thrustT0 > 0 && now() - thrustT0 > BOOST_HOLD;
+      return st;
+    },
     get tiltActive() { return tiltOn && hasTilt; },
 
     /**
@@ -315,11 +376,7 @@ export function createTouch({ onPause, onNav, onTrick, onMove, onSpit, onAction,
       if (!MAPS[m] || m === mode) return;
       mode = m;
       release();
-      if (!layer) return;
-      layer.dataset.mode = mode;
-      tricks?.classList.remove('on');
-      for (const name in MAPS[mode]) if (btns[name]) applyCfg(btns[name], MAPS[mode][name]);
-      if (btns.cam) btns.cam.style.display = mode === 'fly' ? '' : 'none';
+      syncMode();
     },
     get mode() { return mode; },
 
@@ -330,6 +387,7 @@ export function createTouch({ onPause, onNav, onTrick, onMove, onSpit, onAction,
     consume(dt) {
       const out = { yawDelta: -dragX * DRAG, pitchDelta: -dragY * DRAG, pitchTarget: null };
       dragX = dragY = 0;
+
       // Neigung zählt nur ausgerichtet und nicht zu weit gekippt. Liegt das Handy still: nicht drehen, geradeaus schauen.
       if (tiltOn && hasTilt && calibrated && !cal && !outSince) {
         if (resting) out.pitchTarget = 0;

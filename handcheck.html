@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8" />
+<title>Waffen in der Hand pruefen</title>
+<style>
+  body { margin:0; background:#0d1118; color:#d9e6f2; font:14px/1.5 system-ui,sans-serif; padding:16px 20px; }
+  #log { font-family:"Courier New",monospace; font-size:12px; color:#8fa3b8; white-space:pre-wrap; }
+</style>
+</head>
+<body>
+<div id="log">start…</div>
+<script type="importmap">
+{ "imports": { "three": "./vendor/three/three.module.js",
+               "three/examples/jsm/": "./vendor/three/examples/jsm/",
+               "three/addons/": "./vendor/three/examples/jsm/" } }
+</script>
+<script type="module">
+// Rendert jede Waffe genau so, wie das Spiel sie zeigt: dieselbe Arsenal-Klasse, dieselben
+// Haende, dieselben Animationen. Drei Bilder je Waffe: Hueftanschlag, Zielen, Nachladen.
+// Beim Zielen ist die Bildmitte eingezeichnet - dorthin geht der Schuss. Sitzt die Kimme
+// nicht auf dem Kreuz, stimmt die Visierlinie nicht.
+import * as THREE from 'three';
+import { Arsenal } from './src/arsenal.js?v=20';
+import { messeSitze } from './src/attachments.js?v=4';
+// ?auf=visier:holo,muendung:schalldaempfer  steckt diese Aufsaetze an jede Waffe (soweit sie passen)
+const AUF = (() => {
+  const a = new URLSearchParams(location.search).get('auf');
+  return a ? Object.fromEntries(a.split(',').map((x) => x.split(':'))) : null;
+})();
+const NAME = AUF ? 'handauf' : 'hand';
+
+const logEl = document.getElementById('log');
+const log = (t) => { logEl.textContent += '\n' + t; };
+window.__fertig = false;
+window.__fehler = [];
+addEventListener('error', (e) => { window.__fehler.push(String(e.message)); log('FEHLER: ' + e.message); });
+addEventListener('unhandledrejection', (e) => { window.__fehler.push(String(e.reason?.message || e.reason)); log('FEHLER: ' + (e.reason?.message || e.reason)); });
+
+const PW = 400, PH = 260;
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setSize(PW, PH);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.autoClear = false;
+const camera = new THREE.PerspectiveCamera(75, PW / PH, 0.05, 500);
+camera.position.set(0, 0, 0);
+camera.lookAt(0, 0, -1);
+camera.updateMatrixWorld(true);
+
+const arsenal = new Arsenal({ renderer, camera, audioManager: null });
+arsenal.setSize?.(PW, PH);
+
+const DT = 1 / 60;
+function schritte(n, opts) {
+  for (let i = 0; i < n; i++) arsenal.update(DT, opts);
+}
+function bild(kreuz) {
+  renderer.setClearColor(0x3a4250, 1);
+  renderer.clear(true, true, true);
+  arsenal.render(renderer);
+  const c = document.createElement('canvas');
+  c.width = PW; c.height = PH;
+  const g = c.getContext('2d');
+  g.drawImage(renderer.domElement, 0, 0);
+  if (kreuz) {
+    g.strokeStyle = '#33ff88'; g.lineWidth = 1;
+    g.beginPath();
+    g.moveTo(PW / 2 - 14, PH / 2 + 0.5); g.lineTo(PW / 2 + 14, PH / 2 + 0.5);
+    g.moveTo(PW / 2 + 0.5, PH / 2 - 14); g.lineTo(PW / 2 + 0.5, PH / 2 + 14);
+    g.stroke();
+  }
+  return c;
+}
+
+const ZEILEN = 5, LBL = 190;
+function blattNeu() {
+  const c = document.createElement('canvas');
+  c.width = LBL + PW * 3; c.height = PH * ZEILEN;
+  const g = c.getContext('2d');
+  g.fillStyle = '#10161f'; g.fillRect(0, 0, c.width, c.height);
+  return c;
+}
+async function speichern(pfad, blob) {
+  const r = await fetch('/__save?path=' + encodeURIComponent(pfad), { method: 'POST', body: blob });
+  if (!r.ok) throw new Error('speichern ' + pfad + ': HTTP ' + r.status);
+}
+const png = (c) => new Promise((r) => c.toBlob(r, 'image/png'));
+
+(async () => {
+  await arsenal.init();
+  // Referenzen mit demselben Massstab messen wie die Manifest-Waffen
+  if (new URLSearchParams(location.search).has('ref')) {
+    const refs = {};
+    for (const id of ['ak_tripo', 'pistol_meshy']) {
+      await arsenal.loadWeapon(id);
+      const e = arsenal.vmCtx.entries[id];
+      const w = { nodes: structuredClone(e.model.nodes) };
+      messeSitze(w, e.model.body.meshes, { kimme: false, einhand: id === 'pistol_meshy' });
+      refs[id] = { griffVorn: [w.nodes.griffVorn], griffHinten: [w.nodes.griffHinten], bohrung: [w.nodes.bohrung],
+                   magazinZ: [w.nodes.magazinZ ?? null], rail: w.nodes.rail, unterlauf: w.nodes.unterlauf,
+                   muzzle: w.nodes.muzzle, sight: e.model.nodes.sight,
+                   gripR: e.model.nodes.gripR?.pos, gripL: e.model.nodes.gripL?.pos };
+    }
+    log('REF ' + JSON.stringify(refs));
+    window.__fertig = true;
+    return;
+  }
+  const nur = new URLSearchParams(location.search).get('nur');
+  let liste = [...arsenal.weaponsOfClass('primary'), ...arsenal.weaponsOfClass('secondary')]
+    .filter((w) => !w.melee);
+  if (nur) liste = liste.filter((w) => nur.split(',').includes(w.id));
+  log(`${liste.length} Waffen`);
+  let blatt = blattNeu(), zi = 0, bn = 1;
+  const bericht = [];
+  for (const [i, w] of liste.entries()) {
+    try {
+      await arsenal.loadWeapon(w.id);
+      if (AUF) await arsenal.setAufsaetze(w.id, AUF);
+      arsenal.equip(w.id, true);
+      schritte(100, {});                               // Ziehen abwarten
+      const huefte = bild(false);
+      schritte(50, { aiming: true });                  // Anschlag
+      const ziel = bild(true);
+      // Wo liegt die Kimme beim Zielen? Weltpunkt der Kimme in Bildkoordinaten
+      let kimmePx = null;
+      const vm = arsenal.vm, s = arsenal.activeSlot;
+      const e = s?.entry;
+      if (vm && e?.sight && e.group) {
+        const p = e.sight.clone();
+        e.group.updateMatrixWorld(true);
+        p.applyMatrix4(e.group.matrixWorld);
+        p.project(arsenal.vmCtx.viewCamera);
+        kimmePx = [Math.round((p.x * 0.5 + 0.5) * PW - PW / 2), Math.round((-p.y * 0.5 + 0.5) * PH - PH / 2)];
+      }
+      schritte(30, {});                                // aus dem Anschlag
+      arsenal.reload();
+      const dauer = vm?.clip?.duration ?? 2;
+      schritte(Math.round(dauer * 0.42 * 60), {});
+      const laden = bild(false);
+      schritte(Math.round(dauer * 0.7 * 60), {});
+
+      const g = blatt.getContext('2d');
+      const y = zi * PH;
+      g.drawImage(huefte, LBL, y); g.drawImage(ziel, LBL + PW, y); g.drawImage(laden, LBL + 2 * PW, y);
+      g.fillStyle = '#e6eef7'; g.font = 'bold 14px system-ui'; g.textBaseline = 'top';
+      g.fillText(w.name, 8, y + 10);
+      g.font = '12px system-ui'; g.fillStyle = '#90a4bb';
+      g.fillText(w.id, 8, y + 30);
+      if (AUF) { g.fillStyle = '#ffcc40'; g.fillText(Object.values(arsenal.activeSlot?.wahl || {}).join(', ') || 'ohne Aufsatz', 8, y + 70); g.fillStyle = '#90a4bb'; }
+      if (kimmePx) {
+        const off = Math.hypot(kimmePx[0], kimmePx[1]);
+        g.fillStyle = off <= 6 ? '#7dff9a' : '#ff8a7a';
+        g.fillText(`Kimme ${kimmePx[0]}/${kimmePx[1]} px neben Mitte`, 8, y + 50);
+      }
+      g.fillStyle = '#ffcc40'; g.font = '11px system-ui';
+      for (const [k, t] of ['Huefte', 'Zielen', 'Nachladen'].entries()) g.fillText(t, LBL + k * PW + 6, y + PH - 16);
+      g.strokeStyle = 'rgba(255,255,255,.15)';
+      g.beginPath(); g.moveTo(0, y + PH - 0.5); g.lineTo(blatt.width, y + PH - 0.5); g.stroke();
+      bericht.push({ id: w.id, kimmePx });
+      zi++;
+      log(`(${i + 1}/${liste.length}) ${w.name} ok`);
+      if (zi === ZEILEN) { await speichern(`pruef/${NAME}${bn}.png`, await png(blatt)); bn++; zi = 0; blatt = blattNeu(); }
+    } catch (err) {
+      log(`(${i + 1}/${liste.length}) ${w.name} FEHLER: ${err.message}`);
+      bericht.push({ id: w.id, fehler: err.message });
+    }
+  }
+  if (zi) await speichern(`pruef/${NAME}${bn}.png`, await png(blatt));
+  await speichern(`pruef/${NAME}_bericht.json`, new Blob([JSON.stringify(bericht, null, 1)]));
+  log('fertig.');
+  window.__fertig = true;
+})();
+</script>
+</body>
+</html>

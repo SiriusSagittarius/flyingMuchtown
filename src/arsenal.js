@@ -4,6 +4,7 @@
 // ist dieselbe wie beim früheren Arsenal, damit main.js kaum angepasst werden musste.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
 import { createViewmodel } from './weapons/lite.js?v=4';
 import { WEAPON_DEFS, buildRecoilPattern } from './weapons/defs.js';
 import { Rng } from './weapons/rng.js';
@@ -15,6 +16,19 @@ import { buildAssault2 } from './weapons/models/assault2.js';
 import { buildBullpup } from './weapons/models/bullpup.js';
 import { buildKnife } from './weapons/models/knife.js';
 import { buildGrenade } from './weapons/models/grenade.js';
+import { loadWeaponManifest, modelUrl, manifestWeapons } from './weapon-manifest.js?v=8';
+import { ARTEN as GESCHOSS_ARTEN } from './projectiles.js?v=1';
+import { messeSitze, obenImKorridor, untenBei, REFERENZ, fitAttachment, ladeAufsatz, wirkungVon, PLAETZE, passendeAufsaetze } from './attachments.js?v=4';
+
+/** Liest einen gespeicherten Wert aus dem Browser; kaputt oder gesperrt gibt den Ersatz. */
+function ladeGespeichert(key, ersatz) {
+  try {
+    const v = JSON.parse(localStorage.getItem(key) || 'null');
+    return v && typeof v === 'object' ? v : ersatz;
+  } catch {
+    return ersatz;
+  }
+}
 
 const R = WEAPON_DEFS.rifle;
 const S = WEAPON_DEFS.smg;
@@ -27,7 +41,10 @@ const P = WEAPON_DEFS.pistol;
 // dieselben Handhaltungen, verschoben um den Abstand ihrer Griff-Oberkante bzw. ihres Handschutzes.
 const RIFLE_GRIP_TOP = [0, 0.035, 0.0];   // vordere Oberkante des Pistolengriffs im Grundgewehr
 const RIFLE_HG = { axisY: 0.075, r: 0.0271 };
-const RIFLE_HAND_Z = -0.235;              // handZ in rifle.js: wo die Knöchel der linken Hand den Handschutz kreuzen
+const RIFLE_HAND_Z = -0.235;
+// Griff der Taiga-47 (prepare von ak_tripo). Ausgerichtete Manifest-Gewehre liegen genau dort.
+const TAIGA_GRIP_TOP = [0, 0.026, -0.002];
+const TAIGA_HAND_Z = -0.255;              // handZ in rifle.js: wo die Knöchel der linken Hand den Handschutz kreuzen
 
 function fitGrips(model, ref, { gripTop, handZ }) {
   const n = model.nodes;
@@ -92,12 +109,185 @@ function attachGlass(model) {
  * skalieren, verschieben (Ursprung vorne am Griff). Ein benanntes Teil kann das Magazin werden; es wird um
  * seinen Sitz (magSeat) gebaut, damit die Nachlade-Animation es herausnehmen kann.
  */
+/**
+ * Schaetzt Lage, Groesse und Knotenpunkte eines nicht eingemessenen Modells aus seiner
+ * Bounding Box: laengste Kante wird der Lauf und zeigt nach -Z, das Modell wird auf
+ * `targetLen` skaliert und so verschoben, dass der Griff etwa im Ursprung sitzt.
+ *
+ * Das ist eine Schaetzung, keine Einmessung. Ob eine Waffe richtig herum in der Hand liegt,
+ * kann nur das Auge entscheiden - dafuer gibt es "fit" im Manifest (rotY, flipZ, scale, offset).
+ */
+export function autoFitGlb(w, boxes) {
+  const g = w.glb;
+  const box = new THREE.Box3();
+  for (const b of boxes) box.union(b);
+  const size = box.getSize(new THREE.Vector3());
+  const mid = box.getCenter(new THREE.Vector3());
+
+  // Laengste Kante nach -Z drehen (Y bleibt oben, wenn moeglich)
+  const pre = new THREE.Matrix4();
+  if (size.x >= size.y && size.x >= size.z) pre.makeRotationY(Math.PI / 2);        // X -> Z
+  else if (size.y > size.x && size.y >= size.z) pre.makeRotationX(Math.PI / 2);    // Y -> Z
+  const longest = Math.max(size.x, size.y, size.z) || 1;
+
+  const f = g.fit || {};
+  const scale = (g.targetLen / longest) * (f.scale ?? 1);
+  const m4 = new THREE.Matrix4()
+    .multiply(new THREE.Matrix4().makeScale(scale, scale, scale))
+    .multiply(new THREE.Matrix4().makeTranslation(-mid.x, -mid.y, -mid.z).premultiply(pre));
+  // Die Box weiss nicht, wo vorne ist. Bei den Meshy-Exporten zeigte der Lauf durchweg nach
+  // hinten (Sven, 02.12.2026: "alle Waffen sind um 180 falsch rum"), deshalb ist Drehen der
+  // Normalfall. Im Manifest "fit": { "flipZ": false } fuer eine Waffe, die schon stimmt.
+  if (f.flipZ ?? true) m4.premultiply(new THREE.Matrix4().makeRotationY(Math.PI));
+  if (f.rotX) m4.premultiply(new THREE.Matrix4().makeRotationX(f.rotX));
+  if (f.rotY) m4.premultiply(new THREE.Matrix4().makeRotationY(f.rotY));
+  if (f.rotZ) m4.premultiply(new THREE.Matrix4().makeRotationZ(f.rotZ));
+
+  // Modell liegt jetzt mittig um den Ursprung; Griff nach hinten/unten schieben wie bei
+  // den eingemessenen Waffen (Muendung vorne, Griffoberkante knapp unter der Blickachse).
+  const L = g.targetLen;
+  const off = f.offset || [0, -0.035, -0.30 * L];
+  m4.premultiply(new THREE.Matrix4().makeTranslation(off[0], off[1], off[2]));
+
+  // Knotenpunkte aus der Box nach der Transformation
+  const fitted = new THREE.Box3();
+  for (const b of boxes) fitted.union(b.clone().applyMatrix4(m4));
+  const zF = fitted.min.z, zB = fitted.max.z, len = Math.max(0.05, zB - zF);
+  const cy = (fitted.min.y + fitted.max.y) / 2;
+  const chamberZ = zF + 0.52 * len;
+  // Die Muendung muss VOR der Geometrie liegen (vorne ist -Z), sonst steckt das
+  // Muendungsfeuer im Lauf und man sieht nichts davon.
+  // Die Kimme gehoert auf die Laufachse, nicht auf die Oberkante der Box: nur dann
+  // deckt sich die Visierlinie beim Zielen mit der Schussrichtung.
+  const sightY = cy + 0.012;
+  const sightZ = zF + 0.55 * len;
+  w.nodes = {
+    muzzle: [0, cy, zF - 0.02],
+    chamber: [0, cy, chamberZ],
+    eject: [0.014, cy + 0.018, chamberZ], ejectDir: [0.85, 0.45, 0.25],
+    sight: [0, sightY, sightZ],
+    ironSight: [0, sightY, sightZ],
+    sightAxis: [0, 0, -1],
+    magSeat: { pos: [0, fitted.min.y + 0.012, zF + 0.6 * len], rot: [0, 0, 0] },
+    magDrop: [0.01, -0.35, 0.02],
+  };
+  if (g.twoHand) {
+    w.nodes.handguard = { axis: [0, cy, 0], dir: [0, 0, 1], r: 0.03, z0: zF + 0.26 * len, z1: zF + 0.46 * len };
+  }
+  // Gemessene Knoten aus dem Manifest ("fit": { "nodes": … }) schlagen die Schaetzung.
+  // Sie stammen aus den Eckpunkten des Modells, nicht aus der Bounding Box, und sind
+  // der Grund, warum Muendungsfeuer und Visierlinie ueberhaupt am richtigen Fleck sitzen.
+  const fn = f.nodes;
+  if (fn) {
+    if (fn.muzzle) w.nodes.muzzle = fn.muzzle.slice();
+    if (fn.sight) {
+      w.nodes.sight = fn.sight.slice();
+      w.nodes.ironSight = fn.sight.slice();
+    }
+    if (fn.chamber) w.nodes.chamber = fn.chamber.slice();
+    if (fn.magSeat) w.nodes.magSeat = { pos: fn.magSeat.slice(), rot: [0, 0, 0] };
+  }
+  return m4;
+}
+
+// Die Waffenmodelle sind mit Draco gepackt (aus 1 Mio. Eckpunkten und 4K-Texturen werden so
+// aus 80 MB ein paar hundert KB). Ohne diesen Entpacker laedt keine davon.
+let _gltfLoader = null;
+function gltfLoader() {
+  if (_gltfLoader) return _gltfLoader;
+  const draco = new DRACOLoader();
+  draco.setDecoderPath('./vendor/three/examples/jsm/libs/draco/gltf/');
+  _gltfLoader = new GLTFLoader().setDRACOLoader(draco);
+  return _gltfLoader;
+}
+
+/**
+ * Richtet eine automatisch eingepasste Waffe an ihrer Referenz aus (Taiga-47 fuer Gewehre,
+ * Vintage 9 fuer Pistolen) und setzt Kimme, Griff und Stuetzhand.
+ *
+ * Warum: die Haende und Animationen sind auf diese beiden von Hand eingemessenen Waffen
+ * abgestimmt. Bis 04.12.2026 bekamen alle Manifest-Waffen einen festen Griffpunkt und eine
+ * Kimme auf halber Boxhoehe - Sven: "alle liegen irgendwie falsch in den Haenden, keine hat
+ * beim Anvisieren gepasst". Jetzt wird die Waffe so verschoben, dass Griff-Hinterkante und
+ * Laufachse auf denen der Referenz liegen, und die Kimme so gesetzt, dass das Auge beim
+ * Zielen frei ueber die Waffe schaut.
+ */
+function richteAus(w, body) {
+  const g = w.glb;
+  const einhand = !g.twoHand;
+  const ref = einhand ? REFERENZ.pistole : REFERENZ.gewehr;
+  messeSitze(w, body, { einhand });
+  const n = w.nodes;
+  // Manifest "fit": { "griffHinten": 0.69 } = Hinterkante des Pistolengriffs als Anteil der
+  // Waffenlaenge von der Muendung aus. Fuer Waffen, bei denen die Messung den Griff nicht findet:
+  // Bullpup (Magazin hinter dem Griff), ohne Schaft (Griff am Heck), Retro-Blaster.
+  const fg = g.fit?.griffHinten;
+  let griffHinten = n.griffHinten, bohrungJetzt = n.bohrung;
+  if (typeof fg === 'number') {
+    let zA = Infinity, zB = -Infinity;
+    for (const b of body) {
+      const bb = b.geometry.boundingBox ?? (b.geometry.computeBoundingBox(), b.geometry.boundingBox);
+      zA = Math.min(zA, bb.min.z); zB = Math.max(zB, bb.max.z);
+    }
+    griffHinten = zA + fg * (zB - zA);
+    bohrungJetzt = n.muzzle[1];
+  }
+  if (griffHinten !== undefined && bohrungJetzt !== undefined) {
+    const d = [0, ref.bohrung - bohrungJetzt, ref.griffHinten - griffHinten];
+    for (const b of body) b.geometry.translate(d[0], d[1], d[2]);
+    const pts = [n.chamber, n.eject, n.magSeat?.pos];
+    for (const p of pts) if (p) { p[0] += d[0]; p[1] += d[1]; p[2] += d[2]; }
+    for (const b of body) b.geometry.computeBoundingBox();
+    messeSitze(w, body, { einhand });          // alle Punkte frisch im neuen Rahmen
+    if (typeof fg === 'number') n.bohrung = n.muzzle[1];   // sonst stuende die alte Hoehe drin
+    w.ausgerichtet = d;
+  } else {
+    w.ausgerichtet = null;                     // kein Griff gefunden: bleibt wie autoFit es legt
+  }
+  const bohrung = n.bohrung ?? n.muzzle[1];
+
+  // Kimme: Abstand zum Griff wie bei der Referenz; Hoehe so, dass das Auge ueber die Waffe
+  // schaut. Geprueft wird der Streifen vom Korn bis hinter die Wange.
+  const kz = ref.kimmeZ;
+  const korridorHinten = einhand ? kz + 0.08 : kz + (ref.eyeRelief ?? 0.2) * 0.75;
+  const frei = obenImKorridor(body, kz - 0.04, korridorHinten);
+  let ky = bohrung + ref.kimmeUeberLauf;
+  if (Number.isFinite(frei)) ky = Math.max(ky, frei + (einhand ? 0.004 : 0.006));
+  // Keine Obergrenze: bei klobigen Blastern ragt das Gehaeuse hoch ueber den Lauf. Ein Deckel
+  // auf 10 cm liess das Auge dort im Gehaeuse stecken (graue Wand beim Zielen, 04.12.2026).
+  n.sight = [0, ky, kz];
+  n.ironSight = n.sight.slice();
+  w.kimmeUeberLauf = ky - bohrung;
+
+  // Stuetzhand: an der Stelle der Referenz, auf der echten Unterkante der Waffe
+  if (!einhand) {
+    const hz = ref.handZ;
+    const unten = untenBei(body, hz);
+    const r = unten !== null ? THREE.MathUtils.clamp(bohrung - unten, 0.018, 0.065) : 0.03;
+    n.handguard = { axis: [0, bohrung, 0], dir: [0, 0, 1], r, z0: hz + 0.02, z1: hz - 0.16 };
+    n.handZ = hz;
+  }
+}
+
 async function loadGlbModel(w) {
   const g = w.glb;
-  const gltf = await new GLTFLoader().loadAsync(g.url);
-  const m4 = new THREE.Matrix4().makeRotationY(g.rotY)
-    .premultiply(new THREE.Matrix4().makeScale(g.scale, g.scale, g.scale))
-    .premultiply(new THREE.Matrix4().makeTranslation(g.offset[0], g.offset[1], g.offset[2]));
+  const gltf = await gltfLoader().loadAsync(g.url);
+  let m4;
+  if (g.autoFit) {
+    const boxes = [];
+    gltf.scene.updateMatrixWorld(true);
+    gltf.scene.traverse((o) => {
+      if (!o.isMesh) return;
+      const b = o.geometry.boundingBox ?? (o.geometry.computeBoundingBox(), o.geometry.boundingBox);
+      boxes.push(b.clone().applyMatrix4(o.matrixWorld));
+    });
+    if (!boxes.length) throw new Error('Modell enthaelt kein Mesh');
+    m4 = autoFitGlb(w, boxes);
+  } else {
+    m4 = new THREE.Matrix4().makeRotationY(g.rotY)
+      .premultiply(new THREE.Matrix4().makeScale(g.scale, g.scale, g.scale))
+      .premultiply(new THREE.Matrix4().makeTranslation(g.offset[0], g.offset[1], g.offset[2]));
+  }
   const body = [];
   const mag = [];
   gltf.scene.updateMatrixWorld(true);
@@ -122,6 +312,8 @@ async function loadGlbModel(w) {
       body.push({ geometry: geo, material: mat });
     }
   });
+  // Eine von Hand eingemessene Kimme aus dem Manifest bleibt unangetastet.
+  if (g.autoFit) richteAus(w, body);
   return {
     id: w.id,
     label: w.name,
@@ -224,6 +416,13 @@ const CATALOG = [
   }),
 ];
 
+// Munition der Grundwaffen (Waffenkammer). Die Manifest-Waffen bringen ihre aus weapons.json mit.
+const MUNITION_GRUNDWAFFEN = {
+  rifle: '5,56 × 45 mm', assault2: '7,62 × 39 mm', bullpup: '5,56 × 45 mm', sniper: '7,62 × 51 mm',
+  smg: '9 × 19 mm', ak_tripo: '7,62 × 39 mm', pistol: '5,7 × 28 mm', pistol_meshy: '9 × 19 mm',
+};
+for (const w of CATALOG) w.ammo ??= MUNITION_GRUNDWAFFEN[w.id] ?? null;
+
 /* -------------------------------------------------------------------------- */
 /*  Effekte                                                                   */
 /* -------------------------------------------------------------------------- */
@@ -261,13 +460,57 @@ function flashTexture() {
   return flashTex;
 }
 
-/** Mündungsfeuer: Stern von hinten gesehen plus zwei Flammenflächen entlang des Laufs. */
-function makeMuzzleFlash(entry, scale) {
+let energieTex = null;
+/**
+ * Muendungsleuchten der Energiewaffen: weiss gemalt, die Farbe kommt vom Material. Ein Plasmawerfer
+ * mit orangem Pulverblitz sieht aus wie ein Gewehr mit Plastikgehaeuse.
+ */
+function energieTextur() {
+  if (energieTex) return energieTex;
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const g = c.getContext('2d');
+  const grd = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+  grd.addColorStop(0, 'rgba(255,255,255,1)');
+  grd.addColorStop(0.15, 'rgba(255,255,255,0.9)');
+  grd.addColorStop(0.4, 'rgba(255,255,255,0.3)');
+  grd.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = grd;
+  g.fillRect(0, 0, 128, 128);
+  // vier feine Entladungsstrahlen statt der fuenf Pulverflammen
+  g.globalCompositeOperation = 'lighter';
+  for (let i = 0; i < 4; i++) {
+    g.save();
+    g.translate(64, 64);
+    g.rotate((i / 4) * Math.PI * 2 + Math.PI / 4);
+    const sg = g.createLinearGradient(0, 0, 60, 0);
+    sg.addColorStop(0, 'rgba(255,255,255,0.85)');
+    sg.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = sg;
+    g.beginPath();
+    g.moveTo(0, -2.5);
+    g.lineTo(60, 0);
+    g.lineTo(0, 2.5);
+    g.fill();
+    g.restore();
+  }
+  energieTex = new THREE.CanvasTexture(c);
+  energieTex.colorSpace = THREE.SRGBColorSpace;
+  return energieTex;
+}
+
+/**
+ * Mündungsfeuer: Stern von hinten gesehen plus zwei Flammenflächen entlang des Laufs.
+ * farbe: Energiewaffe - weisses Leuchten in dieser Farbe statt des Pulverblitzes.
+ */
+function makeMuzzleFlash(entry, scale, farbe = null) {
   const mat = new THREE.MeshBasicMaterial({
-    map: flashTexture(), transparent: true, blending: THREE.AdditiveBlending,
+    map: farbe ? energieTextur() : flashTexture(), color: farbe ?? '#ffffff',
+    transparent: true, blending: THREE.AdditiveBlending,
     depthWrite: false, side: THREE.DoubleSide, fog: false, toneMapped: false,
   });
   const group = new THREE.Group();
+  group.name = 'muendungsfeuer';
   const star = new THREE.Mesh(new THREE.PlaneGeometry(0.11, 0.11), mat);
   const flameH = new THREE.Mesh(new THREE.PlaneGeometry(0.06, 0.15), mat);
   flameH.rotation.x = Math.PI / 2;
@@ -282,7 +525,7 @@ function makeMuzzleFlash(entry, scale) {
   group.position.copy(entry.muzzle);
   group.visible = false;
   entry.group.add(group);
-  return { group, star, t: 0, scale };
+  return { group, star, t: 0, scale, farbe };
 }
 
 /** Zielfernrohr-Bild: schwarz mit klarem Kreis, Fadenkreuz mit dicken Außenbalken und Mil-Punkten. */
@@ -343,6 +586,8 @@ const lerp = (a, b, t) => a + (b - a) * t;
 const _e = new THREE.Euler();
 const _q = new THREE.Quaternion();
 const _v = new THREE.Vector3();
+// So lange muss der Spieler stillhalten, bis er die Waffe von selbst betrachtet (Sekunden).
+const IDLE_INSPECT_AFTER = 7;
 const SHOULDER_R = new THREE.Vector3(0.205, -0.2, 0.06);   // rechte Schulter im Kamera-Raum (wie viewmodel.js)
 
 /* -------------------------------------------------------------------------- */
@@ -367,6 +612,9 @@ export class Arsenal {
     this.meleeT = 0;
     this.meleeDur = 0.42;
     this.meleeKind = 'bash';
+    // Gewaehlte Aufsaetze je Waffe { waffenId: { visier: 'red_dot', ... } }, im Browser gespeichert
+    this.aufsatzWahl = ladeGespeichert('fm.aufsaetze', {});
+    this.scopeOverlayUrl = '';
   }
 
   weaponsOfClass(cls) {
@@ -382,10 +630,37 @@ export class Arsenal {
     if (this.ready || this.loading) return;
     this.loading = true;
     try {
+      // Manifest zuerst: es liefert die Modellpfade der eingemessenen Waffen und
+      // haengt alle Waffen aus assets/models/weapons/weapons.json an den Katalog an.
+      const manifest = await loadWeaponManifest();
+      this.manifest = manifest;
+      for (const w of CATALOG) {
+        if (!w.glb) continue;
+        const url = modelUrl(manifest, w.id);
+        if (url) w.glb.url = url;
+      }
+      for (const w of manifestWeapons(manifest, WEAPON_DEFS)) {
+        if (CATALOG.some((x) => x.id === w.id)) continue;
+        // Handhaltung: zweihaendig wie die Gewehre (linke Hand an den Handschutz),
+        // einhaendig die Pistolengriffe der P-19.
+        w.prepare = w.glb.twoHand
+          ? (m, ref) => fitGrips(m, ref, {
+            // Gemessen am Modell (siehe messeSitze); nur wenn die Waffe gar keinen
+            // abgesetzten Griff hat, bleibt der Wert des Grundgewehrs stehen.
+            gripTop: TAIGA_GRIP_TOP,
+            handZ: m.nodes.handZ ?? TAIGA_HAND_Z,
+          })
+          : (m) => { m.nodes.gripR = PISTOL_GRIP_R; m.nodes.gripL = PISTOL_GRIP_L; };
+        if (!w.glb.twoHand) w.lhandPose = 'cup';
+        CATALOG.push(w);
+      }
+
       const ref = buildRifle();
+      this.ref = ref;
       const list = [];
       for (const w of CATALOG) {
         let model;
+        if (w.deferred) continue;   // wird erst beim Ausruesten geladen (loadWeapon)
         if (w.glb) {
           // GLB-Waffen sind optional: fehlt die Datei (z. B. frischer Klon), läuft das Spiel ohne sie
           try { model = await loadGlbModel(w); } catch (err) {
@@ -403,21 +678,14 @@ export class Arsenal {
       this.vm = this.vmCtx.vm;
       this.vm.onClipEvent = (name, clip) => this._onClipEvent(name, clip);
       for (const w of CATALOG) {
-        if (w.unavailable) continue;
-        const def = this.vmCtx.defs[w.id];
-        const entry = this.vmCtx.entries[w.id];
-        const state = {
-          mag: w.magazineSize, reserve: w.reserveAmmo, cooldown: 0, shots: 0, latch: false,
-          reloading: false, reloadEnd: 0, autoT: 0,
-          pattern: w.melee ? null : buildRecoilPattern(def, Rng),
-        };
-        const flash = w.melee ? null : makeMuzzleFlash(entry, w.flashScale ?? 1);
-        this.slots.set(w.id, { definition: w, def, entry, state, flash });
+        if (w.unavailable || w.deferred) continue;
+        this._registerSlot(w, this.vmCtx.defs[w.id], this.vmCtx.entries[w.id]);
       }
       // Lichtblitz beim Schuss: Licht bleibt immer in der Szene (Stärke 0), damit kein Shader neu übersetzt wird
       this.flashLight = new THREE.PointLight('#ffb35c', 0, 1.6, 2);
       this.vmCtx.viewScene.add(this.flashLight);
       makeScopeOverlay().then((url) => {
+        this.scopeOverlayUrl = url;
         for (const w of CATALOG) if (w.scope) w.scope.overlay = url;
       });
       this.equip(this.loadout.primary, true);
@@ -429,9 +697,153 @@ export class Arsenal {
     }
   }
 
-  /** Alle Waffen werden beim Start gebaut; bleibt für die Waffenkammer und Test-Skripte erhalten. */
+  /** Legt den Spielzustand (Magazin, Rueckstossmuster, Muendungsfeuer) einer Waffe an. */
+  _registerSlot(w, def, entry) {
+    const state = {
+      mag: w.magazineSize, reserve: w.reserveAmmo, cooldown: 0, shots: 0, latch: false,
+      reloading: false, reloadEnd: 0, autoT: 0,
+      pattern: w.melee ? null : buildRecoilPattern(def, Rng),
+    };
+    const p = w.projectile;
+    const energie = p && p.type !== 'kugel' && p.type !== 'bolzen';
+    const farbe = energie ? (p.color ?? GESCHOSS_ARTEN[p.type]?.farbe ?? '#9fe8ff') : null;
+    const flash = w.melee || p?.type === 'bolzen' ? null : makeMuzzleFlash(entry, w.flashScale ?? 1, farbe);
+    const slot = { definition: w, def, entry, state, flash };
+    this.slots.set(w.id, slot);
+    return slot;
+  }
+
+  /**
+   * Die Grundwaffen stehen nach init() bereit. Waffen aus dem Manifest sind als `deferred`
+   * markiert und werden hier beim ersten Ausruesten geladen - sonst wuerde der Spielstart
+   * auf alle Modelldateien warten.
+   */
   async loadWeapon(id) {
-    return this.slots.get(id) ?? null;
+    const have = this.slots.get(id);
+    if (have) return have;
+    const w = this.findWeapon(id);
+    if (!w || !w.deferred || w.unavailable || !this.vm) return null;
+    if (this._loadingIds?.has(id)) return null;
+    (this._loadingIds ??= new Set()).add(id);
+    try {
+      const model = await loadGlbModel(w);
+      w.prepare?.(model, this.ref);
+      const def = { ...w.def };
+      def.cycleTime = 60 / def.rpm;
+      const entry = this.vm.addWeapon(model, def);
+      this.vmCtx.defs[w.id] = def;
+      this.vmCtx.entries[w.id] = entry;
+      const slot = this._registerSlot(w, def, entry);
+      if (this.aufsatzWahl[id]) {
+        await this._montiere(slot, this.aufsatzWahl[id])
+          .catch((err) => console.warn(`[arsenal] Aufsaetze fuer ${w.name}:`, err?.message ?? err));
+      }
+      return slot;
+    } catch (err) {
+      console.warn(`[arsenal] ${w.name} nicht geladen (${w.glb?.url}):`, err?.message ?? err);
+      w.unavailable = true;
+      return null;
+    } finally {
+      this._loadingIds.delete(id);
+    }
+  }
+
+  /** Gewaehlte Aufsaetze einer Waffe als { platz: id }; leer, wenn keine. */
+  aufsaetzeVon(id) {
+    return { ...(this.aufsatzWahl[id] || {}) };
+  }
+
+  /**
+   * Steckt Aufsaetze an eine Waffe und merkt sich die Wahl im Browser.
+   * wahl: { visier, muendung, unterlauf, seite } mit Aufsatz-ids; fehlt ein Platz, bleibt er leer.
+   * Die Teile haengen am Waffenmodell des Blickfelds - die Waffenkammer zeigt eine Kopie davon,
+   * deshalb sitzt ein Aufsatz im Menue und im Spiel an derselben Stelle.
+   */
+  async setAufsaetze(id, wahl) {
+    // Nur, was an diese Waffe passt: ein alter Speicherstand koennte z. B. ein Rotpunktvisier fuer
+    // ein Gewehr mit angegossenem Zielfernrohr enthalten - das wuerde hineingesteckt.
+    const passt = passendeAufsaetze(this.findWeapon(id)?.quelle);
+    const sauber = {};
+    for (const p of PLAETZE) if (wahl?.[p.id] && passt[p.id]?.includes(wahl[p.id])) sauber[p.id] = wahl[p.id];
+    if (Object.keys(sauber).length) this.aufsatzWahl[id] = sauber;
+    else delete this.aufsatzWahl[id];
+    try { localStorage.setItem('fm.aufsaetze', JSON.stringify(this.aufsatzWahl)); } catch { /* privater Modus */ }
+    const slot = this.slots.get(id) ?? await this.loadWeapon(id);
+    if (!slot) return false;
+    await this._montiere(slot, sauber);
+    return true;
+  }
+
+  async _montiere(slot, wahl) {
+    const w = slot.definition;
+    const entry = slot.entry;
+    if (!entry || !this.manifest) return;
+    const nr = (slot.montageNr = (slot.montageNr ?? 0) + 1);
+    // Grundzustand einmal merken: Abnehmen setzt alles darauf zurueck
+    slot.basis ??= {
+      sight: entry.sight.clone(), optic: entry.optic, muzzle: entry.muzzle.clone(),
+      scope: w.scope ?? null, adsFov: w.adsFov ?? null, adsTime: entry.def.adsTime,
+      camKick: w.camKick ?? 1, feuer: slot.flash?.scale ?? 1,
+    };
+    const b = slot.basis;
+    // Erst alles laden, dann tauschen - sonst steht die Waffe kurz nackt da
+    const teile = [];
+    for (const p of PLAETZE) {
+      const aid = wahl[p.id];
+      if (!aid) continue;
+      const e = this.manifest.attachments.find((a) => a.id === aid);
+      if (e) teile.push([e, await ladeAufsatz(e, this.manifest)]);
+    }
+    if (nr !== slot.montageNr) return;   // inzwischen anders gewaehlt
+    for (const m of slot.aufsatzMeshes ?? []) m.parent?.remove(m);
+    slot.aufsatzMeshes = [];
+    entry.sight.copy(b.sight);
+    entry.optic = b.optic;
+    entry.muzzle.copy(b.muzzle);
+    w.scope = b.scope;
+    w.adsFov = b.adsFov;
+    const nodes = entry.model.nodes;
+    for (const [e, teil] of teile) {
+      const { m4, nodes: eigen, box } = fitAttachment(e, teil.boxen, nodes);
+      for (const src of teil.meshes) {
+        const mesh = new THREE.Mesh(src.geometry, src.material);
+        mesh.matrixAutoUpdate = false;
+        mesh.matrix.copy(m4);
+        mesh.name = `aufsatz-${e.id}`;
+        mesh.frustumCulled = false;
+        mesh.receiveShadow = true;
+        entry.group.add(mesh);
+        slot.aufsatzMeshes.push(mesh);
+      }
+      if (e.type === 'sight' && eigen.sight) {
+        entry.sight.fromArray(eigen.sight);
+        const zoom = e.zoom ?? 1;
+        if (zoom >= 3) {
+          // Fernrohr: beim Zielen zoomt die Kamera und das Fernrohr-Bild legt sich darueber
+          w.scope = { zoomFov: 75 / zoom, overlay: this.scopeOverlayUrl };
+          entry.optic = null;
+        } else {
+          // Reflexvisier: Leuchtpunkt im Glas (Viewmodel._updateReticle), Linse in Visiermitte
+          const hoch = box.max.y - box.min.y;
+          const breit = box.max.x - box.min.x;
+          entry.optic = {
+            center: [0, eigen.sight[1], (box.min.z + box.max.z) / 2],
+            apertureR: Math.max(0.006, Math.min(hoch, breit) * 0.32),
+          };
+          if (zoom > 1) w.adsFov = 75 / zoom;
+        }
+      }
+      if (e.type === 'muzzle' && eigen.muzzle) entry.muzzle.fromArray(eigen.muzzle);
+    }
+    const wk = wirkungVon(wahl);
+    entry.def.adsTime = b.adsTime * wk.ads;
+    w.camKick = b.camKick * wk.rueckstoss;
+    slot.mods = { rueckstoss: wk.rueckstoss, laut: wk.laut };
+    if (slot.flash) {
+      slot.flash.scale = b.feuer * wk.feuer;
+      slot.flash.group.position.copy(entry.muzzle);
+    }
+    slot.wahl = { ...wahl };
   }
 
   equip(weaponId, silent = false) {
@@ -537,10 +949,11 @@ export class Arsenal {
     const pat = st.pattern;
     const n = pat ? pat.length / 2 : 0;
     const i = n ? st.shots % n : 0;
-    this.vm.addRecoil(pat ? pat[i * 2] : 0.01, pat ? pat[i * 2 + 1] : 0, st.shots === 0);
+    const rk = s.mods?.rueckstoss ?? 1;
+    this.vm.addRecoil((pat ? pat[i * 2] : 0.01) * rk, (pat ? pat[i * 2 + 1] : 0) * rk, st.shots === 0);
     st.shots++;
     this._flash(s);
-    this.audio?.shot?.(w.sound);
+    this.audio?.shot?.(w.sound, s.mods?.laut < 1 ? { laut: s.mods.laut } : undefined);
     if (w.fireMode === 'bolt') setTimeout(() => this.audio?.reloadBolt?.(), 380);
     this.onShotFired?.(w, s.def);
   }
@@ -553,6 +966,7 @@ export class Arsenal {
     f.star.rotation.z = Math.random() * Math.PI;
     f.group.scale.setScalar((0.85 + Math.random() * 0.3) * f.scale);
     this.vm.muzzleWorld(this.flashLight.position);
+    this.flashLight.color.set(f.farbe ?? '#ffb35c');
     this.flashLight.intensity = 2.5;
   }
 
@@ -568,6 +982,16 @@ export class Arsenal {
 
     st.cooldown = Math.max(0, st.cooldown - dt);
     const drawing = vm.clip && vm.clip.name === 'draw' && vm.clipT < vm.clip.duration * 0.55;
+
+    // Beim Nichtstun dreht der Spieler die Waffe in der Hand und schaut sie sich an.
+    // (Sven, 02.12.2026: "er soll sich beim nix tun ruhig mal die waffe anschauen koennen")
+    const ruht = !moving && !aiming && !sprinting && !this.triggerHeld && !st.reloading && !meleeing;
+    if (ruht && !vm.clip) {
+      this.idleT = (this.idleT ?? 0) + dt;
+      if (this.idleT > IDLE_INSPECT_AFTER) { vm.play('inspect'); this.idleT = 0; }
+    } else if (!ruht) {
+      this.idleT = 0;
+    }
     const canFire = !w.melee && !st.reloading && !meleeing && !sprinting && !drawing;
     if (this.triggerHeld && canFire && st.cooldown <= 0 && !(w.fireMode !== 'auto' && st.latch)) {
       if (st.mag > 0) this._fire(s);

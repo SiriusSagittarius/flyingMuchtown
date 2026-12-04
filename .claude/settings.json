@@ -1,0 +1,14 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(python:*)",
+      "Bash(node:*)",
+      "Bash(blender -b -P:*)",
+      "Bash(scp -i ~/.ssh/netcup_vps:*)",
+      "Bash(ssh -i ~/.ssh/netcup_vps:*)",
+      "Bash(md5sum:*)",
+      "Bash(curl -s https://flyingmuch.revotronic.de/**)",
+      "Bash(powershell -NoProfile -Command Get-CimInstance:*)"
+    ]
+  }
+}

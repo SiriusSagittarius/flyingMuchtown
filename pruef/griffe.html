@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<base href="../" />
+<meta charset="utf-8" />
+<title>Griff und Magazin unterscheiden</title>
+</head>
+<body>
+<!-- Nur lokal: rechnet fuer jede Waffe die Ausbuchtungen unter dem Lauf aus (wie messeSitze)
+     und zeigt, wie schraeg sie sind: Pistolengriffe neigen sich nach hinten, Magazine nicht. -->
+<div id="log">start…</div>
+<script type="importmap">
+{ "imports": { "three": "./vendor/three/three.module.js",
+               "three/examples/jsm/": "./vendor/three/examples/jsm/",
+               "three/addons/": "./vendor/three/examples/jsm/" } }
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { Arsenal } from './src/arsenal.js?v=20';
+const logEl = document.getElementById('log');
+const log = (t) => { logEl.textContent += '\n' + t; };
+addEventListener('error', (e) => log('FEHLER: ' + e.message));
+addEventListener('unhandledrejection', (e) => log('FEHLER: ' + (e.reason?.message || e.reason)));
+const renderer = new THREE.WebGLRenderer();
+const camera = new THREE.PerspectiveCamera(75, 1.5, 0.05, 500);
+const arsenal = new Arsenal({ renderer, camera, audioManager: null });
+await arsenal.init();
+const nur = new URLSearchParams(location.search).get('nur');
+const liste = nur ? nur.split(',') : arsenal.manifest.weapons.filter((e) => !e.versteckt).map((e) => e.id);
+const PROFIL = new URLSearchParams(location.search).has('profil');
+const BIN = 0.005;
+for (const id of liste) {
+  await arsenal.loadWeapon(id);
+  const e = arsenal.vmCtx.entries[id];
+  if (!e) { log(id + ' FEHLT'); continue; }
+  const meshes = e.model.body.meshes;
+  const einhand = arsenal.slots.get(id)?.definition?.quelle?.hands === 1;
+  let zMin = Infinity, zMax = -Infinity;
+  for (const m of meshes) { m.geometry.computeBoundingBox(); const b = m.geometry.boundingBox; zMin = Math.min(zMin, b.min.z); zMax = Math.max(zMax, b.max.z); }
+  const len = Math.max(0.05, zMax - zMin);
+  let vs = 0, vn = 0;
+  for (const m of meshes) { const p = m.geometry.getAttribute('position'); for (let i = 0; i < p.count; i++) { if (p.getZ(i) > zMin + 0.04 * len || Math.abs(p.getX(i)) > 0.03) continue; vs += p.getY(i); vn++; } }
+  const bohrung = vs / Math.max(1, vn);
+  const nb = Math.ceil(len / BIN) + 1;
+  const unten = new Float32Array(nb).fill(Infinity);
+  for (const m of meshes) { const p = m.geometry.getAttribute('position'); for (let i = 0; i < p.count; i++) { const x = p.getX(i); if (Math.abs(x) >= 0.03) continue; const b = Math.min(nb - 1, Math.max(0, Math.floor((p.getZ(i) - zMin) / BIN))); if (p.getY(i) < unten[b]) unten[b] = p.getY(i); } }
+  const tief = bohrung - 0.06;
+  const ab = [];
+  let s = -1;
+  for (let b = Math.floor(nb * 0.33); b < nb; b++) { const d = unten[b] < tief; if (d && s < 0) s = b; if ((!d || b === nb - 1) && s >= 0) { const en = d ? b : b - 1; if (en - s >= 3) ab.push([s, en]); s = -1; } }
+  const hinten = nb - 1 - Math.round(0.03 / BIN);
+  const kand = einhand ? ab : ab.filter(([, en]) => en < hinten);
+  const info = kand.map(([a, b]) => {
+    let mi = Infinity; for (let k = a; k <= b; k++) mi = Math.min(mi, unten[k]);
+    // Mitte der tiefsten Stelle (alles innerhalb 5 mm vom Tiefstwert), relativ im Abschnitt
+    let zs = 0, zn = 0; for (let k = a; k <= b; k++) if (unten[k] < mi + 0.005) { zs += k; zn++; }
+    const hint = b > a ? ((zs / zn) - a) / (b - a) : 0.5;
+    return { z: [+(zMin + a * BIN).toFixed(3), +(zMin + (b + 1) * BIN).toFixed(3)], tiefe: +(bohrung - mi).toFixed(3), hinten: +hint.toFixed(2) };
+  });
+  log('GRIFF ' + JSON.stringify({ id, einhand, len: +len.toFixed(3), alle: ab.length, kand: info }));
+  if (PROFIL) {
+    // Tiefe unter der Laufachse in cm, alle 1 cm ab einem Drittel der Laenge bis zum Heck (z in cm vorne)
+    const teile = [];
+    for (let b = Math.floor(nb * 0.33); b < nb; b += 2) {
+      const u = Math.min(unten[b], unten[Math.min(nb - 1, b + 1)]);
+      teile.push(Number.isFinite(u) ? Math.round((bohrung - u) * 100) : '.');
+    }
+    log('PROFIL ' + id + ' ab z=' + (zMin + Math.floor(nb * 0.33) * BIN).toFixed(3) + ' bis ' + zMax.toFixed(3) + ': ' + teile.join(' '));
+  }
+}
+log('fertig.');
+</script>
+</body>
+</html>

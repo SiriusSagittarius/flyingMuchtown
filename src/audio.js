@@ -56,6 +56,15 @@ export class AudioManager {
       ['shot_xm8', './audio/sfx/schuss_sturmgewehr_hell_1.wav'],
       ['shot_tar21', './audio/sfx/schuss_sturmgewehr_hell_1.wav'],
       ['shot_kard', './audio/sfx/schuss_pistole_3.wav'],
+      // Neu am 03.12.2026 von Sven besorgt - vorher klangen alle Energiewaffen wie ein Sturmgewehr.
+      ['shot_plasma', './audio/sfx/schuss_plasma_1.mp3'],
+      ['shot_plasma2', './audio/sfx/schuss_plasma_2.mp3'],
+      ['shot_laser', './audio/sfx/schuss_laser_1.mp3'],
+      ['shot_puls', './audio/sfx/schuss_puls_1.mp3'],
+      ['shot_raygun', './audio/sfx/schuss_raygun_1.mp3'],
+      ['shot_magnum', './audio/sfx/schuss_pistole_schwer_1.mp3'],
+      ['shot_schrot', './audio/sfx/schuss_schrot_1.mp3'],
+      ['shot_mg', './audio/sfx/schuss_mg_1.mp3'],
       ['mag_out', './audio/sfx/magazin_raus.wav'],
       ['mag_in', './audio/reload.mp3'],             // Magazin rein (Pixabay, vom User; vorher sfx/magazin_rein.wav)
       ['bolt', './audio/sfx/verschluss_vor.wav'],
@@ -133,6 +142,7 @@ export class AudioManager {
       pitch = 1.0,
       pitchJitter = 0.04,
       volJitter = 0.05,
+      tiefpass = 0,      // Hz; > 0 legt einen Tiefpass dazwischen (Schalldaempfer: dumpfer Knall)
     } = options;
 
     const source = this.ctx.createBufferSource();
@@ -145,20 +155,33 @@ export class AudioManager {
     const finalVol = this.volume * volume * (1.0 + (Math.random() * 2 - 1) * volJitter);
     gainNode.gain.setValueAtTime(Math.max(0, finalVol), this.ctx.currentTime);
 
-    source.connect(gainNode).connect(this.ctx.destination);
+    if (tiefpass > 0) {
+      const f = this.ctx.createBiquadFilter();
+      f.type = 'lowpass';
+      f.frequency.setValueAtTime(tiefpass, this.ctx.currentTime);
+      f.Q.setValueAtTime(0.7, this.ctx.currentTime);
+      source.connect(f).connect(gainNode).connect(this.ctx.destination);
+    } else {
+      source.connect(gainNode).connect(this.ctx.destination);
+    }
     source.start(this.ctx.currentTime);
   }
 
-  shot(weaponIdOrType = 'rifle') {
+  /**
+   * Schuss der Waffe. opts.laut < 1: gedaempft (Schalldaempfer) - leiser, dumpfer, etwas hoeher.
+   */
+  shot(weaponIdOrType = 'rifle', opts = {}) {
+    const laut = opts.laut ?? 1;
+    const daempfer = laut < 1 ? { tiefpass: 1500, pitch: 1.08 } : {};
     const key = 'shot_' + weaponIdOrType;
     if (this.buffers.has(key)) {
-      this.play(key, { volume: 1.0, pitch: 1.0, pitchJitter: 0.03 });
+      this.play(key, { volume: 1.0 * laut, pitch: 1.0, pitchJitter: 0.03, ...daempfer });
       return;
     }
     if (weaponIdOrType === 'pistol' || weaponIdOrType === 'secondary') {
-      this.play('shot_pistol', { volume: 0.9, pitch: 1.0, pitchJitter: 0.05 });
+      this.play('shot_pistol', { volume: 0.9 * laut, pitch: 1.0, pitchJitter: 0.05, ...daempfer });
     } else {
-      this.play('shot_rifle', { volume: 1.0, pitch: 1.0, pitchJitter: 0.04 });
+      this.play('shot_rifle', { volume: 1.0 * laut, pitch: 1.0, pitchJitter: 0.04, ...daempfer });
     }
   }
 

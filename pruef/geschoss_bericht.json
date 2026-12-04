@@ -1,0 +1,42 @@
+[
+ {
+  "id": "voidbreaker_shotgun",
+  "art": "puls",
+  "flug": 0.164,
+  "start": [
+   0.001,
+   1.423,
+   -0.757
+  ]
+ },
+ {
+  "id": "crimson_pulse_rifle",
+  "art": "puls",
+  "flug": 0.107,
+  "start": [
+   0.001,
+   1.431,
+   -0.575
+  ]
+ },
+ {
+  "id": "neon_requiem",
+  "art": "puls",
+  "flug": 0.114,
+  "start": [
+   0.001,
+   1.466,
+   -0.61
+  ]
+ },
+ {
+  "id": "cyberpunk_neon_blaster",
+  "art": "puls",
+  "flug": 0.122,
+  "start": [
+   0,
+   1.507,
+   -0.625
+  ]
+ }
+]

@@ -223,3 +223,14 @@ zombie_stoehnen_3.wav | MrFossy (CC0), tiefer gelegt + Knurren + Verzerrung
 zombie_stoehnen_4.wav | MrFossy (CC0), tiefer gelegt + Knurren + Verzerrung
 zombie_tod_1.wav | MrFossy (CC0), bearbeitet (Gurgeln)
 zombie_tod_2.wav | MrFossy (CC0), bearbeitet (Gurgeln)
+
+Waffengeraeusche, am 03.12.2026 von Sven heruntergeladen (Herkunft wie im Dateinamen,
+Lizenz vor dem Download geprueft - bei Zweifel an einer Datei dort nachsehen):
+schuss_plasma_1.mp3 | freesound_community "plasmablaster" (37114)
+schuss_plasma_2.mp3 | rescopicsound "sci-fi weapon shoot firing plasma" (233815)
+schuss_laser_1.mp3 | media_man_uk "lazer gun" (432285)
+schuss_puls_1.mp3 | "puls" (Quelle beim Download nicht im Dateinamen)
+schuss_raygun_1.mp3 | "raygun" (Quelle beim Download nicht im Dateinamen)
+schuss_pistole_schwer_1.mp3 | freesound_community "desert eagle" (90136)
+schuss_schrot_1.mp3 | freesound_community "doom shotgun 2017" (80549)
+schuss_mg_1.mp3 | beetpro "machine gun mgs2 sound effect 8" (11006)

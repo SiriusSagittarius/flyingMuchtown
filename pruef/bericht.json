@@ -1,0 +1,1214 @@
+[
+ {
+  "id": "iron_warden_pistol",
+  "label": "Iron Warden Pistol",
+  "klasse": "pistol",
+  "groesse": [
+   0.041,
+   0.138,
+   0.22
+  ],
+  "laengsteAchse": "z",
+  "muendung": [
+   0,
+   -0.004,
+   -0.196
+  ],
+  "rail": [
+   0,
+   0.034,
+   -0.053
+  ],
+  "griff": [
+   0,
+   -0.019,
+   -0.028
+  ],
+  "unterlauf": [
+   0,
+   -0.03,
+   -0.134
+  ],
+  "kimme": [
+   0,
+   0.04,
+   -0.053
+  ],
+  "box": {
+   "minZ": -0.176,
+   "maxZ": 0.044,
+   "minY": -0.104,
+   "maxY": 0.034,
+   "minX": -0.021,
+   "maxX": 0.021
+  }
+ },
+ {
+  "id": "desert_eagle",
+  "label": "Desert Eagle 2.0",
+  "klasse": "pistol",
+  "groesse": [
+   0.042,
+   0.126,
+   0.22
+  ],
+  "laengsteAchse": "z",
+  "muendung": [
+   0,
+   0.009,
+   -0.196
+  ],
+  "rail": [
+   0,
+   0.024,
+   -0.053
+  ],
+  "griff": [
+   0,
+   -0.006,
+   -0.028
+  ],
+  "unterlauf": [
+   0,
+   -0.014,
+   -0.134
+  ],
+  "kimme": [
+   0,
+   0.034,
+   -0.053
+  ],
+  "box": {
+   "minZ": -0.176,
+   "maxZ": 0.044,
+   "minY": -0.098,
+   "maxY": 0.028,
+   "minX": -0.021,
+   "maxX": 0.021
+  }
+ },
+ {
+  "id": "ir50_magnum",
+  "label": "IR50 Magnum",
+  "klasse": "revolver",
+  "groesse": [
+   0.044,
+   0.137,
+   0.25
+  ],
+  "laengsteAchse": "z",
+  "muendung": [
+   0,
+   0.005,
+   -0.22
+  ],
+  "rail": [
+   0,
+   0.028,
+   -0.06
+  ],
+  "griff": [
+   0,
+   -0.01,
+   -0.035
+  ],
+  "unterlauf": [
+   0,
+   -0.018,
+   -0.153
+  ],
+  "kimme": [
+   0,
+   0.034,
+   -0.06
+  ],
+  "box": {
+   "minZ": -0.2,
+   "maxZ": 0.05,
+   "minY": -0.103,
+   "maxY": 0.033,
+   "minX": -0.022,
+   "maxX": 0.022
+  }
+ },
+ {
+  "id": "gun_generic",
+  "label": "Gun",
+  "klasse": "pistol",
+  "groesse": [
+   0.015,
+   0.062,
+   0.22
+  ],
+  "laengsteAchse": "z",
+  "muendung": [
+   0,
+   -0.02,
+   -0.196
+  ],
+  "rail": [
+   0,
+   -0.006,
+   -0.053
+  ],
+  "griff": [
+   0,
+   -0.035,
+   -0.028
+  ],
+  "unterlauf": [
+   0,
+   -0.027,
+   -0.134
+  ],
+  "kimme": [
+   0,
+   0.005,
+   -0.053
+  ],
+  "box": {
+   "minZ": -0.176,
+   "maxZ": 0.044,
+   "minY": -0.066,
+   "maxY": -0.004,
+   "minX": -0.008,
+   "maxX": 0.008
+  }
+ },
+ {
+  "id": "ak47",
+  "label": "AK-47",
+  "klasse": "assault_rifle",
+  "groesse": [
+   0.059,
+   0.256,
+   0.86
+  ],
+  "laengsteAchse": "z",
+  "muendung": [
+   0,
+   0.055,
+   -0.708
+  ],
+  "rail": [
+   0,
+   0.09,
+   -0.206
+  ],
+  "griff": [
+   0,
+   0.04,
+   -0.169
+  ],
+  "unterlauf": [
+   0,
+   0.021,
+   -0.525
+  ],
+  "kimme": [
+   0,
+   0.096,
+   -0.206
+  ],
+  "box": {
+   "minZ": -0.688,
+   "maxZ": 0.172,
+   "minY": -0.163,
+   "maxY": 0.093,
+   "minX": -0.03,
+   "maxX": 0.03
+  }
+ },
+ {
+  "id": "ak47_lowpoly",
+  "label": "AK-47 (Low Poly)",
+  "klasse": "assault_rifle",
+  "groesse": [
+   0.054,
+   0.248,
+   0.86
+  ],
+  "laengsteAchse": "z",
+  "muendung": [
+   0,
+   0.043,
+   -0.708
+  ],
+  "rail": [
+   0,
+   0.086,
+   -0.206
+  ],
+  "griff": [
+   0,
+   0.028,
+   -0.169
+  ],
+  "unterlauf": [
+   0,
+   0.022,
+   -0.525
+  ],
+  "kimme": [
+   0,
+   0.088,
+   -0.206
+  ],
+  "box": {
+   "minZ": -0.688,
+   "maxZ": 0.172,
+   "minY": -0.159,
+   "maxY": 0.089,
+   "minX": -0.027,
+   "maxX": 0.027
+  }
+ },
+ {
+  "id": "ruststeel_rifle",
+  "label": "Ruststeel Assault Rifle",
+  "klasse": "assault_rifle",
+  "groesse": [
+   0.103,
+   0.35,
+   0.86
+  ],
+  "laengsteAchse": "z",
+  "muendung": [
+   0,
+   0.002,
+   -0.708
+  ],
+  "rail": [
+   0,
+   0.14,
+   -0.206
+  ],
+  "griff": [
+   0,
+   -0.013,
+   -0.169
+  ],
+  "unterlauf": [
+   0,
+   -0.073,
+   -0.525
+  ],
+  "kimme": [
+   0,
+   0.047,
+   -0.206
+  ],
+  "box": {
+   "minZ": -0.688,
+   "maxZ": 0.172,
+   "minY": -0.21,
+   "maxY": 0.14,
+   "minX": -0.052,
+   "maxX": 0.052
+  }
+ },
+ {
+  "id": "neon_graffiti_rifle",
+  "label": "Neon Graffiti Assault Rifle",
+  "klasse": "assault_rifle",
+  "groesse": [
+   0.135,
+   0.591,
+   0.86
+  ],
+  "laengsteAchse": "z",
+  "muendung": [
+   0,
+   0.061,
+   -0.708
+  ],
+  "rail": [
+   0,
+   0.261,
+   -0.206
+  ],
+  "griff": [
+   0,
+   0.046,
+   -0.169
+  ],
+  "unterlauf": [
+   0,
+   -0.014,
+   -0.525
+  ],
+  "kimme": [
+   0,
+   0.106,
+   -0.206
+  ],
+  "box": {
+   "minZ": -0.688,
+   "maxZ": 0.172,
+   "minY": -0.331,
+   "maxY": 0.261,
+   "minX": -0.067,
+   "maxX": 0.067
+  }
+ },
+ {
+  "id": "ar_generic",
+  "label": "AR",
+  "klasse": "assault_rifle",
+  "groesse": [
+   0.078,
+   0.306,
+   0.86
+  ],
+  "laengsteAchse": "z",
+  "muendung": [
+   0,
+   0.034,
+   -0.708
+  ],
+  "rail": [
+   0,
+   0.118,
+   -0.206
+  ],
+  "griff": [
+   0,
+   0.019,
+   -0.167
+  ],
+  "unterlauf": [
+   0,
+   -0.007,
+   -0.525
+  ],
+  "kimme": [
+   0,
+   0.079,
+   -0.206
+  ],
+  "box": {
+   "minZ": -0.688,
+   "maxZ": 0.172,
+   "minY": -0.188,
+   "maxY": 0.118,
+   "minX": -0.039,
+   "maxX": 0.039
+  }
+ },
+ {
+  "id": "m249_saw",
+  "label": "M249 SAW",
+  "klasse": "lmg",
+  "groesse": [
+   0.248,
+   0.306,
+   0.95
+  ],
+  "laengsteAchse": "z",
+  "muendung": [
+   0,
+   0.033,
+   -0.78
+  ],
+  "rail": [
+   0,
+   0.118,
+   -0.228
+  ],
+  "griff": [
+   0,
+   0.018,
+   -0.189
+  ],
+  "unterlauf": [
+   0,
+   -0.042,
+   -0.579
+  ],
+  "kimme": [
+   0,
+   0.078,
+   -0.228
+  ],
+  "box": {
+   "minZ": -0.76,
+   "maxZ": 0.19,
+   "minY": -0.188,
+   "maxY": 0.118,
+   "minX": -0.124,
+   "maxX": 0.124
+  }
+ },
+ {
+  "id": "plasma_blaster",
+  "label": "Plasma Blaster",
+  "klasse": "blaster",
+  "groesse": [
+   0.172,
+   0.356,
+   0.52
+  ],
+  "laengsteAchse": "z",
+  "muendung": [
+   0,
+   -0.021,
+   -0.436
+  ],
+  "rail": [
+   0,
+   0.143,
+   -0.125
+  ],
+  "griff": [
+   0,
+   -0.036,
+   -0.094
+  ],
+  "unterlauf": [
+   0,
+   -0.096,
+   -0.317
+  ],
+  "kimme": [
+   0,
+   0.024,
+   -0.125
+  ],
+  "box": {
+   "minZ": -0.416,
+   "maxZ": 0.104,
+   "minY": -0.213,
+   "maxY": 0.143,
+   "minX": -0.086,
+   "maxX": 0.086
+  }
+ },
+ {
+  "id": "futuristic_energy_rifle",
+  "label": "Futuristic Energy Rifle",
+  "klasse": "rifle",
+  "groesse": [
+   0.098,
+   0.437,
+   0.82
+  ],
+  "laengsteAchse": "z",
+  "muendung": [
+   0,
+   -0.008,
+   -0.676
+  ],
+  "rail": [
+   0,
+   0.183,
+   -0.197
+  ],
+  "griff": [
+   0,
+   -0.023,
+   -0.16
+  ],
+  "unterlauf": [
+   0,
+   -0.083,
+   -0.5
+  ],
+  "kimme": [
+   0,
+   0.037,
+   -0.197
+  ],
+  "box": {
+   "minZ": -0.656,
+   "maxZ": 0.164,
+   "minY": -0.253,
+   "maxY": 0.183,
+   "minX": -0.049,
+   "maxX": 0.049
+  }
+ },
+ {
+  "id": "cyberpunk_neon_blaster",
+  "label": "Cyberpunk Neon Blaster",
+  "klasse": "blaster",
+  "groesse": [
+   0.095,
+   0.456,
+   0.52
+  ],
+  "laengsteAchse": "z",
+  "muendung": [
+   0,
+   0.036,
+   -0.436
+  ],
+  "rail": [
+   0,
+   0.193,
+   -0.125
+  ],
+  "griff": [
+   0,
+   0.02,
+   -0.094
+  ],
+  "unterlauf": [
+   0,
+   -0.039,
+   -0.317
+  ],
+  "kimme": [
+   0,
+   0.081,
+   -0.125
+  ],
+  "box": {
+   "minZ": -0.416,
+   "maxZ": 0.104,
+   "minY": -0.263,
+   "maxY": 0.193,
+   "minX": -0.048,
+   "maxX": 0.048
+  }
+ },
+ {
+  "id": "ironwrought_steam_blaster",
+  "label": "Ironwrought Steam Blaster",
+  "klasse": "blaster",
+  "groesse": [
+   0.133,
+   0.276,
+   0.52
+  ],
+  "laengsteAchse": "z",
+  "muendung": [
+   0,
+   -0.07,
+   -0.436
+  ],
+  "rail": [
+   0,
+   0.099,
+   -0.125
+  ],
+  "griff": [
+   0,
+   -0.085,
+   -0.094
+  ],
+  "unterlauf": [
+   0,
+   -0.145,
+   -0.317
+  ],
+  "kimme": [
+   0,
+   -0.025,
+   -0.125
+  ],
+  "box": {
+   "minZ": -0.416,
+   "maxZ": 0.104,
+   "minY": -0.173,
+   "maxY": 0.103,
+   "minX": -0.066,
+   "maxX": 0.066
+  }
+ },
+ {
+  "id": "stellar_vortex_blaster",
+  "label": "Stellar Vortex Blaster",
+  "klasse": "blaster",
+  "groesse": [
+   0.175,
+   0.298,
+   0.52
+  ],
+  "laengsteAchse": "z",
+  "muendung": [
+   0,
+   0.018,
+   -0.436
+  ],
+  "rail": [
+   0,
+   0.113,
+   -0.125
+  ],
+  "griff": [
+   0,
+   0.003,
+   -0.094
+  ],
+  "unterlauf": [
+   0,
+   -0.04,
+   -0.317
+  ],
+  "kimme": [
+   0,
+   0.063,
+   -0.125
+  ],
+  "box": {
+   "minZ": -0.416,
+   "maxZ": 0.104,
+   "minY": -0.184,
+   "maxY": 0.114,
+   "minX": -0.087,
+   "maxX": 0.087
+  }
+ },
+ {
+  "id": "stylized_crossbow",
+  "label": "Stylized Crossbow",
+  "klasse": "crossbow",
+  "groesse": [
+   0.62,
+   0.131,
+   0.604
+  ],
+  "laengsteAchse": "x",
+  "muendung": [
+   0,
+   -0.027,
+   -0.508
+  ],
+  "rail": [
+   0,
+   0.03,
+   -0.15
+  ],
+  "griff": [
+   0,
+   -0.042,
+   -0.118
+  ],
+  "unterlauf": [
+   0,
+   -0.065,
+   -0.373
+  ],
+  "kimme": [
+   0,
+   0.018,
+   -0.15
+  ],
+  "box": {
+   "minZ": -0.488,
+   "maxZ": 0.116,
+   "minY": -0.1,
+   "maxY": 0.03,
+   "minX": -0.31,
+   "maxX": 0.31
+  }
+ },
+ {
+  "id": "no_mercy_rifle",
+  "label": "No Mercy Graffiti Assault Rifle",
+  "klasse": "assault_rifle",
+  "groesse": [
+   0.105,
+   0.381,
+   0.86
+  ],
+  "laengsteAchse": "z",
+  "muendung": [
+   0,
+   0.022,
+   -0.708
+  ],
+  "rail": [
+   0,
+   0.155,
+   -0.206
+  ],
+  "griff": [
+   0,
+   0.007,
+   -0.169
+  ],
+  "unterlauf": [
+   0,
+   -0.006,
+   -0.525
+  ],
+  "kimme": [
+   0,
+   0.067,
+   -0.206
+  ],
+  "box": {
+   "minZ": -0.688,
+   "maxZ": 0.172,
+   "minY": -0.225,
+   "maxY": 0.155,
+   "minX": -0.053,
+   "maxX": 0.053
+  }
+ },
+ {
+  "id": "neon_aurora_ar",
+  "label": "Neon Aurora AR",
+  "klasse": "assault_rifle",
+  "groesse": [
+   0.081,
+   0.448,
+   0.86
+  ],
+  "laengsteAchse": "z",
+  "muendung": [
+   0,
+   0.036,
+   -0.708
+  ],
+  "rail": [
+   0,
+   0.189,
+   -0.206
+  ],
+  "griff": [
+   0,
+   0.021,
+   -0.169
+  ],
+  "unterlauf": [
+   0,
+   0.02,
+   -0.525
+  ],
+  "kimme": [
+   0,
+   0.081,
+   -0.206
+  ],
+  "box": {
+   "minZ": -0.688,
+   "maxZ": 0.172,
+   "minY": -0.259,
+   "maxY": 0.189,
+   "minX": -0.04,
+   "maxX": 0.04
+  }
+ },
+ {
+  "id": "voidbreaker_shotgun",
+  "label": "Voidbreaker Energy Shotgun",
+  "klasse": "shotgun",
+  "groesse": [
+   0.087,
+   0.2,
+   0.78
+  ],
+  "laengsteAchse": "z",
+  "muendung": [
+   0,
+   -0.048,
+   -0.644
+  ],
+  "rail": [
+   0,
+   0.065,
+   -0.187
+  ],
+  "griff": [
+   0,
+   -0.063,
+   -0.152
+  ],
+  "unterlauf": [
+   0,
+   -0.123,
+   -0.476
+  ],
+  "kimme": [
+   0,
+   -0.003,
+   -0.187
+  ],
+  "box": {
+   "minZ": -0.624,
+   "maxZ": 0.156,
+   "minY": -0.135,
+   "maxY": 0.065,
+   "minX": -0.043,
+   "maxX": 0.043
+  }
+ },
+ {
+  "id": "mark2_raygun",
+  "label": "Raygun Mark 2",
+  "klasse": "blaster",
+  "groesse": [
+   0.067,
+   0.209,
+   0.52
+  ],
+  "laengsteAchse": "z",
+  "muendung": [
+   0,
+   -0.026,
+   -0.436
+  ],
+  "rail": [
+   0,
+   0.038,
+   -0.125
+  ],
+  "griff": [
+   0,
+   -0.042,
+   -0.094
+  ],
+  "unterlauf": [
+   0,
+   -0.055,
+   -0.317
+  ],
+  "kimme": [
+   0,
+   0.019,
+   -0.125
+  ],
+  "box": {
+   "minZ": -0.416,
+   "maxZ": 0.104,
+   "minY": -0.14,
+   "maxY": 0.07,
+   "minX": -0.034,
+   "maxX": 0.034
+  }
+ },
+ {
+  "id": "retro_plasma_blaster",
+  "label": "Retro Plasma Blaster",
+  "klasse": "blaster",
+  "groesse": [
+   0.135,
+   0.324,
+   0.52
+  ],
+  "laengsteAchse": "z",
+  "muendung": [
+   0,
+   0.023,
+   -0.436
+  ],
+  "rail": [
+   0,
+   0.081,
+   -0.125
+  ],
+  "griff": [
+   0,
+   0.008,
+   -0.094
+  ],
+  "unterlauf": [
+   0,
+   0.005,
+   -0.317
+  ],
+  "kimme": [
+   0,
+   0.068,
+   -0.125
+  ],
+  "box": {
+   "minZ": -0.416,
+   "maxZ": 0.104,
+   "minY": -0.197,
+   "maxY": 0.127,
+   "minX": -0.067,
+   "maxX": 0.067
+  }
+ },
+ {
+  "id": "crimson_coil_blaster",
+  "label": "Crimson Coil Plasma Blaster",
+  "klasse": "blaster",
+  "groesse": [
+   0.067,
+   0.223,
+   0.52
+  ],
+  "laengsteAchse": "z",
+  "muendung": [
+   0,
+   -0.027,
+   -0.436
+  ],
+  "rail": [
+   0,
+   0.044,
+   -0.125
+  ],
+  "griff": [
+   0,
+   -0.042,
+   -0.091
+  ],
+  "unterlauf": [
+   0,
+   -0.061,
+   -0.317
+  ],
+  "kimme": [
+   0,
+   0.018,
+   -0.125
+  ],
+  "box": {
+   "minZ": -0.416,
+   "maxZ": 0.104,
+   "minY": -0.146,
+   "maxY": 0.076,
+   "minX": -0.034,
+   "maxX": 0.034
+  }
+ },
+ {
+  "id": "crimson_pulse_rifle",
+  "label": "Crimson Pulse Rifle",
+  "klasse": "rifle",
+  "groesse": [
+   0.186,
+   0.462,
+   0.82
+  ],
+  "laengsteAchse": "z",
+  "muendung": [
+   0,
+   0.032,
+   -0.676
+  ],
+  "rail": [
+   0,
+   0.118,
+   -0.197
+  ],
+  "griff": [
+   0,
+   0.008,
+   -0.16
+  ],
+  "unterlauf": [
+   0,
+   0.004,
+   -0.5
+  ],
+  "kimme": [
+   0,
+   0.077,
+   -0.197
+  ],
+  "box": {
+   "minZ": -0.656,
+   "maxZ": 0.164,
+   "minY": -0.266,
+   "maxY": 0.196,
+   "minX": -0.093,
+   "maxX": 0.093
+  }
+ },
+ {
+  "id": "violet_requiem",
+  "label": "Violet Requiem",
+  "klasse": "blaster",
+  "groesse": [
+   0.088,
+   0.37,
+   0.52
+  ],
+  "laengsteAchse": "z",
+  "muendung": [
+   0,
+   0.059,
+   -0.436
+  ],
+  "rail": [
+   0,
+   0.15,
+   -0.125
+  ],
+  "griff": [
+   0,
+   0.044,
+   -0.094
+  ],
+  "unterlauf": [
+   0,
+   0.003,
+   -0.317
+  ],
+  "kimme": [
+   0,
+   0.104,
+   -0.125
+  ],
+  "box": {
+   "minZ": -0.416,
+   "maxZ": 0.104,
+   "minY": -0.22,
+   "maxY": 0.15,
+   "minX": -0.044,
+   "maxX": 0.044
+  }
+ },
+ {
+  "id": "neon_requiem",
+  "label": "Neon Requiem",
+  "klasse": "blaster",
+  "groesse": [
+   0.078,
+   0.35,
+   0.52
+  ],
+  "laengsteAchse": "z",
+  "muendung": [
+   0,
+   0.056,
+   -0.436
+  ],
+  "rail": [
+   0,
+   0.14,
+   -0.125
+  ],
+  "griff": [
+   0,
+   0.041,
+   -0.094
+  ],
+  "unterlauf": [
+   0,
+   0,
+   -0.317
+  ],
+  "kimme": [
+   0,
+   0.101,
+   -0.125
+  ],
+  "box": {
+   "minZ": -0.416,
+   "maxZ": 0.104,
+   "minY": -0.21,
+   "maxY": 0.14,
+   "minX": -0.039,
+   "maxX": 0.039
+  }
+ },
+ {
+  "id": "tactical_rifle",
+  "label": "Tactical Rifle",
+  "klasse": "assault_rifle",
+  "groesse": [
+   0.249,
+   0.27,
+   0.86
+  ],
+  "laengsteAchse": "z",
+  "muendung": [
+   0,
+   -0.005,
+   -0.708
+  ],
+  "rail": [
+   0,
+   -0.018,
+   -0.206
+  ],
+  "griff": [
+   0,
+   -0.02,
+   -0.169
+  ],
+  "unterlauf": [
+   0,
+   -0.08,
+   -0.525
+  ],
+  "kimme": [
+   0,
+   0.02,
+   -0.206
+  ],
+  "box": {
+   "minZ": -0.688,
+   "maxZ": 0.172,
+   "minY": -0.17,
+   "maxY": 0.1,
+   "minX": -0.125,
+   "maxX": 0.125
+  }
+ },
+ {
+  "id": "crimson_missile_battery",
+  "label": "Crimson Missile Battery",
+  "groesse": [
+   0.645,
+   0.681,
+   0.85
+  ],
+  "laengsteAchse": "z",
+  "muendung": [
+   0,
+   -0.035,
+   -0.7
+  ],
+  "rail": [
+   0,
+   0.306,
+   -0.204
+  ],
+  "griff": [
+   0,
+   -0.06,
+   -0.166
+  ],
+  "unterlauf": [
+   0,
+   -0.11,
+   -0.519
+  ],
+  "kimme": [
+   0,
+   0.01,
+   -0.204
+  ],
+  "box": {
+   "minZ": -0.68,
+   "maxZ": 0.17,
+   "minY": -0.376,
+   "maxY": 0.306,
+   "minX": -0.322,
+   "maxX": 0.322
+  }
+ },
+ {
+  "ref": "ak47",
+  "knoten": {
+   "rail": [
+    0,
+    0.09022103995084763,
+    -0.2064000236988068
+   ],
+   "unterlauf": [
+    0,
+    0.020772235468029976,
+    -0.5246000234782696
+   ],
+   "seitenschiene": [
+    0.022738130763173103,
+    0.05512253998814127,
+    -0.5246000234782696
+   ],
+   "muzzle": [
+    0,
+    0.05512253998814127,
+    -0.7080000233650208
+   ]
+  }
+ }
+]

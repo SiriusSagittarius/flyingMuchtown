@@ -1,0 +1,501 @@
+// Aufsaetze (Visiere, Muendungsteile, Griffe, Lampen, Magazine) an eine Waffe stecken.
+//
+// Die Modelle kommen aus assets/models/attachments/ und liegen alle unterschiedlich im Raum:
+// die Visiere quer, die Magazine aufrecht, das krumme AK-Magazin flach. Diese Datei richtet
+// sie nach einer Regel je Bauart aus und setzt sie an den Steckpunkt der Waffe.
+//
+// Massstab ist echtes Geraet, nicht Augenmass:
+//   - Picatinny-Schiene: das Visier sitzt AUF der Schiene, die optische Achse landet dadurch
+//     rund 35-40 mm ueber der Laufachse. Genau das ergibt sich hier von selbst, weil die
+//     Unterkante des Visiers auf die gemessene Gehaeuseoberkante gesetzt wird.
+//   - Schalldaempfer: 15-20 cm lang, sitzt mit der Hinterkante an der Muendung, auf der Laufachse.
+//   - Frontgriff: 10-12 cm, haengt unter dem Handschutz nach unten.
+//   - Rotpunktvisier: 6-8 cm lang, Holovisier 10-12 cm, Zielfernrohr 25-30 cm.
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
+
+/* ---------------------------------------------------------------------------------------------- */
+/*  Plaetze, Auswahl und Wirkung (Waffenkammer und Spiel)                                         */
+/* ---------------------------------------------------------------------------------------------- */
+
+/** Steckplaetze in der Reihenfolge der Waffenkammer. typ = Bauart im Manifest. */
+export const PLAETZE = [
+  { id: 'visier', name: 'Visier', typ: 'sight' },
+  { id: 'muendung', name: 'Mündung', typ: 'muzzle' },
+  { id: 'unterlauf', name: 'Unterlauf', typ: 'grip' },
+  { id: 'seite', name: 'Seitenschiene', typ: 'light' },
+];
+
+/**
+ * Geplant, aber ohne Modell: steht in der Waffenkammer gesperrt da, damit man sieht, was kommt.
+ * Sobald es ein Modell gibt, wandert der Eintrag ins Manifest unter "attachments".
+ */
+export const GEPLANT = [
+  { id: 'granatwerfer', label: 'Granatwerfer', platz: 'unterlauf', grund: 'Modell fehlt noch' },
+  { id: 'flammenwerfer', label: 'Flammenwerfer', platz: 'unterlauf', grund: 'Modell fehlt noch' },
+];
+
+/**
+ * Was ein Aufsatz im Spiel aendert - nur, was es wirklich gibt:
+ *   rueckstoss  Faktor-Aenderung (-0.2 = 20 % weniger)
+ *   ads         Zielzeit-Aenderung (+0.06 = 6 % langsamer im Anschlag)
+ *   zoom        Vergroesserung beim Zielen (ab 3 mit Fernrohr-Bild)
+ *   laut        Lautstaerke des Schusses (Faktor)
+ *   feuer       Groesse des Muendungsfeuers (Faktor)
+ */
+export const WIRKUNG = {
+  red_dot: { ads: -0.03, text: 'Leuchtpunkt, freie Sicht' },
+  red_dot_kompakt: { ads: -0.05, text: 'Klein und leicht, schnell im Anschlag' },
+  holo: { ads: 0, text: 'Großes Sichtfenster' },
+  holo_lupe: { ads: 0.05, zoom: 2, text: 'Holovisier mit 2-fach Lupe' },
+  zf_klein: { ads: 0.08, zoom: 3, text: '3-fach Vergrößerung' },
+  zf_taktisch: { ads: 0.1, zoom: 4, text: '4-fach Vergrößerung' },
+  zf_scharf: { ads: 0.16, zoom: 6, text: '6-fach, für weite Schüsse' },
+  schalldaempfer: { laut: 0.35, feuer: 0.2, text: 'Leise, fast kein Mündungsfeuer' },
+  muendungsbremse: { rueckstoss: -0.15, feuer: 1.3, text: 'Weniger Rückstoß, mehr Feuer' },
+  duese: { rueckstoss: -0.08, feuer: 0.65, text: 'Gebündeltes Mündungsfeuer' },
+  post_silencer: { laut: 0.4, feuer: 0.25, text: 'Leise, fast kein Mündungsfeuer' },
+  frontgriff: { rueckstoss: -0.2, ads: 0.03, text: 'Ruhiger im Dauerfeuer' },
+  taschenlampe: { text: 'Taktische Lampe (Lichtfunktion folgt)' },
+};
+
+const VISIERE_GEWEHR = ['red_dot', 'red_dot_kompakt', 'holo', 'holo_lupe', 'zf_klein', 'zf_taktisch', 'zf_scharf'];
+
+/**
+ * Welche Aufsaetze an eine Waffe passen, je Platz. Ein leerer Platz fehlt im Ergebnis.
+ * Nur fuer Manifest-Waffen: die im Code gebauten Grundwaffen haben eigene, feste Teile.
+ *
+ * @param {object} e  Manifest-Eintrag der Waffe (category, class, hands, scope)
+ * @returns {{ [platz: string]: string[] }}
+ */
+export function passendeAufsaetze(e) {
+  if (!e) return {};
+  const ballistisch = e.category === 'ballistic';
+  const energie = e.category === 'energy';
+  const zweihand = e.hands !== 1;
+  const armbrust = e.class === 'crossbow';
+  const r = {};
+  // Ein angegossenes Zielfernrohr laesst keinen Platz fuer ein zweites Visier. "visier": false im
+  // Manifest: die Waffe hat keine ebene Oberseite - ein Visier versinkt im Gehaeuse, oder Aufbauten
+  // davor verdecken sein Sichtfenster (gemessen mit pruef/visierhoehe.html, 04.12.2026).
+  if (!e.scope && e.visier !== false) {
+    if (zweihand) r.visier = VISIERE_GEWEHR.slice();
+    else if (ballistisch && e.class === 'pistol') r.visier = ['red_dot_kompakt'];
+  }
+  if (ballistisch && e.class !== 'revolver') {
+    r.muendung = zweihand ? ['schalldaempfer', 'muendungsbremse', 'duese'] : ['schalldaempfer'];
+  } else if (energie && zweihand) {
+    r.muendung = ['duese'];
+  }
+  if (zweihand && !armbrust) {
+    r.unterlauf = ['frontgriff'];
+    r.seite = ['taschenlampe'];
+  }
+  return r;
+}
+
+/** Summe der Wirkungen einer Auswahl { platz: id }. */
+export function wirkungVon(wahl) {
+  const w = { rueckstoss: 1, ads: 1, zoom: 0, laut: 1, feuer: 1 };
+  for (const id of Object.values(wahl || {})) {
+    const x = id && WIRKUNG[id];
+    if (!x) continue;
+    if (x.rueckstoss) w.rueckstoss *= 1 + x.rueckstoss;
+    if (x.ads) w.ads *= 1 + x.ads;
+    if (x.zoom) w.zoom = Math.max(w.zoom, x.zoom);
+    if (x.laut) w.laut *= x.laut;
+    if (x.feuer) w.feuer *= x.feuer;
+  }
+  return w;
+}
+
+/* ---------------------------------------------------------------------------------------------- */
+/*  Laden und Montieren                                                                           */
+/* ---------------------------------------------------------------------------------------------- */
+
+let _loader = null;
+function loader() {
+  if (_loader) return _loader;
+  const draco = new DRACOLoader();
+  draco.setDecoderPath('./vendor/three/examples/jsm/libs/draco/gltf/');
+  _loader = new GLTFLoader().setDRACOLoader(draco);
+  return _loader;
+}
+
+const _teile = new Map();
+
+/**
+ * Laedt ein Aufsatzmodell einmal und haelt es bereit: Geometrie in Weltlage des GLB, einfache
+ * Standard-Materialien (wie bei den Waffen), Bounding Boxes fuer fitAttachment.
+ * @returns {Promise<{ meshes: {geometry, material}[], boxen: THREE.Box3[] }>}
+ */
+export function ladeAufsatz(e, manifest) {
+  if (_teile.has(e.id)) return _teile.get(e.id);
+  const basis = e.pathVon === 'basePath' ? manifest.basePath
+    : (manifest.attachmentPath || './assets/models/attachments/');
+  const p = loader().loadAsync(basis + e.file).then((gltf) => {
+    gltf.scene.updateMatrixWorld(true);
+    const meshes = [];
+    const boxen = [];
+    gltf.scene.traverse((o) => {
+      if (!o.isMesh) return;
+      const geo = o.geometry.clone();
+      geo.applyMatrix4(o.matrixWorld);
+      geo.computeBoundingBox();
+      boxen.push(geo.boundingBox.clone());
+      const src = o.material;
+      const mat = new THREE.MeshStandardMaterial({
+        color: src.color ?? 0xffffff, map: src.map ?? null, normalMap: src.normalMap ?? null,
+        roughnessMap: src.roughnessMap ?? null, metalnessMap: src.metalnessMap ?? null,
+        roughness: src.roughness ?? 0.7, metalness: src.metalness ?? 0.2,
+        emissive: src.emissive ?? 0x000000, emissiveMap: src.emissiveMap ?? null,
+      });
+      if (src.normalScale) mat.normalScale.copy(src.normalScale);
+      meshes.push({ geometry: geo, material: mat });
+    });
+    if (!meshes.length) throw new Error(`Aufsatz ${e.id}: kein Mesh`);
+    return { meshes, boxen };
+  });
+  _teile.set(e.id, p);
+  p.catch(() => _teile.delete(e.id));
+  return p;
+}
+
+/** Laengste Kante des fertigen Aufsatzes in Metern, nach echtem Geraet. */
+export const ZIEL_LEN = {
+  red_dot: 0.075,
+  holo: 0.115,
+  scope: 0.27,
+  suppressor: 0.19,
+  brake: 0.075,
+  nozzle: 0.15,
+  grip: 0.11,
+  light: 0.13,
+  magazine: 0.19,
+  magazine_gross: 0.23,
+  magazine_pistole: 0.13,
+};
+
+/**
+ * Welche Groesse ein Aufsatz bekommt. Steht im Manifest "len", gilt die; sonst wird sie
+ * aus id und Bauart erraten - ein Zielfernrohr ist nun einmal dreimal so lang wie ein Rotpunkt.
+ */
+export function zielLaenge(e) {
+  if (typeof e.len === 'number') return e.len;
+  const id = e.id || '';
+  if (e.type === 'sight') {
+    if (id.startsWith('zf')) return ZIEL_LEN.scope;
+    if (id.startsWith('holo')) return ZIEL_LEN.holo;
+    return ZIEL_LEN.red_dot;
+  }
+  if (e.type === 'muzzle') {
+    if (id.includes('daempfer') || id.includes('silencer')) return ZIEL_LEN.suppressor;
+    if (id.includes('duese') || id.includes('nozzle')) return ZIEL_LEN.nozzle;
+    return ZIEL_LEN.brake;
+  }
+  if (e.type === 'magazine') {
+    if (id.includes('trommel')) return ZIEL_LEN.magazine_gross;
+    if (id.includes('pistole')) return ZIEL_LEN.magazine_pistole;
+    return ZIEL_LEN.magazine;
+  }
+  if (e.type === 'grip') return ZIEL_LEN.grip;
+  if (e.type === 'light') return ZIEL_LEN.light;
+  return 0.12;
+}
+
+/** Wohin die laengste Kante eines Aufsatzes zeigen soll: nach vorn oder nach unten. */
+function achseVon(typ) {
+  // Visier, Muendungsteil und Lampe zeigen nach vorn (-Z); Griff und Magazin nach unten (-Y).
+  return (typ === 'grip' || typ === 'magazine') ? 'unten' : 'vorn';
+}
+
+/**
+ * Richtet ein Aufsatzmodell aus und setzt es an den Steckpunkt der Waffe.
+ *
+ * @param {object} e      Manifest-Eintrag des Aufsatzes (id, type, slot, optional fit/len)
+ * @param {THREE.Box3[]} boxen  Bounding Boxes der Meshes des Aufsatzes, in Weltlage des GLB
+ * @param {object} nodes  Knotenpunkte der Waffe (muzzle, rail, unterlauf, seitenschiene, magSeat)
+ * @returns {{ m4: THREE.Matrix4, nodes: object }} Transformation und die Punkte, die der
+ *          Aufsatz der Waffe aufzwingt (z. B. eine neue Visierlinie).
+ */
+export function fitAttachment(e, boxen, nodes) {
+  const box = new THREE.Box3();
+  for (const b of boxen) box.union(b);
+  const size = box.getSize(new THREE.Vector3());
+  const mid = box.getCenter(new THREE.Vector3());
+  const f = e.fit || {};
+
+  // 1. laengste Kante auf die gewuenschte Achse drehen
+  const pre = new THREE.Matrix4();
+  const lang = Math.max(size.x, size.y, size.z) || 1;
+  const achse = f.achse || achseVon(e.type);
+  const istX = size.x >= size.y && size.x >= size.z;
+  const istY = size.y > size.x && size.y >= size.z;
+  if (achse === 'vorn') {
+    if (istX) pre.makeRotationY(Math.PI / 2);        // X -> Z
+    else if (istY) pre.makeRotationX(Math.PI / 2);   // Y -> Z
+  } else {
+    if (istX) pre.makeRotationZ(Math.PI / 2);        // X -> Y
+    else if (!istY) pre.makeRotationX(Math.PI / 2);  // Z -> Y
+  }
+
+  // 2. auf die Zielgroesse bringen
+  const s = (zielLaenge(e) / lang) * (f.scale ?? 1);
+  const m4 = new THREE.Matrix4()
+    .multiply(new THREE.Matrix4().makeScale(s, s, s))
+    .multiply(new THREE.Matrix4().makeTranslation(-mid.x, -mid.y, -mid.z).premultiply(pre));
+  if (f.flipZ) m4.premultiply(new THREE.Matrix4().makeRotationY(Math.PI));
+  if (f.rotX) m4.premultiply(new THREE.Matrix4().makeRotationX(f.rotX));
+  if (f.rotY) m4.premultiply(new THREE.Matrix4().makeRotationY(f.rotY));
+  if (f.rotZ) m4.premultiply(new THREE.Matrix4().makeRotationZ(f.rotZ));
+
+  // 3. Lage nach dem Drehen ausmessen und an den Steckpunkt schieben
+  const nach = new THREE.Box3();
+  for (const b of boxen) nach.union(b.clone().applyMatrix4(m4));
+  const bohrung = nodes.muzzle ? nodes.muzzle[1] : 0;
+  let ziel = [0, 0, 0];
+
+  if (e.type === 'sight' || e.type === 'light') {
+    const r = nodes.rail || [0, bohrung + 0.03, nodes.muzzle[2] + 0.35];
+    // Unterkante auf die Schiene, Mitte ueber den Schienenpunkt
+    ziel = [r[0] - (nach.min.x + nach.max.x) / 2,
+            r[1] - nach.min.y,
+            r[2] - (nach.min.z + nach.max.z) / 2];
+    if (e.type === 'light') {
+      // Lampe sitzt seitlich am Handschutz, nicht oben auf dem Gehaeuse
+      const sr = nodes.seitenschiene || [0.03, bohrung, r[2] - 0.12];
+      // Innenflanke der Lampe an die Aussenflanke des Handschutzes, sonst steckt sie im Holz
+      ziel = [sr[0] - nach.min.x, sr[1] - (nach.min.y + nach.max.y) / 2,
+              sr[2] - (nach.min.z + nach.max.z) / 2];
+    }
+  } else if (e.type === 'muzzle') {
+    // Hinterkante an die Muendung, auf der Laufachse
+    ziel = [-(nach.min.x + nach.max.x) / 2,
+            bohrung - (nach.min.y + nach.max.y) / 2,
+            nodes.muzzle[2] - nach.max.z];
+  } else if (e.type === 'grip') {
+    const u = nodes.unterlauf || [0, bohrung - 0.03, nodes.muzzle[2] + 0.22];
+    ziel = [u[0] - (nach.min.x + nach.max.x) / 2,
+            u[1] - nach.max.y,
+            u[2] - (nach.min.z + nach.max.z) / 2];
+  } else if (e.type === 'magazine') {
+    const seat = nodes.magWell || nodes.magSeat?.pos || [0, bohrung - 0.04, nodes.muzzle[2] + 0.45];
+    ziel = [seat[0] - (nach.min.x + nach.max.x) / 2,
+            seat[1] - nach.max.y,
+            seat[2] - (nach.min.z + nach.max.z) / 2];
+  }
+  const off = f.offset || [0, 0, 0];
+  m4.premultiply(new THREE.Matrix4().makeTranslation(ziel[0] + off[0], ziel[1] + off[1], ziel[2] + off[2]));
+
+  // 3b. Ein Visier darf nicht beliebig hoch bauen. Auf einer AK sitzt ein Rotpunkt rund
+  // 50-60 mm ueber der Laufachse, auf einem Flattop-Gewehr 38 mm. Modelle mit riesigem
+  // Montagefuss kaemen auf ueber 100 mm - die werden heruntergezogen, lieber ein wenig im
+  // Gehaeuse als schwebend darueber. Baut das Gehaeuse selbst hoeher (Blaster, Tragebuegel),
+  // versinkt das Visier ganz: solche Waffen tragen im Manifest "visier": false.
+  if (e.type === 'sight') {
+    const pruef = new THREE.Box3();
+    for (const b of boxen) pruef.union(b.clone().applyMatrix4(m4));
+    const achseY = (pruef.min.y + pruef.max.y) / 2;
+    const ueber = achseY - bohrung;
+    const MAX = 0.070, MIN = 0.030;
+    if (ueber > MAX) m4.premultiply(new THREE.Matrix4().makeTranslation(0, MAX - ueber, 0));
+    else if (ueber < MIN) m4.premultiply(new THREE.Matrix4().makeTranslation(0, MIN - ueber, 0));
+  }
+
+  // 4. Was der Aufsatz der Waffe aufzwingt
+  const fertig = new THREE.Box3();
+  for (const b of boxen) fertig.union(b.clone().applyMatrix4(m4));
+  const eigen = {};
+  if (e.type === 'sight') {
+    // Neue Visierlinie: Mitte des Visiers, hinteres Drittel (dort schaut das Auge hinein)
+    eigen.sight = [0, (fertig.min.y + fertig.max.y) / 2, fertig.max.z - 0.25 * (fertig.max.z - fertig.min.z)];
+    eigen.ueberLauf = eigen.sight[1] - bohrung;   // zum Nachrechnen: soll 0,035-0,045 m sein
+    if (e.zoom) eigen.zoom = e.zoom;
+  }
+  if (e.type === 'muzzle') {
+    eigen.muzzle = [0, bohrung, fertig.min.z - 0.02];   // Muendungsfeuer wandert nach vorn
+  }
+  return { m4, nodes: eigen, box: fertig };
+}
+
+/**
+ * Misst die Steckpunkte fuer Aufsaetze aus den Eckpunkten des fertig gestellten Modells.
+ *
+ * Aus der Bounding Box geht das nicht: deren Oberkante ist bei einer Waffe mit Tragegriff
+ * oder aufgesetztem Zielfernrohr zentimeterweit ueber dem Gehaeuse, und ein Rotpunktvisier
+ * wuerde dann in der Luft schweben. Gemessen wird deshalb schmal um die Laufachse herum
+ * (|x| < 35 mm) und nur im jeweils richtigen Laengsabschnitt.
+ *
+ *   rail           Oberkante des Gehaeuses, Mitte - dort sitzen Visiere
+ *   unterlauf      Unterkante des Handschutzes - dort sitzen Griff und Werfer
+ *   seitenschiene  linke Flanke des Handschutzes - dort sitzt die Lampe
+ */
+export function messeSitze(w, meshes, { kimme = false, einhand = false } = {}) {
+  let zMin = Infinity, zMax = -Infinity;
+  for (const m of meshes) {
+    const b = m.geometry.boundingBox ?? (m.geometry.computeBoundingBox(), m.geometry.boundingBox);
+    zMin = Math.min(zMin, b.min.z);
+    zMax = Math.max(zMax, b.max.z);
+  }
+  const len = Math.max(0.05, zMax - zMin);
+  const fenster = (a, b) => [zMin + a * len, zMin + b * len];
+  const [gehA, gehB] = fenster(0.42, 0.70);     // Gehaeuse: hinter der Mitte des Laufs
+  const [hsA, hsB] = fenster(0.10, 0.28);       // Handschutz: vorn, VOR dem Magazin
+  const [maA, maB] = fenster(0.48, 0.66);       // Magazinschacht: unter dem Gehaeuse
+  // Laufachse aus der vordersten Scheibe des Modells: dort ist nur noch Lauf, also ist der
+  // Mittelwert dieser Eckpunkte die Hoehe der Bohrung. Aus der Box geht das nicht, und die
+  // frueher in Blender gemessenen Werte lagen bei mehreren Waffen zentimeterweit daneben.
+  let vs = 0, vn = 0;
+  for (const m of meshes) {
+    const pos = m.geometry.getAttribute('position');
+    if (!pos) continue;
+    for (let i = 0; i < pos.count; i++) {
+      const z = pos.getZ(i);
+      if (z > zMin + 0.04 * len || Math.abs(pos.getX(i)) > 0.03) continue;
+      vs += pos.getY(i); vn++;
+    }
+  }
+  const bohrung = vn > 20 ? vs / vn : w.nodes.muzzle[1];
+  // Die Muendung liegt knapp VOR der Geometrie, sonst steckt das Muendungsfeuer im Lauf.
+  if (vn > 20) w.nodes.muzzle = [0, bohrung, zMin - 0.02];
+  let railY = -Infinity, unterY = Infinity, seiteX = 0, schachtY = Infinity;
+  // Unterkanten-Profil in 5-mm-Scheiben, nur der Mittelstreifen: Magazin und Pistolengriff
+  // sind die Ausbuchtungen nach unten. Eine Schwelle oder ein festes Fenster findet sie nicht
+  // (die erste Fassung lieferte bei jeder Waffe nur ihre eigenen Grenzwerte zurueck).
+  const BIN = 0.005;
+  const nb = Math.ceil(len / BIN) + 1;
+  const unten = new Float32Array(nb).fill(Infinity);
+  for (const m of meshes) {
+    const pos = m.geometry.getAttribute('position');
+    if (!pos) continue;
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+      if (Math.abs(x) > 0.035) {
+        if (z >= hsA && z <= hsB) seiteX = Math.max(seiteX, Math.abs(x));
+        continue;
+      }
+      if (z >= gehA && z <= gehB && y > railY) railY = y;
+      if (z >= hsA && z <= hsB && y < unterY) unterY = y;
+      if (z >= maA && z <= maB && y < schachtY) schachtY = y;
+      if (Math.abs(x) < 0.03) {
+        const b = Math.min(nb - 1, Math.max(0, Math.floor((z - zMin) / BIN)));
+        if (y < unten[b]) unten[b] = y;
+      }
+      if (z >= hsA && z <= hsB) seiteX = Math.max(seiteX, Math.abs(x));
+    }
+  }
+  const zRail = (gehA + gehB) / 2;
+  const zHs = (hsA + hsB) / 2;
+  if (Number.isFinite(railY)) {
+    w.nodes.rail = [0, railY, zRail];
+    // Die Kimme gehoert auf die Oberkante des Gehaeuses, nicht auf halbe Hoehe der Box:
+    // nur dann deckt sich die Visierlinie beim Zielen mit der Schussrichtung.
+    if (kimme) {
+      // Die Visierlinie liegt bei echtem Geraet 25-45 mm ueber der Laufachse. Mehrere Modelle
+      // tragen Hauben, Kuehlrippen oder angegossene Zielfernrohre; deren Oberkante liegt bis zu
+      // 20 cm ueber dem Lauf. Wuerde das Auge dorthin gelegt, zielt der Spieler weit ueber den
+      // Lauf hinweg - genau der Fehler, den Sven am 04.12.2026 an jeder neuen Waffe gesehen hat.
+      const y = Math.min(railY + 0.006, bohrung + 0.045);
+      w.nodes.sight = [0, Math.max(y, bohrung + 0.025), zRail];
+      w.nodes.ironSight = w.nodes.sight.slice();
+    }
+  }
+  // Ein Handschutz liegt 3-7 cm unter der Laufachse. Misst die Abtastung mehr, hat sie das
+  // Magazin oder einen Anbau erwischt - dann lieber den Regelwert als ein Griff in der Luft.
+  if (Number.isFinite(unterY)) w.nodes.unterlauf = [0, Math.max(unterY, bohrung - 0.075), zHs];
+  if (seiteX > 0) w.nodes.seitenschiene = [seiteX, bohrung, zHs];
+  // Ausbuchtungen: Abschnitte, die mindestens 6 cm unter die Laufachse reichen, hinter dem
+  // vorderen Drittel. Bei Gewehren faellt ein Abschnitt weg, der bis ans hintere Ende reicht -
+  // das ist der Kolben. Bei Pistolen gehoert der Griff selbst ans hintere Ende.
+  const tief = bohrung - 0.06;
+  const abschnitte = [];
+  let start = -1;
+  for (let b = Math.floor(nb * 0.33); b < nb; b++) {
+    const drin = unten[b] < tief;
+    if (drin && start < 0) start = b;
+    if ((!drin || b === nb - 1) && start >= 0) {
+      const ende = drin ? b : b - 1;
+      if (ende - start >= 3) abschnitte.push([start, ende]);   // mindestens 2 cm breit
+      start = -1;
+    }
+  }
+  const hinten = nb - 1 - Math.round(0.03 / BIN);
+  let kandidaten = einhand ? abschnitte : abschnitte.filter(([, e]) => e < hinten);
+  // Ein Pistolengriff reicht 9-15 cm unter den Lauf. Flache Beulen (Schaftunterkante, Abzugsbuegel)
+  // fallen weg, sobald es einen tieferen Abschnitt gibt: beim AR hielt die Messung eine 6-cm-Beule
+  // am Schaft fuer den Griff, und die Hand sass 8 cm hinter dem echten Griff (04.12.2026).
+  const tiefe = ([a, b]) => { let m = Infinity; for (let k = a; k <= b; k++) m = Math.min(m, unten[k]); return bohrung - m; };
+  if (kandidaten.some((k) => tiefe(k) >= 0.085)) kandidaten = kandidaten.filter((k) => tiefe(k) >= 0.085);
+  if (kandidaten.length) {
+    const [g0, g1] = kandidaten[kandidaten.length - 1];
+    // Vorderkante des Griffs: dort liegt der Mittelfinger, die Hand schliesst dahinter
+    w.nodes.griffVorn = zMin + g0 * BIN;
+    w.nodes.griffHinten = zMin + (g1 + 1) * BIN;
+    w.nodes.bohrung = bohrung;
+    if (kandidaten.length > 1) {
+      const [m0, m1] = kandidaten[kandidaten.length - 2];
+      w.nodes.magazinZ = zMin + ((m0 + m1 + 1) / 2) * BIN;
+    }
+  }
+  // Magazinschacht: direkt unter dem Gehaeuse, nicht an der Unterkante des alten Magazins
+  w.nodes.magWell = [0, Math.max(Number.isFinite(schachtY) ? schachtY : bohrung - 0.03, bohrung - 0.05),
+                     (maA + maB) / 2];
+}
+
+/**
+ * Hoechster Punkt der Waffe in einem schmalen Streifen um die Mittelachse zwischen zA und zB.
+ * Damit wird geprueft, ob das Auge beim Zielen frei ueber die Waffe schaut oder in ihr steckt.
+ */
+export function obenImKorridor(meshes, zA, zB, halbBreite = 0.012) {
+  let top = -Infinity;
+  for (const m of meshes) {
+    const pos = m.geometry.getAttribute('position');
+    if (!pos) continue;
+    for (let i = 0; i < pos.count; i++) {
+      const z = pos.getZ(i);
+      if (z < zA || z > zB || Math.abs(pos.getX(i)) > halbBreite) continue;
+      const y = pos.getY(i);
+      if (y > top) top = y;
+    }
+  }
+  return top;
+}
+
+/** Unterkante der Waffe bei z (Mittelstreifen +-3 cm, Scheibe +-1 cm), oder null. */
+export function untenBei(meshes, z0) {
+  let bot = Infinity;
+  for (const m of meshes) {
+    const pos = m.geometry.getAttribute('position');
+    if (!pos) continue;
+    for (let i = 0; i < pos.count; i++) {
+      if (Math.abs(pos.getZ(i) - z0) > 0.01 || Math.abs(pos.getX(i)) > 0.03) continue;
+      const y = pos.getY(i);
+      if (y < bot) bot = y;
+    }
+  }
+  return Number.isFinite(bot) ? bot : null;
+}
+
+/*
+ * Referenzwaffen, gemessen mit messeSitze (handcheck.html?ref=1, 04.12.2026).
+ * Die Haende und Animationen sind auf diese beiden von Hand eingemessenen Waffen abgestimmt.
+ * Jede automatisch eingepasste Waffe wird so verschoben, dass Griff-Hinterkante und
+ * Laufachse auf denen der Referenz liegen - dann greift die Hand dort, wo sie es gelernt hat.
+ */
+export const REFERENZ = {
+  gewehr: {                      // Taiga-47 (ak_tripo)
+    griffHinten: 0.0642,
+    bohrung: 0.1077,
+    kimmeZ: -0.1578,             // 22 cm vor der Griff-Hinterkante
+    kimmeUeberLauf: 0.044,
+    eyeRelief: 0.34,             // Wangenanschlag: Auge 34 cm hinter der Kimme
+    handZ: -0.255,               // Knoechel der Stuetzhand auf dem Handschutz
+  },
+  pistole: {                     // Vintage 9 (pistol_meshy)
+    griffHinten: 0.0261,
+    bohrung: 0.0311,
+    kimmeZ: 0.0,                 // Kimme sitzt direkt ueber dem Griff
+    kimmeUeberLauf: 0.021,
+  },
+};

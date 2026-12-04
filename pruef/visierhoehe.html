@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<base href="../" />
+<meta charset="utf-8" />
+<title>Visierhoehe pruefen</title>
+</head>
+<body>
+<!-- Nur lokal: misst je Waffe und Visier, wie tief das Visier ins Gehaeuse sinkt und ob die
+     Visierlinie frei ueber die Waffe geht. ?nur=id1,id2  ?visier=holo,red_dot -->
+<div id="log" style="font:12px monospace;white-space:pre">start…</div>
+<script type="importmap">
+{ "imports": { "three": "./vendor/three/three.module.js",
+               "three/examples/jsm/": "./vendor/three/examples/jsm/",
+               "three/addons/": "./vendor/three/examples/jsm/" } }
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { Arsenal } from './src/arsenal.js?v=20';
+import { fitAttachment, ladeAufsatz, obenImKorridor, passendeAufsaetze } from './src/attachments.js?v=4';
+const logEl = document.getElementById('log');
+const log = (t) => { logEl.textContent += '\n' + t; };
+addEventListener('error', (e) => log('FEHLER: ' + e.message));
+addEventListener('unhandledrejection', (e) => log('FEHLER: ' + (e.reason?.message || e.reason)));
+const q = new URLSearchParams(location.search);
+const renderer = new THREE.WebGLRenderer();
+const camera = new THREE.PerspectiveCamera(75, 1.5, 0.05, 500);
+const arsenal = new Arsenal({ renderer, camera, audioManager: null });
+await arsenal.init();
+const m = arsenal.manifest;
+const nur = q.get('nur') ? q.get('nur').split(',') : null;
+const visierWahl = q.get('visier') ? q.get('visier').split(',') : null;
+const mm = (v) => String(Math.round(v * 1000)).padStart(4);
+log('waffe                      visier           sinkt  %hoehe  augeUeberLauf  frei(oben/vorn)');
+const bericht = [];
+for (const e of m.weapons.filter((x) => !x.versteckt)) {
+  if (nur && !nur.includes(e.id)) continue;
+  const visiere = passendeAufsaetze(e).visier;
+  if (!visiere) continue;
+  await arsenal.loadWeapon(e.id);
+  const entry = arsenal.vmCtx.entries[e.id];
+  if (!entry) { log(e.id + ' FEHLT'); continue; }
+  const nodes = entry.model.nodes;
+  const body = entry.model.body.meshes;
+  let zMin = Infinity;
+  for (const b of body) { b.geometry.computeBoundingBox(); zMin = Math.min(zMin, b.geometry.boundingBox.min.z); }
+  for (const aid of visiere) {
+    if (visierWahl && !visierWahl.includes(aid)) continue;
+    const a = m.attachments.find((x) => x.id === aid);
+    const teil = await ladeAufsatz(a, m);
+    const { nodes: eigen, box } = fitAttachment(a, teil.boxen, nodes);
+    const bohrung = nodes.muzzle[1];
+    const rail = nodes.rail ? nodes.rail[1] : NaN;
+    const hoehe = box.max.y - box.min.y;
+    const sinkt = rail - box.min.y;
+    const auge = eigen.sight[1];
+    const obenFuss = obenImKorridor(body, box.min.z, box.max.z, 0.006);
+    const obenVorn = obenImKorridor(body, zMin, box.min.z, 0.006);
+    const frei = (auge > obenFuss ? 'ja ' : 'NEIN') + '/' + (auge > obenVorn ? 'ja ' : 'NEIN');
+    log(`${e.id.padEnd(26)} ${aid.padEnd(16)} ${mm(sinkt)}mm ${String(Math.round(100 * sinkt / hoehe)).padStart(5)}% ${mm(auge - bohrung)}mm      ${frei}  (Fuss ${mm(obenFuss - bohrung)} vorn ${mm(obenVorn - bohrung)} hoehe ${mm(hoehe)})`);
+    bericht.push({ id: e.id, visier: aid, sinkt, hoehe, auge: auge - bohrung, obenFuss: obenFuss - bohrung, obenVorn: obenVorn - bohrung, rail: rail - bohrung });
+  }
+}
+window.__bericht = bericht;
+log('fertig.');
+</script>
+</body>
+</html>

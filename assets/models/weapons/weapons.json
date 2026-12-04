@@ -1,0 +1,929 @@
+{
+  "_hinweis": "Quelle der Waffenauswahl. src/weapon-manifest.js liest diese Datei, src/arsenal.js baut daraus die Katalogeintraege. Neue Waffe: Datei nach assets/models/weapons/ legen und hier eintragen - kein Code noetig.",
+  "basePath": "./assets/models/weapons/",
+  "weapons": [
+    {
+      "id": "iron_warden_pistol",
+      "label": "Iron Warden Pistol",
+      "file": "Meshy_AI_Iron_Warden_Pistol_20260513_texture.glb",
+      "category": "ballistic",
+      "class": "pistol",
+      "hands": 1,
+      "tier": 1,
+      "slot": "secondary",
+      "role": "Pistole",
+      "sound": "fiveseven",
+      "stats": {
+        "damage": 12,
+        "rpm": 240,
+        "magSize": 12,
+        "reserve": 72,
+        "projectileSpeed": 90,
+        "spread": 0.02
+      },
+      "fireMode": "auto",
+      "autoFit": true,
+      "ammo": "9 × 19 mm"
+    },
+    {
+      "id": "desert_eagle",
+      "label": "Desert Eagle 2.0",
+      "file": "Meshy_AI_Desert_Eagle_2_0_20260516_texture.glb",
+      "category": "ballistic",
+      "class": "pistol",
+      "hands": 1,
+      "tier": 2,
+      "slot": "secondary",
+      "role": "Pistole",
+      "sound": "magnum",
+      "stats": {
+        "damage": 30,
+        "rpm": 120,
+        "magSize": 12,
+        "reserve": 72,
+        "projectileSpeed": 110,
+        "spread": 0.015
+      },
+      "fireMode": "semi",
+      "autoFit": true,
+      "ammo": ".50 AE"
+    },
+    {
+      "id": "ir50_magnum",
+      "label": "IR50 Magnum",
+      "file": "Meshy_AI_IR50_Magnum_20260131_texture.glb",
+      "category": "ballistic",
+      "class": "revolver",
+      "hands": 1,
+      "tier": 2,
+      "slot": "secondary",
+      "role": "Revolver",
+      "sound": "magnum",
+      "stats": {
+        "damage": 34,
+        "rpm": 72,
+        "magSize": 6,
+        "reserve": 36,
+        "projectileSpeed": 110,
+        "spread": 0.01
+      },
+      "fireMode": "semi",
+      "autoFit": true,
+      "ammo": ".357 Magnum"
+    },
+    {
+      "id": "gun_generic",
+      "label": "Gun",
+      "file": "Meshy_AI_gun_20251230_texture.glb",
+      "category": "ballistic",
+      "class": "assault_rifle",
+      "hands": 2,
+      "tier": 1,
+      "slot": "primary",
+      "role": "Sturmgewehr",
+      "sound": "kard",
+      "stats": {
+        "damage": 12,
+        "rpm": 210,
+        "magSize": 12,
+        "reserve": 72,
+        "projectileSpeed": 90,
+        "spread": 0.025
+      },
+      "fireMode": "auto",
+      "autoFit": true,
+      "_offen": "Ist ein kleines Gewehr mit Schaft, keine Pistole (Hand-Pruefung 04.12.2026). Werte geraten.",
+      "len": 0.8,
+      "ammo": "5,56 × 45 mm"
+    },
+    {
+      "id": "ak47",
+      "label": "AK-47",
+      "file": "Meshy_AI_AK_47_20260410_texture.glb",
+      "category": "ballistic",
+      "class": "assault_rifle",
+      "hands": 2,
+      "tier": 2,
+      "slot": "primary",
+      "role": "Sturmgewehr",
+      "sound": "an94",
+      "stats": {
+        "damage": 18,
+        "rpm": 540,
+        "magSize": 30,
+        "reserve": 180,
+        "projectileSpeed": 120,
+        "spread": 0.035
+      },
+      "fireMode": "auto",
+      "autoFit": true,
+      "ammo": "7,62 × 39 mm"
+    },
+    {
+      "id": "ak47_lowpoly",
+      "label": "AK-47 (Low Poly)",
+      "file": "Meshy_AI_AK_47_assault_rifle_for_roblox_studio_20260319_texture.glb",
+      "category": "ballistic",
+      "class": "assault_rifle",
+      "hands": 2,
+      "tier": 2,
+      "slot": "primary",
+      "role": "Sturmgewehr",
+      "sound": "m27",
+      "stats": {
+        "damage": 18,
+        "rpm": 540,
+        "magSize": 30,
+        "reserve": 180,
+        "projectileSpeed": 120,
+        "spread": 0.035
+      },
+      "fireMode": "auto",
+      "autoFit": true,
+      "ammo": "7,62 × 39 mm"
+    },
+    {
+      "id": "ruststeel_rifle",
+      "label": "Ruststeel Assault Rifle",
+      "file": "Meshy_AI_Ruststeel_Assault_Rifle_20260416_texture.glb",
+      "category": "ballistic",
+      "class": "assault_rifle",
+      "hands": 2,
+      "tier": 2,
+      "slot": "primary",
+      "role": "Sturmgewehr",
+      "sound": "tar21",
+      "stats": {
+        "damage": 20,
+        "rpm": 450,
+        "magSize": 30,
+        "reserve": 180,
+        "projectileSpeed": 120,
+        "spread": 0.03
+      },
+      "fireMode": "auto",
+      "autoFit": true,
+      "scope": {
+        "zoomFov": 32
+      },
+      "ammo": "7,62 × 39 mm"
+    },
+    {
+      "id": "neon_graffiti_rifle",
+      "label": "Neon Graffiti Assault Rifle",
+      "file": "Meshy_AI_Neon_Graffiti_Assault_Rifle_20260516_texture.glb",
+      "category": "ballistic",
+      "class": "assault_rifle",
+      "hands": 2,
+      "tier": 3,
+      "slot": "primary",
+      "role": "Sturmgewehr",
+      "sound": "an94",
+      "stats": {
+        "damage": 21,
+        "rpm": 510,
+        "magSize": 30,
+        "reserve": 180,
+        "projectileSpeed": 125,
+        "spread": 0.03
+      },
+      "fireMode": "auto",
+      "autoFit": true,
+      "scope": {
+        "zoomFov": 36
+      },
+      "ammo": "5,56 × 45 mm"
+    },
+    {
+      "id": "ar_generic",
+      "label": "AR",
+      "file": "Meshy_AI_ar_20260131_texture.glb",
+      "category": "ballistic",
+      "class": "assault_rifle",
+      "hands": 2,
+      "tier": 2,
+      "slot": "primary",
+      "role": "Sturmgewehr",
+      "sound": "m27",
+      "stats": {
+        "damage": 19,
+        "rpm": 480,
+        "magSize": 30,
+        "reserve": 180,
+        "projectileSpeed": 120,
+        "spread": 0.03
+      },
+      "fireMode": "auto",
+      "autoFit": true,
+      "_offen": "Nichtssagender Dateiname. Modell ansehen und class/tier pruefen; als Sturmgewehr Tier 2 eingetragen.",
+      "ammo": "5,56 × 45 mm"
+    },
+    {
+      "id": "m249_saw",
+      "label": "M249 SAW",
+      "file": "Meshy_AI_M249_Saw_20260209_texture.glb",
+      "category": "ballistic",
+      "class": "lmg",
+      "hands": 2,
+      "tier": 3,
+      "slot": "primary",
+      "role": "Leichtes MG",
+      "sound": "mg",
+      "stats": {
+        "damage": 15,
+        "rpm": 780,
+        "magSize": 100,
+        "reserve": 600,
+        "projectileSpeed": 130,
+        "spread": 0.06
+      },
+      "fireMode": "auto",
+      "autoFit": true,
+      "ammo": "5,56 × 45 mm (Gurt)"
+    },
+    {
+      "id": "plasma_blaster",
+      "label": "Plasma Blaster",
+      "file": "Meshy_AI_Plasma_Blaster_20251114_texture.glb",
+      "category": "energy",
+      "class": "blaster",
+      "hands": 2,
+      "tier": 2,
+      "slot": "primary",
+      "role": "Blaster",
+      "sound": "plasma",
+      "stats": {
+        "damage": 22,
+        "rpm": 300,
+        "magSize": 20,
+        "reserve": 120,
+        "projectileSpeed": 150,
+        "spread": 0.015
+      },
+      "fireMode": "auto",
+      "autoFit": true,
+      "projectile": {
+        "type": "plasma",
+        "color": "#ff6a2a",
+        "speed": 70
+      },
+      "ammo": "Plasmazelle",
+      "visier": false,
+      "_visier": "Kein Visier-Aufsatz (04.12.2026): Gehaeuse ragt bis 165 mm ueber den Lauf - ein Visier versinkt darin. Gemessen mit pruef/visierhoehe.html, Sichtlinie 70 mm ueber dem Lauf."
+    },
+    {
+      "id": "futuristic_energy_rifle",
+      "label": "Futuristic Energy Rifle",
+      "file": "Meshy_AI_Futuristic_Energy_Rifle_20251119_texture.glb",
+      "category": "energy",
+      "class": "rifle",
+      "hands": 2,
+      "tier": 3,
+      "slot": "primary",
+      "role": "Energiegewehr",
+      "sound": "laser",
+      "stats": {
+        "damage": 28,
+        "rpm": 270,
+        "magSize": 15,
+        "reserve": 90,
+        "projectileSpeed": 150,
+        "spread": 0.01
+      },
+      "fireMode": "auto",
+      "autoFit": true,
+      "scope": {
+        "zoomFov": 30
+      },
+      "projectile": {
+        "type": "laser",
+        "color": "#39ff7a"
+      },
+      "ammo": "Laserzelle"
+    },
+    {
+      "id": "cyberpunk_neon_blaster",
+      "label": "Cyberpunk Neon Blaster",
+      "file": "Meshy_AI_Cyberpunk_Neon_Blaster_20260202_texture.glb",
+      "category": "energy",
+      "class": "blaster",
+      "hands": 1,
+      "tier": 3,
+      "slot": "secondary",
+      "role": "Blaster",
+      "sound": "plasma2",
+      "stats": {
+        "damage": 26,
+        "rpm": 360,
+        "magSize": 20,
+        "reserve": 120,
+        "projectileSpeed": 150,
+        "spread": 0.02
+      },
+      "fireMode": "auto",
+      "autoFit": true,
+      "len": 0.3,
+      "_hinweis": "Einhaendig gehalten - auf Pistolengroesse (30 cm), nicht Blasterlaenge.",
+      "projectile": {
+        "type": "puls",
+        "color": "#3fb4ff",
+        "speed": 140,
+        "size": 0.8
+      },
+      "ammo": "Neon-Pulszelle"
+    },
+    {
+      "id": "ironwrought_steam_blaster",
+      "label": "Ironwrought Steam Blaster",
+      "file": "Meshy_AI_Ironwrought_Steam_Blaster_20260511_texture.glb",
+      "category": "energy",
+      "class": "blaster",
+      "hands": 2,
+      "tier": 3,
+      "slot": "primary",
+      "role": "Blaster",
+      "sound": "plasma",
+      "stats": {
+        "damage": 30,
+        "rpm": 150,
+        "magSize": 20,
+        "reserve": 120,
+        "projectileSpeed": 100,
+        "spread": 0.04
+      },
+      "fireMode": "semi",
+      "autoFit": true,
+      "projectile": {
+        "type": "plasma",
+        "color": "#ffa63a",
+        "speed": 55,
+        "size": 1.25
+      },
+      "ammo": "Dampfdruck-Kartusche",
+      "visier": false,
+      "_visier": "Kein Visier-Aufsatz (04.12.2026): Kessel und Rohre bis 145 mm ueber dem Lauf - ein Visier versinkt darin. Gemessen mit pruef/visierhoehe.html, Sichtlinie 70 mm ueber dem Lauf."
+    },
+    {
+      "id": "stellar_vortex_blaster",
+      "label": "Stellar Vortex Blaster",
+      "file": "Meshy_AI_Stellar_Vortex_Blaster_20260528_texture.glb",
+      "category": "energy",
+      "class": "blaster",
+      "hands": 2,
+      "tier": 4,
+      "slot": "primary",
+      "role": "Blaster",
+      "sound": "laser",
+      "stats": {
+        "damage": 55,
+        "rpm": 90,
+        "magSize": 20,
+        "reserve": 120,
+        "projectileSpeed": 140,
+        "spread": 0.0
+      },
+      "fireMode": "semi",
+      "autoFit": true,
+      "projectile": {
+        "type": "raygun",
+        "color": "#ffb347",
+        "speed": 80,
+        "size": 1.1
+      },
+      "ammo": "Vortex-Kern",
+      "fit": {
+        "griffHinten": 0.8
+      },
+      "_griff": "fit.griffHinten = Hinterkante des Pistolengriffs als Anteil der Laenge von der Muendung (04.12.2026). Retro-Griff verschmilzt mit dem Gehaeuse-Heck, die Messung fand ihn nicht.",
+      "visier": false,
+      "_visier": "Kein Visier-Aufsatz (04.12.2026): Runder Raygun-Koerper bis 95 mm ueber dem Lauf - das Visier versinkt. Gemessen mit pruef/visierhoehe.html, Sichtlinie 70 mm ueber dem Lauf."
+    },
+    {
+      "id": "stylized_crossbow",
+      "label": "Stylized Crossbow",
+      "file": "Meshy_AI_Stylized_Crossbow_20260111_texture.glb",
+      "category": "projectile",
+      "class": "crossbow",
+      "hands": 2,
+      "tier": 1,
+      "slot": "primary",
+      "role": "Armbrust",
+      "sound": "kard",
+      "stats": {
+        "damage": 40,
+        "rpm": 48,
+        "magSize": 1,
+        "reserve": 6,
+        "projectileSpeed": 70,
+        "spread": 0.0,
+        "gravity": true
+      },
+      "fireMode": "semi",
+      "autoFit": true,
+      "fit": {
+        "_hinweis": "Laengste Kante der Box sind die Bogenarme, nicht der Schaft: erst per rotY nach vorn drehen, dann wie alle anderen um 180 Grad (Sven, 02.12.2026).",
+        "rotY": 1.5707963267948966,
+        "flipZ": true
+      },
+      "ammo": "Armbrustbolzen"
+    },
+    {
+      "id": "no_mercy_rifle",
+      "label": "No Mercy Graffiti Assault Rifle",
+      "file": "Meshy_AI_No_Mercy_Graffiti_Assault_Rifle_20260530_texture.glb",
+      "category": "ballistic",
+      "class": "assault_rifle",
+      "hands": 2,
+      "tier": 3,
+      "slot": "primary",
+      "role": "Sturmgewehr",
+      "sound": "tar21",
+      "stats": {
+        "damage": 20,
+        "rpm": 600,
+        "magSize": 30,
+        "reserve": 180,
+        "projectileSpeed": 125,
+        "spread": 0.028
+      },
+      "fireMode": "auto",
+      "autoFit": true,
+      "card": "no_mercy_rifle.png",
+      "ammo": "5,56 × 45 mm",
+      "fit": {
+        "griffHinten": 0.686
+      },
+      "_griff": "fit.griffHinten = Hinterkante des Pistolengriffs als Anteil der Laenge von der Muendung (04.12.2026). Bullpup: Magazin hinter dem Griff, die Messung fand den Griff nicht (Hand sass am Kolbenende).",
+      "visier": false,
+      "_visier": "Kein Visier-Aufsatz (04.12.2026): Hat ein angegossenes Rotpunktvisier; ein zweites versinkt im Gehaeuse (bis 130 mm ueber dem Lauf). Gemessen mit pruef/visierhoehe.html, Sichtlinie 70 mm ueber dem Lauf."
+    },
+    {
+      "id": "neon_aurora_ar",
+      "label": "Neon Aurora AR",
+      "file": "Meshy_AI_Neon_Aurora_Ar_20261130_texture.glb",
+      "category": "ballistic",
+      "class": "assault_rifle",
+      "hands": 2,
+      "tier": 3,
+      "slot": "primary",
+      "role": "Sturmgewehr",
+      "sound": "an94",
+      "stats": {
+        "damage": 19,
+        "rpm": 660,
+        "magSize": 30,
+        "reserve": 180,
+        "projectileSpeed": 125,
+        "spread": 0.03
+      },
+      "fireMode": "auto",
+      "autoFit": true,
+      "scope": {
+        "zoomFov": 32
+      },
+      "ammo": "5,56 × 45 mm"
+    },
+    {
+      "id": "voidbreaker_shotgun",
+      "label": "Voidbreaker Energy Shotgun",
+      "file": "Meshy_AI_Voidbreaker_Energy_Shotgun_20260823_texture.glb",
+      "category": "energy",
+      "class": "shotgun",
+      "hands": 2,
+      "tier": 3,
+      "slot": "primary",
+      "role": "Schrotflinte",
+      "sound": "schrot",
+      "stats": {
+        "damage": 48,
+        "rpm": 90,
+        "magSize": 8,
+        "reserve": 48,
+        "projectileSpeed": 95,
+        "spread": 0.1
+      },
+      "fireMode": "semi",
+      "autoFit": true,
+      "card": "voidbreaker_shotgun.png",
+      "projectile": {
+        "type": "puls",
+        "color": "#b45cff",
+        "speed": 110,
+        "size": 0.7,
+        "pellets": 7,
+        "spread": 0.05
+      },
+      "ammo": "Void-Ladung",
+      "visier": false,
+      "_visier": "Kein Visier-Aufsatz (04.12.2026): Hat ein angegossenes Visier; das Gehaeuse ragt bis 114 mm ueber den Lauf, ein Aufsatz versinkt darin. Gemessen mit pruef/visierhoehe.html, Sichtlinie 70 mm ueber dem Lauf."
+    },
+    {
+      "id": "mark2_raygun",
+      "label": "Raygun Mark 2",
+      "file": "Meshy_AI_mark2_raygun_20260908_image-to-3d-texture.glb",
+      "category": "energy",
+      "class": "blaster",
+      "hands": 2,
+      "tier": 4,
+      "slot": "primary",
+      "role": "Blaster",
+      "sound": "raygun",
+      "stats": {
+        "damage": 40,
+        "rpm": 240,
+        "magSize": 20,
+        "reserve": 120,
+        "projectileSpeed": 140,
+        "spread": 0.01
+      },
+      "fireMode": "auto",
+      "autoFit": true,
+      "card": "mark2_raygun.png",
+      "_offen": "Name noch offen - Vorschlag \"Zapp-O-Mat 50\", damit sie nicht nach dem Vorbild klingt.",
+      "projectile": {
+        "type": "raygun",
+        "color": "#5dff6a",
+        "speed": 55
+      },
+      "ammo": "Strahlenkapsel",
+      "visier": false,
+      "_visier": "Kein Visier-Aufsatz (04.12.2026): Der Strahler vorn ragt 25 mm ueber die Visierlinie und verdeckt das Sichtfenster. Gemessen mit pruef/visierhoehe.html, Sichtlinie 70 mm ueber dem Lauf."
+    },
+    {
+      "id": "retro_plasma_blaster",
+      "label": "Retro Plasma Blaster",
+      "file": "Meshy_AI_Retro_Plasma_Blaster_20260818_generate.glb",
+      "category": "energy",
+      "class": "blaster",
+      "hands": 1,
+      "tier": 2,
+      "slot": "secondary",
+      "role": "Blaster",
+      "sound": "raygun",
+      "stats": {
+        "damage": 24,
+        "rpm": 300,
+        "magSize": 20,
+        "reserve": 120,
+        "projectileSpeed": 140,
+        "spread": 0.02
+      },
+      "fireMode": "auto",
+      "autoFit": true,
+      "len": 0.3,
+      "_hinweis": "Einhaendig gehalten - auf Pistolengroesse (30 cm), nicht Blasterlaenge.",
+      "projectile": {
+        "type": "raygun",
+        "color": "#5ce1ff",
+        "speed": 60,
+        "size": 0.8
+      },
+      "ammo": "Plasmakapsel"
+    },
+    {
+      "id": "crimson_coil_blaster",
+      "label": "Crimson Coil Plasma Blaster",
+      "file": "Meshy_AI_Crimson_Coil_Plasma_Blaster_20261201_texture.glb",
+      "category": "energy",
+      "class": "blaster",
+      "hands": 2,
+      "tier": 3,
+      "slot": "primary",
+      "role": "Blaster",
+      "sound": "puls",
+      "stats": {
+        "damage": 32,
+        "rpm": 180,
+        "magSize": 20,
+        "reserve": 120,
+        "projectileSpeed": 140,
+        "spread": 0.015
+      },
+      "fireMode": "auto",
+      "autoFit": true,
+      "projectile": {
+        "type": "puls",
+        "color": "#ff3b2f",
+        "speed": 130
+      },
+      "ammo": "Spulenladung",
+      "visier": false,
+      "_visier": "Kein Visier-Aufsatz (04.12.2026): Aufbauten ueber dem Lauf (bis 103 mm) verdecken das Sichtfenster. Gemessen mit pruef/visierhoehe.html, Sichtlinie 70 mm ueber dem Lauf."
+    },
+    {
+      "id": "crimson_pulse_rifle",
+      "label": "Crimson Pulse Rifle",
+      "file": "Meshy_AI_Crimson_Pulse_Rifle_20261202_texture.glb",
+      "category": "energy",
+      "class": "blaster",
+      "hands": 2,
+      "tier": 3,
+      "slot": "primary",
+      "role": "Blaster",
+      "sound": "puls",
+      "stats": {
+        "damage": 30,
+        "rpm": 270,
+        "magSize": 15,
+        "reserve": 90,
+        "projectileSpeed": 150,
+        "spread": 0.01
+      },
+      "fireMode": "auto",
+      "autoFit": true,
+      "len": 0.55,
+      "_hinweis": "Raygun-foermiger Koerper, kein Gewehr: als 82-cm-Gewehr fuellte es das halbe Bild.",
+      "projectile": {
+        "type": "puls",
+        "color": "#ff2d6a",
+        "speed": 160,
+        "size": 1.1
+      },
+      "ammo": "Pulszelle"
+    },
+    {
+      "id": "violet_requiem",
+      "label": "Violet Requiem",
+      "file": "Meshy_AI_Violet_Requiem_20260901_texture.glb",
+      "category": "energy",
+      "class": "blaster",
+      "hands": 2,
+      "tier": 4,
+      "slot": "primary",
+      "role": "Blaster",
+      "sound": "plasma2",
+      "stats": {
+        "damage": 45,
+        "rpm": 150,
+        "magSize": 16,
+        "reserve": 96,
+        "projectileSpeed": 145,
+        "spread": 0.01
+      },
+      "fireMode": "auto",
+      "autoFit": true,
+      "_offen": "Klasse geraten - Modell ansehen. Vermutlich das Bild mit der Graffiti-Pistole.",
+      "projectile": {
+        "type": "plasma",
+        "color": "#e040ff",
+        "speed": 80,
+        "size": 0.85
+      },
+      "ammo": "Violett-Plasmazelle",
+      "fit": {
+        "griffHinten": 0.954
+      },
+      "_griff": "fit.griffHinten = Hinterkante des Pistolengriffs als Anteil der Laenge von der Muendung (04.12.2026). Ohne Schaft: der Griff ist das Heck, die Messung hielt ihn fuer den Kolben.",
+      "visier": false,
+      "_visier": "Kein Visier-Aufsatz (04.12.2026): Trommelkimme und Tragebuegel (bis 91 mm ueber dem Lauf) ragen ins Sichtfenster. Gemessen mit pruef/visierhoehe.html, Sichtlinie 70 mm ueber dem Lauf."
+    },
+    {
+      "id": "neon_requiem",
+      "label": "Neon Requiem",
+      "file": "Meshy_AI_Neon_Requiem_20261202_texture.glb",
+      "category": "energy",
+      "class": "blaster",
+      "hands": 2,
+      "tier": 3,
+      "slot": "primary",
+      "role": "Blaster",
+      "sound": "plasma2",
+      "stats": {
+        "damage": 34,
+        "rpm": 520,
+        "magSize": 30,
+        "reserve": 150,
+        "projectileSpeed": 120,
+        "spread": 0.02
+      },
+      "fireMode": "auto",
+      "autoFit": true,
+      "_offen": "Klasse und Werte geraten - noch nicht im Spiel angesehen.",
+      "projectile": {
+        "type": "puls",
+        "color": "#ff3d8b",
+        "speed": 150,
+        "size": 0.8
+      },
+      "ammo": "Neonzelle",
+      "fit": {
+        "griffHinten": 0.973
+      },
+      "_griff": "fit.griffHinten = Hinterkante des Pistolengriffs als Anteil der Laenge von der Muendung (04.12.2026). Ohne Schaft: der Griff ist das Heck, die Messung hielt ihn fuer den Kolben.",
+      "visier": false,
+      "_visier": "Kein Visier-Aufsatz (04.12.2026): Trommelkimme und Tragebuegel (bis 84 mm ueber dem Lauf) ragen ins Sichtfenster. Gemessen mit pruef/visierhoehe.html, Sichtlinie 70 mm ueber dem Lauf."
+    },
+    {
+      "id": "tactical_rifle",
+      "label": "Tactical Rifle",
+      "file": "Meshy_AI_Tactical_Rifle_Close_Up_20261121_generate.glb",
+      "category": "ballistic",
+      "class": "assault_rifle",
+      "hands": 2,
+      "tier": 2,
+      "slot": "primary",
+      "role": "Sturmgewehr",
+      "sound": "tar21",
+      "stats": {
+        "damage": 28,
+        "rpm": 640,
+        "magSize": 30,
+        "reserve": 180,
+        "projectileSpeed": 300,
+        "spread": 0.024
+      },
+      "fireMode": "auto",
+      "autoFit": true,
+      "_offen": "Klasse und Werte geraten - noch nicht im Spiel angesehen.",
+      "ammo": "5,56 × 45 mm",
+      "versteckt": true,
+      "_versteckt": "Aus der Auswahl genommen (04.12.2026): nur ein Ausschnitt ohne Griff und Schaft, ohne Textur (Meshy \"Close Up\", Stufe generate). Zum Einschalten \"versteckt\" loeschen."
+    }
+  ],
+  "turrets": [
+    {
+      "id": "crimson_missile_battery",
+      "label": "Crimson Missile Battery",
+      "file": "Meshy_AI_Crimson_Missile_Battery_20261115_texture.glb",
+      "category": "explosive",
+      "tier": 4,
+      "kind": "turret",
+      "_hinweis": "Flak-Geschuetzturm zum Aufstellen, keine Handwaffe (Sven, 02.12.2026). Steht deshalb nicht in der Waffenauswahl. Das Aufstellen und Zielen ist noch nicht gebaut.",
+      "stats": {
+        "damage": 90,
+        "rpm": 24,
+        "magSize": 4,
+        "reserve": 24,
+        "projectileSpeed": 45,
+        "spread": 0,
+        "splashRadius": 6
+      }
+    }
+  ],
+  "builtin": [
+    {
+      "id": "ak_tripo",
+      "file": "ak_tripo.glb"
+    },
+    {
+      "id": "pistol_meshy",
+      "file": "pistol_meshy.glb"
+    }
+  ],
+  "attachments": [
+    {
+      "id": "red_dot",
+      "label": "Rotpunktvisier",
+      "file": "Meshy_AI_Red_Dot_Sight_20260112_texture.glb",
+      "type": "sight",
+      "slot": "rail",
+      "zoom": 1.0,
+      "_offen": "Ausrichtung und Sitzpunkt noch nicht eingemessen."
+    },
+    {
+      "id": "red_dot_kompakt",
+      "label": "Rotpunktvisier (kompakt)",
+      "file": "Meshy_AI_glock_red_dot_sight_model_20261015_image-to-3d-texture.glb",
+      "type": "sight",
+      "slot": "rail",
+      "zoom": 1.0,
+      "_offen": "Ausrichtung und Sitzpunkt noch nicht eingemessen."
+    },
+    {
+      "id": "holo",
+      "label": "Holovisier",
+      "file": "Meshy_AI_Holographic_Weapon_Sight_20261115_texture.glb",
+      "type": "sight",
+      "slot": "rail",
+      "zoom": 1.0,
+      "_offen": "Ausrichtung und Sitzpunkt noch nicht eingemessen."
+    },
+    {
+      "id": "holo_lupe",
+      "label": "Holovisier mit Lupe",
+      "file": "Meshy_AI_Holographic_Sight_With_Magnifier_20261201_texture.glb",
+      "type": "sight",
+      "slot": "rail",
+      "zoom": 2.0,
+      "_offen": "Ausrichtung und Sitzpunkt noch nicht eingemessen."
+    },
+    {
+      "id": "zf_klein",
+      "label": "Zielfernrohr 3x",
+      "file": "Meshy_AI_Scope_20260319_texture.glb",
+      "type": "sight",
+      "slot": "rail",
+      "zoom": 3.0,
+      "_offen": "Ausrichtung und Sitzpunkt noch nicht eingemessen."
+    },
+    {
+      "id": "zf_taktisch",
+      "label": "Zielfernrohr 4x",
+      "file": "Meshy_AI_Tactical_Scope_20261118_texture.glb",
+      "type": "sight",
+      "slot": "rail",
+      "zoom": 4.0,
+      "_offen": "Ausrichtung und Sitzpunkt noch nicht eingemessen."
+    },
+    {
+      "id": "zf_scharf",
+      "label": "Scharfschuetzen-ZF 6x",
+      "file": "Meshy_AI_sniper_scope_20251228_texture.glb",
+      "type": "sight",
+      "slot": "rail",
+      "zoom": 6.0,
+      "_offen": "Ausrichtung und Sitzpunkt noch nicht eingemessen."
+    },
+    {
+      "id": "schalldaempfer",
+      "label": "Schalldaempfer",
+      "file": "Meshy_AI_airsoft_replica_supressor_20260124_texture.glb",
+      "type": "muzzle",
+      "slot": "muzzle",
+      "_offen": "Ausrichtung und Sitzpunkt noch nicht eingemessen."
+    },
+    {
+      "id": "muendungsbremse",
+      "label": "Muendungsbremse",
+      "file": "Meshy_AI_Muzzle_Brake_Design_MP5_20251031_texture.glb",
+      "type": "muzzle",
+      "slot": "muzzle",
+      "_offen": "Ausrichtung und Sitzpunkt noch nicht eingemessen."
+    },
+    {
+      "id": "duese",
+      "label": "Duese",
+      "file": "Meshy_AI_Rocket_nozzle_assembly_20260304_texture.glb",
+      "type": "muzzle",
+      "slot": "muzzle",
+      "_offen": "Ausrichtung und Sitzpunkt noch nicht eingemessen."
+    },
+    {
+      "id": "frontgriff",
+      "label": "Frontgriff",
+      "file": "Meshy_AI_Titan_Grip_20261114_texture.glb",
+      "type": "grip",
+      "slot": "unterlauf",
+      "_offen": "Ausrichtung und Sitzpunkt noch nicht eingemessen."
+    },
+    {
+      "id": "taschenlampe",
+      "label": "Taschenlampe",
+      "file": "Meshy_AI_Rail_Mount_Tactical_Flashlight_20261130_texture.glb",
+      "type": "light",
+      "slot": "schiene_seite",
+      "_offen": "Ausrichtung und Sitzpunkt noch nicht eingemessen."
+    },
+    {
+      "id": "mag_trommel",
+      "label": "Trommelmagazin 100 Schuss",
+      "file": "Meshy_AI_Obsidian_Arms_AK74_100_Rd_Magazine_20260112_texture.glb",
+      "type": "magazine",
+      "slot": "magazin",
+      "_offen": "Ausrichtung und Sitzpunkt noch nicht eingemessen."
+    },
+    {
+      "id": "mag_762",
+      "label": "Magazin 7,62 x 39 mm",
+      "file": "Meshy_AI_Magazine_7_62x39mm_20260828_texture.glb",
+      "type": "magazine",
+      "slot": "magazin",
+      "_offen": "Ausrichtung und Sitzpunkt noch nicht eingemessen."
+    },
+    {
+      "id": "mag_pistole",
+      "label": "Pistolenmagazin .45",
+      "file": "Meshy_AI_Kimber_1911_Mag_20260116_texture.glb",
+      "type": "magazine",
+      "slot": "magazin",
+      "_offen": "Ausrichtung und Sitzpunkt noch nicht eingemessen."
+    },
+    {
+      "id": "post_silencer",
+      "label": "Post Silencer",
+      "file": "Meshy_AI_Post_Silencer_20251205_texture.glb",
+      "slot": "muzzle",
+      "_hinweis": "Keine eigenstaendige Waffe - gehoert an den Lauf einer ballistischen Waffe.",
+      "pathVon": "basePath"
+    }
+  ],
+  "props": [
+    {
+      "id": "hand_right",
+      "label": "Back of the Hand (rechte Hand)",
+      "file": "Meshy_AI_Back_of_the_Hand_20260312_texture.glb",
+      "_hinweis": "Quad-Topologie, ca. 5.700 Flaechen. Eingabedatei fuer rig_hand.py. Linke Hand per scale.x = -1 klonen."
+    }
+  ],
+  "unklar": [
+    {
+      "file": "Meshy_AI_model_generate.glb",
+      "_hinweis": "Kein Name, kein Datum. Vor dem Einbinden oeffnen."
+    },
+    {
+      "file": "Meshy_AI_model_20261002_texture.glb",
+      "_hinweis": "Unbenannt. Vor dem Einbinden oeffnen."
+    }
+  ],
+  "attachmentPath": "./assets/models/attachments/"
+}
