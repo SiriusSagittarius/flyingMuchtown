@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { Arm, HAND_POSES } from './hands.js?v=2';
-import { buildClips, makeSampleResult } from './clips.js';
+import { buildClips, makeSampleResult } from './clips.js?v=1';
 import { triCount, mergeAll } from './geometry.js';
 import {
   Spring,
@@ -449,7 +449,7 @@ export class Viewmodel {
       boltTravel: new THREE.Vector3().fromArray(model.nodes.boltTravel ?? [0, 0, 0]),
       slideTravel: new THREE.Vector3().fromArray(model.nodes.slideTravel ?? [0, 0, 0]),
       triggerPull: model.nodes.triggerPull ?? -0.3,
-      magLen: model.magSize?.len ?? 0.2,
+      magLen: model.nodes.magLen ?? def.magLen ?? 0.2,
       shell: model.shell,
       lhandPose: model.lhandPose ?? (model.id === 'pistol' ? 'cup' : 'clamp'),
     };

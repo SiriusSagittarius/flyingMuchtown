@@ -477,6 +477,65 @@ export function untenBei(meshes, z0) {
   return Number.isFinite(bot) ? bot : null;
 }
 
+/**
+ * Schneidet das Magazin aus den Koerper-Meshes heraus, damit die Nachlade-Animation es
+ * herausziehen kann.
+ *
+ * Die Modelle aus den Generatoren sind EIN Mesh: Magazin und Gehaeuse haengen zusammen.
+ * "Nach losen Teilen trennen" hilft nicht - eine AK zerfaellt dabei in 4.627 winzige
+ * Flaechenstuecke, das groesste hat 228 Flaechen (geprueft am 04.12.2026). Getrennt wird
+ * deshalb nach Lage: jedes Dreieck, dessen Mittelpunkt zwischen zA und zB und unter yMax
+ * liegt, gehoert zum Magazin. Der Schnitt ist gerade und laeuft quer durch den Magazin-
+ * schacht - dort sieht man ihn nicht, weil die Kante im Gehaeuse steckt.
+ *
+ * @returns {{ koerper: {geometry,material}[], magazin: {geometry,material}[] }}
+ */
+export function teileMagazin(meshes, zA, zB, yMax) {
+  const koerper = [], magazin = [];
+  for (const m of meshes) {
+    const geo = m.geometry;
+    const pos = geo.getAttribute('position');
+    const idx = geo.getIndex();
+    const anz = Math.floor((idx ? idx.count : pos.count) / 3);
+    const ecke = (t, k) => (idx ? idx.getX(t * 3 + k) : t * 3 + k);
+    const drin = [], raus = [];
+    for (let t = 0; t < anz; t++) {
+      const a = ecke(t, 0), b = ecke(t, 1), c = ecke(t, 2);
+      const y = (pos.getY(a) + pos.getY(b) + pos.getY(c)) / 3;
+      const z = (pos.getZ(a) + pos.getZ(b) + pos.getZ(c)) / 3;
+      (y < yMax && z >= zA && z <= zB ? drin : raus).push(a, b, c);
+    }
+    if (!drin.length) { koerper.push(m); continue; }
+    if (raus.length) koerper.push({ geometry: _teilGeometrie(geo, raus), material: m.material });
+    magazin.push({ geometry: _teilGeometrie(geo, drin), material: m.material });
+  }
+  return { koerper, magazin };
+}
+
+/** Eigene Geometrie aus einer Eckpunktliste; nur die benutzten Eckpunkte kommen mit. */
+function _teilGeometrie(geo, liste) {
+  const karte = new Map();
+  const index = new Uint32Array(liste.length);
+  for (let i = 0; i < liste.length; i++) {
+    const alt = liste[i];
+    let neu = karte.get(alt);
+    if (neu === undefined) { neu = karte.size; karte.set(alt, neu); }
+    index[i] = neu;
+  }
+  const g = new THREE.BufferGeometry();
+  for (const [name, attr] of Object.entries(geo.attributes)) {
+    const n = attr.itemSize;
+    const daten = new Float32Array(karte.size * n);
+    for (const [alt, neu] of karte) {
+      for (let k = 0; k < n; k++) daten[neu * n + k] = attr.getComponent(alt, k);
+    }
+    g.setAttribute(name, new THREE.BufferAttribute(daten, n));
+  }
+  g.setIndex(new THREE.BufferAttribute(karte.size > 65535 ? index : new Uint16Array(index), 1));
+  g.computeBoundingBox();
+  return g;
+}
+
 /*
  * Referenzwaffen, gemessen mit messeSitze (handcheck.html?ref=1, 04.12.2026).
  * Die Haende und Animationen sind auf diese beiden von Hand eingemessenen Waffen abgestimmt.

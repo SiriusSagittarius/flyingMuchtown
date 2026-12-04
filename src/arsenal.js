@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
-import { createViewmodel } from './weapons/lite.js?v=4';
+import { createViewmodel } from './weapons/lite.js?v=5';
 import { WEAPON_DEFS, buildRecoilPattern } from './weapons/defs.js';
 import { Rng } from './weapons/rng.js';
 import { buildRifle } from './weapons/models/rifle.js?v=2';
@@ -18,7 +18,7 @@ import { buildKnife } from './weapons/models/knife.js';
 import { buildGrenade } from './weapons/models/grenade.js';
 import { loadWeaponManifest, modelUrl, manifestWeapons } from './weapon-manifest.js?v=8';
 import { ARTEN as GESCHOSS_ARTEN } from './projectiles.js?v=1';
-import { messeSitze, obenImKorridor, untenBei, REFERENZ, fitAttachment, ladeAufsatz, wirkungVon, PLAETZE, passendeAufsaetze } from './attachments.js?v=4';
+import { messeSitze, obenImKorridor, untenBei, REFERENZ, fitAttachment, ladeAufsatz, wirkungVon, PLAETZE, passendeAufsaetze, teileMagazin } from './attachments.js?v=5';
 
 /** Liest einen gespeicherten Wert aus dem Browser; kaputt oder gesperrt gibt den Ersatz. */
 function ladeGespeichert(key, ersatz) {
@@ -314,11 +314,35 @@ async function loadGlbModel(w) {
   });
   // Eine von Hand eingemessene Kimme aus dem Manifest bleibt unangetastet.
   if (g.autoFit) richteAus(w, body);
+
+  // Magazin herausschneiden, wenn es kein eigenes Teil im Modell gibt (magPart). Im Manifest:
+  // "fit": { "mag": [z0, z1, yUeberLauf] } - z0/z1 im Waffenraum (vorne ist -Z), y gegen die
+  // Laufachse gerechnet. Erst HIER, nach richteAus: vorher steht die Geometrie noch woanders.
+  let koerper = body;
+  const kasten = g.fit?.mag;
+  if (Array.isArray(kasten) && kasten.length >= 2 && !mag.length) {
+    const bohrung = w.nodes.bohrung ?? w.nodes.muzzle[1];
+    const t = teileMagazin(body, Math.min(kasten[0], kasten[1]), Math.max(kasten[0], kasten[1]),
+      bohrung + (kasten[2] ?? -0.02));
+    const box = new THREE.Box3();
+    for (const s of t.magazin) box.union(s.geometry.boundingBox);
+    if (t.magazin.length && box.max.y > box.min.y) {
+      // Sitz = Oberkante des Magazins, mittig: dort steckt es im Schacht, dort dreht es sich heraus.
+      const sitz = [(box.min.x + box.max.x) / 2, box.max.y, (box.min.z + box.max.z) / 2];
+      for (const s of t.magazin) s.geometry.translate(-sitz[0], -sitz[1], -sitz[2]);
+      w.nodes.magSeat = { pos: sitz, rot: [0, 0, 0] };
+      w.nodes.magLen = box.max.y - box.min.y;   // echte Laenge statt der 19-cm-Schaetzung
+      koerper = t.koerper;
+      mag.push(...t.magazin);
+    } else {
+      console.warn('[waffen] Magazin-Kasten trifft nichts:', w.id, kasten);
+    }
+  }
   return {
     id: w.id,
     label: w.name,
     fxClass: w.fxClass ?? 'carbine',
-    body: { name: `${w.id}-body`, meshes: body },
+    body: { name: `${w.id}-body`, meshes: koerper },
     moving: mag.length ? { magazine: { name: `${w.id}-magazine`, meshes: mag } } : {},
     nodes: structuredClone(w.nodes),
     lhandPose: w.lhandPose,
