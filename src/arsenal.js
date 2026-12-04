@@ -5,7 +5,8 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
-import { createViewmodel } from './weapons/lite.js?v=5';
+import { createViewmodel } from './weapons/lite.js?v=8';
+import { armbrustSitz } from './weapons/clips.js?v=4';
 import { WEAPON_DEFS, buildRecoilPattern } from './weapons/defs.js';
 import { Rng } from './weapons/rng.js';
 import { buildRifle } from './weapons/models/rifle.js?v=2';
@@ -16,9 +17,9 @@ import { buildAssault2 } from './weapons/models/assault2.js';
 import { buildBullpup } from './weapons/models/bullpup.js';
 import { buildKnife } from './weapons/models/knife.js';
 import { buildGrenade } from './weapons/models/grenade.js';
-import { loadWeaponManifest, modelUrl, manifestWeapons } from './weapon-manifest.js?v=8';
+import { loadWeaponManifest, modelUrl, manifestWeapons } from './weapon-manifest.js?v=9';
 import { ARTEN as GESCHOSS_ARTEN } from './projectiles.js?v=1';
-import { messeSitze, obenImKorridor, untenBei, REFERENZ, fitAttachment, ladeAufsatz, wirkungVon, PLAETZE, passendeAufsaetze, teileMagazin } from './attachments.js?v=5';
+import { messeSitze, obenImKorridor, untenBei, REFERENZ, fitAttachment, ladeAufsatz, wirkungVon, PLAETZE, passendeAufsaetze, teileMagazin } from './attachments.js?v=6';
 
 /** Liest einen gespeicherten Wert aus dem Browser; kaputt oder gesperrt gibt den Ersatz. */
 function ladeGespeichert(key, ersatz) {
@@ -94,6 +95,46 @@ function prepareKnife(model) {
   n.magSeat = { pos: [0, 0, 0], rot: [0, 0, 0] };
   n.magDrop = [0, -0.3, 0];
   model.moving = {};
+}
+
+/**
+ * Baut den Bolzen einer Armbrust und legt ihn in die Rinne.
+ *
+ * Die Armbrust-Modelle bringen keinen mit. Ohne ihn greift die Hand beim Nachladen ins
+ * Leere - derselbe Fehler, den bei den Gewehren das herausgeschnittene Magazin behebt.
+ * Der Ursprung des Teils ist das Nockende hinten, der Bolzen zeigt nach vorn (-Z); so
+ * kann die Hand ihn hinten anfassen und vorn in die Sehne schieben.
+ *
+ * Setzt `nodes.pfeilSitz` und gibt die Meshes zurueck.
+ */
+function baueBolzen(nodes) {
+  const { schiene, nussZ } = armbrustSitz(nodes);
+  const laenge = Math.max(0.16, Math.min(0.42, nussZ - (nodes.muzzle[2] + 0.04)));
+  const Ls = laenge - 0.03;                                   // Schaft ohne Spitze
+  const schaftGeo = new THREE.CylinderGeometry(0.0045, 0.0045, Ls, 8, 1);
+  schaftGeo.rotateX(-Math.PI / 2);                            // Zylinderachse +Y -> -Z
+  schaftGeo.translate(0, 0, -Ls / 2);
+  const spitzeGeo = new THREE.ConeGeometry(0.009, 0.03, 8);
+  spitzeGeo.rotateX(-Math.PI / 2);
+  spitzeGeo.translate(0, 0, -Ls - 0.015);
+  const schaftMat = new THREE.MeshStandardMaterial({ color: 0x6b6258, roughness: 0.62, metalness: 0.3 });
+  const spitzeMat = new THREE.MeshStandardMaterial({ color: 0xb9bcc0, roughness: 0.35, metalness: 0.85 });
+  const federMat = new THREE.MeshStandardMaterial({ color: 0xb3402f, roughness: 0.85, metalness: 0 });
+  const meshes = [
+    { geometry: schaftGeo, material: schaftMat },
+    { geometry: spitzeGeo, material: spitzeMat },
+  ];
+  // Zwei Leitfedern am Nockende, senkrecht und waagerecht
+  for (const [sx, sy] of [[0.0016, 0.019], [0.019, 0.0016]]) {
+    const f = new THREE.BoxGeometry(sx, sy, 0.05);
+    f.translate(0, 0, -0.038);
+    meshes.push({ geometry: f, material: federMat });
+  }
+  // Die gemessene "Schiene" ist der hoechste Punkt der Waffe - bei der Meshy-Armbrust die
+  // Oberkante des Buegels, nicht die Rinne darunter. Der Bolzen liegt 1 cm tiefer, sonst
+  // schwebt er ueber dem Schaft (im Bilderstreifen zu sehen gewesen).
+  nodes.pfeilSitz = { pos: [0, schiene - 0.01, nussZ], rot: [0, 0, 0] };
+  return meshes;
 }
 
 /** Linsen (eigene Assembly `glass`) werden als zusätzliches, unbewegtes Teil mitgebaut. */
@@ -338,12 +379,17 @@ async function loadGlbModel(w) {
       console.warn('[waffen] Magazin-Kasten trifft nichts:', w.id, kasten);
     }
   }
+  const moving = mag.length ? { magazine: { name: `${w.id}-magazine`, meshes: mag } } : {};
+  // Armbrust: Bolzen dazubauen, das Modell hat keinen (siehe baueBolzen).
+  if (w.def?.reloadKind === 'armbrust') {
+    moving.pfeil = { name: `${w.id}-pfeil`, meshes: baueBolzen(w.nodes) };
+  }
   return {
     id: w.id,
     label: w.name,
     fxClass: w.fxClass ?? 'carbine',
     body: { name: `${w.id}-body`, meshes: koerper },
-    moving: mag.length ? { magazine: { name: `${w.id}-magazine`, meshes: mag } } : {},
+    moving,
     nodes: structuredClone(w.nodes),
     lhandPose: w.lhandPose,
   };
@@ -412,12 +458,12 @@ const CATALOG = [
     },
     prepare: (m, ref) => fitGrips(m, ref, { gripTop: [0, 0.026, -0.002], handZ: -0.255 }),
   }),
-  weapon('pistol', 'P-19', 'secondary', 'Pistole', buildPistol, { ...P }, {
+  weapon('pistol', 'P-19', 'secondary', 'Pistole', buildPistol, { ...P, einhand: true }, {
     sound: 'fiveseven', fireMode: 'semi', camKick: 1.1, boltHold: true, flashScale: 0.7,
   }),
   // Meshy-Modell, verkleinert von 876.000 auf 15.800 Dreiecke; Pistolen-Handhaltung der P-19
   weapon('pistol_meshy', 'Vintage 9', 'secondary', 'Pistole (Meshy-Modell)', null, {
-    ...P, id: 'pistol_meshy', label: 'Vintage 9', rpm: 380, magSize: 8, reserve: 48, damage: 34,
+    ...P, id: 'pistol_meshy', label: 'Vintage 9', rpm: 380, magSize: 8, reserve: 48, damage: 34, einhand: true,
   }, {
     sound: 'kard', fireMode: 'semi', camKick: 1.2, flashScale: 0.7, fxClass: 'pistol', lhandPose: 'cup',
     glb: { url: './assets/models/weapons/pistol_meshy.glb', rotY: -Math.PI / 2, scale: 1, offset: [0, -0.088, -0.09] },
@@ -429,7 +475,7 @@ const CATALOG = [
     prepare: (m) => { m.nodes.gripR = PISTOL_GRIP_R; m.nodes.gripL = PISTOL_GRIP_L; },
   }),
   weapon('knife', 'Stalker-17', 'secondary', 'Kampfmesser', buildKnife, {
-    ...P, id: 'knife', label: 'Stalker-17', rpm: 90, magSize: 0, reserve: 0, damage: 180,
+    ...P, id: 'knife', label: 'Stalker-17', rpm: 90, magSize: 0, reserve: 0, damage: 180, einhand: true,
     hipPos: [0.14, -0.15, -0.38], hipRot: [-0.45, 0.25, -0.3],
     sprintPos: [0.12, -0.22, -0.32], sprintRot: [-0.9, 0.45, -0.25],
     lowReadyPos: [0.12, -0.23, -0.34], lowReadyRot: [-0.85, 0.25, -0.25],

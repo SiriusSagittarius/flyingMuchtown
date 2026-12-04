@@ -94,7 +94,15 @@
       "autoFit": true,
       "_offen": "Ist ein kleines Gewehr mit Schaft, keine Pistole (Hand-Pruefung 04.12.2026). Werte geraten.",
       "len": 0.8,
-      "ammo": "5,56 × 45 mm"
+      "ammo": "5,56 × 45 mm",
+      "fit": {
+        "mag": [
+          -0.175,
+          -0.07,
+          -0.03
+        ]
+      },
+      "_mag": "Magazin-Schnitt (04.12.2026): [z vorn, z hinten, y gegen die Laufachse]. Alles in diesem Kasten wird beim Laden als eigenes Teil herausgeschnitten, damit die Nachlade-Animation es herausziehen kann. Abgelesen an pruef/magazin.html; Schnittkante steckt im Magazinschacht."
     },
     {
       "id": "ak47",
@@ -117,7 +125,15 @@
       },
       "fireMode": "auto",
       "autoFit": true,
-      "ammo": "7,62 × 39 mm"
+      "ammo": "7,62 × 39 mm",
+      "fit": {
+        "mag": [
+          -0.245,
+          -0.055,
+          -0.06
+        ]
+      },
+      "_mag": "Magazin-Schnitt (04.12.2026): [z vorn, z hinten, y gegen die Laufachse]. Alles in diesem Kasten wird beim Laden als eigenes Teil herausgeschnitten, damit die Nachlade-Animation es herausziehen kann. Abgelesen an pruef/magazin.html; Schnittkante steckt im Magazinschacht."
     },
     {
       "id": "ak47_lowpoly",
@@ -140,7 +156,15 @@
       },
       "fireMode": "auto",
       "autoFit": true,
-      "ammo": "7,62 × 39 mm"
+      "ammo": "7,62 × 39 mm",
+      "fit": {
+        "mag": [
+          -0.235,
+          -0.05,
+          -0.047
+        ]
+      },
+      "_mag": "Magazin-Schnitt (04.12.2026): [z vorn, z hinten, y gegen die Laufachse]. Alles in diesem Kasten wird beim Laden als eigenes Teil herausgeschnitten, damit die Nachlade-Animation es herausziehen kann. Abgelesen an pruef/magazin.html; Schnittkante steckt im Magazinschacht."
     },
     {
       "id": "ruststeel_rifle",
@@ -166,7 +190,15 @@
       "scope": {
         "zoomFov": 32
       },
-      "ammo": "7,62 × 39 mm"
+      "ammo": "7,62 × 39 mm",
+      "fit": {
+        "mag": [
+          -0.197,
+          -0.095,
+          -0.03
+        ]
+      },
+      "_mag": "Magazin-Schnitt (04.12.2026): [z vorn, z hinten, y gegen die Laufachse]. Alles in diesem Kasten wird beim Laden als eigenes Teil herausgeschnitten, damit die Nachlade-Animation es herausziehen kann. Abgelesen an pruef/magazin.html; Schnittkante steckt im Magazinschacht."
     },
     {
       "id": "neon_graffiti_rifle",
@@ -216,7 +248,15 @@
       "fireMode": "auto",
       "autoFit": true,
       "_offen": "Nichtssagender Dateiname. Modell ansehen und class/tier pruefen; als Sturmgewehr Tier 2 eingetragen.",
-      "ammo": "5,56 × 45 mm"
+      "ammo": "5,56 × 45 mm",
+      "fit": {
+        "mag": [
+          -0.205,
+          -0.07,
+          -0.035
+        ]
+      },
+      "_mag": "Magazin-Schnitt (04.12.2026): [z vorn, z hinten, y gegen die Laufachse]. Alles in diesem Kasten wird beim Laden als eigenes Teil herausgeschnitten, damit die Nachlade-Animation es herausziehen kann. Abgelesen an pruef/magazin.html; Schnittkante steckt im Magazinschacht."
     },
     {
       "id": "m249_saw",
@@ -239,7 +279,15 @@
       },
       "fireMode": "auto",
       "autoFit": true,
-      "ammo": "5,56 × 45 mm (Gurt)"
+      "ammo": "5,56 × 45 mm (Gurt)",
+      "fit": {
+        "mag": [
+          -0.157,
+          -0.065,
+          -0.025
+        ]
+      },
+      "_mag": "Magazin-Schnitt (04.12.2026): [z vorn, z hinten, y gegen die Laufachse]. Alles in diesem Kasten wird beim Laden als eigenes Teil herausgeschnitten, damit die Nachlade-Animation es herausziehen kann. Abgelesen an pruef/magazin.html; Schnittkante steckt im Magazinschacht."
     },
     {
       "id": "plasma_blaster",
@@ -481,7 +529,15 @@
       "scope": {
         "zoomFov": 32
       },
-      "ammo": "5,56 × 45 mm"
+      "ammo": "5,56 × 45 mm",
+      "fit": {
+        "mag": [
+          -0.33,
+          -0.145,
+          -0.03
+        ]
+      },
+      "_mag": "Magazin-Schnitt (04.12.2026): [z vorn, z hinten, y gegen die Laufachse]. Alles in diesem Kasten wird beim Laden als eigenes Teil herausgeschnitten, damit die Nachlade-Animation es herausziehen kann. Abgelesen an pruef/magazin.html; Schnittkante steckt im Magazinschacht."
     },
     {
       "id": "voidbreaker_shotgun",

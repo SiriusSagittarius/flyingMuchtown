@@ -1,5 +1,96 @@
 [
  {
+  "id": "rifle",
+  "kimmePx": [
+   0,
+   0
+  ]
+ },
+ {
+  "id": "assault2",
+  "kimmePx": [
+   0,
+   0
+  ]
+ },
+ {
+  "id": "bullpup",
+  "kimmePx": [
+   0,
+   0
+  ]
+ },
+ {
+  "id": "sniper",
+  "kimmePx": [
+   0,
+   0
+  ]
+ },
+ {
+  "id": "smg",
+  "kimmePx": [
+   0,
+   0
+  ]
+ },
+ {
+  "id": "ak_tripo",
+  "kimmePx": [
+   0,
+   0
+  ]
+ },
+ {
+  "id": "gun_generic",
+  "kimmePx": [
+   0,
+   0
+  ]
+ },
+ {
+  "id": "ak47",
+  "kimmePx": [
+   0,
+   0
+  ]
+ },
+ {
+  "id": "ak47_lowpoly",
+  "kimmePx": [
+   0,
+   0
+  ]
+ },
+ {
+  "id": "ruststeel_rifle",
+  "kimmePx": [
+   0,
+   0
+  ]
+ },
+ {
+  "id": "neon_graffiti_rifle",
+  "kimmePx": [
+   0,
+   0
+  ]
+ },
+ {
+  "id": "ar_generic",
+  "kimmePx": [
+   0,
+   0
+  ]
+ },
+ {
+  "id": "m249_saw",
+  "kimmePx": [
+   0,
+   0
+  ]
+ },
+ {
   "id": "plasma_blaster",
   "kimmePx": [
    0,
@@ -22,6 +113,20 @@
  },
  {
   "id": "stellar_vortex_blaster",
+  "kimmePx": [
+   0,
+   0
+  ]
+ },
+ {
+  "id": "stylized_crossbow",
+  "kimmePx": [
+   0,
+   0
+  ]
+ },
+ {
+  "id": "no_mercy_rifle",
   "kimmePx": [
    0,
    0
@@ -63,7 +168,63 @@
   ]
  },
  {
+  "id": "violet_requiem",
+  "kimmePx": [
+   0,
+   0
+  ]
+ },
+ {
+  "id": "neon_requiem",
+  "kimmePx": [
+   0,
+   0
+  ]
+ },
+ {
+  "id": "pistol",
+  "kimmePx": [
+   0,
+   0
+  ]
+ },
+ {
+  "id": "pistol_meshy",
+  "kimmePx": [
+   0,
+   0
+  ]
+ },
+ {
+  "id": "iron_warden_pistol",
+  "kimmePx": [
+   0,
+   0
+  ]
+ },
+ {
+  "id": "desert_eagle",
+  "kimmePx": [
+   0,
+   0
+  ]
+ },
+ {
+  "id": "ir50_magnum",
+  "kimmePx": [
+   0,
+   0
+  ]
+ },
+ {
   "id": "cyberpunk_neon_blaster",
+  "kimmePx": [
+   0,
+   0
+  ]
+ },
+ {
+  "id": "retro_plasma_blaster",
   "kimmePx": [
    0,
    0

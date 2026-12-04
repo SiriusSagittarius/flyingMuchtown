@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<base href="../" />
+<meta charset="utf-8" />
+<title>Magazin-Schnitt pruefen</title>
+</head>
+<body>
+<!-- Nur lokal: zeigt, was der Magazin-Schnitt ("fit": { "mag": [z0, z1, y] } in weapons.json)
+     erwischt. Das herausgeschnittene Magazin wird rot eingefaerbt und 8 cm nach unten gezogen,
+     damit man die Schnittkante sieht. Raster: 5 cm, Null = Laufachse bzw. Muendung.
+     ?nur=a,b   ?zug=0.08 (wie weit das Magazin faellt)   Speichert pruef/magazin<N>.png -->
+<div id="log" style="font:12px monospace;white-space:pre">start…</div>
+<script type="importmap">
+{ "imports": { "three": "./vendor/three/three.module.js",
+               "three/examples/jsm/": "./vendor/three/examples/jsm/",
+               "three/addons/": "./vendor/three/examples/jsm/" } }
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { Arsenal } from './src/arsenal.js?v=25';
+const logEl = document.getElementById('log');
+const log = (t) => { logEl.textContent += '\n' + t; };
+addEventListener('error', (e) => log('FEHLER: ' + e.message));
+addEventListener('unhandledrejection', (e) => log('FEHLER: ' + (e.reason?.message || e.reason)));
+const q = new URLSearchParams(location.search);
+const ZUG = Number(q.get('zug') ?? 0.08);
+const PW = 600, PH = 300, S = 0.002;          // 1 px = 2 mm
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setSize(PW, PH);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.autoClear = false;
+const camera = new THREE.PerspectiveCamera(75, 16 / 9, 0.05, 500);
+const arsenal = new Arsenal({ renderer, camera, audioManager: null });
+await arsenal.init();
+const ids = q.get('nur') ? q.get('nur').split(',') : arsenal.manifest.weapons.filter((e) => !e.versteckt).map((e) => e.id);
+const cam = new THREE.OrthographicCamera(-PW / 2 * S, PW / 2 * S, PH / 2 * S, -PH / 2 * S, 0.01, 10);
+const PRO = 6;
+let blatt = null, g = null, nr = 1;
+const neuesBlatt = () => { blatt = document.createElement('canvas'); blatt.width = PW * 2; blatt.height = PH * PRO / 2; g = blatt.getContext('2d'); g.fillStyle = '#10161f'; g.fillRect(0, 0, blatt.width, blatt.height); };
+const speichern = async () => { const png = await new Promise((r) => blatt.toBlob(r, 'image/png')); await fetch('/__save?path=pruef/magazin' + nr + '.png', { method: 'POST', body: png }); nr++; };
+neuesBlatt();
+const bericht = [];
+for (const [i, id] of ids.entries()) {
+  await arsenal.loadWeapon(id);
+  arsenal.equip(id, true);
+  for (let k = 0; k < 120; k++) arsenal.update(1 / 60, {});
+  const s = arsenal.slots.get(id), e = s.entry;
+  const n = e.model.nodes;
+  const kasten = s.definition.glb?.fit?.mag;
+  const teil = e.parts?.magazine;
+  // Magazin rot einfaerben und herunterziehen
+  let drei = 0;
+  if (teil) {
+    teil.position.y -= ZUG;
+    teil.traverse((o) => { if (o.isMesh) {
+      o.material = o.material.clone();
+      o.material.color.set('#ff4d4d'); o.material.map = null; o.material.emissive?.set('#3a0000');
+      const ix = o.geometry.getIndex();
+      drei += (ix ? ix.count : o.geometry.getAttribute('position').count) / 3;
+    } });
+  }
+  // Was haengt nach dem Schnitt noch am Koerper unter dem Lauf? Zeigt Reste, die der Kasten
+  // nicht erwischt hat - sie bleiben beim Nachladen als Splitter in der Luft stehen.
+  const bohr = n.bohrung ?? n.muzzle[1];
+  const rest = new Map();
+  for (const m of e.model.body.meshes) {
+    const pos = m.geometry.getAttribute('position');
+    const ix = m.geometry.getIndex();
+    const anz = Math.floor((ix ? ix.count : pos.count) / 3);
+    for (let t = 0; t < anz; t++) {
+      let zy = 0, zz = 0;
+      for (let k = 0; k < 3; k++) {
+        const v = ix ? ix.getX(t * 3 + k) : t * 3 + k;
+        zy += pos.getY(v) / 3; zz += pos.getZ(v) / 3;
+      }
+      if (zy > bohr - 0.055) continue;
+      const b = Math.round(zz * 100);
+      const r = rest.get(b) ?? { n: 0, tief: 0 };
+      r.n++; r.tief = Math.min(r.tief, +(zy - bohr).toFixed(3));
+      rest.set(b, r);
+    }
+  }
+  // Wie breit ist das herausgetrennte Magazin in jeder Hoehenschicht? Ein flacher Streifen der
+  // Waffenunterseite faellt auf: er reicht ueber die ganze Kastenlaenge, das Magazin nur ueber
+  // seine eigene Breite. (Schichten 5 mm, Tiefe unter der Laufachse.)
+  const schichten = [];
+  const magMeshes = [];
+  (e.parts?.magazine)?.traverse((o) => { if (o.isMesh) magMeshes.push(o); });
+  const lagen = new Map();
+  for (const o of magMeshes) {
+    const pos = o.geometry.getAttribute('position');
+    for (let i = 0; i < pos.count; i++) {
+      // Geometrie ist um den Sitz verschoben: Sitz-y liegt bei 0
+      const y = pos.getY(i) + (n.magSeat?.pos?.[1] ?? 0) - bohr;
+      const z = pos.getZ(i) + (n.magSeat?.pos?.[2] ?? 0);
+      const b = Math.floor(y / 0.005);
+      const l = lagen.get(b) ?? { zmin: 9, zmax: -9, n: 0 };
+      l.zmin = Math.min(l.zmin, z); l.zmax = Math.max(l.zmax, z); l.n++;
+      lagen.set(b, l);
+    }
+  }
+  for (const [b, l] of [...lagen.entries()].sort((a, b2) => b2[0] - a[0])) {
+    schichten.push((b * 5) + 'mm:' + Math.round((l.zmax - l.zmin) * 1000) + 'mm');
+  }
+  const resteListe = [...rest.entries()].sort((a, b) => b[0] - a[0])
+    .map(([z, r]) => z + 'cm:' + r.n + '/' + r.tief);
+  e.group.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(e.group);
+  const mitte = box.getCenter(new THREE.Vector3());
+  const ax = new THREE.Vector3(1, 0, 0).transformDirection(e.group.matrixWorld);
+  const up = new THREE.Vector3(0, 1, 0).transformDirection(e.group.matrixWorld);
+  cam.position.copy(mitte).addScaledVector(ax, 2);
+  cam.up.copy(up);
+  cam.lookAt(mitte);
+  cam.updateMatrixWorld(true);
+  // Arme weg und heller: hier geht es um die Schnittkante, nicht um die Haltung
+  for (const nm of ['arm-left', 'arm-right']) { const o = arsenal.vmCtx.viewScene.getObjectByName(nm); if (o) o.visible = false; }
+  arsenal.vmCtx.viewScene.environmentIntensity = 1.5;
+  renderer.toneMappingExposure = 1.6;
+  renderer.setClearColor(0x2a313c, 1);
+  renderer.clear(true, true, true);
+  renderer.render(arsenal.vmCtx.viewScene, cam);
+  const x0 = (i % 2) * PW, y0 = Math.floor((i % PRO) / 2) * PH;
+  g.drawImage(renderer.domElement, x0, y0);
+  // Waffenraum -> Bildpunkt
+  const bohrung = n.bohrung ?? n.muzzle[1];
+  const bild = (z, y) => {
+    const p = new THREE.Vector3(0, y, z).applyMatrix4(e.group.matrixWorld).project(cam);
+    return [x0 + (p.x * 0.5 + 0.5) * PW, y0 + (-p.y * 0.5 + 0.5) * PH];
+  };
+  // Raster alle 5 cm, beschriftet mit dem Waffen-z in cm (so stehen die Zahlen in weapons.json)
+  g.font = '9px system-ui';
+  for (let k = -14; k <= 8; k++) {
+    const z = k * 0.05;
+    const [x] = bild(z, 0);
+    if (x < x0 + 2 || x > x0 + PW - 2) continue;
+    g.strokeStyle = k === 0 ? 'rgba(120,200,255,.45)' : (k % 2 ? 'rgba(255,255,255,.08)' : 'rgba(255,255,255,.2)');
+    g.beginPath(); g.moveTo(x, y0); g.lineTo(x, y0 + PH); g.stroke();
+    if (k % 2 === 0) { g.fillStyle = 'rgba(255,255,255,.55)'; g.fillText((k * 5) + '', x + 2, y0 + PH - 4); }
+  }
+  for (let k = -8; k <= 4; k++) {
+    const [, y] = bild(0, bohrung + k * 0.025);
+    if (y < y0 + 2 || y > y0 + PH - 2) continue;
+    g.strokeStyle = k === 0 ? 'rgba(120,200,255,.5)' : (k % 2 ? 'rgba(255,255,255,.07)' : 'rgba(255,255,255,.18)');
+    g.beginPath(); g.moveTo(x0, y); g.lineTo(x0 + PW, y); g.stroke();
+    if (k % 2 === 0) { g.fillStyle = 'rgba(160,220,255,.65)'; g.fillText('y' + (k * 2.5), x0 + 3, y - 2); }
+  }
+  // Schnittkasten einzeichnen
+  if (Array.isArray(kasten) && kasten.length >= 2) {
+    const yk = bohrung + (kasten[2] ?? -0.02);
+    const [xa, yt] = bild(Math.min(kasten[0], kasten[1]), yk);
+    const [xb] = bild(Math.max(kasten[0], kasten[1]), yk);
+    g.strokeStyle = '#ffd24d'; g.lineWidth = 1.5;
+    g.beginPath(); g.moveTo(xa, yt); g.lineTo(xb, yt); g.lineTo(xb, y0 + PH); g.moveTo(xa, yt); g.lineTo(xa, y0 + PH); g.stroke();
+    g.lineWidth = 1;
+  }
+  const zeile = kasten ? `mag [${kasten[0]}, ${kasten[1]}${kasten[2] !== undefined ? ', ' + kasten[2] : ''}]` : 'kein Kasten gesetzt';
+  g.fillStyle = '#e6eef7'; g.font = 'bold 13px system-ui'; g.fillText(id, x0 + 6, y0 + 16);
+  g.font = '11px system-ui';
+  g.fillStyle = teil ? '#ff8a8a' : '#90a4bb';
+  g.fillText(zeile + (teil ? `  ${drei} Dreiecke, Laenge ${Math.round((n.magLen ?? 0) * 1000)} mm` : '  KEIN MAGAZIN'), x0 + 6, y0 + 32);
+  bericht.push({ id, kasten: kasten ?? null, dreiecke: drei, magLen: n.magLen ?? null, magSeat: n.magSeat?.pos ?? null, reste: resteListe, schichten });
+  log(`${id}: ${drei} Dreiecke`);
+  if ((i + 1) % PRO === 0) { await speichern(); neuesBlatt(); }
+}
+if (ids.length % PRO) await speichern();
+await fetch('/__save?path=pruef/magazin_bericht.json', { method: 'POST', body: new Blob([JSON.stringify(bericht, null, 1)]) });
+log('fertig.');
+</script>
+</body>
+</html>

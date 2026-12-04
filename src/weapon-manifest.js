@@ -70,6 +70,12 @@ export function entryToWeapon(manifest, e, defs) {
     // der Kimme (Wangenanschlag). Der Grundwert des Code-Gewehrs (11,5 cm) ist fuer dessen
     // Zielfernrohr-Tubus gedacht - bei Kimme und Korn steckte die Kamera damit im Modell.
     ...(twoHand ? { eyeRelief: 0.34, viewFov: 0.9, adsTime: 0.26, magLen: 0.19 } : {}),
+    // Einhaendig gefuehrt ("hands": 1): die Stuetzhand ist nur beim Nachladen im Bild,
+    // sonst haelt sie nichts (viewmodel.js, _solveHands).
+    einhand: !twoHand,
+    // Armbrust: kein Magazin. Statt Magazinwechsel wird die Sehne gespannt und ein Bolzen
+    // aufgelegt (clips.js, armbrustNachladen).
+    ...(e.class === 'crossbow' ? { reloadKind: 'armbrust' } : {}),
   };
   return {
     id: e.id,

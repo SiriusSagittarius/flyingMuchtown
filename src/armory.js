@@ -10,7 +10,7 @@
 // die Ausruestung. Das Modell auf der Buehne ist eine Kopie des Blickfeld-Modells aus arsenal.js,
 // mit genau den Aufsaetzen, die auch im Spiel dranhaengen.
 import * as THREE from 'three';
-import { PLAETZE, GEPLANT, WIRKUNG, passendeAufsaetze, wirkungVon } from './attachments.js?v=5';
+import { PLAETZE, GEPLANT, WIRKUNG, passendeAufsaetze, wirkungVon } from './attachments.js?v=6';
 import { createProjectiles, ARTEN } from './projectiles.js?v=1';
 
 const KATEGORIEN = [

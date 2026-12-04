@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<base href="../" />
+<meta charset="utf-8" />
+<title>Nachladen als Bilderstreifen</title>
+</head>
+<body>
+<!-- Nur lokal: spielt das Nachladen ab und legt sechs Bilder davon nebeneinander. Das Magazin wird
+     vorher leer gemacht, sonst startet arsenal.reload() gar nicht (mag >= magazineSize).
+     ?nur=a,b   ?leer=0 (taktisch nachladen statt mit leerem Magazin)
+     Speichert pruef/nachladen<N>.png -->
+<div id="log" style="font:12px monospace;white-space:pre">start…</div>
+<script type="importmap">
+{ "imports": { "three": "./vendor/three/three.module.js",
+               "three/examples/jsm/": "./vendor/three/examples/jsm/",
+               "three/addons/": "./vendor/three/examples/jsm/" } }
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { Arsenal } from './src/arsenal.js?v=25';
+const logEl = document.getElementById('log');
+const log = (t) => { logEl.textContent += '\n' + t; };
+addEventListener('error', (e) => log('FEHLER: ' + e.message));
+addEventListener('unhandledrejection', (e) => log('FEHLER: ' + (e.reason?.message || e.reason)));
+const q = new URLSearchParams(location.search);
+const LEER = q.get('leer') !== '0';
+const OHNE_ARM = q.has('ohnearm');   // Arme weg: zeigt, ob das Magazin nur dahinter steckt
+const ICH = q.has('ich');            // Spielersicht statt Seitenriss - so sieht es der Spieler
+// Spielersicht im Seitenverhaeltnis des Spiels (16:9), Seitenriss hochkant: da faellt das Magazin
+const PW = ICH ? 480 : 360, PH = ICH ? 270 : 300, SPALTEN = 6, ZEILEN = 4, LBL = 150;
+const BREIT = LBL + PW * (SPALTEN + 1);   // erste Spalte: Ruhelage zum Vergleich
+const S = 0.0026;   // 1 px = 2,6 mm, orthografisch von rechts
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setSize(PW, PH);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.autoClear = false;
+const camera = new THREE.PerspectiveCamera(75, PW / PH, 0.05, 500);
+camera.position.set(0, 0, 0); camera.lookAt(0, 0, -1); camera.updateMatrixWorld(true);
+const arsenal = new Arsenal({ renderer, camera, audioManager: null });
+await arsenal.init();
+arsenal.setSize?.(PW, PH);   // erst nach init(): vorher gibt es vmCtx noch nicht
+const DT = 1 / 60;
+const schritte = (n) => { for (let i = 0; i < n; i++) arsenal.update(DT, {}); };
+// Feste Kamera von rechts: die Waffe darf sich darin bewegen, sonst sieht man das Magazin nicht fallen
+const seite = new THREE.OrthographicCamera(-PW / 2 * S, PW / 2 * S, PH / 2 * S, -PH / 2 * S, 0.01, 10);
+const stelleKamera = (e) => {
+  e.group.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(e.group);
+  const mitte = box.getCenter(new THREE.Vector3());
+  mitte.y -= 0.10;                                   // Platz nach unten: dort faellt das Magazin hin
+  const ax = new THREE.Vector3(1, 0, 0).transformDirection(e.group.matrixWorld);
+  const up = new THREE.Vector3(0, 1, 0).transformDirection(e.group.matrixWorld);
+  seite.position.copy(mitte).addScaledVector(ax, 2);
+  seite.up.copy(up);
+  seite.lookAt(mitte);
+  seite.updateMatrixWorld(true);
+};
+const bild = () => {
+  if (OHNE_ARM) for (const nm of ['arm-left', 'arm-right']) { const o = arsenal.vmCtx.viewScene.getObjectByName(nm); if (o) o.visible = false; }
+  renderer.setClearColor(0x3a4250, 1);
+  renderer.clear(true, true, true);
+  renderer.render(arsenal.vmCtx.viewScene, ICH ? arsenal.vmCtx.viewCamera : seite);
+  const c = document.createElement('canvas'); c.width = PW; c.height = PH;
+  c.getContext('2d').drawImage(renderer.domElement, 0, 0);
+  return c;
+};
+// Wo steckt das Magazin gerade? Punkt im Bild + Zahlen, auch wenn es ausserhalb liegt.
+const kam = () => (ICH ? arsenal.vmCtx.viewCamera : seite);
+const magPunkt = (e) => {
+  const m = e.parts?.magazine;
+  if (!m) return null;
+  m.updateMatrixWorld(true);
+  const b = new THREE.Box3().setFromObject(m);
+  if (b.isEmpty()) return null;
+  const p = b.getCenter(new THREE.Vector3()).project(kam());
+  return { sicht: m.visible, x: (p.x * 0.5 + 0.5) * PW, y: (1 - (p.y * 0.5 + 0.5)) * PH,
+    h: +(b.max.y - b.min.y).toFixed(3) };
+};
+// Was haengt sonst noch unter der Waffe? Findet lose Splitter, die beim Trennen liegen blieben.
+const splitter = (e) => {
+  const liste = [];
+  const mag = e.parts?.magazine;
+  e.group.updateMatrixWorld(true);
+  const achse = new THREE.Vector3(0, 1, 0).transformDirection(e.group.matrixWorld);
+  const null3 = new THREE.Vector3().setFromMatrixPosition(e.group.matrixWorld);
+  arsenal.vmCtx.viewScene.traverse((o) => {
+    if (!o.isMesh || !o.geometry || !o.visible) return;
+    for (let p = o; p; p = p.parent) { if (p === mag) return; if (!p.visible) return; }
+    const b = new THREE.Box3().setFromObject(o);
+    if (b.isEmpty()) return;
+    const c = b.getCenter(new THREE.Vector3()).sub(null3);
+    const tief = c.dot(achse);
+    if (tief < -0.055) {   // nur was wirklich unter der Waffe haengt
+      const p = b.getCenter(new THREE.Vector3()).project(kam());
+      liste.push({ name: o.name || '(ohne Namen)', eltern: o.parent?.name || '-',
+        tief: +tief.toFixed(3), gross: +b.getSize(new THREE.Vector3()).length().toFixed(3),
+        px: [Math.round((p.x * 0.5 + 0.5) * PW), Math.round((1 - (p.y * 0.5 + 0.5)) * PH)] });
+    }
+  });
+  return liste;
+};
+const handPunkt = (vm, e) => {
+  const h = vm?._handPosL;
+  if (!h || !e) return null;
+  // _handPosL steht im WAFFENRAUM - ohne die Matrix der Waffe landet der Punkt irgendwo.
+  e.group.updateMatrixWorld(true);
+  const p = h.clone().applyMatrix4(e.group.matrixWorld).project(kam());
+  return { x: (p.x * 0.5 + 0.5) * PW, y: (1 - (p.y * 0.5 + 0.5)) * PH };
+};
+const ids = q.get('nur') ? q.get('nur').split(',') : arsenal.manifest.weapons.filter((e) => !e.versteckt).map((e) => e.id);
+let blatt = null, g = null, nr = 1, zi = 0;
+const neuesBlatt = () => { blatt = document.createElement('canvas'); blatt.width = BREIT; blatt.height = PH * ZEILEN; g = blatt.getContext('2d'); g.fillStyle = '#10161f'; g.fillRect(0, 0, blatt.width, blatt.height); };
+const speichern = async () => { const png = await new Promise((r) => blatt.toBlob(r, 'image/png')); await fetch('/__save?path=pruef/nachladen' + nr + '.png', { method: 'POST', body: png }); nr++; };
+neuesBlatt();
+const bericht = [];
+for (const [i, id] of ids.entries()) {
+  try {
+    await arsenal.loadWeapon(id);
+    arsenal.equip(id, true);
+    schritte(100);                                   // Ziehen abwarten
+    const s = arsenal.slots.get(id);
+    s.state.mag = LEER ? 0 : Math.max(1, Math.floor(s.definition.magazineSize / 3));
+    s.state.reserve = s.definition.reserveAmmo;
+    s.state.reloading = false;
+    stelleKamera(arsenal.vmCtx.entries[id]);         // vor dem Nachladen, Ruhelage
+    const ruhe = bild();                             // Vergleichsbild: so haelt der Spieler die Waffe sonst
+    arsenal.reload();
+    const dauer = Math.max(0.3, (s.state.reloadEnd - performance.now() - 200) / 1000);
+    const hatMag = Boolean(arsenal.vmCtx.entries[id]?.parts?.magazine);
+    const y = zi * PH;
+    g.drawImage(ruhe, LBL, y);
+    g.fillStyle = '#9fd0ff'; g.font = '11px system-ui'; g.textBaseline = 'top';
+    g.fillText('Ruhe', LBL + 6, y + PH - 16);
+    let gemacht = 0;
+    const proto = [];
+    for (let k = 0; k < SPALTEN; k++) {
+      const ziel = (k + 0.5) / SPALTEN * dauer;      // Mitte jedes Sechstels
+      const n = Math.max(0, Math.round((ziel - gemacht) * 60));
+      schritte(n); gemacht += n * DT;
+      const x0 = LBL + (k + 1) * PW;
+      g.drawImage(bild(), x0, y);
+      g.fillStyle = '#ffcc40'; g.font = '11px system-ui'; g.textBaseline = 'top';
+      g.fillText(Math.round(gemacht * 1000) + ' ms', x0 + 6, y + PH - 16);
+      const mp = magPunkt(arsenal.vmCtx.entries[id]);
+      const hp = handPunkt(arsenal.vm, arsenal.vmCtx.entries[id]);
+      if (hp) {
+        g.strokeStyle = '#4fa3ff'; g.lineWidth = 1.5; g.beginPath();
+        g.arc(x0 + Math.min(PW - 2, Math.max(2, hp.x)), y + Math.min(PH - 2, Math.max(2, hp.y)), 7, 0, 6.3); g.stroke();
+      }
+      if (mp) {
+        const cx = x0 + Math.min(PW - 3, Math.max(3, mp.x)), cy = y + Math.min(PH - 3, Math.max(3, mp.y));
+        const drin = mp.x > 0 && mp.x < PW && mp.y > 0 && mp.y < PH;
+        g.strokeStyle = mp.sicht ? (drin ? '#ff40ff' : '#ff9040') : '#808080';
+        g.lineWidth = 2; g.beginPath(); g.arc(cx, cy, 11, 0, 6.3); g.stroke();
+        if (!drin) { g.beginPath(); g.moveTo(cx - 14, cy); g.lineTo(cx + 14, cy); g.moveTo(cx, cy - 14); g.lineTo(cx, cy + 14); g.stroke(); }
+        g.fillStyle = mp.sicht ? '#ff8aff' : '#a0a0a0'; g.font = '10px monospace';
+        g.fillText((mp.sicht ? 'sicht' : 'AUS') + ' ' + Math.round(mp.x) + '/' + Math.round(mp.y) + ' h' + mp.h,
+          x0 + 6, y + PH - 30);
+        proto.push({ ms: Math.round(gemacht * 1000), sicht: mp.sicht, x: Math.round(mp.x), y: Math.round(mp.y), h: mp.h,
+          unten: splitter(arsenal.vmCtx.entries[id]) });
+      }
+    }
+    schritte(Math.round(dauer * 0.4 * 60));          // sauber auslaufen lassen
+    g.fillStyle = '#e6eef7'; g.font = 'bold 13px system-ui'; g.textBaseline = 'top';
+    g.fillText(s.definition.name, 8, y + 10);
+    g.font = '11px system-ui'; g.fillStyle = '#90a4bb';
+    g.fillText(id, 8, y + 28);
+    g.fillText(Math.round(dauer * 1000) + ' ms', 8, y + 46);
+    g.fillStyle = hatMag ? '#7dff9a' : '#ff8a7a';
+    g.fillText(hatMag ? 'Magazin getrennt' : 'kein Magazinteil', 8, y + 64);
+    g.strokeStyle = 'rgba(255,255,255,.15)'; g.beginPath(); g.moveTo(0, y + PH - 0.5); g.lineTo(blatt.width, y + PH - 0.5); g.stroke();
+    bericht.push({ id, dauer: +dauer.toFixed(2), magazin: hatMag, magLen: arsenal.vmCtx.entries[id]?.model?.nodes?.magLen ?? null, proto });
+    log(`(${i + 1}/${ids.length}) ${id} ${Math.round(dauer * 1000)} ms ${hatMag ? 'mit' : 'OHNE'} Magazin`);
+    zi++;
+    if (zi === ZEILEN) { await speichern(); neuesBlatt(); zi = 0; }
+  } catch (err) { log(`${id} FEHLER: ${err.message}`); }
+}
+if (zi) await speichern();
+await fetch('/__save?path=pruef/nachladen_bericht.json', { method: 'POST', body: new Blob([JSON.stringify(bericht, null, 1)]) });
+log('fertig.');
+</script>
+</body>
+</html>

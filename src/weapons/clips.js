@@ -87,10 +87,17 @@ export class Clip {
     if (this.parts) {
       sampleTrack(this.parts, t, out, (a, b, w, o) => {
         o.parts.mag = lerp(a.mag ?? 0, b.mag ?? 0, w);
-        o.parts.magVisible = (b.magVisible ?? a.magVisible ?? 1) > 0.5 || w < 0.5;
+        // Sichtbarkeit wird nicht ueberblendet, sondern springt in der Mitte um. Vorher stand
+        // hier "... || w < 0.5": zwischen zwei Schluesseln mit magVisible 0 kam das Magazin in
+        // der ersten Haelfte jedes Abschnitts wieder zum Vorschein, obwohl die Hand es gerade
+        // weggeworfen hatte.
+        o.parts.magVisible = (w < 0.5 ? (a.magVisible ?? 1) : (b.magVisible ?? 1)) > 0.5;
         o.parts.charge = lerp(a.charge ?? 0, b.charge ?? 0, w);
         o.parts.bolt = lerp(a.bolt ?? 0, b.bolt ?? 0, w);
         o.parts.slide = lerp(a.slide ?? 0, b.slide ?? 0, w);
+        // Armbrustbolzen: wie das Magazin 0 = liegt in der Rinne, 1 = in der Hand.
+        o.parts.pfeil = lerp(a.pfeil ?? 0, b.pfeil ?? 0, w);
+        o.parts.pfeilVisible = (w < 0.5 ? (a.pfeilVisible ?? 1) : (b.pfeilVisible ?? 1)) > 0.5;
       });
     }
     return out;
@@ -103,7 +110,7 @@ export function makeSampleResult() {
     pos: [0, 0, 0],
     rot: [0, 0, 0],
     lhand: { pos: [0, 0, 0], finger: [0, 0, 0], back: [0, 0, 0], pose: 'wrap', weight: 0 },
-    parts: { mag: 0, magVisible: true, charge: 0, bolt: 0, slide: 0 },
+    parts: { mag: 0, magVisible: true, charge: 0, bolt: 0, slide: 0, pfeil: 0, pfeilVisible: true },
   };
 }
 
@@ -112,6 +119,31 @@ export function makeSampleResult() {
 /* ========================================================================== */
 
 const v3 = (x, y, z) => [x, y, z];
+
+/**
+ * Wie weit unter dem Magazinsitz das Handgelenk liegt, wenn die Stuetzhand das Magazin haelt.
+ * Ein langes Magazin fasst man nicht in der Mitte an, sondern im oberen Drittel - sonst haengt
+ * es zu tief und die ganze Hand rutscht beim Nachladen unter den Bildrand (Neon Aurora: 27 cm).
+ * clips.js (Handweg) und viewmodel.js (Lage des Magazins in der Hand) muessen denselben Wert
+ * benutzen, sonst haelt die Hand ins Leere.
+ */
+export const magGriff = (magLen) => Math.min(magLen * 0.62, 0.14);
+
+/**
+ * Die drei Masse, an denen beim Nachladen einer Armbrust alles haengt - gemessen, nicht geraten:
+ *   schiene  Oberkante der Laufschiene. Darauf liegt der Bolzen, darueber laeuft die Sehne.
+ *            Die "Bohrung" taugt dafuer nicht: bei der Meshy-Armbrust liegt sie 5 cm tiefer,
+ *            mitten im Schaft, und die Hand griff damit ins Holz.
+ *   nussZ    die Nuss, in der die gespannte Sehne einrastet - kurz vor dem Abzug.
+ *   vornZ    die entspannte Sehne, 22 cm davor (Spannweg einer Armbrust).
+ * clips.js (Weg der Hand) und arsenal.js (Lage des Bolzens) muessen dieselben Werte benutzen,
+ * sonst greift die Hand neben den Bolzen.
+ */
+export function armbrustSitz(nodes) {
+  const schiene = nodes.rail?.[1] ?? ((nodes.bohrung ?? nodes.muzzle[1]) + 0.05);
+  const nussZ = (typeof nodes.griffVorn === 'number' ? nodes.griffVorn : (nodes.sight?.[2] ?? 0) + 0.12) - 0.03;
+  return { schiene, nussZ, vornZ: nussZ - 0.3 };
+}
 
 /**
  * Build every clip for one weapon from its attachment nodes.
@@ -129,11 +161,16 @@ export function buildClips(nodes, def) {
   const hgP = grip.pos;
 
   // Points the support hand visits, all in weapon space.
-  const atMag = v3(seat[0] + 0.012, seat[1] - magLen * 0.62, seat[2] + 0.012);
-  const belowGun = v3(seat[0] + 0.05, seat[1] - magLen * 1.5, seat[2] + 0.09);
-  const offFrame = v3(seat[0] + 0.11, seat[1] - magLen * 2.0, seat[2] + 0.16);
-  const magHigh = v3(seat[0] + 0.006, seat[1] - magLen * 0.78, seat[2] + 0.008);
-  const seated = v3(seat[0], seat[1] - magLen * 0.62, seat[2]);
+  // Der Weg der Hand haengt am Greifpunkt, nicht an der Magazinlaenge: sonst holt die Hand bei
+  // einem langen Magazin 54 cm weit aus und ist im Spiel nur noch unter dem Bildrand zu sehen.
+  const gr = magGriff(magLen);
+  const atMag = v3(seat[0] + 0.012, seat[1] - gr, seat[2] + 0.012);
+  // Das alte Magazin kommt nach unten und zur Kamera heraus statt steil nach unten: 20 cm
+  // unter der Waffe sieht der Spieler in der Ich-Sicht nichts mehr davon.
+  const belowGun = v3(seat[0] + 0.05, seat[1] - gr - 0.05, seat[2] + 0.13);
+  const offFrame = v3(seat[0] + 0.12, seat[1] - gr - 0.13, seat[2] + 0.20);
+  const magHigh = v3(seat[0] + 0.006, seat[1] - gr - 0.035, seat[2] + 0.008);
+  const seated = v3(seat[0], seat[1] - gr, seat[2]);
   const charge = nodes.chargeRest
     ? v3(nodes.chargeRest.pos[0] - 0.02, nodes.chargeRest.pos[1] + 0.008, nodes.chargeRest.pos[2] + 0.03)
     : null;
@@ -141,18 +178,45 @@ export function buildClips(nodes, def) {
   const tac = def.reloadTac ?? 2.15;
   const emp = def.reloadEmpty ?? 2.85;
 
+  /**
+   * Einhandwaffen werden mit EINER Hand gehalten (Sven, 04.12.2026: "einhand waffen sollen
+   * auch nur mit einer hand gehalten werden"). Die linke Hand gehoert trotzdem ins Bild,
+   * wenn nachgeladen wird - ein Magazin holt niemand mit der Schiesshand. Also: Anfang und
+   * Ende der Nachlade-Clips bekommen einen Schluessel unter dem Bildrand mit weight 0, und
+   * die Hand kommt von dort herein. viewmodel.js blendet den Arm aus, solange das Gewicht
+   * unter 0,5 liegt, deshalb sieht man kein Aufblitzen neben der Waffe.
+   */
+  const einhand = Boolean(def.einhand);
+  const ruheL = einhand ? v3(hgP[0] + 0.05, hgP[1] - 0.3, hgP[2] + 0.14) : hgP;
+  const ruhePose = einhand ? 'open' : 'wrap';
+  const ruheGew = einhand ? 0 : 1;
+  /**
+   * Eine Pistole liegt kleiner und tiefer im Bild als ein Gewehr: ihr Magazinschacht sitzt
+   * beim Nachladen unter dem Bildrand, und von der zweiten Hand sieht der Spieler nur einen
+   * Zipfel am unteren Rand (geprueft mit pruef/nachladen.html?nur=desert_eagle&ich=1).
+   * Nachgerechnet: bei 7,5 cm Hub liegt das Handgelenk der Stuetzhand bei y -0,209 und der
+   * untere Bildrand bei -0,208 - genau daneben. Mit 13 cm liegt es bei -0,154, also sichtbar
+   * im Bild. Dazu 2,5 cm zur Mitte und 2 cm von der Kamera weg. Erster und letzter Schluessel bleiben unangetastet - das ist die Ruhelage,
+   * sonst springt die Waffe beim Start und am Ende des Clips.
+   */
+  const hub = (keys) => (einhand
+    ? keys.map((k, i) => (i === 0 || i === keys.length - 1
+      ? k
+      : { ...k, p: v3(k.p[0] - 0.025, k.p[1] + 0.13, k.p[2] - 0.02) }))
+    : keys);
+
   /* ---------------------------------------------------------------- tactical */
   const reloadTac = new Clip('reloadTac', tac, {
-    weapon: [
+    weapon: hub([
       { t: 0, p: v3(0, 0, 0), r: v3(0, 0, 0) },
-      { t: 0.12 * tac, p: v3(0.014, -0.026, 0.03), r: v3(-0.14, 0.3, 0.42) },
-      { t: 0.5 * tac, p: v3(0.016, -0.03, 0.026), r: v3(-0.1, 0.34, 0.5) },
-      { t: 0.72 * tac, p: v3(0.012, -0.022, 0.022), r: v3(-0.12, 0.26, 0.44) },
-      { t: 0.78 * tac, p: v3(0.008, -0.008, 0.014), r: v3(-0.05, 0.18, 0.3), ease: 'back' },
-      { t: 1, p: v3(0, 0, 0), r: v3(0, 0, 0) },
-    ],
+      { t: 0.12 * tac, p: v3(0.014, 0.07, -0.05), r: v3(-0.14, 0.3, 0.48) },
+      { t: 0.5 * tac, p: v3(0.016, 0.08, -0.056), r: v3(-0.1, 0.34, 0.56) },
+      { t: 0.72 * tac, p: v3(0.012, 0.07, -0.048), r: v3(-0.12, 0.26, 0.5) },
+      { t: 0.78 * tac, p: v3(0.008, 0.03, -0.014), r: v3(-0.05, 0.18, 0.34), ease: 'back' },
+      { t: 1 * tac, p: v3(0, 0, 0), r: v3(0, 0, 0), ease: 'out' },
+    ]),
     lhand: [
-      { t: 0, p: hgP, finger: wrapFinger, back: wrapBack, pose: 'wrap' },
+      { t: 0, p: ruheL, finger: wrapFinger, back: wrapBack, pose: ruhePose, weight: ruheGew },
       { t: 0.1 * tac, p: atMag, finger: magFinger, back: magBack, pose: 'pinch' },
       { t: 0.2 * tac, p: atMag, finger: magFinger, back: magBack, pose: 'pinch' },
       { t: 0.3 * tac, p: belowGun, finger: magFinger, back: magBack, pose: 'pinch', ease: 'out' },
@@ -162,7 +226,7 @@ export function buildClips(nodes, def) {
       { t: 0.76 * tac, p: magHigh, finger: magFinger, back: magBack, pose: 'pinch', ease: 'out' },
       { t: 0.8 * tac, p: seated, finger: magFinger, back: magBack, pose: 'pinch' },
       { t: 0.86 * tac, p: v3(seated[0], seated[1] - 0.012, seated[2]), finger: magFinger, back: magBack, pose: 'open' },
-      { t: 1, p: hgP, finger: wrapFinger, back: wrapBack, pose: 'wrap', ease: 'out' },
+      { t: 1 * tac, p: ruheL, finger: wrapFinger, back: wrapBack, pose: ruhePose, weight: ruheGew, ease: 'out' },
     ],
     parts: [
       { t: 0, mag: 0, magVisible: 1 },
@@ -174,7 +238,7 @@ export function buildClips(nodes, def) {
       { t: 0.68 * tac, mag: 1, magVisible: 1 },
       { t: 0.79 * tac, mag: 1, magVisible: 1, ease: 'out' },
       { t: 0.81 * tac, mag: 0, magVisible: 1 },
-      { t: 1, mag: 0, magVisible: 1 },
+      { t: 1 * tac, mag: 0, magVisible: 1 },
     ],
     events: [
       { t: 0.02 * tac, name: 'start' },
@@ -188,7 +252,7 @@ export function buildClips(nodes, def) {
 
   /* ------------------------------------------------------------------ empty */
   const emptyLhand = [
-    { t: 0, p: hgP, finger: wrapFinger, back: wrapBack, pose: 'wrap' },
+    { t: 0, p: ruheL, finger: wrapFinger, back: wrapBack, pose: ruhePose, weight: ruheGew },
     { t: 0.08 * emp, p: atMag, finger: magFinger, back: magBack, pose: 'pinch' },
     { t: 0.16 * emp, p: atMag, finger: magFinger, back: magBack, pose: 'pinch' },
     { t: 0.26 * emp, p: belowGun, finger: magFinger, back: magBack, pose: 'open', ease: 'out' },
@@ -214,7 +278,7 @@ export function buildClips(nodes, def) {
       { t: 0.92 * emp, p: v3(-0.02, seat[1] + 0.06, seat[2] - 0.06), finger: v3(0.7, -0.3, 0.65), back: v3(0.1, 0.94, 0.32), pose: 'open', ease: 'out' }
     );
   }
-  emptyLhand.push({ t: 1, p: hgP, finger: wrapFinger, back: wrapBack, pose: 'wrap', ease: 'out' });
+  emptyLhand.push({ t: 1 * emp, p: ruheL, finger: wrapFinger, back: wrapBack, pose: ruhePose, weight: ruheGew, ease: 'out' });
 
   const emptyParts = [
     { t: 0, mag: 0, magVisible: 1, bolt: 1, slide: 1 },
@@ -229,20 +293,26 @@ export function buildClips(nodes, def) {
     { t: 0.86 * emp, mag: 0, magVisible: 1, bolt: 1, slide: 1, charge: 0 },
     { t: 0.9 * emp, mag: 0, magVisible: 1, bolt: 1, slide: 1, charge: 1, ease: 'linear' },
     { t: 0.915 * emp, mag: 0, magVisible: 1, bolt: 0, slide: 0, charge: 0, ease: 'back' },
-    { t: 1, mag: 0, magVisible: 1, bolt: 0, slide: 0, charge: 0 },
+    { t: 1 * emp, mag: 0, magVisible: 1, bolt: 0, slide: 0, charge: 0 },
   ];
 
   const reloadEmpty = new Clip('reloadEmpty', emp, {
-    weapon: [
+    weapon: hub([
       { t: 0, p: v3(0, 0, 0), r: v3(0, 0, 0) },
-      { t: 0.1 * emp, p: v3(0.016, -0.03, 0.032), r: v3(-0.16, 0.34, 0.46) },
-      { t: 0.44 * emp, p: v3(0.018, -0.034, 0.028), r: v3(-0.12, 0.38, 0.54) },
-      { t: 0.7 * emp, p: v3(0.014, -0.026, 0.024), r: v3(-0.14, 0.3, 0.48) },
-      { t: 0.72 * emp, p: v3(0.01, -0.014, 0.018), r: v3(-0.06, 0.24, 0.38), ease: 'back' },
+      // Die Waffe kommt hoch (+y) und ein Stueck von der Kamera weg (-z) und rollt zu ihr
+      // hin. Beides zusammen holt den Magazinschacht ins Bild: in der Ruhelage liegt das
+      // Magazin schon am unteren Bildrand, senkte sich die Waffe beim Nachladen auch noch
+      // (altes y -0.03, z +0.03 heran), lief der ganze Wechsel unsichtbar unter dem Bild ab.
+      // Hochhalten allein reicht nicht - naeher an der Kamera wird jeder Abstand groesser.
+      // Geprueft mit pruef/nachladen.html?ich=1 (Magazinmitte im Bild statt 110 px darunter).
+      { t: 0.1 * emp, p: v3(0.016, 0.078, -0.055), r: v3(-0.16, 0.34, 0.52) },
+      { t: 0.44 * emp, p: v3(0.018, 0.088, -0.062), r: v3(-0.12, 0.38, 0.58) },
+      { t: 0.7 * emp, p: v3(0.014, 0.078, -0.052), r: v3(-0.14, 0.3, 0.52) },
+      { t: 0.72 * emp, p: v3(0.01, 0.034, -0.016), r: v3(-0.06, 0.24, 0.4), ease: 'back' },
       { t: 0.86 * emp, p: v3(0.006, -0.012, 0.016), r: v3(-0.02, 0.42, 0.22) },
       { t: 0.92 * emp, p: v3(0.004, -0.006, 0.022), r: v3(0.02, 0.44, 0.18), ease: 'linear' },
-      { t: 1, p: v3(0, 0, 0), r: v3(0, 0, 0), ease: 'out' },
-    ],
+      { t: 1 * emp, p: v3(0, 0, 0), r: v3(0, 0, 0), ease: 'out' },
+    ]),
     lhand: emptyLhand,
     parts: emptyParts,
     events: [
@@ -266,17 +336,17 @@ export function buildClips(nodes, def) {
       { t: 0.52 * insp, p: v3(0.01, -0.02, 0.07), r: v3(0.22, 0.5, 0.9) },
       { t: 0.7 * insp, p: v3(0.012, -0.024, 0.055), r: v3(0.3, 0.62, 1.15) },
       { t: 0.86 * insp, p: v3(-0.006, -0.01, 0.03), r: v3(0.06, -0.18, 0.2) },
-      { t: 1, p: v3(0, 0, 0), r: v3(0, 0, 0), ease: 'out' },
+      { t: 1 * insp, p: v3(0, 0, 0), r: v3(0, 0, 0), ease: 'out' },
     ],
-    lhand: [
+    lhand: einhand ? null : [
       { t: 0, p: hgP, finger: wrapFinger, back: wrapBack, pose: 'wrap' },
       { t: 0.3 * insp, p: v3(hgP[0] - 0.01, hgP[1] - 0.01, hgP[2] + 0.03), finger: wrapFinger, back: wrapBack, pose: 'clamp' },
       { t: 0.55 * insp, p: v3(hgP[0] + 0.01, hgP[1] - 0.02, hgP[2] - 0.02), finger: wrapFinger, back: wrapBack, pose: 'wrap' },
-      { t: 1, p: hgP, finger: wrapFinger, back: wrapBack, pose: 'wrap', ease: 'out' },
+      { t: 1 * insp, p: hgP, finger: wrapFinger, back: wrapBack, pose: 'wrap', ease: 'out' },
     ],
     parts: [
       { t: 0, mag: 0, magVisible: 1 },
-      { t: 1, mag: 0, magVisible: 1 },
+      { t: 1 * insp, mag: 0, magVisible: 1 },
     ],
     events: [{ t: 0.995 * insp, name: 'end' }],
   });
@@ -288,12 +358,12 @@ export function buildClips(nodes, def) {
       { t: 0, p: v3(0.05, -0.3, 0.14), r: v3(-0.85, 0.5, 0.55) },
       { t: 0.55 * drawT, p: v3(0.01, -0.03, 0.02), r: v3(-0.1, 0.06, 0.06), ease: 'out' },
       { t: 0.78 * drawT, p: v3(-0.004, 0.008, -0.006), r: v3(0.04, -0.02, -0.02) },
-      { t: 1, p: v3(0, 0, 0), r: v3(0, 0, 0), ease: 'out' },
+      { t: 1 * drawT, p: v3(0, 0, 0), r: v3(0, 0, 0), ease: 'out' },
     ],
-    lhand: [
+    lhand: einhand ? null : [
       { t: 0, p: v3(hgP[0] - 0.02, hgP[1] - 0.09, hgP[2] + 0.06), finger: wrapFinger, back: wrapBack, pose: 'open' },
       { t: 0.6 * drawT, p: hgP, finger: wrapFinger, back: wrapBack, pose: 'wrap', ease: 'out' },
-      { t: 1, p: hgP, finger: wrapFinger, back: wrapBack, pose: 'wrap' },
+      { t: 1 * drawT, p: hgP, finger: wrapFinger, back: wrapBack, pose: 'wrap' },
     ],
     parts: [{ t: 0, mag: 0, magVisible: 1 }],
     events: [{ t: 0.995 * drawT, name: 'end' }],
@@ -304,15 +374,112 @@ export function buildClips(nodes, def) {
     weapon: [
       { t: 0, p: v3(0, 0, 0), r: v3(0, 0, 0) },
       { t: 0.25 * holT, p: v3(0.004, 0.014, -0.01), r: v3(0.08, -0.04, -0.05) },
-      { t: 1, p: v3(0.05, -0.32, 0.15), r: v3(-0.9, 0.55, 0.6), ease: 'out' },
+      { t: 1 * holT, p: v3(0.05, -0.32, 0.15), r: v3(-0.9, 0.55, 0.6), ease: 'out' },
     ],
-    lhand: [
+    lhand: einhand ? null : [
       { t: 0, p: hgP, finger: wrapFinger, back: wrapBack, pose: 'wrap' },
-      { t: 1, p: v3(hgP[0] - 0.02, hgP[1] - 0.1, hgP[2] + 0.07), finger: wrapFinger, back: wrapBack, pose: 'open', ease: 'out' },
+      { t: 1 * holT, p: v3(hgP[0] - 0.02, hgP[1] - 0.1, hgP[2] + 0.07), finger: wrapFinger, back: wrapBack, pose: 'open', ease: 'out' },
     ],
     parts: [{ t: 0, mag: 0, magVisible: 1 }],
     events: [{ t: 0.995 * holT, name: 'end' }],
   });
 
+  // Armbrust: kein Magazin, das man herausziehen koennte - Sehne spannen und Bolzen auflegen.
+  if (def.reloadKind === 'armbrust') {
+    const sp = armbrustNachladen(nodes, def, hgP, wrapFinger, wrapBack);
+    return { reloadTac: sp, reloadEmpty: sp, inspect, draw, holster };
+  }
   return { reloadTac, reloadEmpty, inspect, draw, holster };
+}
+
+/**
+ * Nachladen einer Armbrust.
+ *
+ * Bis 04.12.2026 lief hier der Magazinwechsel der Gewehre: die Hand griff unter den Schaft,
+ * zog ein Magazin heraus, das es nicht gibt, und steckte ein neues hinein (Sven: "die
+ * armbrust laedt komisch"). Richtig ist: die Stuetzhand hakt die Sehne vorn an der Schiene
+ * ein, zieht sie bis zur Nuss zurueck - dabei kippt der Bogen nach unten, wie beim Spannen
+ * gegen den Koerper -, holt dann einen Bolzen vom Koecher und legt ihn in die Rinne.
+ *
+ * Alle Punkte kommen aus gemessenen Knoten (Laufschiene, Muendung, Kimme, Stuetzhand),
+ * damit der Weg zu jeder Armbrust passt und nicht nur zum einen Modell.
+ */
+function armbrustNachladen(nodes, def, hgP, wrapFinger, wrapBack) {
+  const d = def.reloadEmpty ?? 2.85;
+  const { schiene, nussZ, vornZ } = armbrustSitz(nodes);
+  // Die Finger zeigen nach vorn-unten zur Sehne. Das Handgelenk - und nur das steuert der
+  // Clip - liegt dadurch 14 cm HINTER dem Griffpunkt und 4 cm darueber, sonst steckt die
+  // halbe Hand in der Schiene.
+  // Die Hand greift von LINKS NEBEN die Schiene nach schraeg rechts-unten auf die Sehne.
+  // Vorher lag das Handgelenk auf der Mittellinie: dann kommt der Unterarm von der linken
+  // Schulter quer durchs ganze Bild und deckt die Armbrust zu. Jetzt steht es 5,5 cm links
+  // und 3,5 cm ueber der Schiene, die Fingerspitzen landen 14 cm weiter genau auf der Mitte
+  // in Schienenhoehe (nachgerechnet: Spitze = Gelenk + 0,14 * Fingerrichtung).
+  const hakFinger = v3(0.42, -0.26, -0.87);
+  const hakBack = v3(0.12, 0.95, -0.22);
+  const hak = (z, dy = 0) => v3(-0.055, schiene + 0.035 + dy, z + 0.12);
+  // Bis zur Nuss zieht die Hand nicht sichtbar durch: die Nuss sitzt 20 cm vor dem Auge,
+  // dort deckt der Unterarm das halbe Bild zu. Sichtbar sind die ersten 18 cm des Spannwegs,
+  // die letzten 12 cm passieren hinter dem unteren Bildrand - die Sehne im Modell bewegt
+  // sich ohnehin nicht mit, der Spieler sieht den Zug, nicht das Einrasten.
+  const greif = nussZ - 0.12;
+  const koecher = v3(hgP[0] + 0.16, schiene - 0.34, nussZ + 0.1);
+
+  return new Clip('reloadEmpty', d, {
+    weapon: [
+      { t: 0, p: v3(0, 0, 0), r: v3(0, 0, 0) },
+      // Der Bogen kippt nach unten weg: so schaut der Spieler von oben auf die Schiene,
+      // auf der die ganze Arbeit stattfindet, statt von hinten auf die Bogenarme.
+      // Die Armbrust kommt hoch und kippt nach vorn-unten weg: so schaut der Spieler von
+      // oben auf die Schiene, auf der die ganze Arbeit stattfindet, statt von hinten auf
+      // die Bogenarme. Ohne das Anheben liegt die Schiene am unteren Bildrand (geprueft mit
+      // pruef/nachladen.html?nur=stylized_crossbow&ich=1).
+      // ... und sie geht dabei 12 cm von der Kamera weg (-z). Ohne das zieht die Hand die
+      // Sehne bis 28 cm vors Auge, und der Unterarm deckt das halbe Bild zu (geprueft:
+      // bei 1200 ms war von der Armbrust nichts mehr zu sehen). Weiter weg heisst zugleich:
+      // die Armbrust steht beim Spannen vom Koerper abgestuetzt vor einem, wie in echt.
+      // Nachgerechnet statt geraten: der Kolben steht 20 cm hinter dem Griff, also nur 10 cm
+      // vor dem Auge. Jedes Kippen der Muendung nach unten schwenkt ihn nach oben mitten ins
+      // Bild (bei Neigung -0,36 lag er bei y -0,02, der Bildrand bei -0,135 - er fuellte das
+      // halbe Bild). Darum: kaum neigen, 5 cm anheben, 8 cm von der Kamera weg. Damit bleibt
+      // der Kolben bei y -0,127 unter dem Bildrand und die Schiene liegt frei.
+      { t: 0.12 * d, p: v3(0.012, 0.05, -0.08), r: v3(-0.04, 0.14, 0.18) },
+      { t: 0.46 * d, p: v3(0.014, 0.055, -0.085), r: v3(-0.05, 0.16, 0.2) },
+      { t: 0.54 * d, p: v3(0.01, 0.05, -0.08), r: v3(-0.03, 0.12, 0.16), ease: 'back' },
+      { t: 0.86 * d, p: v3(0.008, 0.045, -0.075), r: v3(-0.02, 0.1, 0.14) },
+      { t: 1 * d, p: v3(0, 0, 0), r: v3(0, 0, 0), ease: 'out' },
+    ],
+    lhand: [
+      { t: 0, p: hgP, finger: wrapFinger, back: wrapBack, pose: 'wrap' },
+      { t: 0.1 * d, p: hak(vornZ, 0.03), finger: hakFinger, back: hakBack, pose: 'open' },
+      { t: 0.17 * d, p: hak(vornZ), finger: hakFinger, back: hakBack, pose: 'pinch' },
+      { t: 0.46 * d, p: hak(greif), finger: hakFinger, back: hakBack, pose: 'pinch', ease: 'linear' },
+      { t: 0.53 * d, p: hak(greif), finger: hakFinger, back: hakBack, pose: 'open' },
+      { t: 0.61 * d, p: koecher, finger: hakFinger, back: hakBack, pose: 'open', ease: 'out' },
+      { t: 0.69 * d, p: koecher, finger: hakFinger, back: hakBack, pose: 'pinch' },
+      { t: 0.81 * d, p: hak(greif, 0.05), finger: hakFinger, back: hakBack, pose: 'pinch', ease: 'out' },
+      { t: 0.87 * d, p: hak(greif), finger: hakFinger, back: hakBack, pose: 'pinch' },
+      { t: 0.91 * d, p: hak(greif - 0.05), finger: hakFinger, back: hakBack, pose: 'pinch', ease: 'linear' },
+      { t: 0.94 * d, p: hak(greif - 0.05), finger: hakFinger, back: hakBack, pose: 'open' },
+      { t: 1 * d, p: hgP, finger: wrapFinger, back: wrapBack, pose: 'wrap', ease: 'out' },
+    ],
+    parts: [
+      // Der Bolzen ist weg, bis die Hand unten am Koecher einen neuen greift. Der Sprung
+      // von "Rinne" auf "in der Hand" faellt in die Zeit, in der er unsichtbar ist.
+      { t: 0, pfeil: 0, pfeilVisible: 0 },
+      { t: 0.6 * d, pfeil: 0, pfeilVisible: 0 },
+      { t: 0.66 * d, pfeil: 1, pfeilVisible: 0 },
+      { t: 0.7 * d, pfeil: 1, pfeilVisible: 1 },
+      { t: 0.87 * d, pfeil: 1, pfeilVisible: 1, ease: 'out' },
+      { t: 0.92 * d, pfeil: 0, pfeilVisible: 1 },
+      { t: 1 * d, pfeil: 0, pfeilVisible: 1 },
+    ],
+    events: [
+      { t: 0.04 * d, name: 'start' },
+      { t: 0.17 * d, name: 'magout' },
+      { t: 0.52 * d, name: 'charge' },
+      { t: 0.88 * d, name: 'magin' },
+      { t: 0.995 * d, name: 'end' },
+    ],
+  });
 }

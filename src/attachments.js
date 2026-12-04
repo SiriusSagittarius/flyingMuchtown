@@ -494,6 +494,15 @@ export function teileMagazin(meshes, zA, zB, yMax) {
   const koerper = [], magazin = [];
   for (const m of meshes) {
     const geo = m.geometry;
+    // Mehrere Materialien an einem Mesh werden ueber geometry.groups zugeordnet. Die
+    // Teilgeometrie unten hat keine Gruppen, mit einem Material-Array wuerde das Magazin
+    // unsichtbar. Dann lieber ganz lassen und Bescheid sagen - keines der Modelle, die
+    // heute einen "mag"-Kasten haben, ist so gebaut.
+    if (Array.isArray(m.material)) {
+      console.warn('[waffen] Magazin-Kasten uebersprungen: Mesh mit mehreren Materialien');
+      koerper.push(m);
+      continue;
+    }
     const pos = geo.getAttribute('position');
     const idx = geo.getIndex();
     const anz = Math.floor((idx ? idx.count : pos.count) / 3);

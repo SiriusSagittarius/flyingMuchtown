@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { Arm, HAND_POSES } from './hands.js?v=2';
-import { buildClips, makeSampleResult } from './clips.js?v=1';
+import { buildClips, makeSampleResult, magGriff } from './clips.js?v=4';
 import { triCount, mergeAll } from './geometry.js';
 import {
   Spring,
@@ -282,6 +282,7 @@ export class Viewmodel {
     this.boltHold = 0; // 1 = locked back (empty)
     this.magInHand = 0;
     this.magVisible = true;
+    this.pfeilAb = false;   // Armbrust: Bolzen abgeschossen, Rinne leer
 
     // preallocated working state
     this._basePos = new THREE.Vector3();
@@ -417,6 +418,7 @@ export class Viewmodel {
     // Seat the moving parts at their rest transforms.
     const n = model.nodes;
     if (parts.magazine && n.magSeat) applyNode(parts.magazine, n.magSeat);
+    if (parts.pfeil && n.pfeilSitz) applyNode(parts.pfeil, n.pfeilSitz);
     if (parts.charging && n.chargeRest) applyNode(parts.charging, n.chargeRest);
     if (parts.bolt && n.boltRest) applyNode(parts.bolt, n.boltRest);
     if (parts.slide && n.slideRest) applyNode(parts.slide, n.slideRest);
@@ -450,6 +452,15 @@ export class Viewmodel {
       slideTravel: new THREE.Vector3().fromArray(model.nodes.slideTravel ?? [0, 0, 0]),
       triggerPull: model.nodes.triggerPull ?? -0.3,
       magLen: model.nodes.magLen ?? def.magLen ?? 0.2,
+      // Greifpunkt wie in clips.js - beide muessen uebereinstimmen, sonst greift die Hand daneben.
+      magGriff: magGriff(model.nodes.magLen ?? def.magLen ?? 0.2),
+      // Einhandwaffe: die linke Hand haelt NICHT mit, sie kommt nur zum Nachladen ins Bild.
+      einhand: Boolean(def.einhand),
+      // Ruhelage des Armbrustbolzens in der Rinne (nur Armbruste haben das Teil).
+      pfeilSitzPos: new THREE.Vector3().fromArray(model.nodes.pfeilSitz?.pos ?? [0, 0, 0]),
+      pfeilSitzQuat: new THREE.Quaternion().setFromEuler(
+        new THREE.Euler().fromArray(model.nodes.pfeilSitz?.rot ?? [0, 0, 0])
+      ),
       shell: model.shell,
       lhandPose: model.lhandPose ?? (model.id === 'pistol' ? 'cup' : 'clamp'),
     };
@@ -548,6 +559,7 @@ export class Viewmodel {
     this.boltHold = 0;
     this.magInHand = 0;
     this.magVisible = true;
+    this.pfeilAb = false;
     this.armR.setPose('grip');
     // The FITTED clamp for this weapon, not the authored one — see _fitSupportHand.
     this.armL.setPose(w.lhandPose ?? (id === 'pistol' ? 'cup' : 'clamp'));
@@ -595,6 +607,8 @@ export class Viewmodel {
   addRecoil(pitch, yaw, first = false) {
     const w = this.active;
     if (!w) return;
+    // Ein abgeschossener Armbrustbolzen liegt nicht mehr in der Rinne.
+    if (w.parts.pfeil) this.pfeilAb = true;
     const r = w.def.recoil;
     const ads = this.adsT;
     // Aiming braces the weapon: less travel, faster return.
@@ -933,16 +947,42 @@ export class Viewmodel {
         p.magazine.quaternion.copy(w.magSeatQuat);
       }
     }
+
+    // Armbrustbolzen: in der Rinne, in der Hand, oder nach dem Schuss gar nicht.
+    if (p.pfeil) {
+      const inHand = res.active ? res.parts.pfeil : 0;
+      if (res.active) {
+        if (res.parts.pfeilVisible) this.pfeilAb = false;
+        p.pfeil.visible = res.parts.pfeilVisible;
+      } else {
+        p.pfeil.visible = !this.pfeilAb;
+      }
+      if (inHand > 1e-4) {
+        // Der Bolzen liegt laengs in den Fingern: 8 cm vom Handgelenk aus den Fingern
+        // nach (Hand-Raum: -Z) und knapp unter der Handflaeche.
+        _q.copy(this._handQuatL);
+        _v.copy(this._handPosL);
+        _v2.set(0, -0.012, -0.08).applyQuaternion(_q);
+        _v.add(_v2);
+        p.pfeil.position.lerpVectors(w.pfeilSitzPos, _v, inHand);
+        _q2.copy(w.pfeilSitzQuat).slerp(_q, inHand);
+        p.pfeil.quaternion.copy(_q2);
+      } else {
+        p.pfeil.position.copy(w.pfeilSitzPos);
+        p.pfeil.quaternion.copy(w.pfeilSitzQuat);
+      }
+    }
   }
 
   _magFromHand(w, magGroup, weight) {
     // The hand target is a WRIST in weapon space, so the magazine has to be
     // offset into the palm (about 62 mm along the hand's -Z, the metacarpal
     // axis) before the along-the-magazine offset — otherwise the mag is gripped
-    // by thin air behind the hand.
+    // by thin air behind the hand. w.magGriff ist derselbe Greifpunkt, den
+    // clips.js fuer den Weg der Hand benutzt (clips.js, magGriff).
     _q.copy(this._handQuatL);
     _v.copy(this._handPosL);
-    _v2.set(0, w.magLen * 0.62, -0.062).applyQuaternion(_q);
+    _v2.set(0, w.magGriff, -0.062).applyQuaternion(_q);
     _v.add(_v2);
     magGroup.position.lerpVectors(w.magSeatPos, _v, weight);
     _q2.copy(w.magSeatQuat).slerp(_q, weight);
@@ -980,6 +1020,11 @@ export class Viewmodel {
     handBasis(this._handQuatL, finger, back);
     if (pose !== this.armL.pose) this.armL.setPose(pose);
     this.armL.solve(this._handPosL, this._handQuatL);
+    // Einhandwaffen (Pistole, Revolver, kleiner Blaster) werden mit einer Hand gehalten:
+    // die Stuetzhand ist nur zu sehen, wenn ein Clip sie braucht - beim Nachladen holt sie
+    // das Magazin und zieht den Schlitten. Geloest wird sie trotzdem in jedem Bild, sonst
+    // steht der Arm beim Einblenden noch an der Stelle von vor dem Waffenwechsel.
+    this.armL.root.visible = !w.einhand || (res.active && res.lhand.weight > 0.5);
   }
 
   /**
