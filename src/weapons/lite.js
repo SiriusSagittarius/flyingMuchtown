@@ -9,7 +9,7 @@
 import * as THREE from 'three';
 import { bakeMasks } from './masks.js';
 import { WeaponMaterials } from './materials.js';
-import { Viewmodel } from './viewmodel.js?v=14';
+import { Viewmodel } from './viewmodel.js?v=17';
 import { WEAPON_DEFS } from './defs.js';
 import { buildRifle } from './models/rifle.js?v=2';
 import { buildSmg } from './models/smg.js';
@@ -35,6 +35,13 @@ const LOOK = {
   glove:        { color: '#4d4034', rough: 0.92, metal: 0.0,  wear: '#2c241c', wearRough: 0.95, wearMetal: 0.0,  grain: [420, 0.40] },
   glove_pad:    { color: '#2b231d', rough: 0.95, metal: 0.0,  wear: '#3b3026', wearRough: 0.9,  wearMetal: 0.0,  grain: [380, 0.35] },
   glove_seam:   { color: '#5e4e3d', rough: 0.90, metal: 0.0,  wear: '#3a2d20', wearRough: 0.9,  wearMetal: 0.0,  grain: [500, 0.30] },
+  // Nackte Fingerkuppen der fingerlosen Handschuhe. Deutlich heller als
+  // glove (#4d4034), damit sich die Finger gegen Handschuh UND Waffe
+  // abheben — genau das macht sie in der Vorlage lesbar.
+  // Nach ACES bei Belichtung 1.05 rendert das als (216,138,88) gegen (144,95,54) beim
+  // Handschuh. #9c6b50 war die erste Wahl und kam als (237,175,114) heraus: leuchtende
+  // Wuerstchen. Abstand 90 statt 137 reicht voellig, um die Finger zu lesen.
+  skin:         { color: '#7d5445', rough: 0.72, metal: 0.0,  wear: '#9a6c58', wearRough: 0.6,  wearMetal: 0.0,  grain: [520, 0.18] },
   sleeve:       { color: '#46412f', rough: 0.95, metal: 0.0,  wear: '#5c5442', wearRough: 0.95, wearMetal: 0.0,  grain: [160, 0.40] },
 };
 

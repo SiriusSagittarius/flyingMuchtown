@@ -16,6 +16,7 @@ import * as THREE from 'three';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 import { createShield } from './shield.js?v=1';
 import { MOVE_ANIM, isMove, moveDur, moveQuat } from './flight-moves.js?v=2';
+import { reiterAusModell, ladeReiter, setzeReiter } from './reiter-us.js?v=1';
 
 /**
  * Spielfiguren. head: Kopfhöhe über dem Ursprung in der Ride-Haltung (Kopf = Kamera des Mitspielers).
@@ -61,7 +62,20 @@ export async function loadFlyerTemplate(loader, { minigun = true, url = CHARACTE
   if (!minigun) for (const n of MINIGUN_PARTS) { const o = gltf.scene.getObjectByName(n); if (o) o.visible = false; }
   const anims = gltf.animations || [];
   const dur = (n) => THREE.AnimationClip.findByName(anims, n)?.duration || 2.4;
-  return { scene: gltf.scene, animations: anims, fidgetDur: Object.fromEntries(FIDGETS.map((n) => [n, dur(n)])) };
+  // ?reiter=us: der US-Soldat sitzt statt der gebauten Figur auf dem Besen (src/reiter-us.js).
+  // Geht das Laden schief, bleibt es beim Besen-Soldaten – keine Figur wäre schlimmer.
+  let reiter = null;
+  if (reiterAusModell()) {
+    try {
+      reiter = await ladeReiter(loader);
+      console.log('✅ US-Soldat als Reiter geladen');
+    } catch (e) {
+      console.error('US-Soldat nicht ladbar – gebaute Figur bleibt:', e);
+      window.__ROD__?.toast?.('US-Reiter nicht ladbar: ' + (e?.message || e));
+    }
+  }
+  return { scene: gltf.scene, animations: anims, reiter,
+           fidgetDur: Object.fromEntries(FIDGETS.map((n) => [n, dur(n)])) };
 }
 
 // Mündungsblitz: ein Sprite mit gezeichnetem Stern (für die Mitflieger und die eigene Minigun)
@@ -160,6 +174,17 @@ export function createFlyer(template, char = 'soldat') {
   const model = cloneSkinned(template.scene);
   model.position.y = -PIVOT;
   body.add(model);
+  // US-Soldat einsetzen, falls geladen. Schlägt das fehl, bleibt die gebaute Figur sichtbar.
+  let reiter = null;
+  if (template.reiter) {
+    try {
+      reiter = setzeReiter(model, template.reiter);
+    } catch (e) {
+      console.error('US-Soldat nicht einsetzbar – gebaute Figur bleibt:', e);
+      window.__ROD__?.toast?.('US-Reiter: ' + (e?.message || e));
+      reiter = null;
+    }
+  }
 
   const shield = createShield(model);
   shield.setEnergy(1);
@@ -187,7 +212,7 @@ export function createFlyer(template, char = 'soldat') {
   let lastAnim = 'Ride', spin = 0;
 
   return {
-    g, body, model, shield, mouth, muzzle, mixer, rig, char: charId(char), head: ch.head,
+    g, body, model, shield, mouth, muzzle, mixer, rig, reiter, char: charId(char), head: ch.head,
     ownMats: [shield.mesh.material],
     get replaying() { return rp ? rp.move : ''; },
     /** Läufe voll angelaufen und Abzug gedrückt: es wird geschossen (Mündungsfeuer, Leuchtspur). */
@@ -227,6 +252,15 @@ export function createFlyer(template, char = 'soldat') {
       spin = trig ? Math.min(SPIN_MAX, spin + dt * SPIN_MAX / SPIN_UP) : Math.max(0, spin - dt * SPIN_MAX / SPIN_DOWN);
       this.firing = trig && spin >= SPIN_MAX * 0.9;
       rig.update(dt, base, s.lean || 0, this.firing, spin);
+      if (reiter) {
+        try {
+          reiter.update();
+        } catch (e) {                       // lieber die gebaute Figur als eine verdrehte
+          console.error('US-Reiter: Haltung fehlgeschlagen, zurück zur gebauten Figur:', e);
+          reiter.zurueck();
+          reiter = null;
+        }
+      }
       flickerFlash(flash, this.firing, s.fs || 1);
       shield.setVisible(!!s.sh);
       if (s.sh) shield.setEnergy(typeof s.she === 'number' ? s.she : 1);

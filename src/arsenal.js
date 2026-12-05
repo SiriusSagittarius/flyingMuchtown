@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
-import { createViewmodel } from './weapons/lite.js?v=14';
+import { createViewmodel } from './weapons/lite.js?v=17';
 import { armbrustSitz } from './weapons/clips.js?v=5';
 import { WEAPON_DEFS, buildRecoilPattern } from './weapons/defs.js';
 import { Rng } from './weapons/rng.js';
@@ -17,7 +17,7 @@ import { buildAssault2 } from './weapons/models/assault2.js';
 import { buildBullpup } from './weapons/models/bullpup.js';
 import { buildKnife } from './weapons/models/knife.js';
 import { buildGrenade } from './weapons/models/grenade.js';
-import { loadWeaponManifest, modelUrl, manifestWeapons } from './weapon-manifest.js?v=10';
+import { loadWeaponManifest, modelUrl, manifestWeapons } from './weapon-manifest.js?v=11';
 import { ARTEN as GESCHOSS_ARTEN } from './projectiles.js?v=1';
 import { messeSitze, obenImKorridor, untenBei, REFERENZ, fitAttachment, ladeAufsatz, wirkungVon, PLAETZE, passendeAufsaetze, teileMagazin, teileKlappe, teileKasten } from './attachments.js?v=8';
 
@@ -51,14 +51,32 @@ function fitGrips(model, ref, { gripTop, handZ }) {
   const n = model.nodes;
   const d = gripTop.map((v, i) => v - RIFLE_GRIP_TOP[i]);
   n.gripR = { pos: ref.nodes.gripR.pos.map((v, i) => v + d[i]), finger: ref.nodes.gripR.finger, back: ref.nodes.gripR.back };
+  // Letzte Sicherung: die Schusshand darf nie hinter dem Heck der Waffe liegen,
+  // sonst hält sie nichts und steht so dicht an der Kamera, dass man sie nicht
+  // mehr sieht. 3 cm, damit die Finger im Körper liegen und nicht auf der Kante.
+  if (n.heck && n.gripR.pos[2] > n.heck[2] - 0.03) {
+    n.gripR.pos = [n.gripR.pos[0], n.gripR.pos[1], n.heck[2] - 0.03];
+  }
   const hg = n.handguard;
   const axisY = hg ? hg.axis[1] : n.muzzle[1];
+  // Seitlich ebenso: die Hand hängt an der gemessenen Achse, nicht an x = 0.
+  const axisX = hg ? hg.axis[0] : 0;
   const r = hg ? hg.r : RIFLE_HG.r;
   const gl = ref.nodes.gripL;
+  // Der Knöchelpunkt steht fest (Grundgewehr, -0.255). Bei einer kurzen Waffe liegt
+  // er VOR der Mündung, und die Stützhand greift in die Luft vor dem Lauf. Darum
+  // nach hinten auf die Mitte des Handschutzes begrenzen — bei voller Länge liegt
+  // die Handschutzmitte weiter vorn als -0.255, dort ändert sich also nichts.
+  // Und nie dichter als 9 cm an der Muendung: die Hand braucht ihre eigene Breite (Knoechel
+  // bis Handballen rund 9 cm) auf dem Handschutz. Bei kurzen Waffen rutscht sie dafuer nach hinten.
+  const hzMuendung = n.muzzle ? n.muzzle[2] + 0.09 : -Infinity;
+  const hz = Math.max(hg ? Math.max(handZ, (hg.z0 + hg.z1) / 2) : handZ, hzMuendung);
   // Die linke Hand liegt unter dem Handschutz (rifle.js gripL). Bei einem dickeren Handschutz
-  // rutscht sie entsprechend tiefer. Zum Knöchelpunkt handZ steht sie wie beim Grundgewehr.
+  // rutscht sie entsprechend tiefer. Zum Knöchelpunkt hz steht sie wie beim Grundgewehr.
   n.gripL = {
-    pos: [gl.pos[0], axisY + (gl.pos[1] - RIFLE_HG.axisY) - (r - RIFLE_HG.r), handZ + (gl.pos[2] - RIFLE_HAND_Z)],
+    pos: [axisX + gl.pos[0] - (r - RIFLE_HG.r),
+          axisY + (gl.pos[1] - RIFLE_HG.axisY) - (r - RIFLE_HG.r),
+          hz + (gl.pos[2] - RIFLE_HAND_Z)],
     finger: gl.finger,
     back: gl.back,
   };
@@ -205,7 +223,50 @@ function attachGlass(model) {
  * Das ist eine Schaetzung, keine Einmessung. Ob eine Waffe richtig herum in der Hand liegt,
  * kann nur das Auge entscheiden - dafuer gibt es "fit" im Manifest (rotY, flipZ, scale, offset).
  */
-export function autoFitGlb(w, boxes) {
+/**
+ * Misst, was die Stützhand vorn an der Waffe wirklich greifen kann.
+ *
+ * Vorher war der Handschutz geraten: Achse in der Mitte der Bounding Box,
+ * Radius fest 3 cm. Bei einem Gewehr kommt das ungefähr hin, bei den klobigen
+ * Meshy-Blastern nicht — die Hand landete neben der Waffe statt daran. In
+ * Svens Aufnahme vom 05.12.2026 greift sie bei jeder Waffe sichtbar ins Leere.
+ *
+ * Gemessen wird die Scheibe von 22 % bis 52 % der Länge hinter der Mündung.
+ * Darin zählen Perzentile statt Minimum und Maximum, damit ein Zielfernrohr
+ * oder eine dünne Schiene den Radius nicht aufbläht: senkrecht das untere
+ * Feld (5 % bis 70 %, der Griffbereich), waagerecht 10 % bis 90 %.
+ *
+ * Ohne Stichprobe (fitcheck.html ruft mit zwei Parametern) kommt null zurück
+ * und die alte Schätzung bleibt stehen.
+ */
+function messeHandschutz(punkte, m4, zF, len) {
+  if (!punkte || punkte.length < 300) return null;
+  const z0 = zF + 0.22 * len;
+  const z1 = zF + 0.52 * len;
+  const xs = [];
+  const ys = [];
+  const v = new THREE.Vector3();
+  for (let i = 0; i < punkte.length; i += 3) {
+    v.set(punkte[i], punkte[i + 1], punkte[i + 2]).applyMatrix4(m4);
+    if (v.z < z0 || v.z > z1) continue;
+    xs.push(v.x);
+    ys.push(v.y);
+  }
+  if (xs.length < 50) return null;
+  xs.sort((a, b) => a - b);
+  ys.sort((a, b) => a - b);
+  const q = (a, t) => a[Math.min(a.length - 1, Math.max(0, Math.round(t * (a.length - 1))))];
+  const xa = q(xs, 0.10);
+  const xb = q(xs, 0.90);
+  const ya = q(ys, 0.05);
+  const yb = q(ys, 0.70);
+  const r = Math.min(0.055, Math.max(0.012, Math.max((xb - xa) / 2, (yb - ya) / 2)));
+  return { axis: [(xa + xb) / 2, (ya + yb) / 2, 0], dir: [0, 0, 1], r, z0, z1 };
+}
+
+const GEWEHR_KLASSEN = new Set(['assault_rifle', 'rifle', 'lmg', 'shotgun', 'crossbow']);
+
+export function autoFitGlb(w, boxes, punkte = null) {
   const g = w.glb;
   const box = new THREE.Box3();
   for (const b of boxes) box.union(b);
@@ -244,7 +305,13 @@ export function autoFitGlb(w, boxes) {
   // Hoehe nach der pre-Drehung: dreht X nach Z, bleibt Y oben; dreht Y nach Z, wird das
   // alte Z zur Hoehe.
   const hoch = (size.y > size.x && size.y >= size.z) ? size.z : size.y;
-  const maxHoch = f.maxHoch ?? (g.twoHand ? 0.175 : 0.19);
+  // Gewehre (Sturmgewehr, Gewehr, MG, Flinte, Armbrust) bekommen die Hoehe der Taiga-47:
+  // deren Koerper ist rund 25 cm hoch, und an ihr sind Haende und Haltung eingemessen.
+  // Mit 17,5 cm schrumpfte ein Sturmgewehr auf 33-49 cm Laenge, die Muendung lag dann bei
+  // z = -0.22 bis -0.32 und die Stuetzhand (fest bei -0.219) griff in die Luft vor dem Lauf
+  // (Svens Aufnahmen vom 05.12.2026). Blaster behalten 17,5 cm - deren Groesse hat Sven
+  // einzeln abgenommen (Retro Plasma Blaster, Raygun).
+  const maxHoch = f.maxHoch ?? (g.twoHand ? (GEWEHR_KLASSEN.has(g.klasse) ? 0.25 : 0.175) : 0.19);
   const scale = Math.min(g.targetLen / longest, maxHoch / Math.max(1e-4, hoch)) * (f.scale ?? 1);
   const m4 = new THREE.Matrix4()
     .multiply(new THREE.Matrix4().makeScale(scale, scale, scale))
@@ -259,10 +326,21 @@ export function autoFitGlb(w, boxes) {
 
   // Modell liegt jetzt mittig um den Ursprung; Griff nach hinten/unten schieben wie bei
   // den eingemessenen Waffen (Muendung vorne, Griffoberkante knapp unter der Blickachse).
-  // Die tatsaechliche Laenge nach dem Skalieren — nicht targetLen, sonst schiebt die
-  // Hoehengrenze den Griff aus einer verkleinerten Waffe heraus.
+  //
+  // Ausgerichtet wird am HINTEREN Ende, nicht an der Mitte. Dort sitzt der Griff,
+  // und der Griffpunkt der Hand steht fest (fitGrips, z = +0.120). Mit der Mitte
+  // (-0.30 * L) wanderte jede von der Hoehengrenze gekuerzte Waffe nach vorn von
+  // der Hand weg: gemessen 5.4 cm bei der Futuristic Energy Rifle (L 0.33 m,
+  // Heck +0.066 statt +0.172) und 7.0 cm bei der Neon Graffiti. Die Hand griff
+  // dann hinter der Waffe ins Leere — dicht an der Kamera, wo man sie nicht mehr
+  // sieht. Bei voller Laenge (L = targetLen) kommt genau der alte Wert heraus,
+  // ausgerichtete Waffen stehen also unveraendert.
+  //
+  // Einhandwaffen bleiben bei der Mitte: Pistolen und Raygun sind von Sven in
+  // Groesse UND Lage abgenommen und werden nicht angefasst.
   const L = longest * scale;
-  const off = f.offset || [0, -0.035, -0.30 * L];
+  const offZ = g.twoHand ? 0.2 * g.targetLen - L / 2 : -0.30 * L;
+  const off = f.offset || [0, -0.035, offZ];
   m4.premultiply(new THREE.Matrix4().makeTranslation(off[0], off[1], off[2]));
 
   // Knotenpunkte aus der Box nach der Transformation
@@ -286,9 +364,13 @@ export function autoFitGlb(w, boxes) {
     sightAxis: [0, 0, -1],
     magSeat: { pos: [0, fitted.min.y + 0.012, zF + 0.6 * len], rot: [0, 0, 0] },
     magDrop: [0.01, -0.35, 0.02],
+    // Hinteres Ende der Waffe. fitGrips prueft dagegen, ob die Hand die Waffe
+    // ueberhaupt noch erreicht.
+    heck: [0, cy, zB],
   };
   if (g.twoHand) {
-    w.nodes.handguard = { axis: [0, cy, 0], dir: [0, 0, 1], r: 0.03, z0: zF + 0.26 * len, z1: zF + 0.46 * len };
+    w.nodes.handguard = messeHandschutz(punkte, m4, zF, len)
+      ?? { axis: [0, cy, 0], dir: [0, 0, 1], r: 0.03, z0: zF + 0.26 * len, z1: zF + 0.46 * len };
   }
   // Gemessene Knoten aus dem Manifest ("fit": { "nodes": … }) schlagen die Schaetzung.
   // Sie stammen aus den Eckpunkten des Modells, nicht aus der Bounding Box, und sind
@@ -391,14 +473,25 @@ async function loadGlbModel(w) {
   let m4;
   if (g.autoFit) {
     const boxes = [];
+    const punkte = [];
+    const _pv = new THREE.Vector3();
     gltf.scene.updateMatrixWorld(true);
     gltf.scene.traverse((o) => {
       if (!o.isMesh) return;
       const b = o.geometry.boundingBox ?? (o.geometry.computeBoundingBox(), o.geometry.boundingBox);
       boxes.push(b.clone().applyMatrix4(o.matrixWorld));
+      // Stichprobe der Eckpunkte: daraus wird der Handschutz gemessen statt geraten.
+      // Hoechstens 4000 je Netz, einmal beim Laden - das kostet nichts.
+      const p = o.geometry.getAttribute('position');
+      if (!p) return;
+      const schritt = Math.max(1, Math.floor(p.count / 4000));
+      for (let i = 0; i < p.count; i += schritt) {
+        _pv.fromBufferAttribute(p, i).applyMatrix4(o.matrixWorld);
+        punkte.push(_pv.x, _pv.y, _pv.z);
+      }
     });
     if (!boxes.length) throw new Error('Modell enthaelt kein Mesh');
-    m4 = autoFitGlb(w, boxes);
+    m4 = autoFitGlb(w, boxes, punkte);
   } else {
     m4 = new THREE.Matrix4().makeRotationY(g.rotY)
       .premultiply(new THREE.Matrix4().makeScale(g.scale, g.scale, g.scale))

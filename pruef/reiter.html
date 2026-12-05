@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<base href="../" />
+<meta charset="utf-8" />
+<title>US-Soldat auf dem Besen pruefen</title>
+</head>
+<body>
+<!-- Vergleich: der US-Soldat (src/reiter-us.js) und die gebaute Figur auf demselben Besen,
+     je Haltung von der Seite, von hinten oben und beide Haende aus 25 cm Naehe.
+     Dazu die Zahlen: Armlaenge, Rutsch auf dem Stiel, Rest der IK und - das Wichtigste -
+     der Abstand jeder Hand zur Stielachse im Vergleich zur gebauten Figur.
+     Speichert pruef/reiter<N>.png und pruef/reiter_bericht.json -->
+<div id="log" style="font:12px monospace;white-space:pre;background:#0d1118;color:#8fa3b8">start…</div>
+<script type="importmap">
+{ "imports": { "three": "./vendor/three/three.module.js",
+               "three/examples/jsm/": "./vendor/three/examples/jsm/",
+               "three/addons/": "./vendor/three/examples/jsm/" } }
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { loadFlyerTemplate, createFlyer, CHARACTERS } from './src/flyer.js?v=10';
+import { ladeReiter } from './src/reiter-us.js?v=1';
+
+const logEl = document.getElementById('log');
+const log = (t) => { logEl.textContent += '\n' + t; };
+window.__fertig = false;
+addEventListener('error', (e) => log('FEHLER: ' + e.message));
+addEventListener('unhandledrejection', (e) => log('FEHLER: ' + (e.reason?.message || e.reason)));
+
+const PW = 460, PH = 360;
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setSize(PW, PH);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+const szene = new THREE.Scene();
+szene.add(new THREE.HemisphereLight(0xdfe8f5, 0x3a3630, 1.1));
+const sonne = new THREE.DirectionalLight(0xfff3df, 1.5);
+sonne.position.set(-2.5, 4, 2);
+szene.add(sonne);
+const kam = new THREE.PerspectiveCamera(42, PW / PH, 0.02, 60);
+
+const loader = new GLTFLoader();
+log('SoldierBesen.glb laden…');
+const tpl = await loadFlyerTemplate(loader, { minigun: true, url: CHARACTERS.soldat.glb });
+log('Animationen: ' + tpl.animations.map((a) => a.name).join(', '));
+log('USSoldat2.glb laden…');
+tpl.reiter = await ladeReiter(loader);
+log('US-Modell geladen (' + tpl.reiter.netzName + ')');
+
+// Zwei Flieger auf demselben Besen: links der US-Soldat, rechts die gebaute Figur
+const fUS = createFlyer(tpl, 'soldat');
+const tplAlt = { ...tpl, reiter: null };
+const fAlt = createFlyer(tplAlt, 'soldat');
+if (!fUS.reiter) { log('FEHLER: der US-Soldat wurde NICHT eingesetzt (siehe Konsole)'); }
+else log('eingesetzt: ' + JSON.stringify(fUS.reiter.diagnose));
+
+const FAELLE = [
+  { name: 'Ride',      anim: 'Ride',      lean: 0 },
+  { name: 'Hover',     anim: 'Hover',     lean: 0 },
+  { name: 'LeanLeft',  anim: 'Ride',      lean: 1 },
+  { name: 'HoldTight', anim: 'HoldTight', lean: 0 },
+];
+
+/** Abstand eines Punktes zur Achse des Besenstiels (Gerade durch Besen_Knochen nach vorn). */
+const _p0 = new THREE.Vector3(), _d = new THREE.Vector3(), _w = new THREE.Vector3();
+function abstandZumStiel(model, punkt) {
+  const bk = model.getObjectByName('Besen_Knochen');
+  bk.getWorldPosition(_p0);
+  bk.getWorldDirection(_d).normalize();
+  _w.copy(punkt).sub(_p0);
+  return _w.addScaledVector(_d, -_w.dot(_d)).length();
+}
+function handPos(model, vor, seite, out) {
+  const n = (vor ? 'us:' : '') + 'mixamorig:' + seite + 'Hand';
+  const o = model.getObjectByName(n);
+  if (!o) return null;
+  o.updateWorldMatrix(true, false);
+  return o.getWorldPosition(out);
+}
+
+function blick(ziel, von) {
+  kam.position.copy(von);
+  kam.up.set(0, 1, 0);
+  kam.lookAt(ziel);
+  kam.updateMatrixWorld(true);
+}
+function bild() {
+  renderer.setClearColor(0x39414e, 1);
+  renderer.clear(true, true, true);
+  renderer.render(szene, kam);
+  const c = document.createElement('canvas');
+  c.width = PW; c.height = PH;
+  c.getContext('2d').drawImage(renderer.domElement, 0, 0);
+  return c;
+}
+
+const LBL = 170, SP = 4;
+let blatt = null, g = null, nr = 1;
+const neu = () => {
+  blatt = document.createElement('canvas');
+  blatt.width = LBL + PW * SP; blatt.height = PH * 2;
+  g = blatt.getContext('2d');
+  g.fillStyle = '#10161f'; g.fillRect(0, 0, blatt.width, blatt.height);
+};
+const speichern = async () => {
+  const png = await new Promise((r) => blatt.toBlob(r, 'image/png'));
+  const res = await fetch('/__save?path=pruef/reiter' + nr + '.png', { method: 'POST', body: png });
+  if (!res.ok) throw new Error('speichern: HTTP ' + res.status);
+  log('  -> pruef/reiter' + nr + '.png');
+  nr++;
+};
+
+const V = new THREE.Vector3(), Z = new THREE.Vector3();
+const bericht = [];
+for (const fall of FAELLE) {
+  neu();
+  const zeile = [];
+  for (const [r, f] of [[0, fUS], [1, fAlt]]) {
+    szene.add(f.g);
+    for (let i = 0; i < 180; i++) f.animate(1 / 60, '', fall.anim, { lean: fall.lean, mg: false, sh: false });
+    f.model.updateMatrixWorld(true);
+    const y = r * PH;
+    const mitte = Z.set(0, 1.02, -0.7);
+    blick(mitte, V.set(2.5, 1.35, -0.7));  g.drawImage(bild(), LBL, y);
+    blick(mitte, V.set(0, 2.1, 1.7));      g.drawImage(bild(), LBL + PW, y);
+    const istUS = f === fUS;
+    const msg = {};
+    for (const seite of ['Left', 'Right']) {
+      const p = handPos(f.model, istUS, seite, new THREE.Vector3());
+      const k = seite === 'Left' ? 2 : 3;
+      if (p) {
+        const weg = seite === 'Left' ? -1 : 1;
+        blick(p, V.copy(p).add(new THREE.Vector3(0.26 * weg, 0.15, 0.2)));
+        g.drawImage(bild(), LBL + k * PW, y);
+        msg[seite] = +abstandZumStiel(f.model, p).toFixed(4);
+      }
+    }
+    g.fillStyle = '#e6eef7'; g.font = 'bold 15px system-ui'; g.textBaseline = 'top';
+    g.fillText(istUS ? 'US-Soldat' : 'gebaute Figur', 8, y + 10);
+    g.font = '12px system-ui'; g.fillStyle = '#90a4bb';
+    g.fillText(fall.name + (fall.lean ? '  lean ' + fall.lean : ''), 8, y + 32);
+    g.fillText('Hand zur Stielachse:', 8, y + 58);
+    g.fillText('  links  ' + (msg.Left ?? '-') + ' m', 8, y + 76);
+    g.fillText('  rechts ' + (msg.Right ?? '-') + ' m', 8, y + 94);
+    if (istUS && f.reiter) {
+      const dg = f.reiter.diagnose;
+      g.fillText('Armlaenge ' + dg.reichweite.join(' / ') + ' m', 8, y + 122);
+      g.fillStyle = (dg.greift[0] && dg.greift[1]) ? '#7fd18b' : '#ff6b6b';
+      g.fillText('Rutsch auf dem Stiel:', 8, y + 148);
+      g.fillText('  ' + dg.rutsch.map((v) => v.toFixed(3)).join(' / ') + ' m', 8, y + 166);
+      g.fillText('IK-Rest ' + dg.restAbstand.map((v) => v.toFixed(4)).join(' / '), 8, y + 190);
+      g.fillStyle = '#90a4bb';
+      g.fillText('Knochen ' + dg.mitPartner + '/' + dg.knochen, 8, y + 216);
+      g.fillText('ohne Partner ' + dg.ohnePartner, 8, y + 234);
+      zeile.push({ figur: 'us', fall: fall.name, stiel: msg, diagnose: JSON.parse(JSON.stringify(dg)) });
+    } else {
+      zeile.push({ figur: 'gebaut', fall: fall.name, stiel: msg });
+    }
+    szene.remove(f.g);
+  }
+  g.fillStyle = '#ffcc40'; g.font = '11px system-ui';
+  for (const [k, t] of ['von rechts', 'von hinten oben', 'linke Hand', 'rechte Hand'].entries()) {
+    g.fillText(t, LBL + k * PW + 8, PH - 18);
+  }
+  g.strokeStyle = 'rgba(255,255,255,.15)';
+  g.beginPath(); g.moveTo(0, PH - 0.5); g.lineTo(blatt.width, PH - 0.5); g.stroke();
+  bericht.push(...zeile);
+  log(fall.name + ' fertig');
+  await speichern();
+}
+await fetch('/__save?path=pruef/reiter_bericht.json', { method: 'POST',
+  body: new Blob([JSON.stringify({ eingesetzt: !!fUS.reiter, zeilen: bericht }, null, 1)]) });
+log('fertig.');
+window.__fertig = true;
+</script>
+</body>
+</html>

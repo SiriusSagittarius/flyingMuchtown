@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { Arm, HAND_POSES } from './hands.js?v=2';
-import { ArmModell } from './hands-modell.js?v=3';
+import { Arm, HAND_POSES } from './hands.js?v=3';
+import { ArmModell } from './hands-modell.js?v=4';
 import { buildClips, makeSampleResult, magGriff } from './clips.js?v=5';
 import { triCount, mergeAll } from './geometry.js';
 import {
@@ -17,12 +17,24 @@ import {
 } from './mathx.js';
 
 /**
- * Welche Arme? `true` = das Meshy-Modell mit echten Fingern (hands-modell.js),
- * `false` = die gebauten aus hands.js. Beide haben dieselbe Schnittstelle, es
- * hängt also nur an dieser Zeile. Das Modell hat noch keine Farbtextur und
- * rendert weiß — siehe MESHY-BESTELLUNG.md, Abschnitt 1.
+ * Welche Arme? Die gebauten aus hands.js (hands.js) oder das Meshy-Modell mit
+ * echten Fingern (hands-modell.js). Beide haben dieselbe Schnittstelle.
+ *
+ * VORGABE SIND DIE GEBAUTEN. Das Modell war drei Runden lang eingeschaltet und
+ * im Spiel kein einziges Mal zu sehen — erst ohne Finger, dann gar nicht. Was
+ * nicht nachweislich funktioniert, gehört nicht in die Vorgabe. Das Modell wird
+ * mit `?arme=modell` in der Adresszeile dazugeschaltet und sagt dann über einen
+ * Hinweis im Spiel an, was es geworden ist. Einzeln prüfen: pruef/armtest.html.
+ * Dem Modell fehlt ausserdem noch die Farbtextur — MESHY-BESTELLUNG.md, 1.
  */
-const ARME_AUS_MODELL = true;
+function armeAusModell() {
+  try {
+    return new URLSearchParams(location.search).get('arme') === 'modell';
+  } catch {
+    return false;
+  }
+}
+const ARME_AUS_MODELL = armeAusModell();
 const ArmKlasse = ARME_AUS_MODELL ? ArmModell : Arm;
 
 /**
@@ -159,6 +171,8 @@ export class Viewmodel {
       pad: mats.get('glove_pad'),
       seam: mats.get('glove_seam'),
       sleeve: mats.get('sleeve'),
+      // Fingerlose Handschuhe: nackte Kuppen. Siehe hands.js, buildFinger.
+      skin: mats.get('skin'),
     };
     // Shoulder joints in CAMERA space: ~200 mm lateral, ~210 mm below the eye
     // and only just behind it.
@@ -170,7 +184,9 @@ export class Viewmodel {
     // fills half the screen. The support hand is therefore placed on the REAR of
     // the handguard instead, which buys the reach without moving the joint into
     // shot.
-    // Flying Much: beide Ärmel 1,6-mal so breit, damit sie nach demselben Kleidungsstück aussehen.
+    // Beide Ärmel gleich breit, damit sie nach demselben Kleidungsstück aussehen. Der
+    // Faktor war 1.6 und füllte das untere Bilddrittel: in Svens Aufnahme vom 05.12.2026
+    // nimmt der Unterarm rund 17 % der Bildbreite ein, in der Vorlage sind es etwa 9 %.
     // Der linke Ellbogen sitzt tiefer und weiter außen, dadurch kommt der Unterarm schräg von unten
     // links ins Bild statt quer hindurch. Die Griffhaltung dazu steht in rifle.js unter gripL.
     this.armR = new ArmKlasse(1, handMats, {
@@ -179,7 +195,7 @@ export class Viewmodel {
       shoulderY: -0.2,
       shoulderZ: 0.06,
       pose: 'grip',
-      sleeveScale: 1.6,
+      sleeveScale: 1.0,
     });
     // The shoulders stay BEHIND the eye. Blading the support shoulder forward to
     // reach the handguard was tried and measured: at z=-0.075 the 89 mm forearm
@@ -192,11 +208,23 @@ export class Viewmodel {
       shoulderY: -0.22,
       shoulderZ: 0.02,
       pose: 'clamp',
-      sleeveScale: 1.6,
+      sleeveScale: 1.0,
       pole: [-0.7, -0.7, 0.15],
     });
     this.rig.add(this.armR.root);
     this.rig.add(this.armL.root);
+    // Wer das Modell dazuschaltet, bekommt auch gesagt, was daraus geworden ist.
+    // Ohne das muss man raten, und genau daran sind drei Runden draufgegangen.
+    if (ARME_AUS_MODELL) {
+      setTimeout(() => {
+        const d = this.armR.diagnose;
+        const text = !d ? 'Modell lädt noch oder hängt'
+          : d.ausweichen ? 'gebaut — Modell fiel aus: ' + d.grund
+          : 'Modell, Finger ' + d.fingerGlieder + '/12, Spanne ' + d.handSpanneMm + ' mm';
+        try { window.__ROD__?.toast?.('Hände: ' + text, 'leave'); } catch { /* kein HUD */ }
+        console.info('[arme] ' + text, d);
+      }, 4000);
+    }
     /**
      * The arms get the SAME curvature-mask treatment the weapon does. Without
      * this every wear/grime/AO number in `sleeve`, `glove`, `glove_pad` and

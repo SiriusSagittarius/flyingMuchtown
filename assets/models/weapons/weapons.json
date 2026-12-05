@@ -102,7 +102,7 @@
           -0.03
         ]
       },
-      "_mag": "Magazin-Schnitt (04.12.2026): [z vorn, z hinten, y gegen die Laufachse]. Alles in diesem Kasten wird beim Laden als eigenes Teil herausgeschnitten, damit die Nachlade-Animation es herausziehen kann. Abgelesen an pruef/magazin.html; Schnittkante steckt im Magazinschacht."
+      "_mag": "Magazin-Schnitt (04.12.2026): [z vorn, z hinten, y gegen die Laufachse]. Alles in diesem Kasten wird beim Laden als eigenes Teil herausgeschnitten, damit die Nachlade-Animation es herausziehen kann. Abgelesen an pruef/magazin.html; Schnittkante steckt im Magazinschacht. Umgerechnet 05.12.2026 auf die neue Groesse (Gewehre bis 25 cm hoch statt 17,5): Faktor 1.000 um die Griff-Hinterkante (z = 0.0642), gemessen war bei voller Ziellaenge 0.8 m; vorher [-0.175, -0.07, -0.03]."
     },
     {
       "id": "ak47",
@@ -128,12 +128,12 @@
       "ammo": "7,62 × 39 mm",
       "fit": {
         "mag": [
-          -0.245,
-          -0.055,
-          -0.06
+          -0.238,
+          -0.052,
+          -0.059
         ]
       },
-      "_mag": "Magazin-Schnitt (04.12.2026): [z vorn, z hinten, y gegen die Laufachse]. Alles in diesem Kasten wird beim Laden als eigenes Teil herausgeschnitten, damit die Nachlade-Animation es herausziehen kann. Abgelesen an pruef/magazin.html; Schnittkante steckt im Magazinschacht."
+      "_mag": "Magazin-Schnitt (04.12.2026): [z vorn, z hinten, y gegen die Laufachse]. Alles in diesem Kasten wird beim Laden als eigenes Teil herausgeschnitten, damit die Nachlade-Animation es herausziehen kann. Abgelesen an pruef/magazin.html; Schnittkante steckt im Magazinschacht. Umgerechnet 05.12.2026 auf die neue Groesse (Gewehre bis 25 cm hoch statt 17,5): Faktor 0.978 um die Griff-Hinterkante (z = 0.0642), gemessen war bei voller Ziellaenge 0.86 m; vorher [-0.245, -0.055, -0.06]."
     },
     {
       "id": "ak47_lowpoly",
@@ -164,7 +164,7 @@
           -0.047
         ]
       },
-      "_mag": "Magazin-Schnitt (04.12.2026): [z vorn, z hinten, y gegen die Laufachse]. Alles in diesem Kasten wird beim Laden als eigenes Teil herausgeschnitten, damit die Nachlade-Animation es herausziehen kann. Abgelesen an pruef/magazin.html; Schnittkante steckt im Magazinschacht."
+      "_mag": "Magazin-Schnitt (04.12.2026): [z vorn, z hinten, y gegen die Laufachse]. Alles in diesem Kasten wird beim Laden als eigenes Teil herausgeschnitten, damit die Nachlade-Animation es herausziehen kann. Abgelesen an pruef/magazin.html; Schnittkante steckt im Magazinschacht. Umgerechnet 05.12.2026 auf die neue Groesse (Gewehre bis 25 cm hoch statt 17,5): Faktor 1.000 um die Griff-Hinterkante (z = 0.0642), gemessen war bei voller Ziellaenge 0.86 m; vorher [-0.235, -0.05, -0.047]."
     },
     {
       "id": "ruststeel_rifle",
@@ -193,12 +193,12 @@
       "ammo": "7,62 × 39 mm",
       "fit": {
         "mag": [
-          -0.197,
-          -0.095,
-          -0.03
+          -0.122,
+          -0.049,
+          -0.021
         ]
       },
-      "_mag": "Magazin-Schnitt (04.12.2026): [z vorn, z hinten, y gegen die Laufachse]. Alles in diesem Kasten wird beim Laden als eigenes Teil herausgeschnitten, damit die Nachlade-Animation es herausziehen kann. Abgelesen an pruef/magazin.html; Schnittkante steckt im Magazinschacht."
+      "_mag": "Magazin-Schnitt (04.12.2026): [z vorn, z hinten, y gegen die Laufachse]. Alles in diesem Kasten wird beim Laden als eigenes Teil herausgeschnitten, damit die Nachlade-Animation es herausziehen kann. Abgelesen an pruef/magazin.html; Schnittkante steckt im Magazinschacht. Umgerechnet 05.12.2026 auf die neue Groesse (Gewehre bis 25 cm hoch statt 17,5): Faktor 0.713 um die Griff-Hinterkante (z = 0.0642), gemessen war bei voller Ziellaenge 0.86 m; vorher [-0.197, -0.095, -0.03]."
     },
     {
       "id": "neon_graffiti_rifle",
@@ -224,7 +224,11 @@
       "scope": {
         "zoomFov": 36
       },
-      "ammo": "5,56 × 45 mm"
+      "ammo": "5,56 × 45 mm",
+      "fit": {
+        "griffHinten": 0.96
+      },
+      "_griff": "fit.griffHinten = Hinterkante des Pistolengriffs als Anteil der Laenge von der Muendung (Blender-Messung 05.12.2026, blender/messe_griffe.py, Bericht in blender/griff-messung.json). Der Griff haengt bis ans Heck (0.80-0.96, bis 114 mm unter der Laufachse). Die Suche verwarf ihn als Kolben, fand gar keinen Griff und liess die Waffe unausgerichtet stehen."
     },
     {
       "id": "ar_generic",
@@ -251,12 +255,12 @@
       "ammo": "5,56 × 45 mm",
       "fit": {
         "mag": [
-          -0.205,
-          -0.07,
-          -0.035
+          -0.156,
+          -0.045,
+          -0.029
         ]
       },
-      "_mag": "Magazin-Schnitt (04.12.2026): [z vorn, z hinten, y gegen die Laufachse]. Alles in diesem Kasten wird beim Laden als eigenes Teil herausgeschnitten, damit die Nachlade-Animation es herausziehen kann. Abgelesen an pruef/magazin.html; Schnittkante steckt im Magazinschacht."
+      "_mag": "Magazin-Schnitt (04.12.2026): [z vorn, z hinten, y gegen die Laufachse]. Alles in diesem Kasten wird beim Laden als eigenes Teil herausgeschnitten, damit die Nachlade-Animation es herausziehen kann. Abgelesen an pruef/magazin.html; Schnittkante steckt im Magazinschacht. Umgerechnet 05.12.2026 auf die neue Groesse (Gewehre bis 25 cm hoch statt 17,5): Faktor 0.817 um die Griff-Hinterkante (z = 0.0642), gemessen war bei voller Ziellaenge 0.86 m; vorher [-0.205, -0.07, -0.035]."
     },
     {
       "id": "m249_saw",
@@ -282,12 +286,12 @@
       "ammo": "5,56 × 45 mm (Gurt)",
       "fit": {
         "mag": [
-          -0.157,
-          -0.065,
-          -0.025
+          -0.117,
+          -0.041,
+          -0.02
         ]
       },
-      "_mag": "Magazin-Schnitt (04.12.2026): [z vorn, z hinten, y gegen die Laufachse]. Alles in diesem Kasten wird beim Laden als eigenes Teil herausgeschnitten, damit die Nachlade-Animation es herausziehen kann. Abgelesen an pruef/magazin.html; Schnittkante steckt im Magazinschacht."
+      "_mag": "Magazin-Schnitt (04.12.2026): [z vorn, z hinten, y gegen die Laufachse]. Alles in diesem Kasten wird beim Laden als eigenes Teil herausgeschnitten, damit die Nachlade-Animation es herausziehen kann. Abgelesen an pruef/magazin.html; Schnittkante steckt im Magazinschacht. Umgerechnet 05.12.2026 auf die neue Groesse (Gewehre bis 25 cm hoch statt 17,5): Faktor 0.818 um die Griff-Hinterkante (z = 0.0642), gemessen war bei voller Ziellaenge 0.95 m; vorher [-0.157, -0.065, -0.025]."
     },
     {
       "id": "plasma_blaster",
@@ -317,7 +321,11 @@
       },
       "ammo": "Plasmazelle",
       "visier": false,
-      "_visier": "Kein Visier-Aufsatz (04.12.2026): Gehaeuse ragt bis 165 mm ueber den Lauf - ein Visier versinkt darin. Gemessen mit pruef/visierhoehe.html, Sichtlinie 70 mm ueber dem Lauf."
+      "_visier": "Kein Visier-Aufsatz (04.12.2026): Gehaeuse ragt bis 165 mm ueber den Lauf - ein Visier versinkt darin. Gemessen mit pruef/visierhoehe.html, Sichtlinie 70 mm ueber dem Lauf.",
+      "fit": {
+        "griffHinten": 0.91
+      },
+      "_griff": "fit.griffHinten = Hinterkante des Pistolengriffs als Anteil der Laenge von der Muendung (Blender-Messung 05.12.2026, blender/messe_griffe.py, Bericht in blender/griff-messung.json). Die Unterkante liegt ueber die ganze Waffe tief, der Abschnitt reichte bis hinter die Kolbengrenze - kein Griff gefunden, Waffe blieb unausgerichtet. Griff bei 0.74-0.90 (90 mm), dahinter springt die Unterkante um 70 mm hoch."
     },
     {
       "id": "futuristic_energy_rifle",
@@ -347,7 +355,11 @@
         "type": "laser",
         "color": "#39ff7a"
       },
-      "ammo": "Laserzelle"
+      "ammo": "Laserzelle",
+      "fit": {
+        "griffHinten": 0.81
+      },
+      "_griff": "fit.griffHinten = Hinterkante des Pistolengriffs als Anteil der Laenge von der Muendung (Blender-Messung 05.12.2026, blender/messe_griffe.py, Bericht in blender/griff-messung.json). Die Suche hielt das Magazin (0.36-0.53, 99 mm tief) fuer den Griff; der echte Griff sitzt bei 0.69-0.80 und ist nur 78 mm tief. Die Hand sass rund 90 mm zu weit vorn."
     },
     {
       "id": "cyberpunk_neon_blaster",
@@ -409,7 +421,11 @@
       },
       "ammo": "Dampfdruck-Kartusche",
       "visier": false,
-      "_visier": "Kein Visier-Aufsatz (04.12.2026): Kessel und Rohre bis 145 mm ueber dem Lauf - ein Visier versinkt darin. Gemessen mit pruef/visierhoehe.html, Sichtlinie 70 mm ueber dem Lauf."
+      "_visier": "Kein Visier-Aufsatz (04.12.2026): Kessel und Rohre bis 145 mm ueber dem Lauf - ein Visier versinkt darin. Gemessen mit pruef/visierhoehe.html, Sichtlinie 70 mm ueber dem Lauf.",
+      "fit": {
+        "griffHinten": 0.82
+      },
+      "_griff": "fit.griffHinten = Hinterkante des Pistolengriffs als Anteil der Laenge von der Muendung (Blender-Messung 05.12.2026, blender/messe_griffe.py, Bericht in blender/griff-messung.json). Die Griffbeule (0.70-0.81) reicht nur 57 mm unter die Laufachse und blieb unter der 60-mm-Schwelle; der tiefe Kessel vorn (0.22-0.31) liegt im vorderen Drittel und zaehlt nicht. Kein Griff gefunden, Waffe blieb unausgerichtet."
     },
     {
       "id": "stellar_vortex_blaster",
@@ -499,9 +515,9 @@
       "card": "no_mercy_rifle.png",
       "ammo": "5,56 × 45 mm",
       "fit": {
-        "griffHinten": 0.686
+        "griffHinten": 0.8
       },
-      "_griff": "fit.griffHinten = Hinterkante des Pistolengriffs als Anteil der Laenge von der Muendung (04.12.2026). Bullpup: Magazin hinter dem Griff, die Messung fand den Griff nicht (Hand sass am Kolbenende).",
+      "_griff": "fit.griffHinten = Hinterkante des Pistolengriffs als Anteil der Laenge von der Muendung. Bullpup: Magazin hinter dem Griff, die Messung fand den Griff nicht (Hand sass am Kolbenende). 04.12.2026 von Hand 0.686 gesetzt - das war die Vorderkante des Griffs. Blender-Messung 05.12.2026 (blender/messe_griffe.py): Griff 0.69-0.80, bis 114 mm unter der Laufachse, Hinterkante 0.80.",
       "visier": false,
       "_visier": "Kein Visier-Aufsatz (04.12.2026): Hat ein angegossenes Rotpunktvisier; ein zweites versinkt im Gehaeuse (bis 130 mm ueber dem Lauf). Gemessen mit pruef/visierhoehe.html, Sichtlinie 70 mm ueber dem Lauf."
     },
@@ -532,12 +548,14 @@
       "ammo": "5,56 × 45 mm",
       "fit": {
         "mag": [
-          -0.33,
-          -0.145,
-          -0.03
-        ]
+          -0.156,
+          -0.053,
+          -0.017
+        ],
+        "griffHinten": 0.85
       },
-      "_mag": "Magazin-Schnitt (04.12.2026): [z vorn, z hinten, y gegen die Laufachse]. Alles in diesem Kasten wird beim Laden als eigenes Teil herausgeschnitten, damit die Nachlade-Animation es herausziehen kann. Abgelesen an pruef/magazin.html; Schnittkante steckt im Magazinschacht."
+      "_mag": "Magazin-Schnitt (04.12.2026): [z vorn, z hinten, y gegen die Laufachse]. Alles in diesem Kasten wird beim Laden als eigenes Teil herausgeschnitten, damit die Nachlade-Animation es herausziehen kann. Abgelesen an pruef/magazin.html; Schnittkante steckt im Magazinschacht. Umgerechnet 05.12.2026 auf die neue Groesse (Gewehre bis 25 cm hoch statt 17,5): Faktor 0.558 um die Griff-Hinterkante (z = 0.0642), gemessen war bei voller Ziellaenge 0.86 m; vorher [-0.33, -0.145, -0.03].",
+      "_griff": "fit.griffHinten = Hinterkante des Pistolengriffs als Anteil der Laenge von der Muendung (Blender-Messung 05.12.2026, blender/messe_griffe.py, Bericht in blender/griff-messung.json). Die Suche hielt das Magazin (bis 0.58, 104 mm tief) fuer den Griff; der echte Griff sitzt bei 0.72-0.84 und reicht nur 46 mm unter die Laufachse. Die Hand sass rund 90 mm zu weit vorn."
     },
     {
       "id": "voidbreaker_shotgun",

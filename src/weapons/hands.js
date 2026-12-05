@@ -109,7 +109,11 @@ function buildFinger(materials, spec) {
     j.rotation.x = -curl[i];
     parent.add(j);
     const geo = mergeAll([segment(lengths[i], radii[i], radii[i + 1])]);
-    const mesh = new THREE.Mesh(geo, materials.glove);
+    // Fingerlose Handschuhe, wie in Svens Vorlage (Aufnahmen vom 05.12.2026):
+    // das letzte Glied bleibt nackt. Das ist dort der Grund, warum man die
+    // Finger auf einen Blick als Finger liest — heller Hautton gegen dunklen
+    // Handschuh und dunkle Waffe. Durchgehend dunkel wird die Hand ein Klumpen.
+    const mesh = new THREE.Mesh(geo, (i === 2 && materials.skin) || materials.glove);
     mesh.castShadow = false;
     mesh.receiveShadow = true;
     j.add(mesh);
@@ -135,7 +139,7 @@ function buildFinger(materials, spec) {
       // fingertip grip patch on the palm side
       const tip = blob(radii[i] * 1.5, radii[i] * 0.5, lengths[i] * 0.7, radii[i] * 0.2, 2);
       tip.translate(0, -radii[i] * 0.72, -lengths[i] * 0.45);
-      j.add(new THREE.Mesh(tip, materials.pad));
+      j.add(new THREE.Mesh(tip, materials.skin ?? materials.pad));
     }
     const next = new THREE.Object3D();
     next.position.z = -lengths[i];
@@ -313,16 +317,17 @@ function buildThumb(materials, scale = 1, spec = THUMB) {
   const j2 = new THREE.Object3D();
   j2.position.z = -spec.l0 * scale;
   j1.add(j2);
-  const s2 = new THREE.Mesh(segment(spec.l1 * scale, spec.r1 * scale, spec.r2 * scale), materials.glove);
+  const s2 = new THREE.Mesh(segment(spec.l1 * scale, spec.r1 * scale, spec.r2 * scale),
+    materials.skin ?? materials.glove);
   j2.add(s2);
   // Grip patch on the PALMAR side of the pad, matching the fingers, and a small
   // dorsal nail plate.
   const pad = blob(spec.r2 * 1.6 * scale, spec.r2 * 0.55 * scale, spec.l1 * 0.66 * scale, 0.0012, 2);
   pad.translate(0, -spec.r2 * 0.78 * scale, -spec.l1 * 0.45 * scale);
-  j2.add(new THREE.Mesh(pad, materials.pad));
+  j2.add(new THREE.Mesh(pad, materials.skin ?? materials.pad));
   const nail = blob(0.011 * scale, 0.0035 * scale, 0.016 * scale, 0.0012, 2);
   nail.translate(0, spec.r2 * scale, -0.016 * scale);
-  j2.add(new THREE.Mesh(nail, materials.pad));
+  j2.add(new THREE.Mesh(nail, materials.skin ?? materials.pad));
   return { root, joints: [j1, j2] };
 }
 

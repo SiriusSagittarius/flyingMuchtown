@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8" />
+<base href="../" />
+<title>Griffbild – Haende und Griffpunkte gross</title>
+<style>
+  body { margin:0; background:#0d1118; color:#d9e6f2; font:13px/1.4 system-ui,sans-serif; }
+  .zeile { display:flex; gap:0; border-bottom:1px solid #223; }
+  .zeile img { display:block; width:100%; height:auto; }
+  .text { padding:6px 10px; font-family:Consolas,monospace; font-size:12px; white-space:pre; color:#9fb3c8; }
+  h2 { margin:0; padding:6px 10px; font-size:14px; background:#141b26; }
+</style>
+</head>
+<body>
+<div id="log" class="text">start…</div>
+<div id="bilder"></div>
+<script type="importmap">
+{ "imports": { "three": "./vendor/three/three.module.js",
+               "three/examples/jsm/": "./vendor/three/examples/jsm/",
+               "three/addons/": "./vendor/three/examples/jsm/" } }
+</script>
+<script type="module">
+// Rendert jede Waffe gross im Hueftanschlag und beim Zielen, mit den Zielpunkten der Haende:
+//   rot   = Griffpunkt der Schusshand (gripR)
+//   blau  = Griffpunkt der Stuetzhand (gripL)
+//   gelb  = Muendung, weiss = Heck, tuerkis = Handschutz-Bereich (z0..z1 auf der Achse)
+// Aufruf: pruef/griffbild.html?w=ak_tripo,neon_aurora_ar
+import * as THREE from 'three';
+import { Arsenal } from './src/arsenal.js?v=36';
+
+const q = new URLSearchParams(location.search);
+const IDS = (q.get('w') || 'ak_tripo').split(',');
+const W = +(q.get('b') || 1280), H = +(q.get('h') || Math.round(W * 9 / 16));
+const logEl = document.getElementById('log');
+const log = (t) => { logEl.textContent += '\n' + t; };
+window.__fertig = false; window.__daten = {};
+
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setSize(W, H); renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.autoClear = false;
+const camera = new THREE.PerspectiveCamera(75, W / H, 0.05, 500);
+camera.lookAt(0, 0, -1); camera.updateMatrixWorld(true);
+const arsenal = new Arsenal({ renderer, camera, audioManager: null });
+window.__arsenal = arsenal;
+arsenal.setSize?.(W, H);
+const schritte = (n, o) => { for (let i = 0; i < n; i++) arsenal.update(1 / 60, o); };
+
+function punkt(e, p) {
+  const v = new THREE.Vector3().fromArray(p);
+  e.group.updateMatrixWorld(true);
+  v.applyMatrix4(e.group.matrixWorld).project(arsenal.vmCtx.viewCamera);
+  return [(v.x * 0.5 + 0.5) * W, (-v.y * 0.5 + 0.5) * H];
+}
+
+function bild(e, marken) {
+  renderer.setClearColor(0x6d8db0, 1); renderer.clear(true, true, true);
+  arsenal.render(renderer);
+  const c = document.createElement('canvas'); c.width = W; c.height = H;
+  const g = c.getContext('2d'); g.drawImage(renderer.domElement, 0, 0);
+  g.strokeStyle = '#fff'; g.lineWidth = 1;
+  g.beginPath(); g.moveTo(W/2-12, H/2); g.lineTo(W/2+12, H/2); g.moveTo(W/2, H/2-12); g.lineTo(W/2, H/2+12); g.stroke();
+  if (marken && e) {
+    const n = e.model.nodes;
+    const kreis = (p, farbe, r = 9) => { const [x, y] = punkt(e, p); g.strokeStyle = farbe; g.lineWidth = 3; g.beginPath(); g.arc(x, y, r, 0, 7); g.stroke(); };
+    if (n.handguard) {
+      const hg = n.handguard; const a = punkt(e, [hg.axis[0], hg.axis[1], hg.z0]), b = punkt(e, [hg.axis[0], hg.axis[1], hg.z1]);
+      g.strokeStyle = '#2ee6d6'; g.lineWidth = 4; g.beginPath(); g.moveTo(...a); g.lineTo(...b); g.stroke();
+    }
+    kreis(n.muzzle, '#ffd400'); if (n.heck) kreis(n.heck, '#ffffff');
+    kreis(n.gripR.pos, '#ff3b3b', 12); kreis(n.gripL.pos, '#3b7bff', 12);
+  }
+  return c.toDataURL('image/jpeg', 0.85);
+}
+
+(async () => {
+  await arsenal.init();
+  const box = document.getElementById('bilder');
+  for (const id of IDS) {
+    try {
+      await arsenal.loadWeapon(id);
+      // Probehaltung aus der Adresszeile: ?hp=x,y,z&hr=x,y,z (Hueftanschlag, Meter/Radiant)
+      const zahlen = (k) => q.get(k) ? q.get(k).split(',').map(Number) : null;
+      const vorab = arsenal.vmCtx?.entries?.[id] ?? null;
+      for (const ent of [vorab, ...Object.values(arsenal.vm?.weapons ? Object.fromEntries(arsenal.vm.weapons) : {})]) {
+        if (!ent || ent.id !== id) continue;
+        if (zahlen('hp')) ent.def.hipPos = zahlen('hp');
+        if (zahlen('hr')) ent.def.hipRot = zahlen('hr');
+      }
+      arsenal.equip(id, true);
+      { const ent = arsenal.activeSlot?.entry; if (ent) { if (zahlen('hp')) ent.def.hipPos = zahlen('hp'); if (zahlen('hr')) ent.def.hipRot = zahlen('hr'); } }
+      schritte(120, {});
+      const e = arsenal.activeSlot?.entry;
+      const huefte = bild(e, true);
+      const huefteRein = bild(e, false);
+      schritte(60, { aiming: true });
+      const ziel = bild(e, false);
+      schritte(40, {});
+      // Anschauen beim Nichtstun (alle 7 s im Spiel): zwei Momente daraus
+      const insp = [];
+      if (q.has('inspekt')) {
+        arsenal.vm.play('inspect');
+        const dauer = arsenal.vm.clip?.duration ?? 3;
+        for (const f of [0.25, 0.45, 0.62, 0.8]) {
+          while (arsenal.vm.clip && arsenal.vm.clipT < f * dauer) schritte(1, {});
+          insp.push(bild(e, false));
+        }
+        schritte(Math.round(dauer * 60), {});
+      }
+      const n = e.model.nodes, d = e.def;
+      // Groesse der Waffe im Waffenraum (ohne Arme), aus den Netzen der Gruppe
+      const kasten = new THREE.Box3();
+      e.group.updateMatrixWorld(true);
+      const inv = new THREE.Matrix4().copy(e.group.matrixWorld).invert();
+      e.group.traverse((o) => { if (o.isMesh) { o.geometry.computeBoundingBox(); kasten.union(o.geometry.boundingBox.clone().applyMatrix4(new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld))); } });
+      const r3 = (a) => a ? a.map((x) => +x.toFixed(3)) : a;
+      const info = { id, hipPos: d.hipPos, hipRot: d.hipRot, viewFov: d.viewFov, gripR: r3(n.gripR.pos), gripL: r3(n.gripL.pos),
+        muzzle: r3(n.muzzle), heck: r3(n.heck), handguard: n.handguard && { axis: r3(n.handguard.axis), r: +n.handguard.r.toFixed(3), z0: +n.handguard.z0.toFixed(3), z1: +n.handguard.z1.toFixed(3) },
+        handZ: n.handZ, ausgerichtet: e.model.ausgerichtet ?? null, kastenMin: r3(kasten.min.toArray()), kastenMax: r3(kasten.max.toArray()) };
+      window.__daten[id] = info;
+      const z = document.createElement('div');
+      if (q.has('vorlage')) {
+        // Vergleich: Vorlage oben, unsere Hueftlage darunter, gleich gross
+        z.innerHTML = `<h2>${id}  hp=${d.hipPos}  hr=${d.hipRot}</h2><img style="width:100%;display:block" src="pruef/vorlage_${q.get('vorlage')}.png"><img style="width:100%;display:block" src="${huefteRein}"><img style="width:100%;display:block" src="${huefte}">`;
+        box.appendChild(z); log(id + ' ok'); window.__daten[id] = { gripL: n.gripL.pos, muzzle: n.muzzle }; continue;
+      }
+      z.innerHTML = `<h2>${id}</h2><div class="zeile"><img src="${huefte}"><img src="${huefteRein}"></div><div class="zeile"><img src="${ziel}"><div class="text">${JSON.stringify(info, null, 1)}</div></div>${insp.map((x) => `<div class="zeile"><img src="${x}"></div>`).join('')}`;
+      box.appendChild(z);
+      log(id + ' ok');
+    } catch (err) { log(id + ' FEHLER ' + err.message); console.error(err); }
+  }
+  log('fertig.'); window.__fertig = true;
+})();
+</script>
+</body>
+</html>

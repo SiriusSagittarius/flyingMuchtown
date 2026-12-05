@@ -117,6 +117,8 @@ export function entryToWeapon(manifest, e, defs) {
       // "len" im Manifest schlaegt die Klasse: eine einhaendige Raygun ist keine 52-cm-Waffe.
       targetLen: e.len ?? TARGET_LEN[e.class] ?? (twoHand ? 0.85 : 0.24),
       twoHand,
+      // Bauart fuer die Hoehengrenze in autoFitGlb: Gewehre duerfen hoeher sein als Blaster.
+      klasse: e.class,
       // Nachkorrektur je Waffe, falls autoFit danebenliegt: im Manifest "fit" setzen.
       // rotY/rotX/rotZ in Radiant (nach der automatischen Ausrichtung), scale als Faktor,
       // offset als [x, y, z] in Metern. flipZ: true dreht eine falsch herum liegende Waffe.
