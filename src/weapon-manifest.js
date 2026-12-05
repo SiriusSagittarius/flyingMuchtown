@@ -73,9 +73,11 @@ export function entryToWeapon(manifest, e, defs) {
     // Einhaendig gefuehrt ("hands": 1): die Stuetzhand ist nur beim Nachladen im Bild,
     // sonst haelt sie nichts (viewmodel.js, _solveHands).
     einhand: !twoHand,
-    // Armbrust: kein Magazin. Statt Magazinwechsel wird die Sehne gespannt und ein Bolzen
-    // aufgelegt (clips.js, armbrustNachladen).
-    ...(e.class === 'crossbow' ? { reloadKind: 'armbrust' } : {}),
+    // Eigene Art zu laden. Im Manifest: "nachladen": "klappe" — das Vorderteil klappt
+    // herunter, eine Energiezelle kommt hinein (clips.js, klappeNachladen). Die Armbrust
+    // braucht keinen Eintrag: kein Magazin, stattdessen Sehne spannen und Bolzen auflegen.
+    ...(e.nachladen ? { reloadKind: e.nachladen }
+      : e.class === 'crossbow' ? { reloadKind: 'armbrust' } : {}),
   };
   return {
     id: e.id,

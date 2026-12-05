@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<base href="../" />
+<meta charset="utf-8" />
+<title>Waffengroesse im Bild pruefen</title>
+</head>
+<body style="margin:0;background:#0d1118;color:#d9e6f2;font:13px system-ui">
+<!-- Nur lokal. Zeigt, wie viel vom Bild die Waffe einnimmt - in jedem Bildformat
+     und bei jedem Waffen-Blickwinkel. Spalten:
+       PC 16:9        wie es am Rechner aussieht
+       Handy ALT      Hochformat, Waffenkamera starr bei 60 Grad (der Fehler)
+       Handy 60/68/72 Hochformat mit derselben Aufweitung wie die Weltkamera
+     Der Bericht nennt je Spalte die Hoehe der Waffe in Prozent der Bildhoehe. -->
+<div id="log" style="font:12px monospace;white-space:pre">start…</div>
+<script type="importmap">
+{ "imports": { "three": "./vendor/three/three.module.js",
+               "three/examples/jsm/": "./vendor/three/examples/jsm/",
+               "three/addons/": "./vendor/three/examples/jsm/" } }
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { Arsenal } from './src/arsenal.js?v=31';
+const NL = String.fromCharCode(10);
+const logEl = document.getElementById('log');
+const log = (t) => { logEl.textContent += NL + t; };
+addEventListener('error', (e) => log('FEHLER: ' + e.message));
+addEventListener('unhandledrejection', (e) => log('FEHLER: ' + (e.reason?.message || e.reason)));
+const q = new URLSearchParams(location.search);
+
+// Handy hochkant: 390 x 844 (iPhone 14), Verhaeltnis 0,462
+const HOCH = [240, 520];
+const QUER = [924, 520];
+const SK = 0.55;                       // Verkleinerung auf dem Blatt
+const LBL = 150;
+
+const hochFov = (fov, aspect) => {
+  if (!(aspect < 1)) return fov;
+  const t = Math.tan(THREE.MathUtils.degToRad(fov / 2)) / Math.sqrt(aspect);
+  return Math.min(110, THREE.MathUtils.radToDeg(2 * Math.atan(t)));
+};
+
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.autoClear = false;
+const camera = new THREE.PerspectiveCamera(75, 1, 0.05, 500);
+camera.position.set(0, 0, 0); camera.lookAt(0, 0, -1); camera.updateMatrixWorld(true);
+const arsenal = new Arsenal({ renderer, camera, audioManager: null });
+await arsenal.init();
+
+const ids = (q.get('nur') || 'ak47,desert_eagle,stylized_crossbow').split(',');
+const SPALTEN = [
+  { name: 'PC 16:9 (60)', gr: QUER, fov: null },
+  { name: 'Handy ALT (60 starr)', gr: HOCH, fov: 60 },
+  { name: 'Handy NEU (60)', gr: HOCH, fov: null },
+  { name: 'Handy NEU (68)', gr: HOCH, fov: hochFov(68, HOCH[0] / HOCH[1]) },
+  { name: 'Handy NEU (72)', gr: HOCH, fov: hochFov(72, HOCH[0] / HOCH[1]) },
+];
+
+const breite = LBL + Math.round(SK * SPALTEN.reduce((s, c) => s + c.gr[0], 0));
+const blatt = document.createElement('canvas');
+blatt.width = breite; blatt.height = Math.round(SK * HOCH[1] * ids.length) + 24;
+const g = blatt.getContext('2d');
+g.fillStyle = '#10161f'; g.fillRect(0, 0, blatt.width, blatt.height);
+g.textBaseline = 'top';
+
+// Anteil der Waffe an der Bildhoehe: Huelle der Waffe in Bildkoordinaten messen
+function anteil(e, cam) {
+  e.group.updateMatrixWorld(true);
+  const b = new THREE.Box3().setFromObject(e.group);
+  let y0 = 9, y1 = -9, x0 = 9, x1 = -9, drin = 0;
+  for (let i = 0; i < 8; i++) {
+    const p = new THREE.Vector3(i & 1 ? b.max.x : b.min.x, i & 2 ? b.max.y : b.min.y, i & 4 ? b.max.z : b.min.z);
+    p.project(cam);
+    if (p.z > 1 || p.z < -1) continue;
+    drin++;
+    y0 = Math.min(y0, p.y); y1 = Math.max(y1, p.y);
+    x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x);
+  }
+  if (!drin) return null;
+  return [Math.round((y1 - y0) * 50), Math.round((x1 - x0) * 50)];   // NDC-Spanne 2 = 100 %
+}
+
+const bericht = [];
+for (const [zi, id] of ids.entries()) {
+  await arsenal.loadWeapon(id);
+  arsenal.equip(id, true);
+  for (let k = 0; k < 140; k++) arsenal.update(1 / 60, {});
+  const e = arsenal.activeSlot.entry;
+  const vcam = arsenal.vmCtx.viewCamera;
+  let x = LBL;
+  const y = Math.round(zi * SK * HOCH[1]) + 24;
+  const zeile = { id, spalten: {} };
+  for (const sp of SPALTEN) {
+    const [w, h] = sp.gr;
+    renderer.setSize(w, h);
+    arsenal.setSize(w, h);
+    arsenal.update(1 / 60, {});
+    if (sp.fov !== null) { vcam.fov = sp.fov; vcam.updateProjectionMatrix(); }
+    renderer.setClearColor(0x3a4250, 1);
+    renderer.clear(true, true, true);
+    arsenal.render(renderer);
+    const a = anteil(e, vcam);
+    zeile.spalten[sp.name] = { fov: +vcam.fov.toFixed(1), hoch: a ? a[0] : null, breit: a ? a[1] : null };
+    const dw = Math.round(w * SK), dh = Math.round(h * SK);
+    g.drawImage(renderer.domElement, x, y, dw, dh);
+    g.strokeStyle = 'rgba(255,255,255,.25)'; g.strokeRect(x + 0.5, y + 0.5, dw - 1, dh - 1);
+    g.fillStyle = '#ffcc40'; g.font = 'bold 11px system-ui';
+    g.fillText(sp.name, x + 5, y + 4);
+    g.fillStyle = '#9fe8ff'; g.font = '11px system-ui';
+    g.fillText(vcam.fov.toFixed(0) + ' Grad' + (a ? '  Waffe ' + a[0] + ' % hoch' : ''), x + 5, y + dh - 16);
+    x += dw;
+  }
+  g.fillStyle = '#e6eef7'; g.font = 'bold 13px system-ui';
+  g.fillText(id, 8, y + 10);
+  bericht.push(zeile);
+  log(id + ': ' + JSON.stringify(zeile.spalten));
+}
+g.fillStyle = '#90a4bb'; g.font = '12px system-ui';
+g.fillText('Hochformat 390x844 - Prozent = Hoehe der Waffe im Bild', 8, 6);
+const png = await new Promise((r) => blatt.toBlob(r, 'image/png'));
+await fetch('/__save?path=pruef/groesse.png', { method: 'POST', body: png });
+await fetch('/__save?path=pruef/groesse_bericht.json', { method: 'POST', body: new Blob([JSON.stringify(bericht, null, 1)]) });
+log('fertig.');
+</script>
+</body>
+</html>

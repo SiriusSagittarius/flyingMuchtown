@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<base href="../" />
+<meta charset="utf-8" />
+<title>Haende aus dem Modell pruefen</title>
+</head>
+<body>
+<!-- Nahaufnahme der Haende: je Waffe das ganze Bild, dann die Schusshand und die Stuetzhand
+     von zwei Seiten aus 22 cm Abstand. Gross genug, um Finger zu beurteilen - genau das, was
+     in handcheck.html bei 400x260 nicht geht.
+     ?nur=a,b  waehlt Waffen aus.   Speichert pruef/hand3d<N>.png -->
+<div id="log" style="font:12px monospace;white-space:pre;background:#0d1118;color:#8fa3b8">start…</div>
+<script type="importmap">
+{ "imports": { "three": "./vendor/three/three.module.js",
+               "three/examples/jsm/": "./vendor/three/examples/jsm/",
+               "three/addons/": "./vendor/three/examples/jsm/" } }
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { Arsenal } from './src/arsenal.js?v=31';
+const logEl = document.getElementById('log');
+const log = (t) => { logEl.textContent += '\n' + t; };
+window.__fertig = false;
+addEventListener('error', (e) => log('FEHLER: ' + e.message));
+addEventListener('unhandledrejection', (e) => log('FEHLER: ' + (e.reason?.message || e.reason)));
+
+const PW = 460, PH = 360, PRO = 3;
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setSize(PW, PH);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.autoClear = false;
+const camera = new THREE.PerspectiveCamera(75, PW / PH, 0.05, 500);
+camera.lookAt(0, 0, -1);
+camera.updateMatrixWorld(true);
+const arsenal = new Arsenal({ renderer, camera, audioManager: null });
+arsenal.setSize?.(PW, PH);
+await arsenal.init();
+
+const q = new URLSearchParams(location.search);
+let liste = [...arsenal.weaponsOfClass('primary'), ...arsenal.weaponsOfClass('secondary')].filter((w) => !w.melee);
+if (q.get('nur')) liste = liste.filter((w) => q.get('nur').split(',').includes(w.id));
+else liste = liste.slice(0, 4);
+
+const schritte = (n, o) => { for (let i = 0; i < n; i++) arsenal.update(1 / 60, o || {}); };
+// Auf das Armmodell warten: es wird nachgeladen, und erst danach kann fitToCylinder messen.
+await arsenal.loadWeapon(liste[0].id);
+arsenal.equip(liste[0].id, true);
+for (let i = 0; i < 200 && !arsenal.vm?.armR?.bereit; i++) { schritte(1); await new Promise((r) => setTimeout(r, 25)); }
+const art = arsenal.vm?.armR?.bereit === undefined ? 'gebaute Haende (hands.js)'
+  : (arsenal.vm.armR.bereit ? 'Modell-Haende (hands-modell.js)' : 'Modell NICHT geladen');
+log('Arme: ' + art);
+
+const nahe = new THREE.PerspectiveCamera(42, PW / PH, 0.01, 10);
+function nah(ziel, richtung, abstand) {
+  ziel.updateWorldMatrix(true, false);
+  const p = ziel.getWorldPosition(new THREE.Vector3());
+  nahe.position.copy(p).addScaledVector(richtung, abstand);
+  nahe.up.set(0, 1, 0);
+  nahe.lookAt(p);
+  nahe.updateMatrixWorld(true);
+  return nahe;
+}
+function bild(cam) {
+  renderer.setClearColor(0x39414e, 1);
+  renderer.clear(true, true, true);
+  if (cam) renderer.render(arsenal.vmCtx.viewScene, cam);
+  else arsenal.render(renderer);
+  const c = document.createElement('canvas');
+  c.width = PW; c.height = PH;
+  c.getContext('2d').drawImage(renderer.domElement, 0, 0);
+  return c;
+}
+
+const SP = 4, LBL = 150;
+let blatt = null, g = null, zi = 0, nr = 1;
+const neu = () => {
+  blatt = document.createElement('canvas');
+  blatt.width = LBL + PW * SP; blatt.height = PH * PRO;
+  g = blatt.getContext('2d');
+  g.fillStyle = '#10161f'; g.fillRect(0, 0, blatt.width, blatt.height);
+};
+const speichern = async () => {
+  const png = await new Promise((r) => blatt.toBlob(r, 'image/png'));
+  const res = await fetch('/__save?path=pruef/hand3d' + nr + '.png', { method: 'POST', body: png });
+  if (!res.ok) throw new Error('speichern: HTTP ' + res.status);
+  nr++;
+};
+neu();
+const V = new THREE.Vector3();
+const bericht = [];
+for (const [i, w] of liste.entries()) {
+  await arsenal.loadWeapon(w.id);
+  arsenal.equip(w.id, true);
+  schritte(120, {});
+  const vm = arsenal.vm;
+  const hr = vm.armR.hand, hl = vm.armL.hand;
+  const y = zi * PH;
+  g.drawImage(bild(null), LBL, y);
+  // Schusshand von rechts vorn, Stuetzhand von links vorn und von oben
+  g.drawImage(bild(nah(hr, V.set(0.55, 0.25, -0.8).normalize(), 0.21)), LBL + PW, y);
+  g.drawImage(bild(nah(hl, V.set(-0.55, 0.2, -0.8).normalize(), 0.21)), LBL + 2 * PW, y);
+  g.drawImage(bild(nah(hl, V.set(-0.1, 0.9, -0.42).normalize(), 0.2)), LBL + 3 * PW, y);
+  g.fillStyle = '#e6eef7'; g.font = 'bold 15px system-ui'; g.textBaseline = 'top';
+  g.fillText(w.name, 8, y + 10);
+  g.font = '12px system-ui'; g.fillStyle = '#90a4bb';
+  g.fillText(w.id, 8, y + 32);
+  g.fillText('links: ' + (vm.armL.root.visible ? 'sichtbar' : 'aus'), 8, y + 52);
+  g.fillText('Haltung ' + vm.armL.pose, 8, y + 72);
+  const dg = vm.armR.diagnose;
+  if (dg) {
+    g.fillStyle = (dg.fingerGlieder >= 12 && dg.daumenGlieder >= 3) ? '#7fd18b' : '#ff6b6b';
+    g.fillText('Finger ' + dg.fingerGlieder + '/12  Daumen ' + dg.daumenGlieder + '/3', 8, y + 96);
+    g.fillText('Spanne ' + dg.handSpanneMm + ' mm', 8, y + 114);
+    g.fillText('mit ' + dg.mitlaeufer.length + ' Mitlaeufern', 8, y + 132);
+    if (dg.ausweichen) {
+      g.fillText('AUSGEWICHEN auf', 8, y + 156);
+      g.fillText('gebaute Haende:', 8, y + 172);
+      for (const [k, z] of String(dg.grund).match(/.{1,22}/g).slice(0, 5).entries()) {
+        g.fillText(z, 8, y + 190 + k * 15);
+      }
+    }
+  }
+  g.fillStyle = '#ffcc40'; g.font = '11px system-ui';
+  for (const [k, t] of ['ganzes Bild', 'Schusshand', 'Stuetzhand', 'Stuetzhand von oben'].entries()) {
+    g.fillText(t, LBL + k * PW + 8, y + PH - 18);
+  }
+  g.strokeStyle = 'rgba(255,255,255,.15)';
+  g.beginPath(); g.moveTo(0, y + PH - 0.5); g.lineTo(blatt.width, y + PH - 0.5); g.stroke();
+  bericht.push({ id: w.id, haltungL: vm.armL.pose, linksSichtbar: vm.armL.root.visible,
+                 diagnoseR: vm.armR.diagnose ?? null, diagnoseL: vm.armL.diagnose ?? null });
+  log('(' + (i + 1) + '/' + liste.length + ') ' + w.name + ' ok');
+  zi++;
+  if (zi === PRO) { await speichern(); neu(); zi = 0; }
+}
+if (zi) await speichern();
+await fetch('/__save?path=pruef/hand3d_bericht.json', { method: 'POST', body: new Blob([JSON.stringify({ arme: art, waffen: bericht }, null, 1)]) });
+log('fertig.');
+window.__fertig = true;
+</script>
+</body>
+</html>

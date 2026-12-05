@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { Arm, HAND_POSES } from './hands.js?v=2';
-import { buildClips, makeSampleResult, magGriff } from './clips.js?v=4';
+import { ArmModell } from './hands-modell.js?v=3';
+import { buildClips, makeSampleResult, magGriff } from './clips.js?v=5';
 import { triCount, mergeAll } from './geometry.js';
 import {
   Spring,
@@ -14,6 +15,15 @@ import {
   wrapPi,
   TAU,
 } from './mathx.js';
+
+/**
+ * Welche Arme? `true` = das Meshy-Modell mit echten Fingern (hands-modell.js),
+ * `false` = die gebauten aus hands.js. Beide haben dieselbe Schnittstelle, es
+ * hängt also nur an dieser Zeile. Das Modell hat noch keine Farbtextur und
+ * rendert weiß — siehe MESHY-BESTELLUNG.md, Abschnitt 1.
+ */
+const ARME_AUS_MODELL = true;
+const ArmKlasse = ARME_AUS_MODELL ? ArmModell : Arm;
 
 /**
  * THE VIEWMODEL RIG.
@@ -55,6 +65,39 @@ const _m = new THREE.Matrix4();
 const _axisX = new THREE.Vector3(1, 0, 0);
 const _axisY = new THREE.Vector3(0, 1, 0);
 const _axisZ = new THREE.Vector3(0, 0, 1);
+
+/* ------------------------------------------------------------------------ *
+ * WIE GROSS DIE WAFFE IM BILD IST
+ *
+ * Die Welt wird mit 75 Grad senkrecht gezeichnet (main.js), das Waffenbild mit
+ * VM_FOV. Die Waffe erscheint dadurch um tan(75/2)/tan(VM_FOV/2) groesser, als
+ * sie in der Welt waere. Das ist in Shootern Absicht - die Waffe soll Gewicht
+ * haben - aber es ist genau die Zahl, an der "die Waffe ist zu gross" haengt.
+ * Groesser machen heisst: Waffe kleiner.
+ *
+ *   VM_FOV  60 -> 1,33x   64 -> 1,25x   68 -> 1,14x   72 -> 1,05x   75 -> 1,00x
+ *
+ * Die Hueftlage in defs.js ist fuer 60 Grad durchgerechnet (Muendung im Bild,
+ * Kolben ausserhalb). Wer die Zahl aendert, aendert nur den Abbildungsmasstab:
+ * alles rutscht zur Bildmitte und der Bildrand wandert nach aussen. Teile, die
+ * knapp ausserhalb des Bildes lagen, koennen dadurch hereinkommen - beim
+ * Armbrust-Kolben sind es nur 4 mm Luft, ab etwa 70 Grad steht er im Bild.
+ * ------------------------------------------------------------------------ */
+const VM_FOV = 60;
+
+/**
+ * Hochformat (Handy hochkant). Three.js haelt den senkrechten Winkel fest, zur
+ * Seite sah man hochkant nur noch einen Streifen; main.js oeffnet darum fuer die
+ * WELT den senkrechten Winkel auf (portraitFov). Fuer das Waffenbild fehlte das:
+ * die Welt ging auf 97 Grad auf, die Waffe blieb bei 60 - und wurde damit auf dem
+ * Handy 1,95-mal so gross gezeichnet wie der Rest des Bildes statt 1,33-mal.
+ * Dieselbe Rechnung hier haelt das Verhaeltnis in jedem Bildformat gleich.
+ */
+function hochformatFov(fov, aspect) {
+  if (!(aspect < 1)) return fov;
+  const t = Math.tan(THREE.MathUtils.degToRad(fov / 2)) / Math.sqrt(aspect);
+  return Math.min(110, THREE.MathUtils.radToDeg(2 * Math.atan(t)));
+}
 
 /**
  * Re-shape the curvature vertex masks baked by `materials.bakeMasks`.
@@ -130,7 +173,7 @@ export class Viewmodel {
     // Flying Much: beide Ärmel 1,6-mal so breit, damit sie nach demselben Kleidungsstück aussehen.
     // Der linke Ellbogen sitzt tiefer und weiter außen, dadurch kommt der Unterarm schräg von unten
     // links ins Bild statt quer hindurch. Die Griffhaltung dazu steht in rifle.js unter gripL.
-    this.armR = new Arm(1, handMats, {
+    this.armR = new ArmKlasse(1, handMats, {
       scale: 1,
       shoulderX: 0.205,
       shoulderY: -0.2,
@@ -143,7 +186,7 @@ export class Viewmodel {
     // sleeve crosses the frame diagonally and hides the barrel and the muzzle,
     // which is precisely the failure the note above warns about. The reach is
     // bought by cheating the bones 10% long instead — see hands.js L_UPPER.
-    this.armL = new Arm(-1, handMats, {
+    this.armL = new ArmKlasse(-1, handMats, {
       scale: 0.97,
       shoulderX: 0.2,
       shoulderY: -0.22,
@@ -419,6 +462,8 @@ export class Viewmodel {
     const n = model.nodes;
     if (parts.magazine && n.magSeat) applyNode(parts.magazine, n.magSeat);
     if (parts.pfeil && n.pfeilSitz) applyNode(parts.pfeil, n.pfeilSitz);
+    if (parts.klappe && n.klappeAchse) applyNode(parts.klappe, n.klappeAchse);
+    if (parts.zelle && n.zelleSitz) applyNode(parts.zelle, n.zelleSitz);
     if (parts.charging && n.chargeRest) applyNode(parts.charging, n.chargeRest);
     if (parts.bolt && n.boltRest) applyNode(parts.bolt, n.boltRest);
     if (parts.slide && n.slideRest) applyNode(parts.slide, n.slideRest);
@@ -460,6 +505,10 @@ export class Viewmodel {
       pfeilSitzPos: new THREE.Vector3().fromArray(model.nodes.pfeilSitz?.pos ?? [0, 0, 0]),
       pfeilSitzQuat: new THREE.Quaternion().setFromEuler(
         new THREE.Euler().fromArray(model.nodes.pfeilSitz?.rot ?? [0, 0, 0])
+      ),
+      zelleSitzPos: new THREE.Vector3().fromArray(model.nodes.zelleSitz?.pos ?? [0, 0, 0]),
+      zelleSitzQuat: new THREE.Quaternion().setFromEuler(
+        new THREE.Euler().fromArray(model.nodes.zelleSitz?.rot ?? [0, 0, 0])
       ),
       shell: model.shell,
       lhandPose: model.lhandPose ?? (model.id === 'pistol' ? 'cup' : 'clamp'),
@@ -880,8 +929,7 @@ export class Viewmodel {
     this._updateReticle(w, ads);
 
     /* -------- viewmodel FOV ------------------------------------------- */
-    const fovBase = 60;
-    const targetFov = fovBase * lerp(1, def.viewFov, ads);
+    const targetFov = hochformatFov(VM_FOV * lerp(1, def.viewFov, ads), vcam.aspect);
     if (Math.abs(vcam.fov - targetFov) > 1e-3) {
       vcam.fov = targetFov;
       vcam.updateProjectionMatrix();
@@ -970,6 +1018,37 @@ export class Viewmodel {
       } else {
         p.pfeil.position.copy(w.pfeilSitzPos);
         p.pfeil.quaternion.copy(w.pfeilSitzQuat);
+      }
+    }
+
+    /**
+     * Klappwaffe (Raygun): das Vorderteil dreht um das Scharnier an seiner
+     * Unterkante. 0 = zu, 1 = ganz heruntergeklappt. Der Winkel ist negativ, weil
+     * eine Drehung um +X die Muendung (die bei -Z liegt) nach OBEN schwenkt.
+     */
+    if (p.klappe) {
+      const auf = res.active ? res.parts.klappe : 0;
+      p.klappe.rotation.x = (w.model.nodes.klappeWinkel ?? -0.85) * auf;
+    }
+
+    // Energiezelle: im Lager, in der Stuetzhand, oder gar nicht zu sehen. Ausserhalb
+    // des Nachladens ist sie unsichtbar — sie steckt dann im geschlossenen Gehaeuse.
+    if (p.zelle) {
+      const inHand = res.active ? res.parts.zelle : 0;
+      p.zelle.visible = res.active ? res.parts.zelleVisible : false;
+      if (inHand > 1e-4) {
+        // Die Zelle liegt laengs in den Fingern: ihre Achse ist -Z, und -Z ist im
+        // Handsystem genau die Fingerrichtung, also passt die Handdrehung direkt.
+        _q.copy(this._handQuatL);
+        _v.copy(this._handPosL);
+        _v2.set(0, -0.01, -0.055).applyQuaternion(_q);
+        _v.add(_v2);
+        p.zelle.position.lerpVectors(w.zelleSitzPos, _v, inHand);
+        _q2.copy(w.zelleSitzQuat).slerp(_q, inHand);
+        p.zelle.quaternion.copy(_q2);
+      } else {
+        p.zelle.position.copy(w.zelleSitzPos);
+        p.zelle.quaternion.copy(w.zelleSitzQuat);
       }
     }
   }

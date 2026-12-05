@@ -521,6 +521,81 @@ export function teileMagazin(meshes, zA, zB, yMax) {
   return { koerper, magazin };
 }
 
+/**
+ * Dreiecke in einem Kasten vom Koerper trennen. Gebraucht, um ein Teil zu entfernen, das
+ * fest ins Modell gebaut ist und dem Spiel im Weg steht — bei der Armbrust der Pfeil, der
+ * in der Rinne mitmodelliert ist: er stand neben dem gestellten Bolzen (Sven, 05.12.2026:
+ * "da sind 2 pfeile") und blieb beim Schuss liegen, weil er zum Gehaeuse gehoert.
+ *
+ * @param {Array} meshes
+ * @param {{x:number, y0:number, y1:number, z0:number, z1:number}} k  Kasten im Waffenraum,
+ *        x als Halbbreite um die Mitte
+ * @returns {{ koerper: Array, drin: Array }}
+ */
+export function teileKasten(meshes, k) {
+  const koerper = [], drin = [];
+  for (const m of meshes) {
+    if (Array.isArray(m.material)) { koerper.push(m); continue; }
+    const geo = m.geometry;
+    const pos = geo.getAttribute('position');
+    const idx = geo.getIndex();
+    const anz = Math.floor((idx ? idx.count : pos.count) / 3);
+    const ecke = (t, j) => (idx ? idx.getX(t * 3 + j) : t * 3 + j);
+    const a = [], b = [];
+    for (let t = 0; t < anz; t++) {
+      const i0 = ecke(t, 0), i1 = ecke(t, 1), i2 = ecke(t, 2);
+      const x = (pos.getX(i0) + pos.getX(i1) + pos.getX(i2)) / 3;
+      const y = (pos.getY(i0) + pos.getY(i1) + pos.getY(i2)) / 3;
+      const z = (pos.getZ(i0) + pos.getZ(i1) + pos.getZ(i2)) / 3;
+      (Math.abs(x) <= k.x && y >= k.y0 && y <= k.y1 && z >= k.z0 && z <= k.z1 ? a : b).push(i0, i1, i2);
+    }
+    if (!a.length) { koerper.push(m); continue; }
+    if (b.length) koerper.push({ geometry: _teilGeometrie(geo, b), material: m.material });
+    drin.push({ geometry: _teilGeometrie(geo, a), material: m.material });
+  }
+  return { koerper, drin };
+}
+
+/**
+ * Vorderteil einer Waffe abtrennen, damit es nach unten aufklappen kann.
+ *
+ * Gebraucht fuer die Raygun (Sven, 05.12.2026): sie hat kein Magazin, sondern der
+ * vordere Teil klappt herunter, eine Energiezelle kommt hinein, dann klappt er zu.
+ * Geschnitten wird an einer z-Ebene im Waffenraum — vorne ist -Z, alles VOR der
+ * Ebene wird die Klappe. Zugeordnet wird je Dreieck nach seinem Schwerpunkt, genau
+ * wie bei teileMagazin: an der Schnittkante bleibt dadurch ein offener Rand, der im
+ * geschlossenen Zustand in der Naht verschwindet.
+ *
+ * @param {Array} meshes  Koerper-Meshes der Waffe
+ * @param {number} zGrenze  Schnittebene im Waffenraum
+ * @returns {{ koerper: Array, klappe: Array }}
+ */
+export function teileKlappe(meshes, zGrenze) {
+  const koerper = [], klappe = [];
+  for (const m of meshes) {
+    if (Array.isArray(m.material)) {
+      console.warn('[waffen] Klappe uebersprungen: Mesh mit mehreren Materialien');
+      koerper.push(m);
+      continue;
+    }
+    const geo = m.geometry;
+    const pos = geo.getAttribute('position');
+    const idx = geo.getIndex();
+    const anz = Math.floor((idx ? idx.count : pos.count) / 3);
+    const ecke = (t, k) => (idx ? idx.getX(t * 3 + k) : t * 3 + k);
+    const vorn = [], hinten = [];
+    for (let t = 0; t < anz; t++) {
+      const a = ecke(t, 0), b = ecke(t, 1), c = ecke(t, 2);
+      const z = (pos.getZ(a) + pos.getZ(b) + pos.getZ(c)) / 3;
+      (z < zGrenze ? vorn : hinten).push(a, b, c);
+    }
+    if (!vorn.length) { koerper.push(m); continue; }
+    if (hinten.length) koerper.push({ geometry: _teilGeometrie(geo, hinten), material: m.material });
+    klappe.push({ geometry: _teilGeometrie(geo, vorn), material: m.material });
+  }
+  return { koerper, klappe };
+}
+
 /** Eigene Geometrie aus einer Eckpunktliste; nur die benutzten Eckpunkte kommen mit. */
 function _teilGeometrie(geo, liste) {
   const karte = new Map();

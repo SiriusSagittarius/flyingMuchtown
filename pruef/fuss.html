@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<base href="../" />
+<meta charset="utf-8" />
+<title>Figur zu Fuss pruefen</title>
+</head>
+<body style="margin:0;background:#0d1118;color:#d9e6f2;font:13px system-ui">
+<!-- Nur lokal. Zeigt die 3.-Person-Figur (src/walker.js, US-Soldat) in jeder Haltung, aus
+     derselben Schulterkamera wie im Spiel (2,8 m hinter der Brust, 0,45 m hoeher), und
+     daneben nah auf die rechte Hand, damit man sieht, wie die Waffe darin sitzt.
+     ?waffe=ak47  ?auf=...  Speichert pruef/fuss.png und pruef/fuss_bericht.json -->
+<div id="log" style="font:12px monospace;white-space:pre">start…</div>
+<script type="importmap">
+{ "imports": { "three": "./vendor/three/three.module.js",
+               "three/examples/jsm/": "./vendor/three/examples/jsm/",
+               "three/addons/": "./vendor/three/examples/jsm/" } }
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { Arsenal } from './src/arsenal.js?v=31';
+import { loadWalker, createWalker, WAFFE_IN_HAND } from './src/walker.js?v=3';
+const NL = String.fromCharCode(10);
+const logEl = document.getElementById('log');
+const log = (t) => { logEl.textContent += NL + t; };
+addEventListener('error', (e) => log('FEHLER: ' + e.message));
+addEventListener('unhandledrejection', (e) => log('FEHLER: ' + (e.reason?.message || e.reason)));
+const q = new URLSearchParams(location.search);
+
+const PW = 320, PH = 420, SP = 4, SK = 0.62;
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setSize(PW, PH);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.shadowMap.enabled = true;
+const kamera = new THREE.PerspectiveCamera(75, PW / PH, 0.05, 200);
+
+// Arsenal nur, um an die Waffe zu kommen (sie lebt sonst in der Waffenszene)
+const arsenal = new Arsenal({ renderer, camera: kamera, audioManager: null });
+await arsenal.init();
+const wid = q.get('waffe') || 'ak47';
+await arsenal.loadWeapon(wid);
+arsenal.equip(wid, true);
+for (let i = 0; i < 120; i++) arsenal.update(1 / 60, {});
+
+// Eigene Welt: Boden, Licht, und die Umgebungsbeleuchtung der Waffenszene uebernehmen
+const szene = new THREE.Scene();
+szene.background = new THREE.Color(0x4a5464);
+szene.environment = arsenal.vmCtx.viewScene.environment || null;
+const boden = new THREE.Mesh(new THREE.PlaneGeometry(40, 40), new THREE.MeshStandardMaterial({ color: 0x6b7280, roughness: 0.95 }));
+boden.rotation.x = -Math.PI / 2;
+boden.receiveShadow = true;
+szene.add(boden);
+const sonne = new THREE.DirectionalLight(0xffffff, 2.2);
+sonne.position.set(3, 6, 4);
+sonne.castShadow = true;
+szene.add(sonne, new THREE.HemisphereLight(0xbcd4f0, 0x55504a, 1.1));
+// Raster, damit man das Rutschen der Fuesse und die Hoehe einschaetzen kann
+const gitter = new THREE.GridHelper(20, 40, 0x8899aa, 0x66707c);
+gitter.position.y = 0.002;
+szene.add(gitter);
+
+const tmpl = await loadWalker(new GLTFLoader());
+log('Modell geladen, ' + tmpl.animations.length + ' Animationen');
+const f = createWalker(tmpl);
+szene.add(f.g);
+
+// Waffe in die rechte Hand
+let waffeDa = false;
+const grp = arsenal.activeSlot?.entry?.group;
+if (grp && f.hand) {
+  const k = grp.clone();
+  k.visible = true;
+  k.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; } });
+  k.position.fromArray(WAFFE_IN_HAND.pos);
+  k.rotation.fromArray(WAFFE_IN_HAND.rot);
+  f.hand.add(k);
+  waffeDa = true;
+}
+log('Waffe ' + wid + (waffeDa ? ' in der Hand' : ' FEHLT'));
+
+const FAELLE = [
+  { name: 'stehen',           st: { moving: false, sprint: false, stance: 'stand',  speed: 0,    vor: 0,  quer: 0 } },
+  { name: 'gehen 5,2',        st: { moving: true,  sprint: false, stance: 'stand',  speed: 5.2,  vor: 1,  quer: 0 } },
+  { name: 'sprinten 8,5',     st: { moving: true,  sprint: true,  stance: 'stand',  speed: 8.5,  vor: 1,  quer: 0 } },
+  { name: 'rueckwaerts',      st: { moving: true,  sprint: false, stance: 'stand',  speed: 5.2,  vor: -1, quer: 0 } },
+  { name: 'seitwaerts',       st: { moving: true,  sprint: false, stance: 'stand',  speed: 5.2,  vor: 0,  quer: 1 } },
+  { name: 'ducken still',     st: { moving: false, sprint: false, stance: 'crouch', speed: 0,    vor: 0,  quer: 0 } },
+  { name: 'ducken 3,1',       st: { moving: true,  sprint: false, stance: 'crouch', speed: 3.1,  vor: 1,  quer: 0 } },
+  { name: 'liegen',           st: { moving: false, sprint: false, stance: 'prone',  speed: 0,    vor: 0,  quer: 0 } },
+];
+
+const blatt = document.createElement('canvas');
+blatt.width = Math.round(SK * PW * SP);
+blatt.height = Math.round(SK * PH * Math.ceil(FAELLE.length * 2 / SP)) + 22;
+const g2 = blatt.getContext('2d');
+g2.fillStyle = '#10161f'; g2.fillRect(0, 0, blatt.width, blatt.height);
+g2.textBaseline = 'top';
+
+const anker = new THREE.Vector3();
+const bericht = [];
+let nr = 0;
+const zeichne = (titel, unten) => {
+  const sp = nr % SP, ze = Math.floor(nr / SP);
+  const x = Math.round(sp * SK * PW), y = Math.round(ze * SK * PH) + 22;
+  g2.drawImage(renderer.domElement, x, y, Math.round(SK * PW), Math.round(SK * PH));
+  g2.strokeStyle = 'rgba(255,255,255,.2)'; g2.strokeRect(x + 0.5, y + 0.5, SK * PW - 1, SK * PH - 1);
+  g2.fillStyle = '#ffcc40'; g2.font = 'bold 12px system-ui'; g2.fillText(titel, x + 6, y + 5);
+  g2.fillStyle = '#9fe8ff'; g2.font = '11px system-ui'; g2.fillText(unten, x + 6, y + SK * PH - 16);
+  nr++;
+};
+
+for (const fall of FAELLE) {
+  // Figur hinstellen und eine halbe Sekunde ueberblenden lassen
+  let haltung = '';
+  for (let i = 0; i < 40; i++) {
+    f.stelle(0, 0, 0, 0);
+    haltung = f.update(1 / 60, fall.st);
+  }
+  f.g.updateMatrixWorld(true);
+  f.mitte(anker);
+  // Schulterkamera wie im Spiel: yaw 0 heisst Blick nach -Z, Kamera 2,8 m dahinter
+  kamera.position.set(anker.x, anker.y + 0.45, anker.z + 2.8);
+  kamera.lookAt(anker.x, anker.y + 0.1, anker.z - 2);
+  kamera.updateMatrixWorld(true);
+  renderer.render(szene, kamera);
+  zeichne(fall.name, 'Haltung: ' + haltung);
+  // Nah auf die rechte Hand
+  const hp = new THREE.Vector3();
+  f.hand.getWorldPosition(hp);
+  kamera.position.set(hp.x + 0.75, hp.y + 0.25, hp.z + 0.75);
+  kamera.lookAt(hp);
+  kamera.updateMatrixWorld(true);
+  renderer.render(szene, kamera);
+  zeichne(fall.name + ' / Hand', 'Hand y ' + hp.y.toFixed(2) + ' m');
+  bericht.push({ fall: fall.name, haltung, handY: +hp.y.toFixed(3) });
+  log(fall.name + ' -> ' + haltung);
+}
+g2.fillStyle = '#90a4bb'; g2.font = '12px system-ui';
+g2.fillText('src/walker.js - US-Soldat zu Fuss, Schulterkamera 2,8 m, Waffe ' + wid, 8, 5);
+const png = await new Promise((r) => blatt.toBlob(r, 'image/png'));
+await fetch('/__save?path=pruef/fuss.png', { method: 'POST', body: png });
+await fetch('/__save?path=pruef/fuss_bericht.json', { method: 'POST', body: new Blob([JSON.stringify(bericht, null, 1)]) });
+log('fertig.');
+</script>
+</body>
+</html>

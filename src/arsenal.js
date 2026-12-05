@@ -5,8 +5,8 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
-import { createViewmodel } from './weapons/lite.js?v=8';
-import { armbrustSitz } from './weapons/clips.js?v=4';
+import { createViewmodel } from './weapons/lite.js?v=14';
+import { armbrustSitz } from './weapons/clips.js?v=5';
 import { WEAPON_DEFS, buildRecoilPattern } from './weapons/defs.js';
 import { Rng } from './weapons/rng.js';
 import { buildRifle } from './weapons/models/rifle.js?v=2';
@@ -17,9 +17,9 @@ import { buildAssault2 } from './weapons/models/assault2.js';
 import { buildBullpup } from './weapons/models/bullpup.js';
 import { buildKnife } from './weapons/models/knife.js';
 import { buildGrenade } from './weapons/models/grenade.js';
-import { loadWeaponManifest, modelUrl, manifestWeapons } from './weapon-manifest.js?v=9';
+import { loadWeaponManifest, modelUrl, manifestWeapons } from './weapon-manifest.js?v=10';
 import { ARTEN as GESCHOSS_ARTEN } from './projectiles.js?v=1';
-import { messeSitze, obenImKorridor, untenBei, REFERENZ, fitAttachment, ladeAufsatz, wirkungVon, PLAETZE, passendeAufsaetze, teileMagazin } from './attachments.js?v=6';
+import { messeSitze, obenImKorridor, untenBei, REFERENZ, fitAttachment, ladeAufsatz, wirkungVon, PLAETZE, passendeAufsaetze, teileMagazin, teileKlappe, teileKasten } from './attachments.js?v=8';
 
 /** Liest einen gespeicherten Wert aus dem Browser; kaputt oder gesperrt gibt den Ersatz. */
 function ladeGespeichert(key, ersatz) {
@@ -133,8 +133,55 @@ function baueBolzen(nodes) {
   // Die gemessene "Schiene" ist der hoechste Punkt der Waffe - bei der Meshy-Armbrust die
   // Oberkante des Buegels, nicht die Rinne darunter. Der Bolzen liegt 1 cm tiefer, sonst
   // schwebt er ueber dem Schaft (im Bilderstreifen zu sehen gewesen).
-  nodes.pfeilSitz = { pos: [0, schiene - 0.01, nussZ], rot: [0, 0, 0] };
+  /**
+   * Der Bolzen gehoert in die Rinne, also auf die Laufachse — nicht unter den hoechsten
+   * Punkt der Waffe. `schiene` ist bei der Meshy-Armbrust die Oberkante des Buegels: bei
+   * y 0,030, waehrend die Laufachse bei y -0,027 liegt. Der Bolzen schwebte damit 4,2 cm
+   * ueber dem Schaft, bei einer Waffe, die insgesamt nur 13 cm hoch ist.
+   */
+  nodes.pfeilSitz = { pos: [0, Math.min(schiene - 0.01, (nodes.bohrung ?? nodes.muzzle[1]) + 0.007), nussZ], rot: [0, 0, 0] };
   return meshes;
+}
+
+/**
+ * Energiezelle für die Klappwaffen. Kein Modell dazu vorhanden (siehe
+ * MESHY-BESTELLUNG.md, Abschnitt 2), also gebaut: ein Zylinder von 22 mm
+ * Durchmesser und 46 mm Länge mit zwei Kontaktringen und einem leuchtenden Band
+ * in der Farbe des Geschosses — so sieht man in der Hand, dass es Munition ist.
+ *
+ * Die Zelle liegt längs zum Lauf (Achse -Z) und steckt im geschlossenen Zustand
+ * dicht hinter der Schnittkante. Sichtbar ist sie nur beim Nachladen; außerhalb
+ * davon steht `zelleVisible` auf 0, damit sie nicht aus dem Gehäuse schaut.
+ */
+function baueZelle(nodes, zG, farbe) {
+  const L = 0.046, R = 0.011;
+  const bohrung = nodes.bohrung ?? nodes.muzzle[1];
+  const huelle = new THREE.CylinderGeometry(R, R, L * 0.74, 14, 1);
+  huelle.rotateX(-Math.PI / 2);                               // Achse +Y -> -Z
+  const glas = new THREE.CylinderGeometry(R * 0.96, R * 0.96, L * 0.26, 14, 1);
+  glas.rotateX(-Math.PI / 2);
+  const kontakt = (z, r) => {
+    const k = new THREE.CylinderGeometry(r, r, 0.004, 14, 1);
+    k.rotateX(-Math.PI / 2);
+    k.translate(0, 0, z);
+    return k;
+  };
+  const mHuelle = new THREE.MeshStandardMaterial({ color: 0x3a4048, roughness: 0.5, metalness: 0.6 });
+  const mRing = new THREE.MeshStandardMaterial({ color: 0xc9ccd2, roughness: 0.3, metalness: 0.9 });
+  const mGlas = new THREE.MeshStandardMaterial({
+    color: new THREE.Color(farbe ?? '#9ad8ff'),
+    emissive: new THREE.Color(farbe ?? '#9ad8ff'),
+    emissiveIntensity: 2.2,
+    roughness: 0.25,
+    metalness: 0,
+  });
+  nodes.zelleSitz = { pos: [0, bohrung - 0.004, zG - L * 0.6], rot: [0, 0, 0] };
+  return [
+    { geometry: huelle, material: mHuelle },
+    { geometry: glas, material: mGlas },
+    { geometry: kontakt(-L / 2 + 0.002, R * 0.7), material: mRing },
+    { geometry: kontakt(L / 2 - 0.002, R * 0.7), material: mRing },
+  ];
 }
 
 /** Linsen (eigene Assembly `glass`) werden als zusätzliches, unbewegtes Teil mitgebaut. */
@@ -172,7 +219,33 @@ export function autoFitGlb(w, boxes) {
   const longest = Math.max(size.x, size.y, size.z) || 1;
 
   const f = g.fit || {};
-  const scale = (g.targetLen / longest) * (f.scale ?? 1);
+  /**
+   * NICHT NUR DIE LAENGE BEGRENZEN, SONDERN AUCH DIE HOEHE.
+   *
+   * Bis 05.12.2026 wurde allein die laengste Kante auf `targetLen` gebracht. Das geht
+   * bei einem gewehrfoermigen Modell gut und bei einem klotzigen gar nicht: die
+   * Neon-Graffiti-AR ist bei 86 cm Laenge 591 mm hoch, eine AK bei derselben Laenge
+   * 256 mm. Gemessen ueber alle 26 Waffen (Koerperhoehe geteilt durch die Bildhoehe
+   * am Griff, 346 mm bei 30 cm Abstand und 60 Grad): die Graffiti-AR fuellte 171 %
+   * der Bildhoehe, die Futuristic Energy Rifle 126 %, der Plasma Blaster 103 %.
+   *
+   * Svens Massstab sind der Retro Plasma Blaster mit 48 % und die Raygun mit 43 %
+   * ("die einzige Waffe, die ich von der Groesse ok finde"); zu gross waren ihm
+   * ausdruecklich noch 58 % (Voidbreaker) und 64 % (Crimson Coil). Die Grenze liegt
+   * also bei rund 50 % der Bildhoehe, und das sind:
+   *
+   *   zweihaendig  0,175 m  (50 % von 346 mm bei 30 cm Abstand)
+   *   einhaendig   0,19 m   (48 % von 393 mm bei 34 cm Abstand)
+   *
+   * Beides laesst sich je Waffe mit "fit": { "maxHoch": m } uebersteuern. Die beiden
+   * Waffen, die Sven gefallen, liegen mit 187 und 169 mm unter ihrer Grenze und
+   * aendern sich dadurch nicht.
+   */
+  // Hoehe nach der pre-Drehung: dreht X nach Z, bleibt Y oben; dreht Y nach Z, wird das
+  // alte Z zur Hoehe.
+  const hoch = (size.y > size.x && size.y >= size.z) ? size.z : size.y;
+  const maxHoch = f.maxHoch ?? (g.twoHand ? 0.175 : 0.19);
+  const scale = Math.min(g.targetLen / longest, maxHoch / Math.max(1e-4, hoch)) * (f.scale ?? 1);
   const m4 = new THREE.Matrix4()
     .multiply(new THREE.Matrix4().makeScale(scale, scale, scale))
     .multiply(new THREE.Matrix4().makeTranslation(-mid.x, -mid.y, -mid.z).premultiply(pre));
@@ -186,7 +259,9 @@ export function autoFitGlb(w, boxes) {
 
   // Modell liegt jetzt mittig um den Ursprung; Griff nach hinten/unten schieben wie bei
   // den eingemessenen Waffen (Muendung vorne, Griffoberkante knapp unter der Blickachse).
-  const L = g.targetLen;
+  // Die tatsaechliche Laenge nach dem Skalieren — nicht targetLen, sonst schiebt die
+  // Hoehengrenze den Griff aus einer verkleinerten Waffe heraus.
+  const L = longest * scale;
   const off = f.offset || [0, -0.035, -0.30 * L];
   m4.premultiply(new THREE.Matrix4().makeTranslation(off[0], off[1], off[2]));
 
@@ -380,8 +455,60 @@ async function loadGlbModel(w) {
     }
   }
   const moving = mag.length ? { magazine: { name: `${w.id}-magazine`, meshes: mag } } : {};
-  // Armbrust: Bolzen dazubauen, das Modell hat keinen (siehe baueBolzen).
+  /**
+   * Klappwaffe (Raygun): Vorderteil abtrennen und an der Schnittkante ein Scharnier
+   * setzen. Im Manifest: "nachladen": "klappe"; die Schnittebene kommt aus
+   * "fit": { "klappe": z }, sonst aus der Muendung — 45 % des Weges vom Griff zur
+   * Muendung, also das vordere knappe Drittel der Waffe.
+   *
+   * Das Scharnier liegt an der UNTERKANTE der Klappe, wie bei einer Kipplaufwaffe:
+   * dann kippt das Vorderteil nach unten weg und die Oeffnung zeigt nach oben, wo
+   * die Zelle hineinkommt. Bei einem Scharnier oben waere die Oeffnung unten und
+   * der Spieler saehe nichts davon.
+   */
+  if (w.def?.reloadKind === 'klappe') {
+    const zG = g.fit?.klappe ?? w.nodes.muzzle[2] * 0.45;
+    const t = teileKlappe(koerper, zG);
+    const box = new THREE.Box3();
+    for (const s of t.klappe) box.union(s.geometry.boundingBox);
+    if (t.klappe.length && box.max.z > box.min.z) {
+      const achse = [(box.min.x + box.max.x) / 2, box.min.y, zG];
+      for (const s of t.klappe) s.geometry.translate(-achse[0], -achse[1], -achse[2]);
+      w.nodes.klappeAchse = { pos: achse, rot: [0, 0, 0] };
+      w.nodes.klappeWinkel = g.fit?.klappeWinkel ?? -0.85;
+      w.nodes.klappeSpitze = box.min.z;            // vorderster Punkt, dort greift die Hand
+      koerper = t.koerper;
+      moving.klappe = { name: `${w.id}-klappe`, meshes: t.klappe };
+      moving.zelle = { name: `${w.id}-zelle`, meshes: baueZelle(w.nodes, zG, w.projectile?.color) };
+    } else {
+      console.warn('[waffen] Klappe trifft nichts:', w.id, 'z =', zG.toFixed(3));
+    }
+  }
+  /**
+   * Armbrust: den Pfeil, den das Modell mitbringt, herausnehmen — sonst liegen zwei da
+   * (Sven, 05.12.2026) und der eingebaute bleibt beim Schuss liegen, weil er Gehaeuse ist.
+   *
+   * Der Kasten ist schmal gerechnet, nicht geraten: ein Bolzenschaft ist rund 1 cm dick,
+   * er liegt auf der Laufachse, und die Schiene mit dem Visier sitzt bei dieser Armbrust
+   * 57 mm darueber. Also +-13 mm um die Mitte und ein Fenster von 12 mm unter bis 28 mm
+   * ueber der Laufachse: das trifft den Schaft und laesst Schiene, Schaft und Buegel stehen.
+   * Passt es bei einem Modell nicht, im Manifest "fit": { "pfeilWeg": [x, y0, y1, z0, z1] }
+   * setzen (Zahlen ablesen mit pruef/magazin.html?nur=<id>, Raster 5 cm bzw. 2,5 cm).
+   */
   if (w.def?.reloadKind === 'armbrust') {
+    const bohr = w.nodes.bohrung ?? w.nodes.muzzle[1];
+    const p = g.fit?.pfeilWeg;
+    const k = Array.isArray(p) && p.length >= 5
+      ? { x: p[0], y0: p[1], y1: p[2], z0: p[3], z1: p[4] }
+      : { x: 0.013, y0: bohr - 0.012, y1: bohr + 0.028,
+          z0: w.nodes.muzzle[2] - 0.02, z1: (w.nodes.griffVorn ?? 0) + 0.02 };
+    const t = teileKasten(koerper, k);
+    if (t.drin.length) {
+      let n = 0;
+      for (const s of t.drin) n += (s.geometry.getIndex()?.count ?? 0) / 3;
+      console.info('[waffen] eingebauten Pfeil entfernt:', w.id, Math.round(n), 'Dreiecke');
+      koerper = t.koerper;
+    }
     moving.pfeil = { name: `${w.id}-pfeil`, meshes: baueBolzen(w.nodes) };
   }
   return {

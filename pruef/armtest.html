@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<base href="../" />
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Armmodell einzeln pruefen</title>
+<style>
+ body{margin:0;background:#0d1118;color:#cfe0f0;font:13px/1.5 monospace}
+ #log{padding:10px;white-space:pre-wrap}
+ .gut{color:#7fd18b} .schlecht{color:#ff6b6b} .warn{color:#ffcc40}
+ canvas{display:block;margin:8px 10px;border:1px solid #2a3340;max-width:calc(100% - 20px)}
+ h2{font:bold 15px monospace;margin:14px 10px 2px}
+</style>
+</head>
+<body>
+<!-- Sucht die Ursache fuer fehlende Haende, ohne Waffen und ohne Spiel:
+     1. liegen die beiden GLB-Dateien da (HTTP-Code, Bytes)?
+     2. kann three.js sie lesen (Knochen, Dreiecke)?
+     3. baut ArmModell daraus ein Skelett (Diagnose) oder weicht es aus?
+     4. wie sieht der Arm aus (zwei Bilder je Seite)?
+     Ein Handy-Bildschirmfoto dieser Seite reicht als Antwort. -->
+<div id="log">start…</div>
+<script type="importmap">
+{ "imports": { "three": "./vendor/three/three.module.js",
+               "three/examples/jsm/": "./vendor/three/examples/jsm/",
+               "three/addons/": "./vendor/three/examples/jsm/" } }
+</script>
+<script type="module">
+const logEl = document.getElementById('log');
+const schreib = (t, klasse) => {
+  const s = document.createElement('span');
+  if (klasse) s.className = klasse;
+  s.textContent = t + '\n';
+  logEl.appendChild(s);
+};
+logEl.textContent = '';
+addEventListener('error', (e) => schreib('FEHLER: ' + e.message, 'schlecht'));
+addEventListener('unhandledrejection', (e) => schreib('FEHLER: ' + (e.reason?.message || e.reason), 'schlecht'));
+
+const DATEIEN = {
+  rechts: 'assets/models/hands/arm_r.glb?v=1',
+  links: 'assets/models/hands/arm_l.glb?v=1',
+};
+
+// --- 1. Liegen die Dateien ueberhaupt da? ---------------------------------
+schreib('1) Dateien abrufen');
+let allesDa = true;
+for (const [nm, url] of Object.entries(DATEIEN)) {
+  try {
+    const r = await fetch(url);
+    const b = r.ok ? (await r.arrayBuffer()).byteLength : 0;
+    const magisch = b > 4 ? 'glTF' : '-';
+    if (r.ok && b > 100000) schreib('   ' + nm + ': HTTP ' + r.status + ', ' + b + ' Bytes  OK', 'gut');
+    else { schreib('   ' + nm + ': HTTP ' + r.status + ', ' + b + ' Bytes  <<< DAS IST DIE URSACHE', 'schlecht'); allesDa = false; }
+  } catch (e) {
+    schreib('   ' + nm + ': ' + e.message + '  <<< DAS IST DIE URSACHE', 'schlecht');
+    allesDa = false;
+  }
+}
+if (!allesDa) {
+  schreib('');
+  schreib('Die zwei Armdateien fehlen auf diesem Server. Sie liegen unter', 'warn');
+  schreib('assets/models/hands/ und muessen mit hochgeladen werden.', 'warn');
+}
+
+// --- 2. Kann three.js sie lesen? -----------------------------------------
+const THREE = await import('three');
+const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js');
+schreib('');
+schreib('2) three.js r' + THREE.REVISION + ' liest die Dateien');
+const gltfs = {};
+for (const [nm, url] of Object.entries(DATEIEN)) {
+  try {
+    const g = await new GLTFLoader().loadAsync(url);
+    let knochen = 0, dreiecke = 0, netze = 0;
+    g.scene.traverse((o) => {
+      if (o.isBone) knochen++;
+      if (o.isMesh) {
+        netze++;
+        const ix = o.geometry.getIndex();
+        dreiecke += (ix ? ix.count : o.geometry.getAttribute('position').count) / 3;
+      }
+    });
+    gltfs[nm] = g;
+    schreib('   ' + nm + ': ' + knochen + ' Knochen, ' + netze + ' Netz(e), ' + dreiecke + ' Dreiecke  OK', 'gut');
+  } catch (e) {
+    schreib('   ' + nm + ': ' + e.message + '  <<< DAS IST DIE URSACHE', 'schlecht');
+  }
+}
+
+// --- 3. Baut ArmModell ein Skelett? --------------------------------------
+schreib('');
+schreib('3) ArmModell baut das Skelett');
+const { ArmModell } = await import('./src/weapons/hands-modell.js?v=3');
+// Materialien braucht nur der Rueckfall; einfache Standardmaterialien genuegen.
+const mats = { sleeve: new THREE.MeshStandardMaterial({ color: '#46412f' }),
+               glove: new THREE.MeshStandardMaterial({ color: '#4d4034' }),
+               glove_pad: new THREE.MeshStandardMaterial({ color: '#2b231d' }),
+               glove_seam: new THREE.MeshStandardMaterial({ color: '#5e4e3d' }) };
+
+const arme = {
+  rechts: new ArmModell(1, mats, { scale: 1, shoulderX: 0.205, shoulderY: -0.2, shoulderZ: 0.06, pose: 'grip', sleeveScale: 1.6 }),
+  links: new ArmModell(-1, mats, { scale: 0.97, shoulderX: 0.2, shoulderY: -0.22, shoulderZ: 0.02, pose: 'clamp', sleeveScale: 1.6, pole: [-0.7, -0.7, 0.15] }),
+};
+for (let i = 0; i < 200; i++) {
+  if (Object.values(arme).every((a) => a.bereit || a._ersatz)) break;
+  await new Promise((r) => setTimeout(r, 25));
+}
+for (const [nm, a] of Object.entries(arme)) {
+  const d = a.diagnose;
+  if (!d) schreib('   ' + nm + ': nichts passiert — Modell laedt noch oder haengt  <<< URSACHE', 'schlecht');
+  else if (d.ausweichen) schreib('   ' + nm + ': AUSGEWICHEN auf gebaute Haende — ' + d.grund, 'schlecht');
+  else {
+    const ok = d.fingerGlieder >= 12 && d.daumenGlieder >= 3 && d.handSpanneMm > 150;
+    schreib('   ' + nm + ': Finger ' + d.fingerGlieder + '/12, Daumen ' + d.daumenGlieder + '/3, Spanne '
+            + d.handSpanneMm + ' mm, ' + d.mitlaeufer.length + ' Mitlaeufer  ' + (ok ? 'OK' : '<<< UNVOLLSTAENDIG'),
+            ok ? 'gut' : 'schlecht');
+  }
+}
+
+// --- 4. Hinsehen ---------------------------------------------------------
+schreib('');
+schreib('4) Bilder — je Seite von vorn und von der Seite');
+const PW = 420, PH = 340;
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setSize(PW, PH);
+renderer.setPixelRatio(1);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+const szene = new THREE.Scene();
+szene.background = new THREE.Color('#39414e');
+const lampe = new THREE.DirectionalLight('#ffd9b0', 2.4);
+lampe.position.set(-0.45, 0.75, 0.55);
+szene.add(lampe, new THREE.HemisphereLight('#8ea0cc', '#3a2c26', 0.9));
+const ZIEL = { rechts: [0.0251, 0.06, 0.1223], links: [-0.03, 0.02, -0.1] };
+const RICHT = { rechts: [[0.05, -0.55, -0.833], [1, 0.03, 0.04]], links: [[0.82, 0.5, -0.28], [-0.5, 0.32, -0.8]] };
+
+function handQuat(finger, back) {
+  const z = new THREE.Vector3(-finger[0], -finger[1], -finger[2]).normalize();
+  const y = new THREE.Vector3(back[0], back[1], back[2]);
+  y.addScaledVector(z, -y.dot(z)).normalize();
+  const x = new THREE.Vector3().crossVectors(y, z).normalize();
+  return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, z));
+}
+
+for (const [nm, a] of Object.entries(arme)) {
+  const h2 = document.createElement('h2');
+  h2.textContent = nm + (a._ersatz ? '  (gebaute Haende, Modell ausgefallen)' : '  (Modell)');
+  document.body.appendChild(h2);
+  szene.add(a.root);
+  a.solve(new THREE.Vector3().fromArray(ZIEL[nm]), handQuat(...RICHT[nm]));
+  a.root.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(a.root);
+  const mitte = box.getCenter(new THREE.Vector3());
+  const gr = Math.max(0.2, box.getSize(new THREE.Vector3()).length());
+  schreib('   ' + nm + ': Haut-Huelle ' + box.min.toArray().map((v) => v.toFixed(2)).join('/')
+          + '  bis  ' + box.max.toArray().map((v) => v.toFixed(2)).join('/')
+          + '   Diagonale ' + gr.toFixed(2) + ' m', gr > 1.0 ? 'schlecht' : 'gut');
+  for (const [k, ri] of [[0, [0.2, 0.25, 1]], [1, [1, 0.2, 0.25]]]) {
+    const kam = new THREE.PerspectiveCamera(40, PW / PH, 0.01, 20);
+    kam.position.copy(mitte).add(new THREE.Vector3().fromArray(ri).normalize().multiplyScalar(gr * 1.4));
+    kam.lookAt(mitte);
+    renderer.render(szene, kam);
+    const c = document.createElement('canvas');
+    c.width = PW; c.height = PH;
+    c.getContext('2d').drawImage(renderer.domElement, 0, 0);
+    document.body.appendChild(c);
+  }
+  szene.remove(a.root);
+}
+schreib('');
+schreib('fertig.');
+</script>
+</body>
+</html>

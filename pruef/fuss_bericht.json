@@ -1,0 +1,42 @@
+[
+ {
+  "fall": "stehen",
+  "haltung": "stehen",
+  "handY": 0.957
+ },
+ {
+  "fall": "gehen 5,2",
+  "haltung": "gehen",
+  "handY": 1.056
+ },
+ {
+  "fall": "sprinten 8,5",
+  "haltung": "rennen",
+  "handY": 1.049
+ },
+ {
+  "fall": "rueckwaerts",
+  "haltung": "rueck",
+  "handY": 0.991
+ },
+ {
+  "fall": "seitwaerts",
+  "haltung": "gehen",
+  "handY": 0.964
+ },
+ {
+  "fall": "ducken still",
+  "haltung": "ducken",
+  "handY": 0.994
+ },
+ {
+  "fall": "ducken 3,1",
+  "haltung": "schleich",
+  "handY": 1.005
+ },
+ {
+  "fall": "liegen",
+  "haltung": "liegen",
+  "handY": 0.222
+ }
+]

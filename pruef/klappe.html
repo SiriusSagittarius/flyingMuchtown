@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<base href="../" />
+<meta charset="utf-8" />
+<title>Klapp-Nachladen pruefen</title>
+</head>
+<body>
+<!-- Zeigt das Nachladen einer Klappwaffe Bild fuer Bild: Vorderteil greifen, herunterklappen,
+     Zelle holen, einlegen, zuklappen. Dazu eine Seitenansicht mit eingezeichneter Schnittebene
+     und Scharnier - daran sieht man, ob "fit": { "klappe": z } richtig sitzt.
+     ?nur=id   ?z=-0.085 (Schnittebene nur fuer dieses Bild ueberschreiben, ohne weapons.json)
+     Speichert pruef/klappe.png und pruef/klappe_bericht.json -->
+<div id="log" style="font:12px monospace;white-space:pre;background:#0d1118;color:#8fa3b8">start…</div>
+<script type="importmap">
+{ "imports": { "three": "./vendor/three/three.module.js",
+               "three/examples/jsm/": "./vendor/three/examples/jsm/",
+               "three/addons/": "./vendor/three/examples/jsm/" } }
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { Arsenal } from './src/arsenal.js?v=31';
+const logEl = document.getElementById('log');
+const log = (t) => { logEl.textContent += '\n' + t; };
+window.__fertig = false;
+addEventListener('error', (e) => log('FEHLER: ' + e.message));
+addEventListener('unhandledrejection', (e) => log('FEHLER: ' + (e.reason?.message || e.reason)));
+
+const q = new URLSearchParams(location.search);
+const ID = q.get('nur') || 'crimson_pulse_rifle';
+const PW = 440, PH = 330;
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setSize(PW, PH);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.autoClear = false;
+const camera = new THREE.PerspectiveCamera(75, PW / PH, 0.05, 500);
+camera.lookAt(0, 0, -1);
+camera.updateMatrixWorld(true);
+const arsenal = new Arsenal({ renderer, camera, audioManager: null });
+arsenal.setSize?.(PW, PH);
+await arsenal.init();
+await arsenal.loadWeapon(ID);
+arsenal.equip(ID, true);
+const schritte = (n, o) => { for (let i = 0; i < n; i++) arsenal.update(1 / 60, o || {}); };
+// Auf die Modell-Arme warten, sonst sind die Haende beim ersten Bild noch nicht da.
+for (let i = 0; i < 200 && arsenal.vm?.armR?.bereit === false; i++) { schritte(1); await new Promise((r) => setTimeout(r, 25)); }
+schritte(120);
+
+const e = arsenal.activeSlot.entry;
+const n = e.model.nodes;
+const zaehl = (teil) => { let d = 0; teil?.traverse?.((o) => { if (o.isMesh) { const ix = o.geometry.getIndex(); d += (ix ? ix.count : o.geometry.getAttribute('position').count) / 3; } }); return d; };
+const bericht = {
+  id: ID,
+  klappeAchse: n.klappeAchse?.pos ?? null,
+  klappeWinkel: n.klappeWinkel ?? null,
+  klappeSpitze: n.klappeSpitze ?? null,
+  zelleSitz: n.zelleSitz?.pos ?? null,
+  bohrung: n.bohrung ?? n.muzzle[1],
+  muendung: n.muzzle,
+  dreieckeKlappe: zaehl(e.parts?.klappe),
+  dreieckeKoerper: zaehl(e.group) - zaehl(e.parts?.klappe) - zaehl(e.parts?.zelle),
+  dreieckeZelle: zaehl(e.parts?.zelle),
+};
+log(JSON.stringify(bericht, null, 1));
+if (!n.klappeAchse) log('ACHTUNG: kein Scharnier gesetzt - der Schnitt hat nichts getroffen.');
+
+function bild() {
+  renderer.setClearColor(0x39414e, 1);
+  renderer.clear(true, true, true);
+  arsenal.render(renderer);
+  const c = document.createElement('canvas');
+  c.width = PW; c.height = PH;
+  c.getContext('2d').drawImage(renderer.domElement, 0, 0);
+  return c;
+}
+
+// --- Nachladen Bild fuer Bild ---------------------------------------------
+arsenal.reload();
+const dauer = arsenal.vm?.clip?.duration ?? 2.6;
+log('Clip "' + (arsenal.vm?.clip?.name ?? 'keiner') + '", ' + dauer.toFixed(2) + ' s');
+const marken = [0.05, 0.22, 0.33, 0.58, 0.72, 0.92];
+const bilder = [];
+let gewesen = 0;
+for (const f of marken) {
+  const ziel = Math.round(f * dauer * 60);
+  schritte(Math.max(0, ziel - gewesen));
+  gewesen = ziel;
+  const klappe = e.parts?.klappe ? -(e.parts.klappe.rotation.x / (n.klappeWinkel || -0.85)) : 0;
+  bilder.push({ f, c: bild(), klappe, zelle: e.parts?.zelle?.visible ?? false });
+  log('  t=' + (f * dauer).toFixed(2) + ' s  Klappe ' + Math.round(klappe * 100) + ' %  Zelle ' + (e.parts?.zelle?.visible ? 'sichtbar' : 'aus'));
+}
+
+// --- Seitenansicht mit Schnittebene --------------------------------------
+schritte(Math.max(0, Math.round(dauer * 60) - gewesen) + 30);   // Clip auslaufen lassen
+const S = 0.0008;                                               // 1 px = 0,8 mm
+const seit = new THREE.OrthographicCamera(-PW / 2 * S, PW / 2 * S, PH / 2 * S, -PH / 2 * S, 0.01, 10);
+e.group.updateMatrixWorld(true);
+const box = new THREE.Box3().setFromObject(e.group);
+const mitte = box.getCenter(new THREE.Vector3());
+seit.position.copy(mitte).addScaledVector(new THREE.Vector3(1, 0, 0).transformDirection(e.group.matrixWorld), 2);
+seit.up.copy(new THREE.Vector3(0, 1, 0).transformDirection(e.group.matrixWorld));
+seit.lookAt(mitte);
+seit.updateMatrixWorld(true);
+for (const nm of ['arm-left', 'arm-right']) { const o = arsenal.vmCtx.viewScene.getObjectByName(nm); if (o) o.visible = false; }
+arsenal.vmCtx.viewScene.environmentIntensity = 1.5;
+renderer.toneMappingExposure = 1.6;
+renderer.setClearColor(0x2a313c, 1);
+renderer.clear(true, true, true);
+renderer.render(arsenal.vmCtx.viewScene, seit);
+const sc = document.createElement('canvas');
+sc.width = PW; sc.height = PH;
+const sg = sc.getContext('2d');
+sg.drawImage(renderer.domElement, 0, 0);
+const px = (z, y) => {
+  const p = new THREE.Vector3(0, y, z).applyMatrix4(e.group.matrixWorld).project(seit);
+  return [(p.x * 0.5 + 0.5) * PW, (-p.y * 0.5 + 0.5) * PH];
+};
+const bohr = bericht.bohrung;
+sg.font = '10px system-ui';
+for (let k = -8; k <= 4; k++) {                       // Raster alle 2,5 cm in z
+  const [x] = px(k * 0.025, bohr);
+  if (x < 2 || x > PW - 2) continue;
+  sg.strokeStyle = k === 0 ? 'rgba(120,200,255,.5)' : 'rgba(255,255,255,.12)';
+  sg.beginPath(); sg.moveTo(x, 0); sg.lineTo(x, PH); sg.stroke();
+  if (k % 2 === 0) { sg.fillStyle = 'rgba(255,255,255,.55)'; sg.fillText((k * 25) + '', x + 2, PH - 4); }
+}
+if (n.klappeAchse) {
+  const [xa, ya] = px(n.klappeAchse.pos[2], n.klappeAchse.pos[1]);
+  sg.strokeStyle = '#ffd24d'; sg.lineWidth = 2;        // Schnittebene
+  sg.beginPath(); sg.moveTo(xa, 0); sg.lineTo(xa, PH); sg.stroke();
+  sg.fillStyle = '#ffd24d';                            // Scharnier
+  sg.beginPath(); sg.arc(xa, ya, 5, 0, Math.PI * 2); sg.fill();
+  sg.lineWidth = 1;
+  sg.fillText('Schnitt z = ' + n.klappeAchse.pos[2].toFixed(3) + ' m', xa + 7, 16);
+  sg.fillText('Scharnier y = ' + n.klappeAchse.pos[1].toFixed(3), xa + 7, 30);
+  if (n.zelleSitz) {
+    const [xz, yz] = px(n.zelleSitz.pos[2], n.zelleSitz.pos[1]);
+    sg.fillStyle = '#7dff9a';
+    sg.beginPath(); sg.arc(xz, yz, 4, 0, Math.PI * 2); sg.fill();
+    sg.fillText('Zellenlager', xz + 6, yz - 6);
+  }
+}
+
+// --- Blatt zusammensetzen -------------------------------------------------
+const SP = 4, ZE = 2;
+const blatt = document.createElement('canvas');
+blatt.width = PW * SP; blatt.height = PH * ZE;
+const g = blatt.getContext('2d');
+g.fillStyle = '#10161f'; g.fillRect(0, 0, blatt.width, blatt.height);
+const beschr = (x, y, oben, unten) => {
+  g.fillStyle = 'rgba(8,12,18,.72)'; g.fillRect(x, y, PW, 22);
+  g.fillStyle = '#e6eef7'; g.font = 'bold 12px system-ui'; g.textBaseline = 'top';
+  g.fillText(oben, x + 6, y + 5);
+  g.fillStyle = '#ffcc40'; g.font = '11px system-ui';
+  g.fillText(unten, x + 6, y + PH - 16);
+};
+bilder.forEach((b, i) => {
+  const x = (i % SP) * PW, y = Math.floor(i / SP) * PH;
+  g.drawImage(b.c, x, y);
+  beschr(x, y, (b.f * dauer).toFixed(2) + ' s  —  Klappe ' + Math.round(b.klappe * 100) + ' %',
+    b.zelle ? 'Zelle im Bild' : 'Zelle aus');
+});
+g.drawImage(sc, (bilder.length % SP) * PW, Math.floor(bilder.length / SP) * PH);
+beschr((bilder.length % SP) * PW, Math.floor(bilder.length / SP) * PH, 'Seitenansicht, Raster 2,5 cm', 'gelb = Schnittebene und Scharnier, gruen = Zellenlager');
+
+const png = await new Promise((r) => blatt.toBlob(r, 'image/png'));
+await fetch('/__save?path=pruef/klappe.png', { method: 'POST', body: png });
+await fetch('/__save?path=pruef/klappe_bericht.json', { method: 'POST', body: new Blob([JSON.stringify(bericht, null, 1)]) });
+log('fertig.');
+window.__fertig = true;
+</script>
+</body>
+</html>

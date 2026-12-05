@@ -6,7 +6,7 @@ import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 import { Net } from './net.js?v=4';
 import { AudioManager } from './audio.js?v=7';
 import { Music } from './music.js?v=3';
-import { Arsenal, buildGrenadeMesh } from './arsenal.js?v=25';
+import { Arsenal, buildGrenadeMesh } from './arsenal.js?v=31';
 import { createArmory } from './armory.js?v=5';
 import { createBroom, BROOM_SPEED, BROOM_BOOST } from './broom.js?v=7';
 import { createAutopilot } from './autopilot.js?v=1';
@@ -15,6 +15,7 @@ import { createWishlist } from './wishlist.js?v=3';
 import { createEnergyBalls } from './energyball.js?v=1';
 import { createProjectiles } from './projectiles.js?v=1';
 import { loadFlyerTemplate, createFlyer, createMuzzleFlash, flickerFlash, CHARACTERS, CHAR_IDS, charId, FIDGETS, ONCE, SPIN_MAX, SPIN_UP, SPIN_DOWN } from './flyer.js?v=9';
+import { loadWalker, createWalker, WAFFE_IN_HAND } from './walker.js?v=3';
 import { MOVE_ANIM, MOVE_THIRD_PERSON } from './flight-moves.js?v=2';
 import { createExplore } from './explore.js?v=6';
 import { createTouch, isTouchDevice } from './touch.js?v=9';
@@ -1110,6 +1111,15 @@ const me = { f: null, char: '', head: null, cam: null, tp: 0, anim: '', camD: 0,
 const CAM3 = { dist: 4.4, up: 0.95, min: 1.3, pad: 0.45,
   offMax: 2.5 };          // so weit darf die Figur bei einem Manöver aus der Bildmitte wandern (Meter)
 let camThird = localStorage.getItem('rod.camThird') === '1';
+// Zu Fuss in der 3. Person: eigene Figur (walker.js, US-Soldat), eigener Schalter. Auf dem Besen
+// bleibt alles wie es war - die Besenfigur hat den Besen fest an der Huefte und kann nicht laufen.
+// Naeher dran als auf dem Besen: 4,4 m hinter einem Fussgaenger zeigt mehr Strasse als Figur.
+const CAM3F = { dist: 2.8, up: 0.45 };
+let camThirdFoot = localStorage.getItem('rod.camThirdFoot') === '1';
+const fuss = {
+  tmpl: null, f: null, laden: null, tp: 0, camD: 0, waffe: null, waffeId: '', haltung: '',
+  st: { moving: false, sprint: false, stance: 'stand', speed: 0, vor: 0, quer: 0 },
+};
 const _sv3 = new THREE.Vector3(), _se = new THREE.Euler();
 const _sv = new THREE.Vector3(), _sv2 = new THREE.Vector3(), _sq = new THREE.Quaternion(), _sm = new THREE.Matrix4();
 const _camSave = { p: new THREE.Vector3(), q: new THREE.Quaternion() };
@@ -1162,6 +1172,66 @@ function selfUpdate(dt){
   f.g.updateMatrixWorld(true);
 }
 /**
+ * Die laufende Figur anlegen, sobald sie zum ersten Mal gebraucht wird. Das Modell ist 4,7 MB -
+ * es soll nicht beim Spielstart mitgeladen werden, sondern erst beim ersten Druck auf O.
+ */
+function fussFigur(){
+  if (fuss.f) return fuss.f;
+  if (!fuss.tmpl) {
+    if (!fuss.laden) {
+      fuss.laden = loadWalker(new GLTFLoader())
+        .then((t) => { fuss.tmpl = t; console.log('\u2705 US-Soldat zu Fu\u00df geladen,', t.animations.length, 'Animationen'); })
+        .catch((e) => { console.warn('US-Soldat nicht ladbar:', e); });
+    }
+    return null;
+  }
+  const f = createWalker(fuss.tmpl);
+  f.g.visible = false;
+  scene.add(f.g);
+  fuss.f = f;
+  return f;
+}
+/**
+ * Die aktuelle Waffe als Weltkopie in die rechte Hand haengen. Die Waffe der Ich-Ansicht bleibt,
+ * wo sie ist: sie steckt in einer eigenen Szene vor einer eigenen Kamera und waere in der Welt
+ * gar nicht zu sehen. Die Kopie teilt Geometrie und Material, kostet also fast nichts.
+ */
+function fussWaffe(f){
+  const id = arsenal.currentWeapon?.id || '';
+  if (id === fuss.waffeId) return;
+  if (fuss.waffe) { fuss.waffe.parent?.remove(fuss.waffe); fuss.waffe = null; }
+  fuss.waffeId = id;
+  const grp = arsenal.activeSlot?.entry?.group;
+  if (!grp || !f.hand) return;
+  const k = grp.clone();
+  k.visible = true;
+  k.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; } });
+  k.position.fromArray(WAFFE_IN_HAND.pos);
+  k.rotation.fromArray(WAFFE_IN_HAND.rot);
+  f.hand.add(k);
+  fuss.waffe = k;
+}
+/**
+ * Ein Bild der eigenen Figur zu Fuss. Nur in der 3. Person gebraucht: in der Ich-Ansicht steckt
+ * sie in der Kamera. Die Fuesse stehen auf (Kamerahoehe - Koerpergroesse), darum steht sie beim
+ * Ducken und Liegen von allein tiefer.
+ */
+function fussUpdate(dt){
+  if (!camThirdFoot || broom.active || vehicles.active) {
+    fuss.tp = 0;
+    if (fuss.f) fuss.f.g.visible = false;
+    return;
+  }
+  const f = fussFigur();
+  if (!f) return;
+  f.g.visible = true;
+  fuss.tp += (1 - fuss.tp) * (1 - Math.exp(-6 * dt));
+  if (fuss.tp > 0.998) fuss.tp = 1;
+  f.stelle(camera.position.x, camera.position.y - player.height, camera.position.z, yaw);
+  fuss.haltung = f.update(dt, fuss.st);
+  fussWaffe(f);
+}
+/**
  * Freier Abstand nach hinten: von der Figur aus gegen die Blickrichtung tasten und vor Gelände und
  * Gebäuden anhalten, damit die Kamera nicht in einer Hauswand oder im Boden steckt.
  */
@@ -1173,6 +1243,32 @@ function camBackFree(from, dir, want){
     if (solidAt(x, y, z) || y < groundAt(x, z) + CAM3.pad) { d = t - 0.4; break; }
   }
   return Math.max(CAM3.min, d);
+}
+/**
+ * Schulterkamera: Blickrichtung aus yaw/pitch, Standort so weit hinter dem Anker, wie frei ist.
+ * Ergebnis in _sv (Standort) und _sq (Drehung). slot haelt camD, damit der Abstand an Kanten
+ * weich nachzieht statt zu springen. Besen (CAM3) und Fussweg (CAM3F) rechnen hier gleich.
+ */
+function schulterKamera(anker, dist, up, slot){
+  _se.set(pitch, yaw, 0, 'YXZ');
+  _sq.setFromEuler(_se);
+  _sv3.set(0, 0, -1).applyQuaternion(_sq);
+  const d = camBackFree(anker, _sv3, dist);
+  slot.camD = slot.camD > 0 ? slot.camD + (d - slot.camD) * 0.2 : d;   // weich nachziehen, kein Springen an Kanten
+  _sv.copy(anker).addScaledVector(_sv3, -slot.camD); _sv.y += up;
+  const gy = groundAt(_sv.x, _sv.z) + CAM3.pad;
+  if (_sv.y < gy) _sv.y = gy;
+}
+/** Vor dem Rendern: zu Fuss in der 3. Person die Kamera hinter die eigene Figur schieben. */
+function fussCamPush(){
+  if (!fuss.f || !fuss.f.g.visible || fuss.tp <= 0.001) return false;
+  _camSave.p.copy(camera.position); _camSave.q.copy(camera.quaternion);
+  fuss.f.mitte(_sv2);
+  schulterKamera(_sv2, CAM3F.dist, CAM3F.up, fuss);
+  camera.position.lerp(_sv, fuss.tp);
+  camera.quaternion.slerp(_sq, fuss.tp);
+  camera.updateMatrixWorld();
+  return true;
 }
 /** Vor dem Rendern: bei me.tp > 0 die Kamera nach hinten oben schwenken (danach selfCamRestore). */
 function selfCamPush(){
@@ -1186,14 +1282,7 @@ function selfCamPush(){
   } else {
     // Schulterkamera: hinter der Figur. Die Kamera nimmt NUR Blickrichtung und Neigung (yaw/pitch), nicht die
     // Drehung des Besens: bei Rolle, Looping und Spirale dreht sich die Figur, das Bild bleibt ruhig stehen.
-    _se.set(pitch, yaw, 0, 'YXZ');
-    _sq.setFromEuler(_se);
-    _sv3.set(0, 0, -1).applyQuaternion(_sq);
-    const d = camBackFree(_sv2, _sv3, CAM3.dist);
-    me.camD = me.camD > 0 ? me.camD + (d - me.camD) * 0.2 : d;        // weich nachziehen, kein Springen an Kanten
-    _sv.copy(_sv2).addScaledVector(_sv3, -me.camD); _sv.y += CAM3.up;
-    const gy = groundAt(_sv.x, _sv.z) + CAM3.pad;
-    if (_sv.y < gy) _sv.y = gy;
+    schulterKamera(_sv2, CAM3.dist, CAM3.up, me);
   }
   camera.position.lerp(_sv, me.tp);
   camera.quaternion.slerp(_sq, me.tp);
@@ -1216,6 +1305,13 @@ function setCamView(third){
 }
 /** Taste O / F5: zwischen Ich-Ansicht und Schulterkamera umschalten (nur auf dem Besen; Fahrzeuge sind immer 3rd). */
 function toggleCamView(){
+  if (!broom.active && !vehicles.active) {        // zu Fuss: eigene Ansicht mit eigener Figur (walker.js)
+    camThirdFoot = !camThirdFoot;
+    localStorage.setItem('rod.camThirdFoot', camThirdFoot ? '1' : '0');
+    fuss.camD = 0;
+    showToast(camThirdFoot ? 'Kamera: 3. Person \u2013 mit O zur\u00fcck' : 'Kamera: Ich-Ansicht');
+    return;
+  }
   setCamView(!camThird);
   const wo = broom.active ? '' : ' (wirkt auf dem Besen)';
   showToast((camThird ? 'Kamera: 3rd Person' : 'Kamera: Ich-Ansicht') + wo);
@@ -2329,8 +2425,6 @@ addEventListener('keydown', e=>{
   if (e.code === 'KeyI' && state === 'playing') { if (!e.repeat) toggleHud(); return; }
   if (e.code === 'KeyB') {
     toggleBroom();
-    // Zu Fuss mit Waffe: die Waffe gibt es nur in der Ich-Ansicht, also dorthin wechseln.
-    if (WAFFEN_TEST && !broom.active && camThird) { setCamView(false); showToast('Ich-Ansicht – mit O zurück'); }
     return;
   }
   if (e.code === 'KeyP' && gameMode === 'explore' && state === 'playing') { if (!e.repeat) { if (ap.on) autopilotOff('key'); else autopilotOn(); } return; }
@@ -2885,6 +2979,15 @@ function update(dt){
       speed = 8.5;
     }
     if (!raceLocked) camera.position.addScaledVector(tmp, speed*analog*dt);
+
+    // Bewegungszustand fuer die eigene Figur in der 3. Person merken (walker.js waehlt daraus
+    // die Haltung). vor/quer sind die Laufrichtung gegen die Blickrichtung: 1 = genau vorwaerts.
+    fuss.st.moving = moving;
+    fuss.st.sprint = sprint;
+    fuss.st.stance = stance;
+    fuss.st.speed = moving ? speed * analog : 0;
+    fuss.st.vor = moving ? tmp.dot(fwd) : 0;
+    fuss.st.quer = moving ? tmp.dot(right) : 0;
 
     // Weiche Körpergrößen-Interpolation (Stehen 1.70m <-> Ducken 1.08m <-> Liegen 0.45m)
     const prevH = player.height;
@@ -3718,6 +3821,7 @@ function frame(now){
     arsenal.update(dt, { speed: 0, grounded: true, sprinting: false, moving: false, aiming: false });
   }
   selfUpdate(state === 'playing' && !shops.active && !vehicles.active ? dt : 0);
+  fussUpdate(state === 'playing' && !shops.active ? dt : 0);
   updateRadar(dt);
   const currentWpn = arsenal.currentWeapon;
   const isSniper = Boolean(currentWpn?.scope);
@@ -3742,13 +3846,13 @@ function renderFrame(){
     if (shops.active && shops.interiorScene) {
       renderer.render(shops.interiorScene, shops.interiorCamera);
     } else {
-      const tp = selfCamPush();                    // Handstand, Hinlegen, Tanzen: kurz von hinten zuschauen
+      const tp = selfCamPush() || fussCamPush();   // Besen: Handstand/Hinlegen/Tanzen. Zu Fuss: die 3. Person
       renderer.render(scene, camera);
       if (tp) selfCamRestore();
       // Die Waffe ist ein Ich-Ansicht-Modell (Haende vor der Kamera). In der 3. Person steckt
       // sie in der eigenen Figur und ist nicht zu sehen - dort also gar nicht erst zeichnen.
       // Mit O auf Ich-Ansicht umschalten, dann liegt die Waffe in der Hand.
-      if (!broom.active && !vehicles.active && !TOUCH && me.tp < 0.5
+      if (!broom.active && !vehicles.active && !TOUCH && me.tp < 0.5 && fuss.tp < 0.5
           && (WAFFEN_TEST || (KAMPF_SICHTBAR && !inMuchCityWeaponBan()))) arsenal.render(renderer);
     }
   } finally { gpuTimerEnd(q); }
@@ -4703,6 +4807,7 @@ setTimeout(() => presence.start(localStorage.getItem('rod.name') || ''), 1200);
 window.__ROD__ = {
   camera, scene, renderer, arsenal, audio, music, player, damageFeedback, meleeAttack,
   crates, gameOver, broom, explore, touch, net,
+  toast: showToast,
   profile, vehicles, shops, race, startRaceTrack, switchVehicle, applyMyOutfit,
   balls, fly, remoteAvatars, spit, shieldOn, get flyerTemplate(){return tmplOf('soldat');},
   ap, pilot, autopilotOn, autopilotOff, friendList, ceilingAt,
