@@ -1110,12 +1110,15 @@ const me = { f: null, char: '', head: null, cam: null, tp: 0, anim: '', camD: 0,
 // Die Spiellogik (Zielen, Fliegen, Kollision) rechnet weiter mit der Ich-Position, darum stimmt das Fadenkreuz.
 const CAM3 = { dist: 4.4, up: 0.95, min: 1.3, pad: 0.45,
   offMax: 2.5 };          // so weit darf die Figur bei einem Manöver aus der Bildmitte wandern (Meter)
-let camThird = localStorage.getItem('rod.camThird') === '1';
+// Start immer in der Ich-Ansicht, auf dem Besen wie zu Fuss (Sven, 06.12.2026). Die Taste O schaltet um,
+// gemerkt wird das nicht mehr: vorher stand die 3. Person aus dem letzten Spiel im Browser und kam beim
+// naechsten Start wieder.
+let camThird = false;
 // Zu Fuss in der 3. Person: eigene Figur (walker.js, US-Soldat), eigener Schalter. Auf dem Besen
 // bleibt alles wie es war - die Besenfigur hat den Besen fest an der Huefte und kann nicht laufen.
 // Naeher dran als auf dem Besen: 4,4 m hinter einem Fussgaenger zeigt mehr Strasse als Figur.
 const CAM3F = { dist: 2.8, up: 0.45 };
-let camThirdFoot = localStorage.getItem('rod.camThirdFoot') === '1';
+let camThirdFoot = false;
 const fuss = {
   tmpl: null, f: null, laden: null, tp: 0, camD: 0, waffe: null, waffeId: '', haltung: '',
   st: { moving: false, sprint: false, stance: 'stand', speed: 0, vor: 0, quer: 0 },
@@ -1301,13 +1304,11 @@ if (localStorage.getItem('rod.hudOff') === '1') document.body.classList.add('hud
 function setCamView(third){
   camThird = !!third;
   me.camD = 0;
-  localStorage.setItem('rod.camThird', camThird ? '1' : '0');
 }
 /** Taste O / F5: zwischen Ich-Ansicht und Schulterkamera umschalten (nur auf dem Besen; Fahrzeuge sind immer 3rd). */
 function toggleCamView(){
   if (!broom.active && !vehicles.active) {        // zu Fuss: eigene Ansicht mit eigener Figur (walker.js)
     camThirdFoot = !camThirdFoot;
-    localStorage.setItem('rod.camThirdFoot', camThirdFoot ? '1' : '0');
     fuss.camD = 0;
     showToast(camThirdFoot ? 'Kamera: 3. Person \u2013 mit O zur\u00fcck' : 'Kamera: Ich-Ansicht');
     return;
@@ -4673,7 +4674,7 @@ function beginExplore(){
   applyProfileSpawnToWorld();
   resetRun();
   explore.setup(currentMapId, getMapBounds(), trackData?.roads || [], null); // keine automatischen Tore/Säulen!
-  setCamView(true);                         // immer in der 3rd-Person-Ansicht starten (Taste O schaltet um)
+  setCamView(false);                        // immer in der Ich-Ansicht starten (Taste O schaltet um)
   switchVehicle('broom');                   // immer auf dem Besen starten (Taste B oder 0 steigt ab)
   document.body.classList.add('explore', 'cockpit-on');
   if ($('broomHelp')) $('broomHelp').textContent = BROOM_HELP_EXPLORE;
