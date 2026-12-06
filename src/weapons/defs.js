@@ -109,8 +109,14 @@ export const WEAPON_DEFS = {
      * downrange of a shoulder 200 mm off the eye, and a 572 mm arm has nothing
      * left. The butt pad ends up 60 mm in FRONT of the eye but 140 mm off axis,
      * so it is outside the frustum rather than clipped by the near plane. */
-    hipPos: [0.118, -0.185, -0.3],
-    hipRot: [-0.05, 0.081, -0.135],
+    /* Flying Much, 05.12.2026: Haltung nach Svens Vorlage (pruef/vorlage_gewehr.png).
+     * Dort steht das Gewehr fast mittig, das Korn knapp rechts neben dem Kreuz, und die
+     * Waffe läuft steil nach unten rechts auf die Kamera zu; beide Unterarme kommen breit
+     * von unten ins Bild. Die alte Lage (unten) legte die Waffe flach und klein rechts unten
+     * ab. Eingestellt mit pruef/griffbild.html?vorlage=gewehr, Bild für Bild verglichen.
+     * Vorher: hipPos [0.118, -0.185, -0.3], hipRot [-0.05, 0.081, -0.135]. */
+    hipPos: [0.075, -0.175, -0.215],
+    hipRot: [0.17, 0.07, -0.1],
     adsCant: [0, 0, 0.004],
     /* Eye to the rear lens.
      *
@@ -258,8 +264,16 @@ export const WEAPON_DEFS = {
      * the hip pose is FURTHER from the eye than a carbine's and the ADS eye
      * relief is most of an arm's length. 0.34 m keeps both elbows visibly bent;
      * past ~0.40 m the two-bone solve hits full extension and they lock. */
-    hipPos: [0.115, -0.15, -0.34],
-    hipRot: [-0.05, 0.066, -0.115],
+    /* Flying Much, 06.12.2026: nach Svens Vorlage (pruef/vorlage_pistole.png), deckungsgleich
+     * mit dem Fadenkreuz verglichen (die Vorlage ist ein Ausschnitt aus 1920 x 1080, Kreuz bei
+     * 420/209; pruef/griffbild.html mit ausschnitt=...): Pistole aufrecht rechts unter dem Kreuz,
+     * Schlitten von hinten, Kimme 38 cm vor dem Auge, Mündung leicht zum Ziel gedreht. Dazu die
+     * gedrehte Hand (PISTOL_GRIP_R in arsenal.js) und der Ellbogen (POL_R_EINHAND, viewmodel.js).
+     * Vorher: hipPos [0.115, -0.15, -0.34], hipRot [-0.05, 0.066, -0.115];
+     * am 05.12. kurz [0.06, -0.088, -0.25] / [0.2, -0.1, 0.08] (Vorlage ohne Fadenkreuz-Abgleich,
+     * dadurch viel zu nah). */
+    hipPos: [0.05, -0.065, -0.38],
+    hipRot: [0.03, 0.065, 0.1],
     adsCant: [0, 0, 0.003],
     eyeRelief: 0.34,
     sprintPos: [0.09, -0.25, -0.28],

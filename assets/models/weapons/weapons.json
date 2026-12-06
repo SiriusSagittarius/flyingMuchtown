@@ -201,36 +201,6 @@
       "_mag": "Magazin-Schnitt (04.12.2026): [z vorn, z hinten, y gegen die Laufachse]. Alles in diesem Kasten wird beim Laden als eigenes Teil herausgeschnitten, damit die Nachlade-Animation es herausziehen kann. Abgelesen an pruef/magazin.html; Schnittkante steckt im Magazinschacht. Umgerechnet 05.12.2026 auf die neue Groesse (Gewehre bis 25 cm hoch statt 17,5): Faktor 0.713 um die Griff-Hinterkante (z = 0.0642), gemessen war bei voller Ziellaenge 0.86 m; vorher [-0.197, -0.095, -0.03]."
     },
     {
-      "id": "neon_graffiti_rifle",
-      "label": "Neon Graffiti Assault Rifle",
-      "file": "Meshy_AI_Neon_Graffiti_Assault_Rifle_20260516_texture.glb",
-      "category": "ballistic",
-      "class": "assault_rifle",
-      "hands": 2,
-      "tier": 3,
-      "slot": "primary",
-      "role": "Sturmgewehr",
-      "sound": "an94",
-      "stats": {
-        "damage": 21,
-        "rpm": 510,
-        "magSize": 30,
-        "reserve": 180,
-        "projectileSpeed": 125,
-        "spread": 0.03
-      },
-      "fireMode": "auto",
-      "autoFit": true,
-      "scope": {
-        "zoomFov": 36
-      },
-      "ammo": "5,56 × 45 mm",
-      "fit": {
-        "griffHinten": 0.96
-      },
-      "_griff": "fit.griffHinten = Hinterkante des Pistolengriffs als Anteil der Laenge von der Muendung (Blender-Messung 05.12.2026, blender/messe_griffe.py, Bericht in blender/griff-messung.json). Der Griff haengt bis ans Heck (0.80-0.96, bis 114 mm unter der Laufachse). Die Suche verwarf ihn als Kolben, fand gar keinen Griff und liess die Waffe unausgerichtet stehen."
-    },
-    {
       "id": "ar_generic",
       "label": "AR",
       "file": "Meshy_AI_ar_20260131_texture.glb",
@@ -299,7 +269,7 @@
       "file": "Meshy_AI_Plasma_Blaster_20251114_texture.glb",
       "category": "energy",
       "class": "blaster",
-      "hands": 2,
+      "hands": 1,
       "tier": 2,
       "slot": "primary",
       "role": "Blaster",
@@ -314,6 +284,8 @@
       },
       "fireMode": "auto",
       "autoFit": true,
+      "len": 0.3,
+      "_einhand": "Einhaendig gehalten (Sven, 06.12.2026) - auf Pistolengroesse (30 cm) wie der Retro Plasma Blaster, nicht Blasterlaenge (52 cm). Davor: hands 2, ohne len.",
       "projectile": {
         "type": "plasma",
         "color": "#ff6a2a",
@@ -326,40 +298,6 @@
         "griffHinten": 0.91
       },
       "_griff": "fit.griffHinten = Hinterkante des Pistolengriffs als Anteil der Laenge von der Muendung (Blender-Messung 05.12.2026, blender/messe_griffe.py, Bericht in blender/griff-messung.json). Die Unterkante liegt ueber die ganze Waffe tief, der Abschnitt reichte bis hinter die Kolbengrenze - kein Griff gefunden, Waffe blieb unausgerichtet. Griff bei 0.74-0.90 (90 mm), dahinter springt die Unterkante um 70 mm hoch."
-    },
-    {
-      "id": "futuristic_energy_rifle",
-      "label": "Futuristic Energy Rifle",
-      "file": "Meshy_AI_Futuristic_Energy_Rifle_20251119_texture.glb",
-      "category": "energy",
-      "class": "rifle",
-      "hands": 2,
-      "tier": 3,
-      "slot": "primary",
-      "role": "Energiegewehr",
-      "sound": "laser",
-      "stats": {
-        "damage": 28,
-        "rpm": 270,
-        "magSize": 15,
-        "reserve": 90,
-        "projectileSpeed": 150,
-        "spread": 0.01
-      },
-      "fireMode": "auto",
-      "autoFit": true,
-      "scope": {
-        "zoomFov": 30
-      },
-      "projectile": {
-        "type": "laser",
-        "color": "#39ff7a"
-      },
-      "ammo": "Laserzelle",
-      "fit": {
-        "griffHinten": 0.81
-      },
-      "_griff": "fit.griffHinten = Hinterkante des Pistolengriffs als Anteil der Laenge von der Muendung (Blender-Messung 05.12.2026, blender/messe_griffe.py, Bericht in blender/griff-messung.json). Die Suche hielt das Magazin (0.36-0.53, 99 mm tief) fuer den Griff; der echte Griff sitzt bei 0.69-0.80 und ist nur 78 mm tief. Die Hand sass rund 90 mm zu weit vorn."
     },
     {
       "id": "cyberpunk_neon_blaster",
@@ -393,47 +331,12 @@
       "ammo": "Neon-Pulszelle"
     },
     {
-      "id": "ironwrought_steam_blaster",
-      "label": "Ironwrought Steam Blaster",
-      "file": "Meshy_AI_Ironwrought_Steam_Blaster_20260511_texture.glb",
-      "category": "energy",
-      "class": "blaster",
-      "hands": 2,
-      "tier": 3,
-      "slot": "primary",
-      "role": "Blaster",
-      "sound": "plasma",
-      "stats": {
-        "damage": 30,
-        "rpm": 150,
-        "magSize": 20,
-        "reserve": 120,
-        "projectileSpeed": 100,
-        "spread": 0.04
-      },
-      "fireMode": "semi",
-      "autoFit": true,
-      "projectile": {
-        "type": "plasma",
-        "color": "#ffa63a",
-        "speed": 55,
-        "size": 1.25
-      },
-      "ammo": "Dampfdruck-Kartusche",
-      "visier": false,
-      "_visier": "Kein Visier-Aufsatz (04.12.2026): Kessel und Rohre bis 145 mm ueber dem Lauf - ein Visier versinkt darin. Gemessen mit pruef/visierhoehe.html, Sichtlinie 70 mm ueber dem Lauf.",
-      "fit": {
-        "griffHinten": 0.82
-      },
-      "_griff": "fit.griffHinten = Hinterkante des Pistolengriffs als Anteil der Laenge von der Muendung (Blender-Messung 05.12.2026, blender/messe_griffe.py, Bericht in blender/griff-messung.json). Die Griffbeule (0.70-0.81) reicht nur 57 mm unter die Laufachse und blieb unter der 60-mm-Schwelle; der tiefe Kessel vorn (0.22-0.31) liegt im vorderen Drittel und zaehlt nicht. Kein Griff gefunden, Waffe blieb unausgerichtet."
-    },
-    {
       "id": "stellar_vortex_blaster",
       "label": "Stellar Vortex Blaster",
       "file": "Meshy_AI_Stellar_Vortex_Blaster_20260528_texture.glb",
       "category": "energy",
       "class": "blaster",
-      "hands": 2,
+      "hands": 1,
       "tier": 4,
       "slot": "primary",
       "role": "Blaster",
@@ -448,6 +351,8 @@
       },
       "fireMode": "semi",
       "autoFit": true,
+      "len": 0.3,
+      "_einhand": "Einhaendig gehalten (Sven, 06.12.2026) - auf Pistolengroesse (30 cm) wie der Retro Plasma Blaster, nicht Blasterlaenge (52 cm). Davor: hands 2, ohne len.",
       "projectile": {
         "type": "raygun",
         "color": "#ffb347",
@@ -484,6 +389,8 @@
       },
       "fireMode": "semi",
       "autoFit": true,
+      "versteckt": true,
+      "_versteckt": "Aus der Auswahl genommen (Sven, 06.12.2026). Zum Einschalten \"versteckt\" loeschen.",
       "fit": {
         "_hinweis": "Laengste Kante der Box sind die Bogenarme, nicht der Schaft: erst per rotY nach vorn drehen, dann wie alle anderen um 180 Grad (Sven, 02.12.2026).",
         "rotY": 1.5707963267948966,
@@ -492,42 +399,12 @@
       "ammo": "Armbrustbolzen"
     },
     {
-      "id": "no_mercy_rifle",
-      "label": "No Mercy Graffiti Assault Rifle",
-      "file": "Meshy_AI_No_Mercy_Graffiti_Assault_Rifle_20260530_texture.glb",
-      "category": "ballistic",
-      "class": "assault_rifle",
-      "hands": 2,
-      "tier": 3,
-      "slot": "primary",
-      "role": "Sturmgewehr",
-      "sound": "tar21",
-      "stats": {
-        "damage": 20,
-        "rpm": 600,
-        "magSize": 30,
-        "reserve": 180,
-        "projectileSpeed": 125,
-        "spread": 0.028
-      },
-      "fireMode": "auto",
-      "autoFit": true,
-      "card": "no_mercy_rifle.png",
-      "ammo": "5,56 × 45 mm",
-      "fit": {
-        "griffHinten": 0.8
-      },
-      "_griff": "fit.griffHinten = Hinterkante des Pistolengriffs als Anteil der Laenge von der Muendung. Bullpup: Magazin hinter dem Griff, die Messung fand den Griff nicht (Hand sass am Kolbenende). 04.12.2026 von Hand 0.686 gesetzt - das war die Vorderkante des Griffs. Blender-Messung 05.12.2026 (blender/messe_griffe.py): Griff 0.69-0.80, bis 114 mm unter der Laufachse, Hinterkante 0.80.",
-      "visier": false,
-      "_visier": "Kein Visier-Aufsatz (04.12.2026): Hat ein angegossenes Rotpunktvisier; ein zweites versinkt im Gehaeuse (bis 130 mm ueber dem Lauf). Gemessen mit pruef/visierhoehe.html, Sichtlinie 70 mm ueber dem Lauf."
-    },
-    {
       "id": "neon_aurora_ar",
       "label": "Neon Aurora AR",
       "file": "Meshy_AI_Neon_Aurora_Ar_20261130_texture.glb",
       "category": "ballistic",
       "class": "assault_rifle",
-      "hands": 2,
+      "hands": 1,
       "tier": 3,
       "slot": "primary",
       "role": "Sturmgewehr",
@@ -542,19 +419,21 @@
       },
       "fireMode": "auto",
       "autoFit": true,
+      "len": 0.3,
+      "_einhand": "Einhaendig gehalten (Sven, 06.12.2026) - auf Pistolengroesse (30 cm) wie der Retro Plasma Blaster. Davor: hands 2, ohne len; die Hoehengrenze fuer Gewehre (25 cm) machte sie 48 cm lang. Magazin-Schnitt mit umgerechnet, siehe _mag.",
       "scope": {
         "zoomFov": 32
       },
       "ammo": "5,56 × 45 mm",
       "fit": {
         "mag": [
-          -0.156,
-          -0.053,
-          -0.017
+          -0.111,
+          -0.047,
+          -0.0106
         ],
         "griffHinten": 0.85
       },
-      "_mag": "Magazin-Schnitt (04.12.2026): [z vorn, z hinten, y gegen die Laufachse]. Alles in diesem Kasten wird beim Laden als eigenes Teil herausgeschnitten, damit die Nachlade-Animation es herausziehen kann. Abgelesen an pruef/magazin.html; Schnittkante steckt im Magazinschacht. Umgerechnet 05.12.2026 auf die neue Groesse (Gewehre bis 25 cm hoch statt 17,5): Faktor 0.558 um die Griff-Hinterkante (z = 0.0642), gemessen war bei voller Ziellaenge 0.86 m; vorher [-0.33, -0.145, -0.03].",
+      "_mag": "Magazin-Schnitt (04.12.2026): [z vorn, z hinten, y gegen die Laufachse]. Alles in diesem Kasten wird beim Laden als eigenes Teil herausgeschnitten, damit die Nachlade-Animation es herausziehen kann. Abgelesen an pruef/magazin.html; Schnittkante steckt im Magazinschacht. Umgerechnet 05.12.2026 auf die neue Groesse (Gewehre bis 25 cm hoch statt 17,5): Faktor 0.558 um die Griff-Hinterkante (z = 0.0642), gemessen war bei voller Ziellaenge 0.86 m; vorher [-0.33, -0.145, -0.03]. Einhaendig 06.12.2026: auf 30 statt 48 cm Laenge (Faktor 0.625) und an die Pistolen-Referenz umgerechnet (Griff-Hinterkante z = 0.0261 statt 0.0642, y mitskaliert); vorher [-0.156, -0.053, -0.017]. Im Spiel und in pruef/magazin.html noch nicht nachgesehen.",
       "_griff": "fit.griffHinten = Hinterkante des Pistolengriffs als Anteil der Laenge von der Muendung (Blender-Messung 05.12.2026, blender/messe_griffe.py, Bericht in blender/griff-messung.json). Die Suche hielt das Magazin (bis 0.58, 104 mm tief) fuer den Griff; der echte Griff sitzt bei 0.72-0.84 und reicht nur 46 mm unter die Laufachse. Die Hand sass rund 90 mm zu weit vorn."
     },
     {
@@ -597,7 +476,7 @@
       "file": "Meshy_AI_mark2_raygun_20260908_image-to-3d-texture.glb",
       "category": "energy",
       "class": "blaster",
-      "hands": 2,
+      "hands": 1,
       "tier": 4,
       "slot": "primary",
       "role": "Blaster",
@@ -612,6 +491,8 @@
       },
       "fireMode": "auto",
       "autoFit": true,
+      "len": 0.3,
+      "_einhand": "Einhaendig gehalten (Sven, 06.12.2026) - auf Pistolengroesse (30 cm) wie der Retro Plasma Blaster, nicht Blasterlaenge (52 cm). Davor: hands 2, ohne len.",
       "card": "mark2_raygun.png",
       "_offen": "Name noch offen - Vorschlag \"Zapp-O-Mat 50\", damit sie nicht nach dem Vorbild klingt.",
       "projectile": {
@@ -655,36 +536,6 @@
       "ammo": "Plasmakapsel"
     },
     {
-      "id": "crimson_coil_blaster",
-      "label": "Crimson Coil Plasma Blaster",
-      "file": "Meshy_AI_Crimson_Coil_Plasma_Blaster_20261201_texture.glb",
-      "category": "energy",
-      "class": "blaster",
-      "hands": 2,
-      "tier": 3,
-      "slot": "primary",
-      "role": "Blaster",
-      "sound": "puls",
-      "stats": {
-        "damage": 32,
-        "rpm": 180,
-        "magSize": 20,
-        "reserve": 120,
-        "projectileSpeed": 140,
-        "spread": 0.015
-      },
-      "fireMode": "auto",
-      "autoFit": true,
-      "projectile": {
-        "type": "puls",
-        "color": "#ff3b2f",
-        "speed": 130
-      },
-      "ammo": "Spulenladung",
-      "visier": false,
-      "_visier": "Kein Visier-Aufsatz (04.12.2026): Aufbauten ueber dem Lauf (bis 103 mm) verdecken das Sichtfenster. Gemessen mit pruef/visierhoehe.html, Sichtlinie 70 mm ueber dem Lauf."
-    },
-    {
       "id": "crimson_pulse_rifle",
       "label": "Raygun",
       "file": "Meshy_AI_Crimson_Pulse_Rifle_20261202_texture.glb",
@@ -723,7 +574,7 @@
       "file": "Meshy_AI_Violet_Requiem_20260901_texture.glb",
       "category": "energy",
       "class": "blaster",
-      "hands": 2,
+      "hands": 1,
       "tier": 4,
       "slot": "primary",
       "role": "Blaster",
@@ -738,6 +589,8 @@
       },
       "fireMode": "auto",
       "autoFit": true,
+      "len": 0.3,
+      "_einhand": "Einhaendig gehalten (Sven, 06.12.2026) - auf Pistolengroesse (30 cm) wie der Retro Plasma Blaster, nicht Blasterlaenge (52 cm). Davor: hands 2, ohne len.",
       "_offen": "Klasse geraten - Modell ansehen. Vermutlich das Bild mit der Graffiti-Pistole.",
       "projectile": {
         "type": "plasma",
@@ -759,7 +612,7 @@
       "file": "Meshy_AI_Neon_Requiem_20261202_texture.glb",
       "category": "energy",
       "class": "blaster",
-      "hands": 2,
+      "hands": 1,
       "tier": 3,
       "slot": "primary",
       "role": "Blaster",
@@ -774,6 +627,8 @@
       },
       "fireMode": "auto",
       "autoFit": true,
+      "len": 0.3,
+      "_einhand": "Einhaendig gehalten (Sven, 06.12.2026) - auf Pistolengroesse (30 cm) wie der Retro Plasma Blaster, nicht Blasterlaenge (52 cm). Davor: hands 2, ohne len.",
       "_offen": "Klasse und Werte geraten - noch nicht im Spiel angesehen.",
       "projectile": {
         "type": "puls",
@@ -814,6 +669,195 @@
       "ammo": "5,56 × 45 mm",
       "versteckt": true,
       "_versteckt": "Aus der Auswahl genommen (04.12.2026): nur ein Ausschnitt ohne Griff und Schaft, ohne Textur (Meshy \"Close Up\", Stufe generate). Zum Einschalten \"versteckt\" loeschen."
+    },
+    {
+      "id": "battle_worn_m16",
+      "label": "Battle Worn M16",
+      "file": "Meshy_AI_Battle_Worn_M16_20260703_texture.glb",
+      "category": "ballistic",
+      "class": "assault_rifle",
+      "hands": 2,
+      "tier": 2,
+      "slot": "primary",
+      "role": "Sturmgewehr",
+      "sound": "m27",
+      "stats": {
+        "damage": 19,
+        "rpm": 600,
+        "magSize": 30,
+        "reserve": 180,
+        "projectileSpeed": 125,
+        "spread": 0.028
+      },
+      "fireMode": "auto",
+      "autoFit": true,
+      "ammo": "5,56 × 45 mm",
+      "magTeil": "Magazin",
+      "_magTeil": "Bringt sein Magazin als eigenes Teil mit (05.12.2026): Meshy hatte es neben die Waffe gelegt; in Blender in den Schacht gesetzt und als Knoten \"Magazin\" exportiert. Beim Nachladen kommt es ganz heraus, ohne Schnittkasten (\"fit\": { \"mag\" }). Es ist ein Doppelmagazin (zwei aneinander), deshalb breiter als das Gehaeuse.",
+      "_hinweis": "Wird 71 cm lang statt 86: das Magazin ragt unten heraus, und die Hoehengrenze fuer Gewehre (25 cm) greift vor der Laenge. Laenger nur mit \"fit\": { \"maxHoch\" }.",
+      "fit": {
+        "griffHinten": 0.81
+      },
+      "_fit": "Griff von Hand gesetzt (05.12.2026): Die Griffsuche findet ihn nicht. Hinter dem Pistolengriff steigt die Unterkante nur bis 63 mm unter die Laufachse (Schwelle 60 mm), Griff und Schaft werden ein Abschnitt bis ans Heck und fallen als Schaft weg; ohne Ausrichtung saesse die Waffe rund 8 cm zu tief in der Hand. Griff-Hinterkante 57,5 cm hinter der Muendung bei 71,2 cm Laenge. Aus dem Unterkanten-Profil in Blender nachgerechnet (scratchpad griff.py, gleiche Rechnung wie messeSitze), im Spiel noch nicht angesehen.",
+      "_offen": "Werte geraten (05.12.2026), im Spiel noch nicht abgenommen."
+    },
+    {
+      "id": "nebula_pulse_blaster",
+      "label": "Nebula Pulse Blaster",
+      "file": "Meshy_AI_Nebula_Pulse_Blaster_20261202_texture.glb",
+      "category": "energy",
+      "class": "blaster",
+      "hands": 1,
+      "tier": 3,
+      "slot": "secondary",
+      "role": "Blaster",
+      "sound": "plasma2",
+      "stats": {
+        "damage": 26,
+        "rpm": 300,
+        "magSize": 18,
+        "reserve": 108,
+        "projectileSpeed": 140,
+        "spread": 0.02
+      },
+      "fireMode": "semi",
+      "autoFit": true,
+      "len": 0.3,
+      "_hinweis": "Pistolenform mit Griff hinten: einhaendig auf 30 cm wie der Retro Plasma Blaster.",
+      "projectile": {
+        "type": "puls",
+        "color": "#8a6bff",
+        "speed": 150,
+        "size": 0.9
+      },
+      "ammo": "Nebula-Zelle",
+      "magTeil": "Magazin",
+      "_magTeil": "Bringt sein Magazin als eigenes Teil mit (05.12.2026): Meshy hatte es neben die Waffe gelegt; in Blender in den Schacht gesetzt und als Knoten \"Magazin\" exportiert. Beim Nachladen kommt es ganz heraus, ohne Schnittkasten (\"fit\": { \"mag\" }). Es steckt im Griff, der breite Boden ragt unten heraus.",
+      "_offen": "Werte geraten (05.12.2026), im Spiel noch nicht abgenommen."
+    },
+    {
+      "id": "modular_kolt",
+      "label": "Modular Kolt",
+      "file": "Meshy_AI_modular_Kolt_20251010_texture.glb",
+      "category": "ballistic",
+      "class": "pistol",
+      "hands": 1,
+      "tier": 2,
+      "slot": "secondary",
+      "role": "Pistole",
+      "sound": "pistol",
+      "stats": {
+        "damage": 15,
+        "rpm": 300,
+        "magSize": 15,
+        "reserve": 90,
+        "projectileSpeed": 95,
+        "spread": 0.018
+      },
+      "fireMode": "semi",
+      "autoFit": true,
+      "ammo": "9 × 19 mm",
+      "magTeil": "Magazin",
+      "_magTeil": "Meshy hat die Pistole zerlegt geliefert: Schlitten, Griffstueck und Magazin nebeneinander. In Blender zusammengesetzt (05.12.2026): Schlitten 0,16 Modell-Einheiten tiefer auf das Griffstueck, Magazin um 72 Grad gedreht in den Griff, der Boden ragt ein Stueck heraus. Das Magazin ist der Knoten \"Magazin\" und kommt beim Nachladen ganz heraus.",
+      "_offen": "Werte geraten (05.12.2026), im Spiel noch nicht abgenommen."
+    },
+    {
+      "id": "double_barrel",
+      "label": "Double Barrel 12 Gauge",
+      "file": "Meshy_AI_Double_Barrel_12_gauge_20251130_texture.glb",
+      "category": "ballistic",
+      "class": "shotgun",
+      "hands": 2,
+      "tier": 1,
+      "slot": "primary",
+      "role": "Schrotflinte",
+      "sound": "schrot",
+      "stats": {
+        "damage": 55,
+        "rpm": 150,
+        "magSize": 2,
+        "reserve": 24,
+        "projectileSpeed": 90,
+        "spread": 0.12
+      },
+      "fireMode": "semi",
+      "autoFit": true,
+      "len": 0.5,
+      "_hinweis": "Abgesaegte Doppelflinte mit Pistolengriff, ohne Schaft: 50 cm statt der 78 cm einer Flinte.",
+      "fit": {
+        "griffHinten": 1.0
+      },
+      "_fit": "Griff von Hand gesetzt (05.12.2026): Pistolengriff ohne Schaft, er reicht bis ans Heck. Einen Abschnitt am Heck haelt die Griffsuche bei Zweihaendern fuer den Schaft und verwirft ihn; ohne den Wert wuerde die Waffe gar nicht an der Hand ausgerichtet. Aus dem Unterkanten-Profil in Blender nachgerechnet (scratchpad griff.py, gleiche Rechnung wie messeSitze), im Spiel noch nicht angesehen.",
+      "projectile": {
+        "type": "kugel",
+        "pellets": 8,
+        "spread": 0.06
+      },
+      "ammo": "12/70 Schrot",
+      "_offen": "Werte geraten (05.12.2026), im Spiel noch nicht abgenommen."
+    },
+    {
+      "id": "multibarrel_shotgun",
+      "label": "MultiBarrel Shotgun",
+      "file": "Meshy_AI_MultiBarrel_Shotgun_20261104_texture.glb",
+      "category": "ballistic",
+      "class": "shotgun",
+      "hands": 2,
+      "tier": 2,
+      "slot": "primary",
+      "role": "Schrotflinte",
+      "sound": "schrot",
+      "stats": {
+        "damage": 45,
+        "rpm": 180,
+        "magSize": 4,
+        "reserve": 32,
+        "projectileSpeed": 90,
+        "spread": 0.1
+      },
+      "fireMode": "semi",
+      "autoFit": true,
+      "projectile": {
+        "type": "kugel",
+        "pellets": 7,
+        "spread": 0.055
+      },
+      "ammo": "12/70 Schrot",
+      "fit": {
+        "griffHinten": 0.76
+      },
+      "_fit": "Griff von Hand gesetzt (05.12.2026): Die Griffsuche naehme den Abzugsbuegel (49-51 cm hinter der Muendung) als Griff, weil der Halbpistolengriff (51,5-58 cm) unten in den Kolben uebergeht und mit ihm als Schaft wegfaellt; die Hand saesse dann 8 cm zu weit vorn. 0.76 = 59 cm, Hinterkante des Halbpistolengriffs. Aus dem Unterkanten-Profil in Blender nachgerechnet (scratchpad griff.py, gleiche Rechnung wie messeSitze), im Spiel noch nicht angesehen.",
+      "_offen": "Werte geraten (05.12.2026), im Spiel noch nicht abgenommen."
+    },
+    {
+      "id": "toy_blaster",
+      "label": "Toy Blaster",
+      "file": "Meshy_AI_Toy_Blaster_1_20251211_texture.glb",
+      "category": "energy",
+      "class": "blaster",
+      "hands": 2,
+      "tier": 1,
+      "slot": "primary",
+      "role": "Blaster",
+      "sound": "plasma",
+      "stats": {
+        "damage": 16,
+        "rpm": 420,
+        "magSize": 24,
+        "reserve": 144,
+        "projectileSpeed": 90,
+        "spread": 0.03
+      },
+      "fireMode": "auto",
+      "autoFit": true,
+      "projectile": {
+        "type": "plasma",
+        "color": "#ff7a1a",
+        "speed": 70,
+        "size": 0.6
+      },
+      "ammo": "Schaumkugel",
+      "_offen": "Werte geraten (05.12.2026), im Spiel noch nicht abgenommen."
     }
   ],
   "turrets": [
@@ -940,7 +984,8 @@
       "file": "Meshy_AI_Titan_Grip_20261114_texture.glb",
       "type": "grip",
       "slot": "unterlauf",
-      "_offen": "Ausrichtung und Sitzpunkt noch nicht eingemessen."
+      "fit": { "lang": "y", "rotY": -1.5708 },
+      "_fit": "Ausrichtung (05.12.2026, nach Svens Bild aus der Waffenkammer): Im Modell ist oben schon richtig - Schienenklemme oben, der Griff haengt nach -y. Die Klemme laeuft aber entlang x, und die duenne Seite (Huelle 1.883 x 1.899 x 0.491) ist z. Also nur um die Hochachse drehen: rotY -90 Grad legt x laengs zum Lauf und z zur Seite. Die Fingerrillen sitzen bei -x und zeigen damit zur Muendung, unten neigt sich der Griff zum Schuetzen wie ein Pistolengriff. \"lang\": \"y\" statt Raten, weil x und y nur 0,8 % auseinanderliegen. Der Versuch davor (\"lang\": \"x\") kippte ihn um die Laengsachse: Klemme senkrecht, Griff seitlich weg. In Blender angesehen und nachgerechnet, im Spiel noch nicht."
     },
     {
       "id": "taschenlampe",
@@ -978,6 +1023,7 @@
       "id": "post_silencer",
       "label": "Post Silencer",
       "file": "Meshy_AI_Post_Silencer_20251205_texture.glb",
+      "type": "muzzle",
       "slot": "muzzle",
       "_hinweis": "Keine eigenstaendige Waffe - gehoert an den Lauf einer ballistischen Waffe.",
       "pathVon": "basePath"

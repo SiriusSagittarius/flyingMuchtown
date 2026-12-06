@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
-import { Arm, HAND_POSES } from './hands.js?v=3';
+import { Arm, HAND_POSES } from './hands.js?v=15';
 
 /**
  * Hände und Arme aus einem echten Modell, als Ersatz für die gebauten aus hands.js.
@@ -249,7 +249,14 @@ export class ArmModell {
     // keinen Unterarm, keine Hand und keinen einzigen Fingerknochen mehr. Dann
     // bleibt die Hand flach und gespreizt stehen, wie sie im Modell steht, und
     // weder eine Haltung noch der Abzug greift noch.
-    const hol = (n) => this.root.getObjectByName(vor + n);
+    // three.js streicht beim Laden ':' aus jedem Knotennamen (PropertyBinding.
+    // sanitizeNodeName in three.core.js): aus "mixamorig:RightArm" in arm_r.glb wird
+    // "mixamorigRightArm" im Baum. Darum beide Formen abfragen - walker.js, outfit.js
+    // und main.js machen das genauso. Ohne den zweiten Versuch findet hier KEIN
+    // Knochen, und der ganze Arm weicht still auf die gebauten Haende aus.
+    const ohneDoppel = vor.replace(':', '');
+    const hol = (n) => this.root.getObjectByName(vor + n)
+      || this.root.getObjectByName(ohneDoppel + n);
     const arm = hol('Arm');
     const fore = hol('ForeArm');
     const hand = hol('Hand');

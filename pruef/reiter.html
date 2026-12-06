@@ -20,8 +20,8 @@
 <script type="module">
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { loadFlyerTemplate, createFlyer, CHARACTERS } from './src/flyer.js?v=10';
-import { ladeReiter } from './src/reiter-us.js?v=1';
+import { loadFlyerTemplate, createFlyer, CHARACTERS } from './src/flyer.js?v=11';
+import { ladeReiter } from './src/reiter-us.js?v=2';
 
 const logEl = document.getElementById('log');
 const log = (t) => { logEl.textContent += '\n' + t; };
@@ -72,8 +72,10 @@ function abstandZumStiel(model, punkt) {
   return _w.addScaledVector(_d, -_w.dot(_d)).length();
 }
 function handPos(model, vor, seite, out) {
-  const n = (vor ? 'us:' : '') + 'mixamorig:' + seite + 'Hand';
-  const o = model.getObjectByName(n);
+  // three.js streicht ':' aus Knotennamen, darum beide Formen (siehe reiter-us.js).
+  const p = vor ? 'us:' : '';
+  const o = model.getObjectByName(p + 'mixamorig' + seite + 'Hand')
+    || model.getObjectByName(p + 'mixamorig:' + seite + 'Hand');
   if (!o) return null;
   o.updateWorldMatrix(true, false);
   return o.getWorldPosition(out);

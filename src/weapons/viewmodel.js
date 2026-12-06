@@ -1,7 +1,7 @@
 import * as THREE from 'three';
-import { Arm, HAND_POSES } from './hands.js?v=3';
-import { ArmModell } from './hands-modell.js?v=4';
-import { buildClips, makeSampleResult, magGriff } from './clips.js?v=5';
+import { Arm, HAND_POSES } from './hands.js?v=15';
+import { ArmModell } from './hands-modell.js?v=16';
+import { buildClips, makeSampleResult, magGriff } from './clips.js?v=6';
 import { triCount, mergeAll } from './geometry.js';
 import {
   Spring,
@@ -35,6 +35,30 @@ function armeAusModell() {
   }
 }
 const ARME_AUS_MODELL = armeAusModell();
+
+/**
+ * Ellbogen-Pole im Raum der Kamera (siehe _solveHands). Ermittelt aus den bisherigen Polen
+ * im Waffenraum, rechts (0.46, -0.86, 0.22) und links (-0.7, -0.7, 0.15), gedreht mit der
+ * Gewehr-Hueftlage hipRot [0.17, 0.07, -0.1]: so stehen die Ellbogen an jedem Gewehr genau
+ * wie zuvor, folgen aber nicht mehr jeder Drehung der Waffe.
+ */
+const POL_R = new THREE.Vector3(0.3864, -0.9215, 0.0381).normalize();
+const POL_L = new THREE.Vector3(-0.7531, -0.6512, 0.0942).normalize();
+// Flying Much, 06.12.2026: Einhandwaffen (Pistole, Revolver, kleiner Blaster). In Svens Vorlage
+// (pruef/vorlage_pistole.png) kommt der Unterarm schräg von unten rechts, etwa 45 Grad. Mit POL_R
+// stand der Ellbogen fast senkrecht unter der Hand und der Arm kam gerade von unten.
+const POL_R_EINHAND = new THREE.Vector3(0.8, -0.6, 0.05).normalize();
+// Flying Much, 06.12.2026: Svens Wunsch - an Einhandwaffen nur Hand und Waffe, kein Arm.
+// Oberarm und Unterarm werden ausgeblendet, der Handschuh bleibt mit halb so langer Stulpe
+// (Arm.setArmSichtbar in hands.js). false = Arm wieder sichtbar.
+const EINHAND_OHNE_ARM = true;
+// Flying Much, 06.12.2026: Svens nächster Versuch - an Einhandwaffen auch keine Hände, nur die
+// Waffe (auch beim Nachladen nicht). Gelöst werden die Arme weiter, damit sie beim Umschalten
+// richtig stehen. false = Hände wieder sichtbar (dann ohne Arm, siehe EINHAND_OHNE_ARM).
+const EINHAND_OHNE_HAENDE = false;
+// Flying Much, 06.12.2026: an Einhandwaffen hält die Hand den Griff als Faust (HAND_POSES.faust
+// in hands.js). false = bisherige Griffhaltung mit abstehenden Fingerkuppen.
+const EINHAND_FAUST = true;
 const ArmKlasse = ARME_AUS_MODELL ? ArmModell : Arm;
 
 /**
@@ -173,6 +197,8 @@ export class Viewmodel {
       sleeve: mats.get('sleeve'),
       // Fingerlose Handschuhe: nackte Kuppen. Siehe hands.js, buildFinger.
       skin: mats.get('skin'),
+      // Nackter Unterarm zwischen Handschuh und Ärmel, wie in Svens Vorlagen.
+      haut: mats.get('haut'),
     };
     // Shoulder joints in CAMERA space: ~200 mm lateral, ~210 mm below the eye
     // and only just behind it.
@@ -184,6 +210,10 @@ export class Viewmodel {
     // fills half the screen. The support hand is therefore placed on the REAR of
     // the handguard instead, which buys the reach without moving the joint into
     // shot.
+    // 05.12.2026, zweite Runde: wieder 1.5. Mit 1.0 lag der Ärmelrand enger als die
+    // Handschuhstulpe, und die Bündchen standen als Krallen um das Handgelenk. In Svens
+    // Vorlage (pruef/vorlage_gewehr.png) sind beide Unterarme kräftig und kommen breit
+    // von unten links und unten rechts ins Bild.
     // Beide Ärmel gleich breit, damit sie nach demselben Kleidungsstück aussehen. Der
     // Faktor war 1.6 und füllte das untere Bilddrittel: in Svens Aufnahme vom 05.12.2026
     // nimmt der Unterarm rund 17 % der Bildbreite ein, in der Vorlage sind es etwa 9 %.
@@ -195,7 +225,10 @@ export class Viewmodel {
       shoulderY: -0.2,
       shoulderZ: 0.06,
       pose: 'grip',
-      sleeveScale: 1.0,
+      sleeveScale: 1.5,
+      // 06.12.2026: glattes Leder ohne Knöchelhöcker (hands.js, buildGlove opts.glatt). Von
+      // hinten an der Pistole sahen die Knöchel am rechten Rand aus wie eine zweite Hand.
+      glatterHandschuh: true,
     });
     // The shoulders stay BEHIND the eye. Blading the support shoulder forward to
     // reach the handguard was tried and measured: at z=-0.075 the 89 mm forearm
@@ -208,7 +241,7 @@ export class Viewmodel {
       shoulderY: -0.22,
       shoulderZ: 0.02,
       pose: 'clamp',
-      sleeveScale: 1.0,
+      sleeveScale: 1.5,
       pole: [-0.7, -0.7, 0.15],
     });
     this.rig.add(this.armR.root);
@@ -637,7 +670,7 @@ export class Viewmodel {
     this.magInHand = 0;
     this.magVisible = true;
     this.pfeilAb = false;
-    this.armR.setPose('grip');
+    this.armR.setPose(w.einhand && EINHAND_FAUST ? 'faust' : 'grip');
     // The FITTED clamp for this weapon, not the authored one — see _fitSupportHand.
     this.armL.setPose(w.lhandPose ?? (id === 'pistol' ? 'cup' : 'clamp'));
     return w;
@@ -1103,6 +1136,14 @@ export class Viewmodel {
     this.armR.shoulder.copy(_v);
     _v.copy(this.shoulderL).sub(this.rig.position).applyQuaternion(_q);
     this.armL.shoulder.copy(_v);
+    // Ellbogen ebenso: die Richtung, in die er ausweicht, gehoert zum Koerper, nicht zur
+    // Waffe. Flying Much, 06.12.2026: Bis hier stand der Pol im Raum der Waffe; dreht sich
+    // die Waffe stark (Pistole von hinten gesehen, Anschauen), drehte sich der Ellbogen mit -
+    // mal schaute man ins Handschuhbuendchen, mal lag der Unterarm quer vor der Kamera.
+    // POL_R/POL_L sind die bisherigen Pole, einmal mit der Gewehr-Hueftlage gedreht: an den
+    // Gewehren aendert sich dadurch nichts.
+    this.armR.pole.copy(w.einhand ? POL_R_EINHAND : POL_R).applyQuaternion(_q);
+    this.armL.pole.copy(POL_L).applyQuaternion(_q);
 
     // ---- shooting hand: welded to the grip ----
     const gR = w.gripR;
@@ -1132,6 +1173,12 @@ export class Viewmodel {
     // das Magazin und zieht den Schlitten. Geloest wird sie trotzdem in jedem Bild, sonst
     // steht der Arm beim Einblenden noch an der Stelle von vor dem Waffenwechsel.
     this.armL.root.visible = !w.einhand || (res.active && res.lhand.weight > 0.5);
+    const haendeSichtbar = !(w.einhand && EINHAND_OHNE_HAENDE);
+    this.armR.root.visible = haendeSichtbar;
+    if (!haendeSichtbar) this.armL.root.visible = false;
+    const armSichtbar = !(w.einhand && EINHAND_OHNE_ARM);
+    this.armR.setArmSichtbar?.(armSichtbar);
+    this.armL.setArmSichtbar?.(armSichtbar);
   }
 
   /**

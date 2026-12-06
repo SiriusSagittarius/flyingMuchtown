@@ -9,8 +9,8 @@
 import * as THREE from 'three';
 import { bakeMasks } from './masks.js';
 import { WeaponMaterials } from './materials.js';
-import { Viewmodel } from './viewmodel.js?v=17';
-import { WEAPON_DEFS } from './defs.js';
+import { Viewmodel } from './viewmodel.js?v=36';
+import { WEAPON_DEFS } from './defs.js?v=4';
 import { buildRifle } from './models/rifle.js?v=2';
 import { buildSmg } from './models/smg.js';
 import { buildPistol } from './models/pistol.js';
@@ -32,17 +32,26 @@ const LOOK = {
   rubber:       { color: '#272523', rough: 0.90, metal: 0.0,  wear: '#3a3836', wearRough: 0.8,  wearMetal: 0.0,  grain: [280, 0.45] },
   brass:        { color: '#b58c47', rough: 0.34, metal: 1.0,  wear: '#e6c88c', wearRough: 0.2,  wearMetal: 1.0,  grain: [300, 0.12] },
   copper:       { color: '#b3714f', rough: 0.36, metal: 1.0,  wear: '#d9a271', wearRough: 0.2,  wearMetal: 1.0,  grain: [300, 0.12] },
-  glove:        { color: '#4d4034', rough: 0.92, metal: 0.0,  wear: '#2c241c', wearRough: 0.95, wearMetal: 0.0,  grain: [420, 0.40] },
-  glove_pad:    { color: '#2b231d', rough: 0.95, metal: 0.0,  wear: '#3b3026', wearRough: 0.9,  wearMetal: 0.0,  grain: [380, 0.35] },
-  glove_seam:   { color: '#5e4e3d', rough: 0.90, metal: 0.0,  wear: '#3a2d20', wearRough: 0.9,  wearMetal: 0.0,  grain: [500, 0.30] },
+  // Schwarze Handschuhe wie in Svens Vorlage (pruef/vorlage_gewehr.png, vorlage_pistole.png, 05.12.2026).
+  // Leder: rauer als Lack, glatter als Stoff - die weichen Glanzstellen wie in der Vorlage.
+  // 06.12.2026: eine Spur kühler und matter - unter dem warmen Licht wirkte #141414 braun.
+  glove:        { color: '#111418', rough: 0.58, metal: 0.0,  wear: '#2a2d31', wearRough: 0.5,  wearMetal: 0.0,  grain: [420, 0.25] },
+  glove_pad:    { color: '#0c0c0c', rough: 0.95, metal: 0.0,  wear: '#2a2927', wearRough: 0.9,  wearMetal: 0.0,  grain: [380, 0.35] },
+  glove_seam:   { color: '#262626', rough: 0.90, metal: 0.0,  wear: '#24231f', wearRough: 0.9,  wearMetal: 0.0,  grain: [500, 0.30] },
   // Nackte Fingerkuppen der fingerlosen Handschuhe. Deutlich heller als
   // glove (#4d4034), damit sich die Finger gegen Handschuh UND Waffe
   // abheben — genau das macht sie in der Vorlage lesbar.
   // Nach ACES bei Belichtung 1.05 rendert das als (216,138,88) gegen (144,95,54) beim
   // Handschuh. #9c6b50 war die erste Wahl und kam als (237,175,114) heraus: leuchtende
   // Wuerstchen. Abstand 90 statt 137 reicht voellig, um die Finger zu lesen.
-  skin:         { color: '#7d5445', rough: 0.72, metal: 0.0,  wear: '#9a6c58', wearRough: 0.6,  wearMetal: 0.0,  grain: [520, 0.18] },
-  sleeve:       { color: '#46412f', rough: 0.95, metal: 0.0,  wear: '#5c5442', wearRough: 0.95, wearMetal: 0.0,  grain: [160, 0.40] },
+  // In der Vorlage sind die Handschuhe durchgehend: die Kuppen tragen denselben Ton, eine Spur heller.
+  skin:         { color: '#1b1b1a', rough: 0.8,  metal: 0.0,  wear: '#3d3b37', wearRough: 0.7,  wearMetal: 0.0,  grain: [520, 0.18] },
+  // Dunkler, oliv-grauer Ärmel wie in der Vorlage.
+  // Nackte Haut am Unterarm (Vorlage: Handschuh, Bündchen, dahinter Haut).
+  // 06.12.2026: dunkler. #8f6a55 kam als (122,80,65) heraus, die Vorlage hat etwa (75,58,52);
+  // #5c4e43 rendert als (81,61,53).
+  haut:         { color: '#5c4e43', rough: 0.62, metal: 0.0,  wear: '#6a594c', wearRough: 0.55, wearMetal: 0.0,  grain: [700, 0.10] },
+  sleeve:       { color: '#2a2b24', rough: 0.95, metal: 0.0,  wear: '#4a4b3f', wearRough: 0.95, wearMetal: 0.0,  grain: [160, 0.40] },
 };
 
 const GRIME = new THREE.Color('#0b0a08');

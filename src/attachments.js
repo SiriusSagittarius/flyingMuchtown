@@ -162,6 +162,19 @@ export function ladeAufsatz(e, manifest) {
   return p;
 }
 
+/**
+ * Wie weit nodes.muzzle VOR der Geometrie liegt. Dort startet das Muendungsfeuer,
+ * sonst steckt es im Lauf (messeSitze und autoFit setzen beide diesen Abstand).
+ * Ein Muendungsteil gehoert NICHT an diesen Punkt, sondern an das Laufende.
+ */
+export const MUEND_LUFT = 0.02;
+/**
+ * So weit schiebt sich ein Muendungsteil ueber das Laufende. Ein Schalldaempfer wird
+ * auf das Laufgewinde geschraubt und steht nicht davor; ohne diese Ueberdeckung
+ * klafft an jeder Waffe eine Fuge.
+ */
+export const MUEND_UEBERLAPP = 0.006;
+
 /** Laengste Kante des fertigen Aufsatzes in Metern, nach echtem Geraet. */
 export const ZIEL_LEN = {
   red_dot: 0.075,
@@ -230,8 +243,13 @@ export function fitAttachment(e, boxen, nodes) {
   const pre = new THREE.Matrix4();
   const lang = Math.max(size.x, size.y, size.z) || 1;
   const achse = f.achse || achseVon(e.type);
-  const istX = size.x >= size.y && size.x >= size.z;
-  const istY = size.y > size.x && size.y >= size.z;
+  // Welche Achse des Modells ist seine Laengsachse? Sonst die laengste Kante der Huelle.
+  // Das geht schief, sobald zwei Kanten fast gleich lang sind: beim Titan_Grip steht
+  // x = 1.883 gegen y = 1.899, also entscheiden 0,8 % darueber, ob der Griff nach unten
+  // haengt oder quer liegt - und quer sieht er um 90 Grad verdreht aus. Darum darf das
+  // Manifest die Achse benennen: "fit": { "lang": "x" }. Dann wird nicht geraten.
+  const istX = f.lang ? f.lang === 'x' : (size.x >= size.y && size.x >= size.z);
+  const istY = f.lang ? f.lang === 'y' : (size.y > size.x && size.y >= size.z);
   if (achse === 'vorn') {
     if (istX) pre.makeRotationY(Math.PI / 2);        // X -> Z
     else if (istY) pre.makeRotationX(Math.PI / 2);   // Y -> Z
@@ -270,10 +288,14 @@ export function fitAttachment(e, boxen, nodes) {
               sr[2] - (nach.min.z + nach.max.z) / 2];
     }
   } else if (e.type === 'muzzle') {
-    // Hinterkante an die Muendung, auf der Laufachse
+    // Hinterkante an das LAUFENDE, auf der Laufachse, und ein paar Millimeter darueber.
+    // nodes.muzzle liegt MUEND_LUFT vor der Geometrie, weil dort das Muendungsfeuer
+    // startet. Wer den Daempfer dort ansetzt, laesst genau diese 2 cm offen - das war
+    // der Spalt zwischen Waffe und Daempfer, den Sven am 05.12.2026 gemeldet hat.
+    const laufEnde = nodes.lauf ? nodes.lauf[2] : nodes.muzzle[2] + MUEND_LUFT;
     ziel = [-(nach.min.x + nach.max.x) / 2,
             bohrung - (nach.min.y + nach.max.y) / 2,
-            nodes.muzzle[2] - nach.max.z];
+            laufEnde + MUEND_UEBERLAPP - nach.max.z];
   } else if (e.type === 'grip') {
     const u = nodes.unterlauf || [0, bohrung - 0.03, nodes.muzzle[2] + 0.22];
     ziel = [u[0] - (nach.min.x + nach.max.x) / 2,
@@ -358,7 +380,11 @@ export function messeSitze(w, meshes, { kimme = false, einhand = false } = {}) {
   }
   const bohrung = vn > 20 ? vs / vn : w.nodes.muzzle[1];
   // Die Muendung liegt knapp VOR der Geometrie, sonst steckt das Muendungsfeuer im Lauf.
-  if (vn > 20) w.nodes.muzzle = [0, bohrung, zMin - 0.02];
+  // Das Laufende selbst wird mitgeschrieben: dort sitzt ein Schalldaempfer.
+  if (vn > 20) {
+    w.nodes.muzzle = [0, bohrung, zMin - MUEND_LUFT];
+    w.nodes.lauf = [0, bohrung, zMin];
+  }
   let railY = -Infinity, unterY = Infinity, seiteX = 0, schachtY = Infinity;
   // Unterkanten-Profil in 5-mm-Scheiben, nur der Mittelstreifen: Magazin und Pistolengriff
   // sind die Ausbuchtungen nach unten. Eine Schwelle oder ein festes Fenster findet sie nicht

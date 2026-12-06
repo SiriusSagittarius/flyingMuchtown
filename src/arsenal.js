@@ -5,9 +5,9 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
-import { createViewmodel } from './weapons/lite.js?v=17';
-import { armbrustSitz } from './weapons/clips.js?v=5';
-import { WEAPON_DEFS, buildRecoilPattern } from './weapons/defs.js';
+import { createViewmodel } from './weapons/lite.js?v=39';
+import { armbrustSitz } from './weapons/clips.js?v=6';
+import { WEAPON_DEFS, buildRecoilPattern } from './weapons/defs.js?v=4';
 import { Rng } from './weapons/rng.js';
 import { buildRifle } from './weapons/models/rifle.js?v=2';
 import { buildSmg } from './weapons/models/smg.js';
@@ -17,9 +17,9 @@ import { buildAssault2 } from './weapons/models/assault2.js';
 import { buildBullpup } from './weapons/models/bullpup.js';
 import { buildKnife } from './weapons/models/knife.js';
 import { buildGrenade } from './weapons/models/grenade.js';
-import { loadWeaponManifest, modelUrl, manifestWeapons } from './weapon-manifest.js?v=11';
+import { loadWeaponManifest, modelUrl, manifestWeapons } from './weapon-manifest.js?v=12';
 import { ARTEN as GESCHOSS_ARTEN } from './projectiles.js?v=1';
-import { messeSitze, obenImKorridor, untenBei, REFERENZ, fitAttachment, ladeAufsatz, wirkungVon, PLAETZE, passendeAufsaetze, teileMagazin, teileKlappe, teileKasten } from './attachments.js?v=8';
+import { messeSitze, obenImKorridor, untenBei, REFERENZ, fitAttachment, ladeAufsatz, wirkungVon, PLAETZE, passendeAufsaetze, teileMagazin, teileKlappe, teileKasten, MUEND_LUFT } from './attachments.js?v=9';
 
 /** Liest einen gespeicherten Wert aus dem Browser; kaputt oder gesperrt gibt den Ersatz. */
 function ladeGespeichert(key, ersatz) {
@@ -87,11 +87,23 @@ function fitGrips(model, ref, { gripTop, handZ }) {
  * geneigt, Klinge oben, Schneide nach vorne). Dann passt die eingemessene Pistolen-Handhaltung;
  * die gekippte Haltung (hipRot) bringt die Klinge nach vorne. Linke Hand außer Sicht.
  */
-const PISTOL_GRIP_R = { pos: [0.028, 0.003, 0.07], finger: [0, -0.315, -0.949], back: [0.98, 0, -0.2] };
+// Flying Much, 06.12.2026: Schusshand an Pistolen um 30 Grad um die Griffachse gedreht
+// (Achse 0/-0.951/0.309, also 18 Grad nach hinten geneigt wie der Griff, durch die Griffmitte
+// 0/-0.04/-0.022 der Vintage 9). Der Handrücken zeigt jetzt nach rechts hinten statt nach rechts
+// vorne: von hinten gesehen liegt die Hand um den Griff wie in Svens Vorlage
+// (pruef/vorlage_pistole.png), von den Fingern schauen links nur die Kuppen heraus. Das
+// Handgelenk sitzt dadurch hinter der Griffmitte statt 2,8 cm rechts davon.
+// Vorher: pos [0.028, 0.003, 0.07], finger [0, -0.315, -0.949], back [0.98, 0, -0.2] (gilt
+// weiter fürs Messer, MESSER_GRIP_R).
+const PISTOL_GRIP_R = { pos: [-0.0261, 0.0032, 0.0705], finger: [0.5, -0.274, -0.822], back: [0.944, 0.159, 0.29] };
+const MESSER_GRIP_R = { pos: [0.028, 0.003, 0.07], finger: [0, -0.315, -0.949], back: [0.98, 0, -0.2] };
 const PISTOL_GRIP_L = { pos: [-0.03, -0.012, 0.076], finger: [0.34, -0.28, -0.9], back: [0.15, 0.93, -0.33] };
+// Kippung des Messers um die Querachse (72 Grad): Klinge oben, Schneide vorn. Der Schnitt
+// (schnittHaltung) rechnet mit denselben Achsen, deshalb als Konstante.
+const MESSER_DREH = 1.25;
 function prepareKnife(model) {
   // Rücken oben am Griffanfang (0, 0.014, -0.058) landet im Ursprung (Daumenbeuge wie bei der Pistole)
-  const m4 = new THREE.Matrix4().makeRotationX(1.25)
+  const m4 = new THREE.Matrix4().makeRotationX(MESSER_DREH)
     .premultiply(new THREE.Matrix4().makeTranslation(0, -0.0595, 0.005));
   const body = model.body;
   model.body = {
@@ -104,7 +116,7 @@ function prepareKnife(model) {
   };
   const tf = (p) => new THREE.Vector3().fromArray(p).applyMatrix4(m4).toArray();
   const n = model.nodes;
-  n.gripR = PISTOL_GRIP_R;
+  n.gripR = MESSER_GRIP_R;
   n.gripL = { pos: [-0.32, -0.34, 0.2], finger: [0.82, 0.5, -0.28], back: [-0.5, 0.32, -0.8] };
   n.tip = tf(n.tip);
   n.muzzle = n.tip;
@@ -357,6 +369,9 @@ export function autoFitGlb(w, boxes, punkte = null) {
   const sightZ = zF + 0.55 * len;
   w.nodes = {
     muzzle: [0, cy, zF - 0.02],
+    // Echtes Laufende. muzzle liegt 2 cm davor (Platz fuer das Muendungsfeuer); ein
+    // Muendungsteil gehoert an die Geometrie, nicht an den Feuerpunkt.
+    lauf: [0, cy, zF],
     chamber: [0, cy, chamberZ],
     eject: [0.014, cy + 0.018, chamberZ], ejectDir: [0.85, 0.45, 0.25],
     sight: [0, sightY, sightZ],
@@ -377,7 +392,12 @@ export function autoFitGlb(w, boxes, punkte = null) {
   // der Grund, warum Muendungsfeuer und Visierlinie ueberhaupt am richtigen Fleck sitzen.
   const fn = f.nodes;
   if (fn) {
-    if (fn.muzzle) w.nodes.muzzle = fn.muzzle.slice();
+    if (fn.muzzle) {
+      w.nodes.muzzle = fn.muzzle.slice();
+      // Der eingemessene Wert ist der Feuerpunkt vor dem Lauf; das Laufende liegt
+      // MUEND_LUFT dahinter. Ohne das steckt ein Schalldaempfer 2 cm zu weit vorn.
+      w.nodes.lauf = [fn.muzzle[0], fn.muzzle[1], fn.muzzle[2] + MUEND_LUFT];
+    }
     if (fn.sight) {
       w.nodes.sight = fn.sight.slice();
       w.nodes.ironSight = fn.sight.slice();
@@ -499,6 +519,9 @@ async function loadGlbModel(w) {
   }
   const body = [];
   const mag = [];
+  // Eigenes Magazin-Teil einer autoFit-Waffe (Manifest "magTeil"): erst nach richteAus
+  // setzen, denn richteAus verschiebt den Koerper noch an die Referenz.
+  const magRoh = [];
   gltf.scene.updateMatrixWorld(true);
   gltf.scene.traverse((o) => {
     if (!o.isMesh) return;
@@ -513,7 +536,9 @@ async function loadGlbModel(w) {
       roughness: src.roughness ?? 0.8, metalness: src.metalness ?? 0,
     });
     if (src.normalScale) mat.normalScale.copy(src.normalScale);
-    if (g.magPart && o.name === g.magPart) {
+    if (g.magPart && o.name === g.magPart && g.autoFit) {
+      magRoh.push({ geometry: geo, material: mat });
+    } else if (g.magPart && o.name === g.magPart) {
       const s = w.nodes.magSeat.pos;
       geo.translate(-s[0], -s[1], -s[2]);
       mag.push({ geometry: geo, material: mat });
@@ -523,6 +548,26 @@ async function loadGlbModel(w) {
   });
   // Eine von Hand eingemessene Kimme aus dem Manifest bleibt unangetastet.
   if (g.autoFit) richteAus(w, body);
+
+  // Mitgeliefertes Magazin (Manifest "magTeil"): richteAus hat den Koerper verschoben, das
+  // Magazin geht denselben Weg mit. Sitz = Oberkante, mittig - wie beim herausgeschnittenen
+  // Magazin weiter unten; dort steckt es im Schacht, dort dreht es sich heraus.
+  // Gemessen wurde richteAus ohne das Magazin: ein Magazin vor dem Griff ist sonst eine
+  // zweite Ausbuchtung nach unten und kann mit Abzugsbuegel und Griff zusammenwachsen.
+  if (magRoh.length) {
+    const d = w.ausgerichtet ?? [0, 0, 0];
+    const box = new THREE.Box3();
+    for (const s of magRoh) {
+      s.geometry.translate(d[0], d[1], d[2]);
+      s.geometry.computeBoundingBox();
+      box.union(s.geometry.boundingBox);
+    }
+    const sitz = [(box.min.x + box.max.x) / 2, box.max.y, (box.min.z + box.max.z) / 2];
+    for (const s of magRoh) s.geometry.translate(-sitz[0], -sitz[1], -sitz[2]);
+    w.nodes.magSeat = { pos: sitz, rot: [0, 0, 0] };
+    w.nodes.magLen = box.max.y - box.min.y;
+    mag.push(...magRoh);
+  }
 
   // Magazin herausschneiden, wenn es kein eigenes Teil im Modell gibt (magPart). Im Manifest:
   // "fit": { "mag": [z0, z1, yUeberLauf] } - z0/z1 im Waffenraum (vorne ist -Z), y gegen die
@@ -680,6 +725,8 @@ const CATALOG = [
   }),
   weapon('pistol', 'P-19', 'secondary', 'Pistole', buildPistol, { ...P, einhand: true }, {
     sound: 'fiveseven', fireMode: 'semi', camKick: 1.1, boltHold: true, flashScale: 0.7,
+    // Griff wie die Vintage 9 (gleicher Griffwinkel, gleiche Lage), Hand also gleich gedreht.
+    prepare: (m) => { m.nodes.gripR = PISTOL_GRIP_R; },
   }),
   // Meshy-Modell, verkleinert von 876.000 auf 15.800 Dreiecke; Pistolen-Handhaltung der P-19
   weapon('pistol_meshy', 'Vintage 9', 'secondary', 'Pistole (Meshy-Modell)', null, {
@@ -872,13 +919,73 @@ const smooth = (t) => {
   const x = Math.min(1, Math.max(0, t));
   return x * x * (3 - 2 * x);
 };
-const lerp = (a, b, t) => a + (b - a) * t;
 const _e = new THREE.Euler();
 const _q = new THREE.Quaternion();
 const _v = new THREE.Vector3();
 // So lange muss der Spieler stillhalten, bis er die Waffe von selbst betrachtet (Sekunden).
 const IDLE_INSPECT_AFTER = 7;
-const SHOULDER_R = new THREE.Vector3(0.205, -0.2, 0.06);   // rechte Schulter im Kamera-Raum (wie viewmodel.js)
+/**
+ * Messerschnitt quer ueber den Hals (Sven, 06.12.2026: "so als wuerde ich dir den hals
+ * abschneiden"). Vorher drehte der Arm nur um die Schulter nach links, die Klinge blieb dabei
+ * aufrecht stehen - das sah nach Wedeln aus, nicht nach Schnitt.
+ *
+ * Jetzt: nach rechts ausholen, die Klinge waagerecht und mit der Schneide voran auf Halshoehe
+ * von rechts nach links durchziehen, kurz stehen lassen, zurueck in die Ruhelage. Die Hand
+ * liegt dabei mit der Innenflaeche nach oben (Vorhand-Schnitt): nur so zeigt die Klinge nach
+ * vorn und die Schneide nach links, waehrend das Handgelenk rechts vom Griff bleibt, wo der
+ * Arm herkommt.
+ *
+ * Halshoehe: ein Gegner in Reichweite (rund 1 m) hat den Hals etwa 15 cm unter Augenhoehe,
+ * also 8-9 Grad unter der Bildmitte - bei 37 cm Abstand sind das 6-7 cm (SCHNITT_WEG, y).
+ * Die Mitte des Durchziehens liegt bei 130 ms; main.js prueft den Treffer nach 120 ms.
+ */
+const SCHNITT = {
+  dauer: 0.45,   // Sekunden
+  aus: 0.16,     // bis hier ausholen (Anteil der Dauer)
+  durch: 0.42,   // bis hier quer durchziehen
+  halt: 0.5,     // bis hier am Ende stehen bleiben, dann zurueck in die Ruhelage
+};
+// Griffpunkt (Daumenbeuge am Parierstueck) im Kamera-Raum: ausgeholt rechts, Bildmitte, durch
+// links. Der Weg ist ein Bogen durch diese drei Punkte, in der Mitte am weitesten vorn.
+const SCHNITT_WEG = [[0.22, -0.06, -0.27], [0.02, -0.075, -0.37], [-0.2, -0.1, -0.3]];
+// Richtung der Klinge um die Hochachse an denselben Punkten (+ = nach rechts, Bogenmass):
+// beim Ausholen schraeg nach rechts vorn, in der Mitte geradeaus, am Ende nach links vorn.
+const SCHNITT_GIER = [0.45, 0.05, -0.5];
+const SCHNITT_NEIG = -0.06;   // Spitze leicht nach unten
+const SCHNITT_KIPP = 0.35;    // um die Klinge gekippt: Schneide etwas nach unten, Handflaeche nach oben links
+// Achsen des vorbereiteten Messers (prepareKnife): Handruecken (+x), Klinge, Schneide
+const MESSER_ACHSEN_INV = (() => {
+  const r = new THREE.Matrix4().makeRotationX(MESSER_DREH);
+  return new THREE.Matrix4().makeBasis(
+    new THREE.Vector3(1, 0, 0).applyMatrix4(r),
+    new THREE.Vector3(0, 0, -1).applyMatrix4(r),
+    new THREE.Vector3(0, -1, 0).applyMatrix4(r),
+  ).invert();
+})();
+const _sB = new THREE.Vector3();
+const _sE = new THREE.Vector3();
+const _sX = new THREE.Vector3();
+const _sT = new THREE.Vector3();
+const _sM = new THREE.Matrix4();
+
+/** Haltung des Messers beim Schnitt im Kamera-Raum, s = 0 (ausgeholt) bis 1 (durchgezogen). */
+function schnittHaltung(s, pos, quat) {
+  // Quadratisch durch die drei Stuetzpunkte bei s = 0, 0.5 und 1
+  const k0 = (2 * s - 1) * (s - 1), k1 = 4 * s * (1 - s), k2 = s * (2 * s - 1);
+  const [a, b, c] = SCHNITT_WEG;
+  pos.set(a[0] * k0 + b[0] * k1 + c[0] * k2, a[1] * k0 + b[1] * k1 + c[1] * k2,
+    a[2] * k0 + b[2] * k1 + c[2] * k2);
+  const g = SCHNITT_GIER[0] * k0 + SCHNITT_GIER[1] * k1 + SCHNITT_GIER[2] * k2;
+  const cn = Math.cos(SCHNITT_NEIG);
+  _sB.set(Math.sin(g) * cn, Math.sin(SCHNITT_NEIG), -Math.cos(g) * cn);   // Klinge
+  _sE.set(-Math.cos(g), 0, -Math.sin(g));                                   // Schneide, waagerecht nach links
+  _sX.crossVectors(_sE, _sB);                                               // Handruecken, nach unten
+  const ck = Math.cos(SCHNITT_KIPP), sk = Math.sin(SCHNITT_KIPP);
+  _sT.copy(_sE).multiplyScalar(ck).addScaledVector(_sX, sk);               // Schneide, gekippt
+  _sX.multiplyScalar(ck).addScaledVector(_sE, -sk);                         // Handruecken, gekippt
+  _sM.makeBasis(_sX, _sB, _sT).multiply(MESSER_ACHSEN_INV);
+  quat.setFromRotationMatrix(_sM);
+}
 
 /* -------------------------------------------------------------------------- */
 /*  Arsenal                                                                   */
@@ -1225,7 +1332,7 @@ export class Arsenal {
     if (!this.vm || !this.activeSlot || this.meleeT > 0) return false;
     const knife = Boolean(this.activeSlot.definition.melee);
     this.meleeKind = knife ? 'slash' : 'bash';
-    this.meleeDur = knife ? 0.4 : 0.45;
+    this.meleeDur = knife ? SCHNITT.dauer : 0.45;
     this.meleeT = this.meleeDur;
     return true;
   }
@@ -1341,17 +1448,16 @@ export class Arsenal {
       this.meleeT = Math.max(0, this.meleeT - dt);
       const u = 1 - this.meleeT / this.meleeDur;
       if (this.meleeKind === 'slash') {
-        // Schnitt um die Schulter (wie ein echter Arm): kurz nach rechts ausholen, nach links unten durchziehen
-        const yaw = u < 0.15 ? lerp(0, -0.25, smooth(u / 0.15))
-          : u < 0.4 ? lerp(-0.25, 0.45, smooth((u - 0.15) / 0.25))
-            : lerp(0.45, 0, smooth((u - 0.4) / 0.6));
-        const k = u < 0.15 ? 0 : u < 0.4 ? smooth((u - 0.15) / 0.25) : 1 - smooth((u - 0.4) / 0.6);
-        _e.set(-0.18 * k, yaw, 0.25 * k, 'XYZ');
-        _q.setFromEuler(_e);
-        _v.copy(rig.position).sub(SHOULDER_R).applyQuaternion(_q).add(SHOULDER_R);
-        rig.position.copy(_v);
-        rig.position.z += -0.05 * k;
-        rig.quaternion.premultiply(_q);
+        // Schnitt quer ueber den Hals (SCHNITT). Nicht aufaddiert, sondern ueberblendet: die
+        // Klinge muss waagerecht liegen, egal wie die Ruhelage gedreht ist.
+        const S = SCHNITT;
+        let weg = 0, gew;
+        if (u < S.aus) gew = smooth(u / S.aus);
+        else if (u < S.durch) { weg = smooth((u - S.aus) / (S.durch - S.aus)); gew = 1; }
+        else { weg = 1; gew = 1 - smooth((u - S.halt) / (1 - S.halt)); }
+        schnittHaltung(weg, _v, _q);
+        rig.position.lerp(_v, gew);
+        rig.quaternion.slerp(_q, gew);
       } else {
         // Stoß mit der Waffe nach vorne
         const k = u < 0.3 ? smooth(u / 0.3) : 1 - smooth((u - 0.3) / 0.7);

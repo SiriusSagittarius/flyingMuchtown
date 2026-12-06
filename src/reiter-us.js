@@ -102,6 +102,15 @@ const ARME = [
 ];
 const SICHER = 0.98;      // so viel der Armlaenge darf die IK ausnutzen
 
+/** three.js streicht beim Laden '[', ']', '.', ':' und '/' aus jedem Knotennamen
+ *  (PropertyBinding.sanitizeNodeName in three.core.js): in beiden GLB-Dateien heisst
+ *  der Knochen "mixamorig:Hips", im Szenenbaum aber "mixamorigHips". Hier stehen die
+ *  Namen mit Doppelpunkt, weil sie so in den Dateien stehen; gesucht wird in beiden
+ *  Formen, genau wie in walker.js, outfit.js und main.js. */
+const RESERVIERT = /[[\].:/]/g;
+const ohneDoppel = (n) => n.replace(RESERVIERT, '');
+const suche = (w, n) => w.getObjectByName(n) || w.getObjectByName(ohneDoppel(n));
+
 /** Ist ?reiter=us gesetzt? */
 export function reiterAusModell() {
   try { return new URLSearchParams(location.search).get('reiter') === 'us'; }
@@ -120,7 +129,7 @@ export async function ladeReiter(loader, url = REITER_URL) {
     if (o.isSkinnedMesh && !netz) netz = o;
   });
   if (!netz) throw new Error('kein SkinnedMesh in ' + url);
-  if (!gltf.scene.getObjectByName('mixamorig:Hips')) throw new Error('mixamorig:Hips fehlt in ' + url);
+  if (!suche(gltf.scene, 'mixamorig:Hips')) throw new Error('mixamorig:Hips fehlt in ' + url);
   return { scene: gltf.scene, netzName: netz.name };
 }
 
@@ -168,16 +177,20 @@ export function setzeReiter(model, tpl) {
   // 1. Knoten des Besen-Rigs merken, BEVOR der US-Soldat dazukommt: danach gaebe es jeden
   //    mixamorig-Namen zweimal und getObjectByName liefert den falschen.
   const besen = {};
-  model.traverse((o) => { if (o.name && !(o.name in besen)) besen[o.name] = o; });
-  const besenHips = besen['mixamorig:Hips'];
-  const besenKnochen = besen.Besen_Knochen;
+  model.traverse((o) => {
+    const n = o.name && ohneDoppel(o.name);
+    if (n && !(n in besen)) besen[n] = o;
+  });
+  const bk = (n) => besen[ohneDoppel(n)] || null;
+  const besenHips = bk('mixamorig:Hips');
+  const besenKnochen = bk('Besen_Knochen');
   if (!besenHips) throw new Error('mixamorig:Hips fehlt im Besen-Modell');
   if (!besenKnochen) throw new Error('Besen_Knochen fehlt im Besen-Modell');
 
   // 2. Gebaute Figur ausblenden (ihr Skelett laeuft unsichtbar weiter und treibt alles an)
   const versteckt = [];
   for (const n of ['vanguard_Mesh', 'vanguard_visor']) {
-    const o = besen[n];
+    const o = bk(n);
     if (o && o.visible) { o.visible = false; versteckt.push(o); }
   }
 
@@ -186,7 +199,7 @@ export function setzeReiter(model, tpl) {
   //    eine Einheit ist ein Zentimeter (Character skaliert die ganze Kette mit 0,01).
   const gun = [];
   for (const n of GUN_TEILE) {
-    const o = besen[n];
+    const o = bk(n);
     if (!o) continue;
     o.position.z -= GUN_ZURUECK * 100;
     gun.push(o);
@@ -199,7 +212,7 @@ export function setzeReiter(model, tpl) {
   const us = cloneSkinned(tpl.scene);
   wurzel.add(us);
   model.add(wurzel);
-  const usHips = us.getObjectByName('mixamorig:Hips');
+  const usHips = suche(us, 'mixamorig:Hips');
   if (!usHips) throw new Error('mixamorig:Hips fehlt im US-Modell');
 
   // 5. Knochenkette des US-Rigs von oben nach unten, mit dem Partner im Besen-Rig.
@@ -208,7 +221,7 @@ export function setzeReiter(model, tpl) {
   (function sammle(o, eltern) {
     const k = {
       o, eltern,
-      partner: besen[o.name] || null,
+      partner: bk(o.name),
       ruheQ: o.quaternion.clone(),
       fix: new THREE.Quaternion(),
       welt: new THREE.Quaternion(),
@@ -234,9 +247,9 @@ export function setzeReiter(model, tpl) {
   // 7. Arme vorbereiten: Knochenlaengen und Richtung zum Kind in Knochenkoordinaten.
   const arme = [];
   for (const e of ARME) {
-    const s = us.getObjectByName(e.s), o = us.getObjectByName(e.o);
-    const u = us.getObjectByName(e.u), h = us.getObjectByName(e.h);
-    if (!s || !o || !u || !h || !besen[e.h] || !besen[e.u] || !besen[e.o]) continue;
+    const s = suche(us, e.s), o = suche(us, e.o);
+    const u = suche(us, e.u), h = suche(us, e.h);
+    if (!s || !o || !u || !h || !bk(e.h) || !bk(e.u) || !bk(e.o)) continue;
     const kS = kette.find((k) => k.o === s), kO = kette.find((k) => k.o === o);
     const kU = kette.find((k) => k.o === u), kH = kette.find((k) => k.o === h);
     if (!kS || !kO || !kU || !kH) continue;
@@ -246,7 +259,7 @@ export function setzeReiter(model, tpl) {
     h.position.multiplyScalar(ARM_STRECK);
     arme.push({
       gun: e.gun, s, o, u, h, kS, kO, kU, kH,
-      bo: besen[e.o], bu: besen[e.u], bh: besen[e.h],
+      bo: bk(e.o), bu: bk(e.u), bh: bk(e.h),
       L1: u.position.length(), L2: h.position.length(),
       dirS: o.position.clone().normalize(),
       dirO: u.position.clone().normalize(),

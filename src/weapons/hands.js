@@ -156,6 +156,11 @@ function buildFinger(materials, spec) {
  */
 function buildGlove(materials, opts = {}) {
   const scale = opts.scale ?? 1;
+  // Flying Much, 06.12.2026: opts.glatt = glattes Leder ohne Knöchelhöcker, Knöchelkappen und
+  // Rückenplatte, wie die Handschuhe in Svens Vorlagen. Für die Schusshand: an der Pistole sieht
+  // man sie von hinten, die Knöchel liegen dann als Reihe am rechten Rand und sahen aus wie die
+  // Finger einer zweiten Hand.
+  const glatt = opts.glatt ?? false;
   const w = 0.088 * scale;
   const h = 0.032 * scale;
   const palmLen = 0.098 * scale;
@@ -183,7 +188,7 @@ function buildGlove(materials, opts = {}) {
   heel.translate(0, -h * 0.04, -0.012 * scale);
   shell.push(heel);
   // Knuckle lumps.
-  for (let i = 0; i < 4; i++) {
+  for (let i = 0; i < (glatt ? 0 : 4); i++) {
     const x = w * (0.34 - i * 0.225);
     const k = dome(0.0072 * scale, 10, 0.62);
     k.rotateX(-Math.PI / 2);
@@ -220,7 +225,7 @@ function buildGlove(materials, opts = {}) {
    * the thing bridging the caps into the panel.
    */
   const pads = [];
-  for (let i = 0; i < 4; i++) {
+  for (let i = 0; i < (glatt ? 0 : 4); i++) {
     const x = w * (0.335 - i * 0.223);
     const cap = blob(w * 0.17, h * 0.3, palmLen * 0.3, 0.005 * scale, 3);
     // outboard caps sit slightly lower, following the knuckle arch
@@ -230,7 +235,7 @@ function buildGlove(materials, opts = {}) {
   }
   const backPanel = blob(w * 0.44, h * 0.17, palmLen * 0.22, 0.005 * scale, 3);
   backPanel.translate(0, h * 0.44, -palmLen * 0.4);
-  pads.push(backPanel);
+  if (!glatt) pads.push(backPanel);
   // Palm grip patch.
   const patch = blob(w * 0.82, h * 0.18, palmLen * 0.66, 0.006 * scale, 3);
   patch.translate(0, -h * 0.52, -palmLen * 0.48);
@@ -246,33 +251,59 @@ function buildGlove(materials, opts = {}) {
   }
   root.add(new THREE.Mesh(mergeAll(seams), materials.pad));
 
-  // Wrist cuff + strap + a small steel keeper.
-  const cuff = latheZ(
+  // Handschuhstulpe mit Saum (statt Bündchen und Riemen).
+  // Flying Much, 06.12.2026: In Svens Vorlage (pruef/vorlage_pistole.png) läuft der Handschuh
+  // glatt über das Handgelenk und endet gut 5 cm weiter am Unterarm mit einem schmalen,
+  // etwas helleren Saum; dahinter ist nackte Haut. Die Stulpe ist ein Rohr aus Handschuhleder,
+  // das der Arm-Konstruktor an das Ende des Unterarms setzt (Name 'buendchen', der Saum heißt
+  // 'band'). Außenhaut, Rand und Innenwand: von hinten sieht man einen Rand, durch den der
+  // Unterarm geht, nie dessen Stirnfläche. Vorne (z < 0) ist sie geschlossen und steckt 1,7 cm
+  // in der Handwurzel. Radien gegen den nackten Unterarm (29 mm am Handgelenk, 33 mm fünf
+  // Zentimeter weiter): die Innenwand liegt überall rund 2 mm außerhalb, auch in der Höhe
+  // (stauchY: Unterarm am Handgelenk 0.68, Stulpe 0.70 bis 0.74).
+  const stulpe = latheZ(
     [
-      [0, w * 0.44],
-      [0.004 * scale, w * 0.47],
-      [0.03 * scale, w * 0.46],
-      [0.034 * scale, w * 0.42],
+      [-0.017 * scale, 0],
+      [-0.016 * scale, 0.018 * scale],
+      [-0.012 * scale, 0.028 * scale],
+      [-0.006 * scale, 0.032 * scale],
+      [0, 0.0335 * scale],
+      [0.015 * scale, 0.0345 * scale],
+      [0.032 * scale, 0.0365 * scale],
+      [0.044 * scale, 0.039 * scale],
+      [0.049 * scale, 0.0405 * scale],
+      [0.052 * scale, 0.041 * scale],
+      [0.0545 * scale, 0.0398 * scale],
+      [0.055 * scale, 0.0378 * scale],
+      [0.054 * scale, 0.0358 * scale],
+      [0.046 * scale, 0.035 * scale],
+      [0.03 * scale, 0.0336 * scale],
+      [0.012 * scale, 0.0318 * scale],
+      [0, 0.031 * scale],
+      [-0.008 * scale, 0.027 * scale],
+      [-0.0125 * scale, 0.018 * scale],
+      [-0.014 * scale, 0],
     ],
-    16
+    32
   );
-  cuff.scale(1, 0.82, 1);
-  const cuffMesh = new THREE.Mesh(cuff, materials.glove);
-  cuffMesh.position.z = 0.004 * scale;
-  root.add(cuffMesh);
-  const strap = latheZ(
+  stauchY(stulpe, (z) => 0.7 + 0.04 * Math.min(1, Math.max(0, z / (0.055 * scale))));
+  const stulpeMesh = new THREE.Mesh(stulpe, materials.glove);
+  stulpeMesh.name = 'buendchen';   // wandert im Arm an den Unterarm, siehe Arm-Konstruktor
+  root.add(stulpeMesh);
+  const saum = latheZ(
     [
-      [0, w * 0.47],
-      [0.0022, w * 0.5],
-      [0.009 * scale, w * 0.5],
-      [0.0112 * scale, w * 0.47],
+      [0.0425 * scale, 0.0382 * scale],
+      [0.0435 * scale, 0.0396 * scale],
+      [0.0495 * scale, 0.0414 * scale],
+      [0.0505 * scale, 0.0404 * scale],
+      [0.0425 * scale, 0.0382 * scale],
     ],
-    16
+    32
   );
-  strap.scale(1, 0.82, 1);
-  const strapMesh = new THREE.Mesh(strap, materials.pad);
-  strapMesh.position.z = 0.02 * scale;
-  root.add(strapMesh);
+  stauchY(saum, (z) => 0.7 + 0.04 * Math.min(1, Math.max(0, z / (0.055 * scale))));
+  const saumMesh = new THREE.Mesh(saum, materials.seam ?? materials.pad);
+  saumMesh.name = 'band';
+  root.add(saumMesh);
 
   return root;
 }
@@ -331,6 +362,62 @@ function buildThumb(materials, scale = 1, spec = THUMB) {
   return { root, joints: [j1, j2] };
 }
 
+/**
+ * Flying Much, 06.12.2026: Querschnitt in der Höhe stauchen, je nach Lage entlang der Achse.
+ * Ein Unterarm ist am Ellbogen fast rund, am Handgelenk etwa 60 x 40 mm; mit einem festen
+ * Faktor (0.88) war das Handgelenk dicker als die Hand, und die Stulpe stand als Glocke über
+ * dem Handrücken. Die Normalen werden mitgestaucht (inverse Transponierte, Anteil der
+ * Steigung vernachlässigt).
+ */
+function stauchY(geo, faktor) {
+  const pos = geo.attributes.position;
+  const nor = geo.attributes.normal;
+  for (let i = 0; i < pos.count; i++) {
+    const s = faktor(pos.getZ(i));
+    pos.setY(i, pos.getY(i) * s);
+    if (nor) {
+      const nx = nor.getX(i), ny = nor.getY(i) / s, nz = nor.getZ(i);
+      const l = Math.hypot(nx, ny, nz) || 1;
+      nor.setXYZ(i, nx / l, ny / l, nz / l);
+    }
+  }
+  pos.needsUpdate = true;
+  if (nor) nor.needsUpdate = true;
+  geo.computeBoundingBox();
+  geo.computeBoundingSphere();
+  return geo;
+}
+
+/**
+ * Flying Much, 05./06.12.2026: nackter Unterarm, wie in Svens Vorlagen (pruef/vorlage_pistole.png,
+ * vorlage_gewehr.png). Dort endet der Handschuh mit einem Bündchen am Handgelenk, dahinter ist
+ * Haut. Kein Stoff, also keine Falten, keine Wülste und kein Ärmelbündchen: ein glatter, sich
+ * verjüngender Unterarm, am Ellbogen kräftig (Muskelbauch im ersten Drittel), am Handgelenk
+ * schmal - schmaler als das Handschuhbündchen, das darüber sitzt.
+ */
+function buildBareLimb(material, len, r0, r1) {
+  const g = latheZ(
+    [
+      [0, 0],
+      [0, r0 * 0.55],
+      [-0.004, r0 * 0.85],
+      [0.006, r0],
+      [len * 0.22, r0 * 1.03],
+      [len * 0.45, r0 * 0.9],
+      [len * 0.7, (r0 + r1) * 0.5],
+      [len * 0.92, r1 * 1.02],
+      [len, r1],
+      [len + 0.004, r1 * 0.6],
+      [len + 0.006, 0],
+    ],
+    32
+  );
+  // breiter als tief: am Ellbogen 0.88, am Handgelenk 0.68
+  stauchY(g, (z) => 0.88 - 0.2 * Math.pow(Math.min(1, Math.max(0, z / len)), 1.5));
+  g.rotateY(Math.PI);      // entlang -Z, wie die Knochen
+  return new THREE.Mesh(g, material);
+}
+
 /** Thumb dimensions, shared by the mesh and the contact solve. */
 const THUMB = { l0: 0.05, l1: 0.032, r0: 0.0115, r1: 0.0102, r2: 0.0078 };
 
@@ -340,6 +427,7 @@ const THUMB = { l0: 0.05, l1: 0.032, r0: 0.0115, r1: 0.0102, r2: 0.0078 };
  * exactly the "grey sausage" failure this rig has to avoid.
  */
 function buildSleeve(material, len, r0, r1, opts = {}) {
+  if (opts.glatt) return buildBareLimb(material, len, r0, r1);
   const parts = [];
   /**
    * SEGMENT COUNT. The support forearm's closest approach to the eye is ~0.38 m
@@ -577,10 +665,16 @@ export class Arm {
       folds: 5,
       elbowPad: true,
     });
-    this.fore = buildSleeve(materials.sleeve, this.l2, 0.034 * sw, 0.024 * sw, {
-      folds: 7,
-      cuff: true,
-    });
+    // Flying Much, 05.12.2026: Das Ärmelende ist nie enger als das Handschuhbündchen (42 mm
+    // Radius). Sonst schaut das Bündchen hinten heraus - als Kralle, Drahtschlinge oder dunkle
+    // Scheibe, je nachdem, aus welcher Richtung man auf das Handgelenk blickt.
+    this.fore = materials.haut
+      // Nackter Unterarm (Vorlage): 45 mm Radius am Ellbogen, 29 mm am Handgelenk.
+      ? buildSleeve(materials.haut, this.l2, 0.045 * this.scale, 0.029 * this.scale, { glatt: true })
+      : buildSleeve(materials.sleeve, this.l2, 0.034 * sw, Math.max(0.024 * sw, 0.044 * this.scale), {
+        folds: 7,
+        cuff: true,
+      });
     this.upperPivot = new THREE.Object3D();
     this.forePivot = new THREE.Object3D();
     this.upperPivot.add(this.upper);
@@ -607,9 +701,22 @@ export class Arm {
      */
     this.handInner.scale.x = side < 0 ? 1 : -1;
     this.hand.add(this.handInner);
-    this.glove = buildGlove(materials, { scale: this.scale });
+    this.glove = buildGlove(materials, { scale: this.scale, glatt: opts.glatterHandschuh ?? false });
     this.handInner.add(this.glove);
     this.root.add(this.hand);
+    // Flying Much, 06.12.2026: Bündchen und Band sitzen am Ende des Unterarms, nicht an der Hand.
+    // An der Hand zeigten sie in deren Längsrichtung - und die zeigt bei der Pistole fast genau
+    // zum Auge, also sah man in das Bündchen hinein (Scheibe oder Ring über dem Handrücken).
+    // Am Unterarm folgen sie dem Arm, der von unten ins Bild kommt, und sind von der Seite zu
+    // sehen wie in Svens Vorlage (pruef/vorlage_pistole.png). Das Ende des Unterarms liegt bei
+    // -l2: solve() legt die Hand genau dorthin, solange sie erreichbar ist.
+    for (const name of ['buendchen', 'band']) {
+      const m = this.glove.getObjectByName(name);
+      if (!m) continue;
+      this.glove.remove(m);
+      m.position.z -= this.l2;
+      this.forePivot.add(m);
+    }
 
     // Fingers: index is separate so it can work the trigger.
     const fingerSpecs = [
@@ -647,6 +754,9 @@ export class Arm {
     // the old placement: a thumb rooted on the hand's centre plane rotates in the
     // plane of the back of the hand, which is why the old one read as a spur.
     this.thumb.root.position.set(0.037 * this.scale, -0.009 * this.scale, -0.04 * this.scale);
+    // Grundlage des Daumens; eine Haltung mit thumbPos (faust) setzt ihn woanders hin, setPose
+    // stellt ihn sonst hierher zurück.
+    this._daumenPos0 = this.thumb.root.position.clone();
     this.thumb.root.rotation.set(0.2, -0.95, -0.5);
     this.glove.add(this.thumb.root);
 
@@ -914,12 +1024,15 @@ export class Arm {
     const SLEEVE = { wearAmp: 0.62, wearExp: 1.5, grimeAmp: 1.0, grimeExp: 1.0, aoAmp: 0.95, aoExp: 1.0 };
     const PAD = { wearAmp: 0.85, wearExp: 2.2, grimeAmp: 0.95, grimeExp: 1.4, aoAmp: 1.0, aoExp: 1.2 };
     const SEAM = { wearAmp: 1.0, wearExp: 2.6, grimeAmp: 0.7, grimeExp: 1.6, aoAmp: 0.8, aoExp: 1.2 };
+    // Haut nimmt keinen Abrieb und kaum Schmutz an, nur die Verschattung.
+    const HAUT = { wearAmp: 0.05, wearExp: 2.0, grimeAmp: 0.15, grimeExp: 1.5, aoAmp: 0.8, aoExp: 1.1 };
     const done = new Set();
     this.root.traverse((o) => {
       if (!o.isMesh || done.has(o.geometry)) return;
       done.add(o.geometry);
       const prof =
         o.material === m.sleeve ? SLEEVE
+          : o.material === m.haut ? HAUT
           : o.material === m.pad ? PAD
             : o.material === m.seam ? SEAM
               : CLOTH;
@@ -981,6 +1094,24 @@ export class Arm {
     return this;
   }
 
+  /**
+   * Flying Much, 06.12.2026: Arm aus- oder einblenden (Einhandwaffen ohne Arm, viewmodel.js).
+   * Ohne Arm bleibt der Handschuh; die Stulpe wird auf die halbe Länge gekürzt, damit sie als
+   * Handschuhrand liest und nicht als leerer Ärmel. Gelöst wird der Arm trotzdem: die Stulpe
+   * hängt am Unterarm.
+   */
+  setArmSichtbar(sichtbar) {
+    if (this._armSichtbar === sichtbar) return this;
+    this._armSichtbar = sichtbar;
+    this.upper.visible = sichtbar;
+    this.fore.visible = sichtbar;
+    for (const name of ['buendchen', 'band']) {
+      const m = this.forePivot.getObjectByName(name);
+      if (m) m.scale.z = sichtbar ? 1 : 0.5;
+    }
+    return this;
+  }
+
   /** Static finger poses. The trigger finger is driven separately. */
   setPose(name) {
     const P = this.poses?.[name] ?? HAND_POSES[name] ?? HAND_POSES.wrap;
@@ -991,6 +1122,8 @@ export class Arm {
     this.thumb.joints[0].rotation.x = -P.thumb[0];
     this.thumb.joints[1].rotation.x = -P.thumb[1];
     if (P.thumbBase) this.thumb.root.rotation.fromArray(P.thumbBase);
+    if (P.thumbPos) this.thumb.root.position.set(P.thumbPos[0] * this.scale, P.thumbPos[1] * this.scale, P.thumbPos[2] * this.scale);
+    else if (this._daumenPos0) this.thumb.root.position.copy(this._daumenPos0);
     this.pose = name;
     return this;
   }
@@ -1000,9 +1133,12 @@ export class Arm {
     const f = this.fingers[0];
     // Rest pose matches HAND_POSES.grip.fingers[0]: the finger is already ON the
     // trigger with the slack taken up, not standing off it straight.
-    f.joints[0].rotation.x = -(0.55 + t * 0.3);
-    f.joints[1].rotation.x = -(0.72 + t * 0.42);
-    f.joints[2].rotation.x = -(0.34 + t * 0.3);
+    // Flying Much, 06.12.2026: Ruhelage aus der aktuellen Pose (grip 0.55/0.72/0.34 wie bisher,
+    // faust ganz eingerollt), sonst stünde der Zeigefinger aus der Faust heraus.
+    const b = (this.poses?.[this.pose] ?? HAND_POSES[this.pose])?.fingers?.[0] ?? [0.55, 0.72, 0.34];
+    f.joints[0].rotation.x = -(b[0] + t * 0.3);
+    f.joints[1].rotation.x = -(b[1] + t * 0.42);
+    f.joints[2].rotation.x = -(b[2] + t * 0.3);
   }
 
   /**
@@ -1085,6 +1221,26 @@ export const HAND_POSES = {
     ],
     thumb: [0.5, 0.34],
     thumbBase: [0.15, -1.02, -0.62],
+  },
+  /**
+   * Flying Much, 06.12.2026: Faust um den Pistolengriff (Svens Wunsch). Alle Finger ganz
+   * eingerollt, auch der Zeigefinger; die Kuppen verschwinden im Griff, von hinten sieht man
+   * nur die eingerollten Mittelglieder, keine abstehenden Fingerspitzen mehr. Daumen fester.
+   */
+  faust: {
+    // 06.12.2026, nach Svens Foto einer Faust: Finger ganz zur Handfläche eingerollt,
+    // Daumen quer unter/vor den Mittelgliedern von Zeige- und Mittelfinger. Die Daumenwurzel
+    // sitzt dafür tiefer am Ballen (thumbPos); Winkel per Suche gegen die Fingerglieder
+    // ermittelt (Daumengelenk ~2 cm, Spitze ~1 cm neben dem Ziel, ohne die Finger zu durchstoßen).
+    fingers: [
+      [1.6, 1.9, 1.15],
+      [1.65, 1.95, 1.15],
+      [1.7, 1.95, 1.2],
+      [1.75, 2.0, 1.2],
+    ],
+    thumb: [0.54, 1.63],
+    thumbBase: [-0.95, -0.83, -1.7],
+    thumbPos: [0.037, -0.028, -0.046],
   },
   /** Support hand wrapped around a handguard. */
   wrap: {

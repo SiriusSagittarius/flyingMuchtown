@@ -1,0 +1,347 @@
+[
+ {
+  "datei": "Meshy_AI_Battle_Worn_M16_20260703_texture.glb",
+  "dreiecke": 40000,
+  "zielLen": 0.9,
+  "masse": [
+   0.9,
+   0.3712,
+   0.2978
+  ],
+  "rohVerhaeltnis": [
+   1,
+   0.412,
+   0.331
+  ]
+ },
+ {
+  "datei": "Meshy_AI_Battleworn_Rifle_POV_20260827_texture.glb",
+  "dreiecke": 40000,
+  "zielLen": 0.9,
+  "masse": [
+   0.9,
+   0.536,
+   0.9
+  ],
+  "rohVerhaeltnis": [
+   1,
+   0.596,
+   1
+  ]
+ },
+ {
+  "datei": "Meshy_AI_Coil_Driven_Steampunk_Blaster_20261202_texture.glb",
+  "dreiecke": 40000,
+  "zielLen": 0.9,
+  "masse": [
+   0.9,
+   0.2936,
+   0.2325
+  ],
+  "rohVerhaeltnis": [
+   1,
+   0.326,
+   0.258
+  ]
+ },
+ {
+  "datei": "Meshy_AI_DIY_Poké_Launcher_20260511_texture.glb",
+  "dreiecke": 39990,
+  "zielLen": 0.9,
+  "masse": [
+   0.9,
+   0.7602,
+   0.2085
+  ],
+  "rohVerhaeltnis": [
+   1,
+   0.845,
+   0.232
+  ]
+ },
+ {
+  "datei": "Meshy_AI_Disassembled_Tactical_Shotgun_20261125_texture_remesh_quad.glb",
+  "dreiecke": 19734,
+  "zielLen": 0.9,
+  "masse": [
+   0.9,
+   0.2774,
+   0.0645
+  ],
+  "rohVerhaeltnis": [
+   1,
+   0.308,
+   0.072
+  ]
+ },
+ {
+  "datei": "Meshy_AI_Double_Barrel_12_gauge_20251130_texture.glb",
+  "dreiecke": 40000,
+  "zielLen": 0.9,
+  "masse": [
+   0.9,
+   0.2526,
+   0.0931
+  ],
+  "rohVerhaeltnis": [
+   1,
+   0.281,
+   0.103
+  ]
+ },
+ {
+  "datei": "Meshy_AI_Exploded_View_of_a_Wooden_Stock_Rifle_20261126_texture.glb",
+  "dreiecke": 40000,
+  "zielLen": 0.9,
+  "masse": [
+   0.9,
+   0.3557,
+   0.082
+  ],
+  "rohVerhaeltnis": [
+   1,
+   0.395,
+   0.091
+  ]
+ },
+ {
+  "datei": "Meshy_AI_Firearm_and_Accessories_Display_20260115_texture_remesh_tri.glb",
+  "dreiecke": 9908,
+  "zielLen": 0.9,
+  "masse": [
+   0.9,
+   0.5143,
+   0.0773
+  ],
+  "rohVerhaeltnis": [
+   1,
+   0.571,
+   0.086
+  ]
+ },
+ {
+  "datei": "Meshy_AI_Long_barrel_muzzle_loading_rifle_20260413_texture.glb",
+  "dreiecke": 39999,
+  "zielLen": 0.9,
+  "masse": [
+   0.9,
+   0.2925,
+   0.0659
+  ],
+  "rohVerhaeltnis": [
+   1,
+   0.325,
+   0.073
+  ]
+ },
+ {
+  "datei": "Meshy_AI_MP11_20251216_texture.glb",
+  "dreiecke": 39984,
+  "zielLen": 0.9,
+  "masse": [
+   0.9,
+   0.3338,
+   0.0751
+  ],
+  "rohVerhaeltnis": [
+   1,
+   0.371,
+   0.083
+  ]
+ },
+ {
+  "datei": "Meshy_AI_MultiBarrel_Shotgun_20261104_texture.glb",
+  "dreiecke": 40000,
+  "zielLen": 0.9,
+  "masse": [
+   0.9,
+   0.1866,
+   0.1294
+  ],
+  "rohVerhaeltnis": [
+   1,
+   0.207,
+   0.144
+  ]
+ },
+ {
+  "datei": "Meshy_AI_Nebula_Pulse_Blaster_20261202_texture.glb",
+  "dreiecke": 40000,
+  "zielLen": 0.9,
+  "masse": [
+   0.9,
+   0.6372,
+   0.1135
+  ],
+  "rohVerhaeltnis": [
+   1,
+   0.708,
+   0.126
+  ]
+ },
+ {
+  "datei": "Meshy_AI_Pineapple_Grenade_20260721_texture.glb",
+  "dreiecke": 40000,
+  "zielLen": 0.11,
+  "masse": [
+   0.0599,
+   0.11,
+   0.052
+  ],
+  "rohVerhaeltnis": [
+   1,
+   1,
+   0.473
+  ]
+ },
+ {
+  "datei": "Meshy_AI_Round2_20260308_texture.glb",
+  "dreiecke": 1996,
+  "zielLen": 0.06,
+  "masse": [
+   0.06,
+   0.0154,
+   0.0156
+  ],
+  "rohVerhaeltnis": [
+   1,
+   0.257,
+   0.261
+  ]
+ },
+ {
+  "datei": "Meshy_AI_Rustbound_Auto_Rifle_20260619_texture.glb",
+  "dreiecke": 40000,
+  "zielLen": 0.9,
+  "masse": [
+   0.9,
+   0.3768,
+   0.4715
+  ],
+  "rohVerhaeltnis": [
+   1,
+   0.419,
+   0.524
+  ]
+ },
+ {
+  "datei": "Meshy_AI_Rustfang_Ballista_20261113_texture.glb",
+  "dreiecke": 40000,
+  "zielLen": 0.9,
+  "masse": [
+   0.9,
+   0.8813,
+   0.6722
+  ],
+  "rohVerhaeltnis": [
+   1,
+   0.979,
+   0.747
+  ]
+ },
+ {
+  "datei": "Meshy_AI_Stun_grenade_20261121_texture.glb",
+  "dreiecke": 40000,
+  "zielLen": 0.14,
+  "masse": [
+   0.0793,
+   0.14,
+   0.0616
+  ],
+  "rohVerhaeltnis": [
+   1,
+   1,
+   0.44
+  ]
+ },
+ {
+  "datei": "Meshy_AI_Tactical_Camo_Plate_Carrier_20261114_texture.glb",
+  "dreiecke": 40000,
+  "zielLen": 0.45,
+  "masse": [
+   0.4211,
+   0.45,
+   0.3788
+  ],
+  "rohVerhaeltnis": [
+   1,
+   1,
+   0.842
+  ]
+ },
+ {
+  "datei": "Meshy_AI_Tactical_Rifle_Display_20251216_texture.glb",
+  "dreiecke": 39997,
+  "zielLen": 0.9,
+  "masse": [
+   0.9,
+   0.3307,
+   0.0713
+  ],
+  "rohVerhaeltnis": [
+   1,
+   0.367,
+   0.079
+  ]
+ },
+ {
+  "datei": "Meshy_AI_Toy_Blaster_1_20251211_texture.glb",
+  "dreiecke": 39966,
+  "zielLen": 0.9,
+  "masse": [
+   0.9,
+   0.3858,
+   0.1316
+  ],
+  "rohVerhaeltnis": [
+   1,
+   0.429,
+   0.146
+  ]
+ },
+ {
+  "datei": "Meshy_AI_Vintage_Iron_Grip_20260830_texture (1).glb",
+  "dreiecke": 40000,
+  "zielLen": 0.9,
+  "masse": [
+   0.9,
+   0.4746,
+   0.4676
+  ],
+  "rohVerhaeltnis": [
+   1,
+   0.527,
+   0.52
+  ]
+ },
+ {
+  "datei": "Meshy_AI_World_War_II_Drum_Magazine_Submachine_20260618_texture.glb",
+  "dreiecke": 40000,
+  "zielLen": 0.9,
+  "masse": [
+   0.9,
+   0.3298,
+   0.4171
+  ],
+  "rohVerhaeltnis": [
+   1,
+   0.366,
+   0.463
+  ]
+ },
+ {
+  "datei": "Meshy_AI_modular_Kolt_20251010_texture.glb",
+  "dreiecke": 39971,
+  "zielLen": 0.9,
+  "masse": [
+   0.9,
+   0.5792,
+   0.1414
+  ],
+  "rohVerhaeltnis": [
+   1,
+   0.644,
+   0.157
+  ]
+ }
+]

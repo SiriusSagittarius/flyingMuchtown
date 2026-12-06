@@ -27,7 +27,7 @@
 //   gelb  = Muendung, weiss = Heck, tuerkis = Handschutz-Bereich (z0..z1 auf der Achse)
 // Aufruf: pruef/griffbild.html?w=ak_tripo,neon_aurora_ar
 import * as THREE from 'three';
-import { Arsenal } from './src/arsenal.js?v=36';
+import { Arsenal } from './src/arsenal.js?v=61';
 
 const q = new URLSearchParams(location.search);
 const IDS = (q.get('w') || 'ak_tripo').split(',');
@@ -69,9 +69,17 @@ function bild(e, marken) {
     kreis(n.muzzle, '#ffd400'); if (n.heck) kreis(n.heck, '#ffffff');
     kreis(n.gripR.pos, '#ff3b3b', 12); kreis(n.gripL.pos, '#3b7bff', 12);
   }
+  // ?ausschnitt=x0,y0,x1,y1 (Anteile): nur diesen Teil zeigen, auf volle Breite vergroessert
+  if (q.get('ausschnitt')) {
+    const [x0, y0, x1, y1] = q.get('ausschnitt').split(',').map(Number);
+    const c2 = document.createElement('canvas'); c2.width = W; c2.height = Math.round(W * (y1 - y0) * H / ((x1 - x0) * W));
+    c2.getContext('2d').drawImage(c, x0 * W, y0 * H, (x1 - x0) * W, (y1 - y0) * H, 0, 0, c2.width, c2.height);
+    return c2.toDataURL('image/jpeg', 0.9);
+  }
   return c.toDataURL('image/jpeg', 0.85);
 }
 
+window.__bild = (marken) => bild(arsenal.activeSlot?.entry, marken);
 (async () => {
   await arsenal.init();
   const box = document.getElementById('bilder');
@@ -118,6 +126,11 @@ function bild(e, marken) {
         handZ: n.handZ, ausgerichtet: e.model.ausgerichtet ?? null, kastenMin: r3(kasten.min.toArray()), kastenMax: r3(kasten.max.toArray()) };
       window.__daten[id] = info;
       const z = document.createElement('div');
+      if (q.has('stapel')) {
+        // Vorlage und unser Hueftbild untereinander, beide volle Breite
+        z.innerHTML = `<img style="width:100%;display:block" src="pruef/vorlage_${q.get('stapel')}.png"><img style="width:100%;display:block" src="${huefteRein}">`;
+        box.appendChild(z); log(id + ' ok'); window.__daten[id] = { gripL: n.gripL.pos, muzzle: n.muzzle }; continue;
+      }
       if (q.has('vorlage')) {
         // Vergleich: Vorlage oben, unsere Hueftlage darunter, gleich gross
         z.innerHTML = `<h2>${id}  hp=${d.hipPos}  hr=${d.hipRot}</h2><img style="width:100%;display:block" src="pruef/vorlage_${q.get('vorlage')}.png"><img style="width:100%;display:block" src="${huefteRein}"><img style="width:100%;display:block" src="${huefte}">`;

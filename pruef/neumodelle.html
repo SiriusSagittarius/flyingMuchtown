@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<base href="../" />
+<meta charset="utf-8" />
+<title>Neue Modelle ansehen</title>
+</head>
+<body>
+<!-- Zeigt die verkleinerten Modelle aus pruef/neu_images: je Datei drei Ansichten
+     (von rechts, von vorn links oben, von oben) auf 90 cm Laenge gebracht, mit
+     Massen und Dreieckszahl daneben. Nur zum Hinsehen - aendert nichts am Spiel.
+     Speichert pruef/neumodelle<N>.png und pruef/neumodelle_bericht.json -->
+<div id="log" style="font:12px monospace;white-space:pre;background:#0d1118;color:#8fa3b8">start…</div>
+<script type="importmap">
+{ "imports": { "three": "./vendor/three/three.module.js",
+               "three/examples/jsm/": "./vendor/three/examples/jsm/",
+               "three/addons/": "./vendor/three/examples/jsm/" } }
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
+
+const logEl = document.getElementById('log');
+const log = (t) => { logEl.textContent += '\n' + t; };
+window.__fertig = false;
+addEventListener('error', (e) => log('FEHLER: ' + e.message));
+addEventListener('unhandledrejection', (e) => log('FEHLER: ' + (e.reason?.message || e.reason)));
+
+// Dateien stehen in der Seite, nicht im Server: ein Verzeichnis listet sich nicht von selbst.
+const DATEIEN = [
+  'Meshy_AI_Battle_Worn_M16_20260703_texture.glb',
+  'Meshy_AI_Battleworn_Rifle_POV_20260827_texture.glb',
+  'Meshy_AI_Coil_Driven_Steampunk_Blaster_20261202_texture.glb',
+  'Meshy_AI_DIY_Poké_Launcher_20260511_texture.glb',
+  'Meshy_AI_Disassembled_Tactical_Shotgun_20261125_texture_remesh_quad.glb',
+  'Meshy_AI_Double_Barrel_12_gauge_20251130_texture.glb',
+  'Meshy_AI_Exploded_View_of_a_Wooden_Stock_Rifle_20261126_texture.glb',
+  'Meshy_AI_Firearm_and_Accessories_Display_20260115_texture_remesh_tri.glb',
+  'Meshy_AI_Long_barrel_muzzle_loading_rifle_20260413_texture.glb',
+  'Meshy_AI_MP11_20251216_texture.glb',
+  'Meshy_AI_MultiBarrel_Shotgun_20261104_texture.glb',
+  'Meshy_AI_Nebula_Pulse_Blaster_20261202_texture.glb',
+  'Meshy_AI_Pineapple_Grenade_20260721_texture.glb',
+  'Meshy_AI_Round2_20260308_texture.glb',
+  'Meshy_AI_Rustbound_Auto_Rifle_20260619_texture.glb',
+  'Meshy_AI_Rustfang_Ballista_20261113_texture.glb',
+  'Meshy_AI_Stun_grenade_20261121_texture.glb',
+  'Meshy_AI_Tactical_Camo_Plate_Carrier_20261114_texture.glb',
+  'Meshy_AI_Tactical_Rifle_Display_20251216_texture.glb',
+  'Meshy_AI_Toy_Blaster_1_20251211_texture.glb',
+  'Meshy_AI_Vintage_Iron_Grip_20260830_texture (1).glb',
+  'Meshy_AI_World_War_II_Drum_Magazine_Submachine_20260618_texture.glb',
+  'Meshy_AI_modular_Kolt_20251010_texture.glb',
+];
+// Waffen kommen auf 90 cm, Granaten und Patrone auf ihre eigene Groesse, die Weste auf 45 cm.
+const ZIEL_LEN = {
+  Pineapple_Grenade: 0.11, Stun_grenade: 0.14, Round2: 0.06,
+  Tactical_Camo_Plate_Carrier: 0.45, Firearm_and_Accessories_Display: 0.9,
+};
+const zielVon = (f) => {
+  for (const [k, v] of Object.entries(ZIEL_LEN)) if (f.includes(k)) return v;
+  return 0.9;
+};
+
+const PW = 470, PH = 380, PRO = 3, LBL = 170;
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setSize(PW, PH);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.setClearColor(0x39414e, 1);
+
+const szene = new THREE.Scene();
+szene.add(new THREE.HemisphereLight(0xdfe8f5, 0x3a3a42, 1.5));
+const sonne = new THREE.DirectionalLight(0xfff4e2, 2.1);
+sonne.position.set(0.7, 1.2, 0.9);
+szene.add(sonne);
+const gegen = new THREE.DirectionalLight(0xcfe0ff, 0.8);
+gegen.position.set(-0.8, 0.2, -0.7);
+szene.add(gegen);
+const halter = new THREE.Group();
+szene.add(halter);
+
+const draco = new DRACOLoader();
+draco.setDecoderPath('./vendor/three/examples/jsm/libs/draco/gltf/');
+const loader = new GLTFLoader().setDRACOLoader(draco);
+
+const kam = new THREE.PerspectiveCamera(38, PW / PH, 0.01, 50);
+function blick(richtung, abstand) {
+  kam.position.copy(richtung).normalize().multiplyScalar(abstand);
+  kam.up.set(0, 1, 0);
+  kam.lookAt(0, 0, 0);
+  kam.updateMatrixWorld(true);
+  return kam;
+}
+function bild(richtung, abstand) {
+  renderer.render(szene, blick(richtung, abstand));
+  const c = document.createElement('canvas');
+  c.width = PW; c.height = PH;
+  c.getContext('2d').drawImage(renderer.domElement, 0, 0);
+  return c;
+}
+
+let blatt = null, g = null, zi = 0, nr = 1;
+const neu = () => {
+  blatt = document.createElement('canvas');
+  blatt.width = LBL + PW * 3; blatt.height = PH * PRO;
+  g = blatt.getContext('2d');
+  g.fillStyle = '#10161f'; g.fillRect(0, 0, blatt.width, blatt.height);
+};
+const speichern = async () => {
+  const png = await new Promise((r) => blatt.toBlob(r, 'image/png'));
+  const res = await fetch('/__save?path=pruef/neumodelle' + nr + '.png', { method: 'POST', body: png });
+  if (!res.ok) throw new Error('speichern: HTTP ' + res.status);
+  log('   -> pruef/neumodelle' + nr + '.png');
+  nr++;
+};
+neu();
+
+const _v = new THREE.Vector3();
+const bericht = [];
+for (const [i, f] of DATEIEN.entries()) {
+  log('(' + (i + 1) + '/' + DATEIEN.length + ') ' + f);
+  const gltf = await loader.loadAsync('pruef/neu_images/' + encodeURIComponent(f));
+  const modell = gltf.scene;
+  // Dreiecke zaehlen und auf Zielgroesse bringen
+  let dreiecke = 0;
+  modell.traverse((o) => {
+    if (!o.isMesh) return;
+    o.frustumCulled = false;
+    const idx = o.geometry.getIndex();
+    dreiecke += (idx ? idx.count : o.geometry.getAttribute('position').count) / 3;
+  });
+  modell.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(modell);
+  const roh = box.getSize(new THREE.Vector3());
+  const lang = Math.max(roh.x, roh.y, roh.z) || 1;
+  const s = zielVon(f) / lang;
+  modell.scale.setScalar(s);
+  modell.updateMatrixWorld(true);
+  const box2 = new THREE.Box3().setFromObject(modell);
+  const mass = box2.getSize(new THREE.Vector3());
+  const mitte = box2.getCenter(new THREE.Vector3());
+  modell.position.sub(mitte.multiplyScalar(1));
+  halter.add(modell);
+  halter.updateMatrixWorld(true);
+
+  const d = Math.max(mass.x, mass.y, mass.z);
+  const y = zi * PH;
+  g.drawImage(bild(_v.set(1, 0.12, 0.22), d * 1.5), LBL, y);
+  g.drawImage(bild(_v.set(0.75, 0.55, 0.9), d * 1.5), LBL + PW, y);
+  g.drawImage(bild(_v.set(0.05, 1, 0.08), d * 1.45), LBL + 2 * PW, y);
+
+  g.fillStyle = '#e6eef7'; g.font = 'bold 14px system-ui'; g.textBaseline = 'top';
+  const kurz = f.replace('Meshy_AI_', '').replace(/_\d+_texture.*$/, '').replace(/_/g, ' ');
+  for (const [k, z] of (kurz.match(/.{1,20}(\s|$)|\S+/g) || [kurz]).slice(0, 3).entries()) {
+    g.fillText(z.trim(), 8, y + 10 + k * 18);
+  }
+  g.font = '12px system-ui'; g.fillStyle = '#90a4bb';
+  g.fillText(dreiecke.toLocaleString('de') + ' Dreiecke', 8, y + 76);
+  g.fillText('auf ' + (zielVon(f) * 100).toFixed(0) + ' cm gebracht', 8, y + 96);
+  g.fillText(mass.x.toFixed(3) + ' x ' + mass.y.toFixed(3), 8, y + 116);
+  g.fillText('x ' + mass.z.toFixed(3) + ' m', 8, y + 132);
+  g.fillStyle = '#ffcc40'; g.font = '11px system-ui';
+  for (const [k, t] of ['von rechts', 'von vorn links oben', 'von oben'].entries()) {
+    g.fillText(t, LBL + k * PW + 8, y + PH - 18);
+  }
+  g.strokeStyle = 'rgba(255,255,255,.15)';
+  g.beginPath(); g.moveTo(0, y + PH - 0.5); g.lineTo(blatt.width, y + PH - 0.5); g.stroke();
+
+  bericht.push({ datei: f, dreiecke, zielLen: zielVon(f),
+                 masse: [+mass.x.toFixed(4), +mass.y.toFixed(4), +mass.z.toFixed(4)],
+                 rohVerhaeltnis: [1, +(roh.y / lang).toFixed(3), +(roh.z / lang).toFixed(3)] });
+  halter.remove(modell);
+  zi++;
+  if (zi === PRO) { await speichern(); neu(); zi = 0; }
+}
+if (zi) await speichern();
+await fetch('/__save?path=pruef/neumodelle_bericht.json',
+  { method: 'POST', body: new Blob([JSON.stringify(bericht, null, 1)]) });
+log('fertig.');
+window.__fertig = true;
+</script>
+</body>
+</html>

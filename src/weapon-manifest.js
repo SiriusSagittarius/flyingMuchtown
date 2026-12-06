@@ -119,6 +119,9 @@ export function entryToWeapon(manifest, e, defs) {
       twoHand,
       // Bauart fuer die Hoehengrenze in autoFitGlb: Gewehre duerfen hoeher sein als Blaster.
       klasse: e.class,
+      // Bringt das Modell sein Magazin als eigenen Knoten mit ("magTeil": "Magazin"), nimmt
+      // das Nachladen genau dieses Teil heraus - ganz, ohne Schnittebene ("fit": { "mag" }).
+      magPart: e.magTeil ?? null,
       // Nachkorrektur je Waffe, falls autoFit danebenliegt: im Manifest "fit" setzen.
       // rotY/rotX/rotZ in Radiant (nach der automatischen Ausrichtung), scale als Faktor,
       // offset als [x, y, z] in Metern. flipZ: true dreht eine falsch herum liegende Waffe.

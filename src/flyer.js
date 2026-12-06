@@ -16,7 +16,7 @@ import * as THREE from 'three';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 import { createShield } from './shield.js?v=1';
 import { MOVE_ANIM, isMove, moveDur, moveQuat } from './flight-moves.js?v=2';
-import { reiterAusModell, ladeReiter, setzeReiter } from './reiter-us.js?v=1';
+import { reiterAusModell, ladeReiter, setzeReiter } from './reiter-us.js?v=2';
 
 /**
  * Spielfiguren. head: Kopfhöhe über dem Ursprung in der Ride-Haltung (Kopf = Kamera des Mitspielers).
