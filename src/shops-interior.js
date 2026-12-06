@@ -3,7 +3,9 @@
  * - Eingangs-Marker vor den echten Ladenfronten auf der Hauptstraße (aus nrw-level.js).
  * - Eigene 3D-Innenraum-Szene (interiorScene) je Ladentyp:
  *   - clothes:  Klamottenladen (Ernsting's family, Renani fashion trends, Strick & Chic) mit 3D-Avatar-Vorschau
- *   - food:     Döner / Grill / Bäcker (Hazal, Rathaus-Grill, Heimann, Wok Mei) mit rotierendem Dönerspieß
+ *   - food:     Essen, je Laden eigene Karte und Einrichtung (FOOD_MENUS):
+ *               Bäckerei Heimann (Brötchen, Vitrine, Brotregal), Hazal und Rathaus-Grill (Döner, Pommes,
+ *               Getränke, Dönerspieß, Kühlschrank), Wok Mei (Döner und China-Imbiss, Spieß, Wok, Laternen)
  *   - pharmacy: Apotheke (Hirsch-Apotheke) für HP & Panzerung
  *   - billiard: Billardhalle (Billard-Vereinsheim) mit voll spielbarem 3D-Billardtisch
  *   - vehicles: Fahrschule / Autohaus (Fahrschule Neukirchen) mit Motorrad & Auto auf Podesten
@@ -39,17 +41,39 @@ function loadDancerTemplate(renderer = null) {
 const SHOP_RULES = [
   { re: /vr-bank|kreissparkasse|sparkasse|volksbank/i, kind: 'bank', icon: '🏦', label: 'Bank & Konto' },
   { re: /ernsting|renani|strick/i, kind: 'clothes', icon: '👕', label: 'Klamottenladen' },
-  { re: /hazal|rathaus-grill|heimann|wok mei/i, kind: 'food', icon: '🥙', label: 'Essen & Döner' },
+  // Essen: jeder Laden verkauft, was er wirklich verkauft (Sven, 06.12.2026) - "menu" waehlt Karte und Einrichtung
+  { re: /heimann|bäckerei/i, kind: 'food', menu: 'baecker', icon: '🥖', label: 'Bäckerei' },
+  { re: /wok mei/i, kind: 'food', menu: 'wok', icon: '🥡', label: 'Döner & China-Imbiss' },
+  { re: /hazal|rathaus-grill/i, kind: 'food', menu: 'doener', icon: '🥙', label: 'Döner & Imbiss' },
   { re: /apotheke/i, kind: 'pharmacy', icon: '💊', label: 'Apotheke' },
   { re: /billard/i, kind: 'billiard', icon: '🎱', label: 'Billardhalle' },
   { re: /fahrschule/i, kind: 'vehicles', icon: '🚗', label: 'Fahrzeughandel' },
 ];
 
-const FOOD_MENU = [
-  { id: 'doener', name: '🥙 Döner Kebab', desc: 'Frisch vom Spieß · +50 ❤️ Leben', price: 35, hp: 50, armor: 0 },
-  { id: 'pizza', name: '🍕 Lahmacun / Pizza', desc: 'Knusprig & sättigend · +85 ❤️ Leben', price: 50, hp: 85, armor: 0 },
-  { id: 'ayran', name: '🥤 Ayran / Kaffee', desc: 'Erfrischung · +25 ❤️ Leben', price: 15, hp: 25, armor: 0 },
-];
+const DOENER = { id: 'doener', name: '🥙 Döner Kebab', desc: 'Frisch vom Spieß · +50 ❤️ Leben', price: 35, hp: 50, armor: 0 };
+// Speisekarten je Laden (SHOP_RULES, "menu"). Die ids muessen ueber alle Karten eindeutig sein,
+// der Kauf sucht den Artikel ueber alle zusammen.
+const FOOD_MENUS = {
+  baecker: [
+    { id: 'broetchen', name: '🥖 Brötchen', desc: 'Frisch aus dem Ofen · +15 ❤️ Leben', price: 5, hp: 15, armor: 0 },
+    { id: 'belegt', name: '🥪 Belegtes Brötchen', desc: 'Käse, Schinken oder Mett · +35 ❤️ Leben', price: 18, hp: 35, armor: 0 },
+    { id: 'brezel', name: '🥨 Laugenbrezel', desc: 'Mit grobem Salz · +20 ❤️ Leben', price: 8, hp: 20, armor: 0 },
+    { id: 'kaffee', name: '☕ Kaffee', desc: 'Aus dem Café · +20 ❤️ Leben', price: 10, hp: 20, armor: 0 },
+  ],
+  doener: [
+    DOENER,
+    { id: 'pommes', name: '🍟 Pommes', desc: 'Mit Ketchup oder Mayo · +30 ❤️ Leben', price: 20, hp: 30, armor: 0 },
+    { id: 'cola', name: '🥤 Cola', desc: 'Eiskalt aus dem Kühlschrank · +20 ❤️ Leben', price: 10, hp: 20, armor: 0 },
+    { id: 'ayran', name: '🥛 Ayran', desc: 'Erfrischung · +25 ❤️ Leben', price: 10, hp: 25, armor: 0 },
+  ],
+  wok: [
+    DOENER,
+    { id: 'nudeln', name: '🍜 Gebratene Nudeln', desc: 'Aus dem Wok, mit Gemüse · +60 ❤️ Leben', price: 40, hp: 60, armor: 0 },
+    { id: 'reis', name: '🍚 Gebratener Reis', desc: 'Mit Ei und Hähnchen · +55 ❤️ Leben', price: 35, hp: 55, armor: 0 },
+    { id: 'suesssauer', name: '🍗 Hähnchen süß-sauer', desc: 'Knusprig, mit Reis · +70 ❤️ Leben', price: 45, hp: 70, armor: 0 },
+    { id: 'fruehlingsrolle', name: '🥟 Frühlingsrollen', desc: 'Drei Stück, mit Chilisoße · +30 ❤️ Leben', price: 20, hp: 30, armor: 0 },
+  ],
+};
 
 const PHARMACY_MENU = [
   { id: 'bandage', name: '🩹 Verbandspäckchen', desc: 'Schnelle Hilfe · +45 ❤️ Leben', price: 30, hp: 45, armor: 0 },
@@ -275,7 +299,127 @@ export function createShopSystem({
     });
   }
 
-  function buildInteriorRoom(kind, shopName) {
+  // ---------- Einrichtung der Essensläden (buildInteriorRoom, kind "food") ----------
+  const _mat = (color, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.6, ...extra });
+
+  /** Getränkekühlschrank an der rechten Wand, Glastür zur Raummitte (Döner: "und trinken"). */
+  function baueKuehlschrank(sc, x, z) {
+    const g = new THREE.Group();
+    g.position.set(x, 0, z);
+    g.rotation.y = -Math.PI / 2;                 // Vorderseite (+z lokal) zeigt nach -x, in den Raum
+    const weiss = _mat('#eef2f5', { roughness: 0.35 });
+    const teile = [
+      [1.0, 2.0, 0.04, 0, 1.0, -0.28],           // Rückwand
+      [0.04, 2.0, 0.6, -0.48, 1.0, 0],           // Seiten
+      [0.04, 2.0, 0.6, 0.48, 1.0, 0],
+      [1.0, 0.14, 0.6, 0, 1.93, 0],              // Deckel
+      [1.0, 0.2, 0.6, 0, 0.1, 0],                // Sockel
+    ];
+    for (const [w, h, d, px, py, pz] of teile) {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), weiss);
+      m.position.set(px, py, pz);
+      g.add(m);
+    }
+    const licht = new THREE.Mesh(new THREE.PlaneGeometry(0.92, 1.7), new THREE.MeshBasicMaterial({ color: '#d8efff' }));
+    licht.position.set(0, 1.05, -0.255);
+    g.add(licht);
+    const schild = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.1, 0.02), new THREE.MeshBasicMaterial({ color: '#d0141c' }));
+    schild.position.set(0, 1.93, 0.31);
+    g.add(schild);
+    const flasche = new THREE.CylinderGeometry(0.035, 0.035, 0.24, 8);
+    const farben = ['#b0121a', '#ff8a00', '#f4f4f0', '#2fa84f'];   // Cola, Fanta, Ayran, Sprite
+    for (const [i, y] of [0.5, 1.0, 1.5].entries()) {
+      const brett = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.02, 0.5), _mat('#c9d3da'));
+      brett.position.set(0, y, 0);
+      g.add(brett);
+      for (let k = 0; k < 6; k++) {
+        const f = new THREE.Mesh(flasche, _mat(farben[(k + i) % farben.length], { roughness: 0.3 }));
+        f.position.set(-0.35 + k * 0.14, y + 0.13, 0.05);
+        g.add(f);
+      }
+    }
+    const glas = new THREE.Mesh(new THREE.PlaneGeometry(0.92, 1.7),
+      new THREE.MeshStandardMaterial({ color: '#cfeaff', transparent: true, opacity: 0.18, roughness: 0.05, depthWrite: false }));
+    glas.position.set(0, 1.05, 0.3);
+    g.add(glas);
+    sc.add(g);
+  }
+
+  /** Wok Mei: Wok-Herd mit Flamme und Abzugshaube rechts hinter der Theke, rote Laternen unter der Decke. */
+  function baueWok(sc, D, H) {
+    const stahl = _mat('#9aa3ab', { metalness: 0.6, roughness: 0.35 });
+    const herd = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.9, 0.7), stahl);
+    herd.position.set(1.5, 0.45, -3.7);
+    const flamme = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.14, 0.05, 16), new THREE.MeshBasicMaterial({ color: '#ff7a1a' }));
+    flamme.position.set(1.5, 0.925, -3.7);
+    // untere Halbkugel als Pfanne, Rand oben
+    const wok = new THREE.Mesh(new THREE.SphereGeometry(0.3, 20, 10, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2),
+      _mat('#2a2a2e', { metalness: 0.7, roughness: 0.4, side: THREE.DoubleSide }));
+    wok.position.set(1.5, 1.25, -3.7);
+    const nudeln = new THREE.Mesh(new THREE.CircleGeometry(0.2, 16), _mat('#e8c25a', { roughness: 0.8 }));
+    nudeln.rotation.x = -Math.PI / 2;
+    nudeln.position.set(1.5, 1.08, -3.7);
+    const stiel = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.4, 8), _mat('#3b2a1e'));
+    stiel.rotation.z = Math.PI / 2;
+    stiel.position.set(2.0, 1.24, -3.7);
+    const haube = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.4, 0.8), stahl);
+    haube.position.set(1.5, H - 0.9, -D / 2 + 0.45);
+    sc.add(herd, flamme, wok, nudeln, stiel, haube);
+    const rot = _mat('#d8241c', { emissive: '#6a0804', roughness: 0.5 });
+    const gold = _mat('#d9a636', { metalness: 0.5, roughness: 0.4 });
+    for (const [lx, lz] of [[-2.6, -1.2], [2.6, -1.2], [-2.6, 1.6], [2.6, 1.6]]) {
+      const l = new THREE.Group();
+      l.position.set(lx, H - 0.85, lz);
+      const kugel = new THREE.Mesh(new THREE.SphereGeometry(0.22, 16, 12), rot);
+      kugel.scale.y = 0.85;
+      const oben = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.05, 12), gold);
+      oben.position.y = 0.2;
+      const unten = oben.clone();
+      unten.position.y = -0.2;
+      const schnur = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, 0.62, 4), _mat('#222'));
+      schnur.position.y = 0.53;
+      l.add(kugel, oben, unten, schnur);
+      sc.add(l);
+      animObjects.push({ obj: l, spinY: 0.25 });
+    }
+  }
+
+  /** Bäckerei: Glasvitrine mit Brötchen auf der Theke, Brotregal an der Rückwand. */
+  function baueBaeckerei(sc, D, counterZ) {
+    const glas = new THREE.Mesh(new THREE.BoxGeometry(3.9, 0.42, 0.7),
+      new THREE.MeshStandardMaterial({ color: '#dff3ff', transparent: true, opacity: 0.22, roughness: 0.05, depthWrite: false }));
+    glas.position.set(0, 1.05 + 0.21, counterZ);
+    sc.add(glas);
+    const broetchen = new THREE.SphereGeometry(0.065, 12, 8);
+    const kruste = _mat('#cf9550', { roughness: 0.75 });
+    const dunkel = _mat('#9a5a26', { roughness: 0.8 });
+    for (let r = 0; r < 3; r++) {
+      for (let i = 0; i < 9; i++) {
+        const b = new THREE.Mesh(broetchen, r === 1 && i % 3 === 0 ? dunkel : kruste);
+        b.scale.set(1.35, 0.7, 1.0);
+        b.position.set(-1.68 + i * 0.42, 1.1, counterZ - 0.2 + r * 0.2);
+        sc.add(b);
+      }
+    }
+    const holz = _mat('#8a5a34', { roughness: 0.7 });
+    const rueck = new THREE.Mesh(new THREE.BoxGeometry(3.8, 2.0, 0.04), holz);
+    rueck.position.set(0, 1.1, -D / 2 + 0.03);
+    sc.add(rueck);
+    const laib = new THREE.SphereGeometry(0.1, 14, 10);
+    for (const y of [0.5, 1.1, 1.7]) {
+      const brett = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.04, 0.4), holz);
+      brett.position.set(0, y, -D / 2 + 0.22);
+      sc.add(brett);
+      for (let i = 0; i < 8; i++) {
+        const l = new THREE.Mesh(laib, i % 2 ? dunkel : kruste);
+        l.scale.set(2.0, 0.85, 1.1);
+        l.position.set(-1.6 + i * 0.46, y + 0.1, -D / 2 + 0.24);
+        sc.add(l);
+      }
+    }
+  }
+
+  function buildInteriorRoom(kind, shopName, menu = null) {
     animObjects = [];
     animMixers = [];
     previewFlyer = null;
@@ -355,22 +499,27 @@ export function createShopSystem({
     npcSlot.position.set(counterX, 0, counterZ - 0.72);
     if (kind === 'billiard') npcSlot.rotation.y = 0.55;
     sc.add(npcSlot);
-    attachDancerNpc(npcSlot, sc, kind === 'pharmacy' ? '#e8f4f8' : kind === 'food' ? '#d93c28' : '#2a628f');
+    attachDancerNpc(npcSlot, sc, kind === 'pharmacy' || menu === 'baecker' ? '#e8f4f8' : kind === 'food' ? '#d93c28' : '#2a628f');
 
     // Ladenspezifische Einrichtung
     if (kind === 'food') {
-      // Rotierender Dönerspieß hinter der Theke + Tische
-      const skewer = new THREE.Group();
-      skewer.position.set(-1.3, 1.55, -3.5);
-      const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 1.15, 8), new THREE.MeshStandardMaterial({ color: '#ccc', metalness: 0.8 }));
-      const meat = new THREE.Mesh(new THREE.ConeGeometry(0.28, 0.85, 14), new THREE.MeshStandardMaterial({ color: '#7a4526', roughness: 0.7 }));
-      meat.rotation.x = Math.PI;
-      const grillGlow = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.9, 0.45), new THREE.MeshBasicMaterial({ color: '#ff6020' }));
-      grillGlow.position.set(-0.42, 0, 0);
-      skewer.add(rod, meat);
-      sc.add(skewer, grillGlow);
-      grillGlow.position.set(-1.72, 1.55, -3.5);
-      animObjects.push({ obj: skewer, spinY: 1.6 });
+      const art = FOOD_MENUS[menu] ? menu : 'doener';
+      // Döner gibt es beim Grill und bei Wok Mei: rotierender Dönerspieß hinter der Theke
+      if (art !== 'baecker') {
+        const skewer = new THREE.Group();
+        skewer.position.set(-1.3, 1.55, -3.5);
+        const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 1.15, 8), new THREE.MeshStandardMaterial({ color: '#ccc', metalness: 0.8 }));
+        const meat = new THREE.Mesh(new THREE.ConeGeometry(0.28, 0.85, 14), new THREE.MeshStandardMaterial({ color: '#7a4526', roughness: 0.7 }));
+        meat.rotation.x = Math.PI;
+        const grillGlow = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.9, 0.45), new THREE.MeshBasicMaterial({ color: '#ff6020' }));
+        skewer.add(rod, meat);
+        sc.add(skewer, grillGlow);
+        grillGlow.position.set(-1.72, 1.55, -3.5);
+        animObjects.push({ obj: skewer, spinY: 1.6 });
+      }
+      if (art === 'doener') baueKuehlschrank(sc, 4.85, -3.3);
+      if (art === 'wok') baueWok(sc, D, H);
+      if (art === 'baecker') baueBaeckerei(sc, D, counterZ);
 
       for (const tx of [-3.4, 3.4]) {
         const tbl = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.55, 0.06, 16), new THREE.MeshStandardMaterial({ color: '#d8b48a' }));
@@ -512,7 +661,7 @@ export function createShopSystem({
 
     let body = '';
     if (kind === 'food' || kind === 'pharmacy') {
-      const items = kind === 'food' ? FOOD_MENU : PHARMACY_MENU;
+      const items = kind === 'food' ? (FOOD_MENUS[active.menu] || FOOD_MENUS.doener) : PHARMACY_MENU;
       body = `<div class="sp-list">${items.map((it) => `
         <div class="sp-item">
           <div class="sp-item-info">
@@ -630,7 +779,7 @@ export function createShopSystem({
     }));
     panel.querySelectorAll('[data-consumable]').forEach((b) => b.addEventListener('click', () => {
       const id = b.dataset.consumable;
-      const item = [...FOOD_MENU, ...PHARMACY_MENU].find((x) => x.id === id);
+      const item = [...Object.values(FOOD_MENUS).flat(), ...PHARMACY_MENU].find((x) => x.id === id);
       if (!item) return;
       if (!profile.spendCoins(item.price)) {
         onToast?.(`Nicht genug Coins (fehlen ${item.price - profile.coins} 🪙)`);
@@ -685,7 +834,7 @@ export function createShopSystem({
 
   function enter(entrance, playerPos, playerYaw) {
     if (!entrance || active) return;
-    const rule = { kind: entrance.kind, icon: entrance.icon, label: entrance.label };
+    const rule = { kind: entrance.kind, icon: entrance.icon, label: entrance.label, menu: entrance.menu };
     active = {
       shop: entrance.shop,
       name: entrance.shop.name,
@@ -693,7 +842,7 @@ export function createShopSystem({
       exitPos: playerPos.clone(),
       exitYaw: playerYaw,
     };
-    interiorScene = buildInteriorRoom(rule.kind, entrance.shop.name);
+    interiorScene = buildInteriorRoom(rule.kind, entrance.shop.name, rule.menu);
     intPos.set(0, 1.65, 2.7);
     intYaw = 0;
     intPitch = 0;
