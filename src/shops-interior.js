@@ -7,7 +7,8 @@
  *               Bäckerei Heimann (Brötchen, Vitrine, Brotregal), Hazal und Rathaus-Grill (Döner, Pommes,
  *               Getränke, Dönerspieß, Kühlschrank), Wok Mei (Döner und China-Imbiss, Spieß, Wok, Laternen)
  *   - pharmacy: Apotheke (Hirsch-Apotheke) für HP & Panzerung
- *   - billiard: Billardhalle (Billard-Vereinsheim) mit voll spielbarem 3D-Billardtisch
+ *   - billiard: Billardhalle (Billard-Vereinsheim) mit voll spielbarem 3D-Billardtisch (8-Ball, 15 Kugeln,
+ *               allein oder zu zweit am selben Gerät) und Bestenliste als Tafel an der Rückwand
  *   - vehicles: Fahrschule / Autohaus (Fahrschule Neukirchen) mit Motorrad & Auto auf Podesten
  */
 import * as THREE from 'three';
@@ -17,7 +18,8 @@ import { OUTFIT_CATALOG, VEHICLE_CATALOG } from './profile.js?v=3';
 import { createFlyer } from './flyer.js?v=11';
 import { applyOutfitToFlyer } from './outfit.js?v=3';
 import { buildMotoModel, buildCarModel, buildBikeModel, buildSleighModel } from './vehicles.js?v=3';
-import { createBilliardTable } from './billiard.js';
+import { createBilliardTable, GROUP_NAME } from './billiard.js?v=2';
+import { createScoreBoard, recordDuo, recordSolo, cleanName } from './billiard-board.js?v=1';
 
 const DANCER_URL = new URL('../assets/models/gallery/characters/Michelle.glb', import.meta.url).href;
 let dancerTemplatePromise = null;
@@ -154,8 +156,12 @@ export function createShopSystem({
   const panel = document.getElementById('shopPanel');
   const bHud = document.getElementById('billiardHud');
   const bInfo = document.getElementById('billiardInfo');
+  const bStatus = document.getElementById('billiardStatus');
   const bPower = document.getElementById('billiardPower');
   const bPowerVal = document.getElementById('billiardPowerVal');
+  const bPowerWrap = document.getElementById('billiardPowerWrap');
+  const bShootBtn = document.getElementById('billiardShootBtn');
+  let scoreBoard = null;   // Bestenliste an der Wand der Billardhalle
 
   // Billard-UI verkabeln
   bPower?.addEventListener('input', () => {
@@ -163,10 +169,72 @@ export function createShopSystem({
     if (bPowerVal) bPowerVal.textContent = `${bPower.value}%`;
     billiard?.setPower(p);
   });
-  document.getElementById('billiardLeftBtn')?.addEventListener('click', () => billiard?.rotateAim(0.16));
-  document.getElementById('billiardRightBtn')?.addEventListener('click', () => billiard?.rotateAim(-0.16));
-  document.getElementById('billiardShootBtn')?.addEventListener('click', () => billiard?.shoot());
+  // Regler loslassen gibt den Fokus ab, sonst kommen Leertaste und A/D nicht beim Spiel an
+  bPower?.addEventListener('change', () => bPower.blur());
+  // Pfeil-Knöpfe: gedrückt halten wiederholt, erst fein, dann schneller (Zielen am Handy)
+  const holdButton = (id, dir) => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    let timer = null, n = 0;
+    const stop = () => { clearTimeout(timer); timer = null; };
+    const tick = () => { billiard?.press(dir, n++); timer = setTimeout(tick, n < 4 ? 140 : 50); };
+    el.addEventListener('pointerdown', (e) => { e.preventDefault(); stop(); n = 0; tick(); });
+    for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) el.addEventListener(ev, stop);
+  };
+  holdButton('billiardLeftBtn', 'left');
+  holdButton('billiardRightBtn', 'right');
+  holdButton('billiardUpBtn', 'up');
+  holdButton('billiardDownBtn', 'down');
+  bShootBtn?.addEventListener('click', (e) => { e.currentTarget.blur(); billiard?.shoot(); });
   document.getElementById('billiardLeaveBtn')?.addEventListener('click', () => stopBilliard());
+
+  const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+  const GROUP_ICON = { solid: '●', stripe: '◐' };
+  let lastHudHtml = '';
+
+  /** Billard-HUD: wer ist dran, Gruppen, Stöße, Hinweis, Knopf „Stoßen“ / „Weiße ablegen“. */
+  function updateBilliardHud(st) {
+    const pct = Math.round(st.power * 100);
+    if (bPower) bPower.value = String(pct);
+    if (bPowerVal) bPowerVal.textContent = `${pct}%`;
+    let info;
+    if (st.mode === 'solo') {
+      info = `🎯 Allein · <b>${esc(st.players[0].name)}</b> · Stöße: <b>${st.shots}</b> · Kugeln: ${st.sunk}/15`;
+    } else {
+      info = st.players.map((p, i) => {
+        const g = p.group ? `${GROUP_NAME[p.group]} ${GROUP_ICON[p.group]} noch ${p.left}` : 'Tisch offen';
+        return `<span class="bh-p${i === st.cur ? ' on' : ''}">${i === st.cur ? '▶ ' : ''}${esc(p.name)} <i>${g}</i></span>`;
+      }).join('<span class="bh-vs">gegen</span>');
+    }
+    const me = st.players[st.cur];
+    const who = st.mode === 'duo' ? `<b>${esc(me.name)}</b>: ` : '';
+    let status;
+    if (st.over) status = 'Spiel vorbei – gleich wird neu aufgebaut.';
+    else if (st.moving) status = 'Kugeln rollen …';
+    else if (st.ballInHand) status = `✋ ${who}Weiße in der Hand – mit WASD/Pfeilen oder Maus ziehen hinlegen, Leertaste legt sie ab.`;
+    else if (st.isBreak) status = `${who}Anstoß! Zielen mit A/D oder Maus (Shift = fein), W/S = Stoßkraft, Leertaste = stoßen.`;
+    else if (st.mode === 'duo') {
+      status = st.onEight ? `${who}jetzt auf die 8!`
+        : me.group ? `${who}spielt die ${GROUP_NAME[me.group]}.`
+          : `${who}Tisch offen – die erste versenkte Kugel entscheidet über Volle oder Halbe.`;
+    } else status = 'Zielen mit A/D oder Maus (Shift = fein), W/S = Stoßkraft, Leertaste = stoßen. Die 8 zuletzt.';
+    const html = info + '\u0000' + status + (st.ballInHand ? '1' : '0');
+    if (html === lastHudHtml) return;
+    lastHudHtml = html;
+    if (bInfo) bInfo.innerHTML = info;
+    if (bStatus) bStatus.innerHTML = status;
+    if (bPowerWrap) bPowerWrap.style.display = st.ballInHand ? 'none' : '';
+    if (bShootBtn) bShootBtn.textContent = st.ballInHand ? '✔ Weiße ablegen [Leertaste]' : '🎱 Stoßen [Leertaste]';
+  }
+
+  function savedBilliardNames() {
+    let n1 = '', n2 = '';
+    try {
+      n1 = localStorage.getItem('fm.billiard.p1') || localStorage.getItem('rod.name') || '';
+      n2 = localStorage.getItem('fm.billiard.p2') || '';
+    } catch { /* kein Speicher */ }
+    return [cleanName(n1, 'Spieler 1'), cleanName(n2, 'Spieler 2')];
+  }
 
   // Maus-Ziehen zum Umsehen im Laden
   addEventListener('mousedown', (e) => {
@@ -176,7 +244,7 @@ export function createShopSystem({
   addEventListener('mousemove', (e) => {
     if (!active || !dragging) return;
     if (billiard?.playing) {
-      billiard.rotateAim(-e.movementX * 0.005);
+      billiard.drag(e.movementX, e.movementY);
       return;
     }
     intYaw -= e.movementX * 0.0032;
@@ -424,6 +492,7 @@ export function createShopSystem({
     animMixers = [];
     previewFlyer = null;
     billiard = null;
+    scoreBoard = null;
 
     const sc = new THREE.Scene();
     sc.background = new THREE.Color(kind === 'billiard' ? '#1a2420' : '#1b222c');
@@ -619,29 +688,38 @@ export function createShopSystem({
       sc.add(glass, vault, wheel);
       animObjects.push({ obj: wheel, spinY: 0 });
     } else if (kind === 'billiard') {
+      // Bestenliste als Kreidetafel an der Rückwand, rechts vom Tresen (frei von Tresen und Bedienung)
+      scoreBoard = createScoreBoard(sc, { x: 1.9, y: 2.0, z: -D / 2 + 0.035, w: 3.0, h: 1.8 });
       billiard = createBilliardTable(sc, {
-        onPocket: (ball) => {
-          profile.addCoins(30);
-          audio?.pickup?.();
-          onToast?.(`🎱 Kugel #${ball.num} versenkt! +30 🪙`);
+        onShotEnd: ({ text, potted }) => {
+          const coins = potted.length * 20;
+          if (coins) profile.addCoins(coins);
+          if (text) onToast?.(`🎱 ${text}${coins ? ` +${coins} 🪙` : ''}`);
         },
-        onWin: () => {
+        onGameOver: (r) => {
           profile.addCoins(100);
-          profile.bumpStat('billiardWins', 1);
           audio?.pickup?.();
-          onToast?.('🏆 Tisch abgeräumt! +100 🪙 Siegbonus!');
+          if (r.mode === 'solo') {
+            const res = recordSolo(r.name, r.shots);
+            profile.bumpStat('billiardWins', 1);
+            scoreBoard?.refresh({ list: 'solo', name: r.name });
+            onToast?.(`🏆 ${r.name} räumt den Tisch in ${r.shots} Stößen ab! `
+              + `${res.improved ? `Bestenliste: Platz ${res.rank}` : `Dein Bestwert bleibt ${res.best} Stöße`} · +100 🪙`);
+          } else {
+            const rank = recordDuo(r.winner, r.loser);
+            if (r.winnerIndex === 0) profile.bumpStat('billiardWins', 1);
+            scoreBoard?.refresh({ list: 'duo', name: r.winner });
+            onToast?.(`${r.text} Bestenliste: Platz ${rank} · +100 🪙`);
+          }
         },
         onSound: (evt) => {
           if (evt === 'pocket') audio?.pickup?.();
           else if (evt === 'shoot' || evt === 'clack') audio?.play?.('hit_metal', { volume: 0.45, pitch: 1.4 });
           else if (evt === 'rail') audio?.play?.('hit_metal', { volume: 0.2, pitch: 0.9 });
         },
-        onHudUpdate: ({ sunk, total, moving, power }) => {
-          if (bInfo) bInfo.textContent = `🎱 Billard · Versenkt: ${sunk}/${total} · +30 🪙/Kugel ${moving ? '(läuft…)' : '(bereit)'}`;
-          if (bPower) bPower.value = String(Math.round(power * 100));
-          if (bPowerVal) bPowerVal.textContent = `${Math.round(power * 100)}%`;
-        },
+        onHudUpdate: updateBilliardHud,
       });
+      billiard.newGame({ mode: 'solo', names: savedBilliardNames() });
     }
 
     return sc;
@@ -740,16 +818,30 @@ export function createShopSystem({
           </div>
         </div>`;
     } else if (kind === 'billiard') {
+      const [n1, n2] = savedBilliardNames();
+      const laeuft = billiard?.started;
       body = `
         <div class="sp-item">
           <div class="sp-item-info">
-            <span class="sp-item-name">🎱 Am Billardtisch spielen</span>
-            <span class="sp-item-desc">Jede versenkte Kugel gibt +30 🪙, Tisch abräumen +100 🪙!</span>
+            <span class="sp-item-name">🎱 8-Ball mit allen 15 Kugeln</span>
+            <span class="sp-item-desc"><b>Allein:</b> alle Kugeln mit möglichst wenig Stößen abräumen, die 8 zuletzt.
+              <b>Zu zweit:</b> Volle gegen Halbe – wer seine Kugeln und danach die 8 versenkt, gewinnt.</span>
           </div>
-          <button type="button" class="sp-buy" id="spStartBilliardBtn">Spielen [F]</button>
         </div>
+        <div class="sp-names">
+          <label>Spieler 1<input type="text" id="spBName1" maxlength="16" autocomplete="off" value="${esc(n1)}"></label>
+          <label>Spieler 2<input type="text" id="spBName2" maxlength="16" autocomplete="off" value="${esc(n2)}"></label>
+        </div>
+        <div class="sp-foot">
+          <button type="button" class="sp-buy" id="spBSolo">🎯 Allein spielen</button>
+          <button type="button" class="sp-buy" id="spBDuo">👥 Zu zweit spielen</button>
+        </div>
+        ${laeuft ? `<button type="button" class="sp-buy" id="spStartBilliardBtn">▶ Laufendes Spiel weiterspielen [F]</button>` : ''}
         <div style="font-size:12px;color:var(--muted);line-height:1.45">
-          Im Raum kannst du dich mit <b>WASD</b> frei bewegen (Maus ziehen zum Umsehen). Am Tisch startest du jederzeit das Billardspiel!
+          Zielen mit <b>A/D</b> oder Maus ziehen (<b>Shift</b> = fein), <b>W/S</b> Stoßkraft, <b>Leertaste</b> stößt.
+          Nach einem Foul hat der Gegner die Weiße in der Hand und legt sie frei hin.
+          +20 🪙 je versenkter Kugel, +100 🪙 fürs Abräumen oder den Sieg.
+          Die Bestenliste hängt an der Wand.
         </div>`;
     }
 
@@ -758,6 +850,23 @@ export function createShopSystem({
 
     panel.querySelector('#spExitBtn')?.addEventListener('click', () => exit());
     panel.querySelector('#spStartBilliardBtn')?.addEventListener('click', () => startBilliard());
+    const startNewBilliard = (mode) => {
+      const n1 = cleanName(panel.querySelector('#spBName1')?.value, 'Spieler 1');
+      const n2 = cleanName(panel.querySelector('#spBName2')?.value, 'Spieler 2');
+      if (mode === 'duo' && n1.toLowerCase() === n2.toLowerCase()) {
+        onToast?.('Bitte für Spieler 1 und Spieler 2 verschiedene Namen eintragen.');
+        return;
+      }
+      try {
+        localStorage.setItem('fm.billiard.p1', n1);
+        localStorage.setItem('fm.billiard.p2', n2);
+      } catch { /* kein Speicher */ }
+      billiard?.newGame({ mode, names: [n1, n2] });
+      startBilliard();
+      onToast?.(mode === 'duo' ? `🎱 ${n1} gegen ${n2} – ${n1} stößt an!` : `🎯 ${n1} räumt allein ab – viel Erfolg!`);
+    };
+    panel.querySelector('#spBSolo')?.addEventListener('click', () => startNewBilliard('solo'));
+    panel.querySelector('#spBDuo')?.addEventListener('click', () => startNewBilliard('duo'));
     panel.querySelector('#spBankSwitch')?.addEventListener('click', () => {
       profile.setBankProvider?.(profile.bankProvider === 'sparkasse' ? 'vrbank' : 'sparkasse');
       audio?.pickup?.();
@@ -820,6 +929,7 @@ export function createShopSystem({
 
   function startBilliard() {
     if (!billiard || billiard.playing) return;
+    document.activeElement?.blur?.();   // sonst löst die Leertaste den zuletzt geklickten Knopf noch einmal aus
     billiard.setPlaying(true);
     if (panel) panel.style.display = 'none';
     if (bHud) bHud.style.display = 'flex';
@@ -867,6 +977,7 @@ export function createShopSystem({
     interiorScene = null;
     previewFlyer = null;
     billiard = null;
+    scoreBoard = null;
     dragging = false;
     onLeaveToStreet?.(back);
   }
@@ -892,6 +1003,8 @@ export function createShopSystem({
         right: !!(keys['KeyD'] || keys['ArrowRight']),
         up: !!(keys['KeyW'] || keys['ArrowUp']),
         down: !!(keys['KeyS'] || keys['ArrowDown']),
+        fine: !!(keys['ShiftLeft'] || keys['ShiftRight']),
+        shootHeld: !!keys['Space'],
       } : null);
       if (billiard.playing) return;
     }
