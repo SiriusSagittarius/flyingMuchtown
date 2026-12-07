@@ -29,7 +29,7 @@
  * (ein Mesh, ein Draw-Call). Eigene Fotos: siehe photo/photos oben – sie kommen in denselben Atlas.
  */
 
-import { MUCH_HOUSES } from './much-houses.js?v=4';
+import { MUCH_HOUSES } from './much-houses.js?v=5';
 
 export const SHOP_PX = 64;        // Pixel pro Meter im Atlas
 export const SHOP_TOP = 3.4;      // Höhe der Front über Straßenniveau: Erdgeschoss 2,9 m + Schildband
@@ -165,7 +165,7 @@ export const MUCH_SHOPS = {
       const { W, top } = P, oH = Math.min(2.45, top - 0.8);
       P.plaster('#e6e6e3'); P.plinthBand('#a6a9ac', 0.42);
       P.steps(0.01 * W, 0.16 * W, 0, 0.42, 3, '#b9b9b6');
-      P.window(0.17 * W, 0.95 * W, 0.42, oH, { frame: '#596067', t: 0.06, mullions: 3, interior: 'gallery' });
+      P.window(0.17 * W, 0.90 * W, 0.42, oH, { frame: '#596067', t: 0.06, mullions: 3, interior: 'gallery' });
       P.board(0.2 * W, 0.92 * W, top - 0.6, top - 0.12, { bg: '#f1f1ee', border: '#c8c8c3' });
       P.text('Peter Stapf', 0.42 * W, top - 0.36, 0.22, { color: '#474c52', font: SERIF, maxW: 0.38 * W });
       P.text('GOLDSCHMIEDE', 0.76 * W, top - 0.36, 0.12, { color: '#8c7a45', weight: '600', spacing: 0.04, maxW: 0.26 * W });
@@ -638,7 +638,7 @@ export const MUCH_SHOPS = {
     draw(P) {
       const { W, top } = P, oH = Math.min(2.35, top - 0.95);
       P.plaster('#eff1f3'); P.plinthBand('#7b8086', 0.3);
-      P.window(0.03 * W, 0.44 * W, 0.35, oH, { frame: '#d6262d', t: 0.09, interior: 'display' });
+      P.window(0.05 * W, 0.44 * W, 0.35, oH, { frame: '#d6262d', t: 0.09, interior: 'display' });
       P.steps(0.44 * W, 0.6 * W, 0, 0.18, 2, '#a9aaa8');
       P.door(0.455 * W, 0.565 * W, 0.18, oH, { frame: '#d6262d', glass: true, label: 'EINGANG' });
       P.window(0.57 * W, 0.645 * W, 0.18, oH, { frame: '#d6262d', t: 0.07 });
@@ -652,7 +652,7 @@ export const MUCH_SHOPS = {
     draw(P) {
       const { W, top } = P, oH = Math.min(2.3, top - 1.0);
       P.plaster('#edeff2'); P.plinthBand('#c6c9cd', 0.16);
-      P.window(0.02 * W, 0.3 * W, 0.28, oH, { frame: '#d32f2f', t: 0.1, interior: 'pharmacy' });
+      P.window(0.04 * W, 0.3 * W, 0.28, oH, { frame: '#d32f2f', t: 0.1, interior: 'pharmacy' });
       P.window(0.36 * W, 0.52 * W, 0.28, oH, { frame: '#d32f2f', t: 0.1, interior: 'pharmacy' });
       P.door(0.58 * W, 0.82 * W, 0.04, oH, { frame: '#d32f2f', glass: true, double: true });
       P.window(0.84 * W, 0.9 * W, 0.04, oH, { frame: '#d32f2f', t: 0.06 });
@@ -922,7 +922,7 @@ export const MUCH_SHOPS = {
       P.plaster('#f1eee8');
       P.rect(0, W, -P.plinth, 0.55, '#46484b');                              // Brüstung des Wintergartens
       P.rect(0, W, 0.5, 0.55, '#5c5f63');
-      P.window(0, W, 0.55, oH, { frame: '#3d3f42', t: 0.06, mullions: Math.max(3, Math.round(W / 1.2) - 1), interior: 'cafe' });
+      P.window(0.10 * W, 0.82 * W, 0.55, oH, { frame: '#3d3f42', t: 0.06, mullions: Math.max(3, Math.round(W * 0.72 / 1.2) - 1), interior: 'cafe' });
       P.door(0.86 * W, 0.97 * W, 0, oH, { frame: '#3d3f42', glass: true });
       P.rect(0, W, oH, top, '#4b4640');                                      // Blende: dunkel mit gelbem Streifen
       P.rect(0, W, top - 0.11, top - 0.04, '#e3a21c');
@@ -1135,7 +1135,7 @@ export const MUCH_SHOPS = {
       const { W, top } = P, m = W / 9.2, oH = Math.min(2.7, top - 0.6), gr = '#1f8a3c';
       P.plaster('#f6f6f4'); P.plinthBand('#9a9d9f', 0.12);
       P.steps(3.0 * m, 5.6 * m, -P.plinth, 0.3, 2, '#b4b4b0');
-      P.window(0.02 * m, 1.72 * m, 0.25, oH, { frame: '#f4f4f2', t: 0.06, interior: 'shop' });
+      P.window(0.25 * m, 1.72 * m, 0.25, oH, { frame: '#f4f4f2', t: 0.06, interior: 'shop' });
       P.rect(1.72 * m, 1.95 * m, 0.25, oH, gr);
       P.window(1.97 * m, 3.0 * m, 0.25, oH, { frame: '#f4f4f2', t: 0.06, interior: 'empty' });
       P.door(3.1 * m, 4.05 * m, 0.3, oH, { frame: '#f4f4f2', glass: true });
@@ -1635,8 +1635,43 @@ function painter(g, W, top, plinth, seed, extra = {}) {
     }
   };
 
+  /**
+   * Regel 1 aus CLAUDE.md, hart durchgesetzt: ein Fenster muss VOLLSTAENDIG sichtbar sein und ringsum
+   * mindestens 10 % seiner eigenen Breite bzw. Hoehe Wand um sich haben. Schneidende Kanten sind der
+   * Rand der Leinwand (= Hauskante), die Wandoberkante an dieser Stelle (Traufe/Dachschraege, bei
+   * `full`-Fronten aus roofAt) und die Sockelunterkante.
+   *
+   * Passt es nicht, wird das Fenster erst verkleinert ("notfalls auch kleinere") und, wenn dann kein
+   * sinnvolles Fenster mehr uebrig bleibt, ganz weggelassen ("lieber eine ruhige Wand").
+   *
+   * Ausnahme unten: ein Schaufenster, das auf dem Gehweg steht (h0 <= 0,3 m), ist nicht angeschnitten —
+   * dort ist bauartbedingt keine Wand. Seitlich und oben gilt die Regel auch fuer Schaufenster.
+   * Rahmen (o.outer) und Fensterbank ragen etwas ueber die Oeffnung hinaus; das ist eingerechnet.
+   */
+  const SHOPFRONT_H = 0.3;
+  const fitWindow = (x0, x1, h0, h1, o) => {
+    const sur = o.surround ? 0.1 : 0;                      // Fensterumrandung ragt ueber die Oeffnung hinaus
+    const padX = Math.max(o.outer ? 0.06 : 0.04, sur), padB = Math.max(0.07, sur);
+    let yT = top;
+    if (extra.full) { yT = Infinity; for (let i = 0; i <= 8; i++) yT = Math.min(yT, roofAt(x0 + (x1 - x0) * i / 8)); }
+    yT -= sur;
+    const xL = padX, xR = W - padX, yB = -plinth + padB;
+    const a = Math.max(x0, (xL + 0.1 * x1) / 1.1);
+    const b = Math.min(x1, (xR + 0.1 * a) / 1.1);
+    const c = h0 <= SHOPFRONT_H ? h0 : Math.max(h0, (yB + 0.1 * h1) / 1.1);
+    const d = Math.min(h1, (yT + 0.1 * c) / 1.1);
+    if (b - a < 0.3 || d - c < 0.35) {
+      console.warn(`Fenster weggelassen (Regel 1): x ${x0.toFixed(2)}..${x1.toFixed(2)}, h ${h0.toFixed(2)}..${h1.toFixed(2)} bei W=${W.toFixed(2)}, Wandoberkante ${yT.toFixed(2)}`);
+      return null;
+    }
+    if (Math.abs(a - x0) > 0.005 || Math.abs(b - x1) > 0.005 || Math.abs(c - h0) > 0.005 || Math.abs(d - h1) > 0.005) {
+      console.warn(`Fenster verkleinert (Regel 1): x ${x0.toFixed(2)}..${x1.toFixed(2)} -> ${a.toFixed(2)}..${b.toFixed(2)}, h ${h0.toFixed(2)}..${h1.toFixed(2)} -> ${c.toFixed(2)}..${d.toFixed(2)} bei W=${W.toFixed(2)}`);
+    }
+    return [a, b, c, d];
+  };
+
   return {
-    W, top, plinth, rnd, rect, roofAt,
+    W, top, plinth, rnd, rect, roofAt, fitWindow,
     full: !!extra.full,            // Front bedeckt die ganze Wand (Giebel inklusive)
     eave: extra.eave ?? top,       // Traufhöhe dieser Wand über Straßenniveau
     /**
@@ -1723,6 +1758,9 @@ function painter(g, W, top, plinth, seed, extra = {}) {
     },
     /** Fenster/Schaufenster: Rahmen, Glas, Sprossen, Fensterbank. */
     window(x0, x1, h0, h1, o = {}) {
+      const fit = fitWindow(x0, x1, h0, h1, o);          // Regel 1: ganz sichtbar, 10 % Wand ringsum
+      if (!fit) return;
+      [x0, x1, h0, h1] = fit;
       const t = o.t ?? 0.08, fr = o.frame || '#f4f4f2';
       if (o.outer) rect(x0 - 0.06, x1 + 0.06, h0 - 0.06, h1 + 0.06, o.outer);
       rect(x0 - 0.04, x1 + 0.04, h0 - 0.07, h0, 'rgba(0,0,0,0.18)');

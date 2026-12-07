@@ -48,6 +48,11 @@ function shutters(P, x0, x1, h0, h1, col, w, edge) {
  */
 function win(P, x0, x1, h0, h1, o = {}) {
   const fr = o.frame || '#f4f4f2';
+  // Regel 1 aus CLAUDE.md zuerst pruefen, damit die Fensterumrandung nicht allein stehen bleibt,
+  // wenn das Fenster verkleinert oder weggelassen wird.
+  const fit = P.fitWindow(x0, x1, h0, h1, o);
+  if (!fit) return;
+  [x0, x1, h0, h1] = fit;
   if (o.surround) P.rect(x0 - 0.1, x1 + 0.1, h0 - 0.1, h1 + 0.1, o.surround);
   P.window(x0, x1, h0, h1, { frame: fr, t: o.t ?? 0.06, mullions: o.mull ?? (x1 - x0 > 1.05 ? 1 : 0), transom: o.transom });
   if (o.curtain) P.rect(x0 + 0.07, x1 - 0.07, h0 + 0.07, h1 - 0.07, o.curtain === true ? 'rgba(242,240,234,0.55)' : o.curtain);
