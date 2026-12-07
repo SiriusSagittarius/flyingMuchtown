@@ -9,11 +9,11 @@ import { loadCTreePack, buildCTreeInstances } from './tree-pack.js?v=1';
 import {
   Buf, getMats, mulberry32, pick, PLASTER, signedArea, bounds,
   centroid, orientedBox, villageSpec, ROAD_W, PATH_W, showOsmCredit,
-} from './osm-level.js?v=52';
+} from './osm-level.js?v=53';
 import {
   WALL_LAYERS, styleFor, wallArrayTexture, buildingMaterial,
-  TBuf, addBuildingWalls, addRoof, seedOf,
-} from './nrw-level.js?v=51';
+  TBuf, addBuildingWalls, addRoof, seedOf, frontHeights,
+} from './nrw-level.js?v=52';
 import { pointInPoly } from './poly2d.js';
 
 const UP = [0, 1, 0];
@@ -395,6 +395,9 @@ export async function buildOverathTrackLevel({
       const buf = new TBuf(true);
       const dopRect = { x0: bx0, spanX, z0: bz0, spanZ };
       const hull = [];
+      // Regel 1: Fenster hinter einem niedrigeren Hausteil oder Nachbarhaus werden ruhige Wand (ohne Gelände:
+      // das 8-m-Raster der Strecke ist für die Höhe vor einer Wand zu grob)
+      const front = frontHeights(data.buildings);
       for (const b of data.buildings) {
         const rng = mulberry32(seedOf(b.id || 'x'));
         const sty = styleFor(b, rng);
@@ -402,7 +405,7 @@ export async function buildOverathTrackLevel({
         if (layer < 0 || layer >= 10) layer = sty === 'church' ? 6 : 0;
         const tint = new THREE.Color(layer < 2 ? pick(rng, PLASTER) : layer === 2 ? pick(rng, ['#ffffff', '#e8ecf2']) : '#ffffff');
         const h0 = hull.length;
-        addBuildingWalls(buf, hull, b, b.y0, tint, layer);
+        addBuildingWalls(buf, hull, b, b.y0, tint, layer, null, front);
         for (const p of b.r) addRoof(buf, hull, p, dopRect);
 
         const g = b.g[0];

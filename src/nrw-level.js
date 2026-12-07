@@ -68,7 +68,7 @@ const storeyTargetOf = (layer) => (layer === L_BANK || layer === L_BANK_OG ? 3.6
 const ROOF_LAYER = WALL_LAYERS.length;     // Ebene >= ROOF_LAYER = Dach: Farbe aus dem Luftbild
 const ROOF_TINT = new THREE.Color('#d2d2d2');   // Luftbild leicht abdunkeln (wie der Boden)
 
-export { WALL_LAYERS, styleFor, wallArrayTexture, buildingMaterial, TBuf, addWall, addBuildingWalls, addRoof, facesOut, seedOf };
+export { WALL_LAYERS, styleFor, wallArrayTexture, buildingMaterial, TBuf, addWall, addBuildingWalls, addRoof, facesOut, seedOf, frontHeights };
 
 function loadTex(url, aniso) {
   return new Promise((resolve, reject) => new THREE.TextureLoader().load(url, (t) => {
@@ -360,6 +360,11 @@ function splitWallY(p, yCut, keepAbove) {
       out.push(ax + t * (bx - ax), yCut, az + t * (bz - az));
     }
   }
+  return dedupRing(out);
+}
+
+/** Doppelte Nachbarpunkte (< 2 cm) aus einem geschnittenen Polygon entfernen, auch zwischen letztem und erstem. */
+function dedupRing(out) {
   const dedup = [];
   for (let i = 0; i < out.length; i += 3) {
     const m = dedup.length;
@@ -373,28 +378,161 @@ function splitWallY(p, yCut, keepAbove) {
   return dedup;
 }
 
-/** Waagerechte Ausdehnung eines Wandpolygons auf Hoehe y, in u-Koordinaten (fuer Regel 1 im Giebel). */
-function uSpanAtY(p, us, y) {
+/** Teilt ein 3D-Wandpolygon senkrecht bei u = uCut (u = (x·hx + z·hz) / hl wie in emitWallPart). */
+function splitWallU(p, hx, hz, hl, uCut, keepAbove) {
+  const out = [];
   const n = p.length / 3;
-  let lo = Infinity, hi = -Infinity;
+  const uOf = (i) => (p[i * 3] * hx + p[i * 3 + 2] * hz) / hl;
   for (let i = 0; i < n; i++) {
-    const j = (i + 1) % n, ya = p[i * 3 + 1], yb = p[j * 3 + 1];
-    if ((ya <= y && yb >= y) || (yb <= y && ya >= y)) {
-      const t = Math.abs(yb - ya) < 1e-9 ? 0 : (y - ya) / (yb - ya);
-      const u = us[i] + (us[j] - us[i]) * t;
-      if (u < lo) lo = u;
-      if (u > hi) hi = u;
+    const j = (i + 1) % n, ua = uOf(i), ub = uOf(j);
+    const inA = keepAbove ? ua >= uCut - 1e-4 : ua <= uCut + 1e-4;
+    const inB = keepAbove ? ub >= uCut - 1e-4 : ub <= uCut + 1e-4;
+    if (inA) out.push(p[i * 3], p[i * 3 + 1], p[i * 3 + 2]);
+    if (inA !== inB && Math.abs(ub - ua) > 1e-5) {
+      const t = (uCut - ua) / (ub - ua);
+      out.push(p[i * 3] + t * (p[j * 3] - p[i * 3]), p[i * 3 + 1] + t * (p[j * 3 + 1] - p[i * 3 + 1]), p[i * 3 + 2] + t * (p[j * 3 + 2] - p[i * 3 + 2]));
     }
   }
-  return [lo, hi];
+  return dedupRing(out);
+}
+
+/**
+ * Fensterbereich einer Fassadenkachel (Kachel-Koordinaten 0…1, v von unten) samt den 10 % Wand ringsum aus
+ * Regel 1 (CLAUDE.md): [u0, u1, v0, v1]. Gemessen an den gemalten Kacheln:
+ *  - windowBay in osm-level.js (128 px): Klappläden x 17–111, Fenster mit Fensterbank y 32–96 (64 px hoch)
+ *    → mit Läden (house, slate) u 0,059–0,941; ohne Läden (house2, fachwerk, brick: Bank x 38–90) u 0,256–0,744;
+ *    v jeweils 0,20–0,80
+ *  - Ladenlokal im EG (fachwerk_shop, slate_shop, shop_sparkasse, 256 px): Schaufenster und Tür reichen bis an den
+ *    Boden und fast über die ganze Breite → u 0–1, v 0 bis Oberkante + 10 % (0,727 / 0,739 / mit Schild 1)
+ *  - Bank (much-landmarks.js, Kachel 3 m × 3,6 m): EG-Glas x 0,12–2,88 m, y 0,35–2,85 m → u 0–1, v 0,028–0,861;
+ *    OG-Fenster mit Bank x 0,3–2,3 m, y 0,85–2,75 m → u 0,033–0,833, v 0,167–0,817
+ * k = Geschossreihe der Kachel (0 = Erdgeschoss). null = diese Kachel hat kein Fenster.
+ */
+const ZONE_KLAPP = [0.059, 0.941, 0.2, 0.8], ZONE_OHNE = [0.256, 0.744, 0.2, 0.8];
+function windowZone(layer, k) {
+  switch (layer) {
+    case 0: case 2: return ZONE_KLAPP;
+    case 1: case 3: case 10: return ZONE_OHNE;
+    // Läden: unter dem EG (k < 0) klemmt der Shader auf die unterste Pixelzeile = Sockel ohne Fenster
+    case 7: return k < 0 ? null : k === 0 ? [0, 1, 0, 0.727] : ZONE_OHNE;
+    case 8: return k < 0 ? null : k === 0 ? [0, 1, 0, 0.739] : ZONE_KLAPP;
+    case 9: return k < 0 ? null : k === 0 ? [0, 1, 0, 1] : [0, 1, 0.2, 0.8];
+    case L_BANK: return k === 0 ? [0, 1, 0.028, 0.861] : [0.033, 0.833, 0.167, 0.817];
+    case L_BANK_OG: return [0.033, 0.833, 0.167, 0.817];
+    default: return null;
+  }
+}
+/** Ladenfront und Bank-Glas im EG sind für den Gehweg gemacht: das Gelände davor schneidet sie nicht an. */
+const meetsStreet = (layer, k) => k === 0 && (layer === 7 || layer === 8 || layer === 9 || layer === L_BANK);
+/**
+ * Ebene für ruhige Wand ohne Fenster (schmaler Streifen links in der Kachel): der Giebel derselben Bauart.
+ * Sparkasse (Obergeschosse Fachwerk) → Fachwerk-Giebel, Bank → mintgrünes Obergeschoss (der EG-Streifen
+ * enthielte schon den Fensterrahmen), Klinker → eigener Streifen (Fenster erst ab u 0,26).
+ */
+const plainLayerOf = (layer) => (layer === 3 || layer === 7 || layer === 9) ? L_FW_GABLE
+  : (layer === 2 || layer === 8) ? L_SL_GABLE : layer <= 1 ? L_HS_GABLE
+  : (layer === L_BANK || layer === L_BANK_OG) ? L_BANK_OG : layer;
+
+/**
+ * Regel 1 (CLAUDE.md) für jede einzelne Fensterkachel: Das Fenster samt 10 % Wand ringsum muss ganz in der
+ * Wandfläche liegen (nicht über Hauskante, Dachschräge, Naht oder Unterkante hinaus) und darf nicht hinter etwas
+ * stecken, das direkt vor der Wand steht (Gelände, niedrigerer Teil desselben Hauses, Nachbarhaus). Sonst wird
+ * genau diese Kachel ruhige Wand. Kachel (j, k) liegt bei u = au·(Fassaden-u) + bu ∈ [j, j+1], v = av·y + bv ∈ [k, k+1].
+ * → null, wenn alle Fenster ganz sind, sonst { j0, j1, k0, k1, cols: je Spalte die gesperrten Reihen }.
+ */
+function blockedCells(us, p, umin, umax, ymin, ymax, au, bu, av, bv, layer, occ) {
+  const n = us.length;
+  const j0 = Math.floor(au * umin + bu + 1e-4), j1 = Math.ceil(au * umax + bu - 1e-4) - 1;
+  const k0 = Math.floor(av * ymin + bv + 1e-4), k1 = Math.ceil(av * ymax + bv - 1e-4) - 1;
+  if (j1 < j0 || k1 < k0 || (j1 - j0 + 1) * (k1 - k0 + 1) > 4000) return null;
+  const inside = (u, y) => {                         // Punkt im Wandpolygon (Ebene u, y)?
+    let c = false;
+    for (let i = 0, j = n - 1; i < n; j = i++) {
+      const yi = p[i * 3 + 1], yj = p[j * 3 + 1];
+      if ((yi > y) !== (yj > y) && u < (us[j] - us[i]) * (y - yi) / (yj - yi) + us[i]) c = !c;
+    }
+    return c;
+  };
+  const E = 0.01;
+  let any = false;
+  const cols = [];
+  for (let j = j0; j <= j1; j++) {
+    const rows = [];
+    for (let k = k0; k <= k1; k++) {
+      const z = windowZone(layer, k);
+      if (!z) continue;
+      const ua = (j + z[0] - bu) / au, ub = (j + z[1] - bu) / au;
+      const ya = (k + z[2] - bv) / av, yb = (k + z[3] - bv) / av;
+      if (ub <= umin || ua >= umax || yb <= ymin || ya >= ymax) continue;   // Fenster ganz neben dem Wandstück
+      // Rechteck im Polygon: alle vier Ecken drin und keine Polygonecke im Rechteck (dann schneidet keine Kante hinein)
+      let ok = inside(ua + E, ya + E) && inside(ub - E, ya + E) && inside(ua + E, yb - E) && inside(ub - E, yb - E);
+      for (let i = 0; ok && i < n; i++) {
+        const y = p[i * 3 + 1];
+        if (us[i] > ua + E && us[i] < ub - E && y > ya + E && y < yb - E) ok = false;
+      }
+      if (ok && occ) {
+        // Angeschnitten: etwas davor ragt über die Unterkante. Steckt das Fenster samt Rand ganz dahinter
+        // (Gelände oder Haus überall über der Oberkante), sieht man es nicht – dann bleibt die Fassade, wie sie ist.
+        const o = occ(ua, ub), street = meetsStreet(layer, k);
+        const cut = o.b > ya || (!street && o.t > ya);
+        if (cut && (street ? o.bMin : o.hMin) < yb + 0.1) ok = false;
+      }
+      if (!ok) { rows.push(k); any = true; }
+    }
+    cols.push(rows);
+  }
+  return any ? { j0, j1, k0, k1, cols } : null;
+}
+
+/** Ebenes Polygon triangulieren und mit uv(x, y, z) in den Puffer legen (Wicklung zur Normale). */
+function emitPolyUV(buf, hull, q, nrm, uv, tint, layer) {
+  if (q.length < 9) return;
+  for (const f of triangulate3D(q, nrm)) {
+    const a = vtx(q, f[0]), b = vtx(q, f[1]), c = vtx(q, f[2]);
+    buf.tri(a, b, c, uv(a[0], a[1], a[2]), uv(b[0], b[1], b[2]), uv(c[0], c[1], c[2]), tint, nrm, layer);
+    hull.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]);
+  }
+}
+
+/**
+ * Wandstück mit gesperrten Kacheln ausgeben (s. blockedCells): Spalten mit denselben gesperrten Reihen zusammen,
+ * darin die gesperrten Reihen als ruhige Wand (uvP auf plainLayer), alles andere mit dem Fassadenraster (uvF).
+ * Geschnitten wird genau auf den Kachelgrenzen, so bleiben die übrigen Fenster ganz und in ihrer Reihe.
+ */
+function emitCells(buf, hull, p, nrm, hx, hz, hl, tint, C, au, bu, av, bv, uvF, layer, uvP, plainLayer) {
+  const runs = [];
+  for (let j = C.j0; j <= C.j1; j++) {
+    const rows = C.cols[j - C.j0], key = rows.join(','), last = runs[runs.length - 1];
+    if (last && last.key === key) last.j1 = j;
+    else runs.push({ key, j0: j, j1: j, rows });
+  }
+  runs.forEach((R, ri) => {
+    let piece = p;
+    if (ri > 0) piece = splitWallU(piece, hx, hz, hl, (R.j0 - bu) / au, true);
+    if (ri < runs.length - 1 && piece.length >= 9) piece = splitWallU(piece, hx, hz, hl, (R.j1 + 1 - bu) / au, false);
+    if (piece.length < 9) return;
+    if (!R.rows.length) { emitPolyUV(buf, hull, piece, nrm, uvF, tint, layer); return; }
+    const blocked = new Set(R.rows);
+    for (let k = C.k0; k <= C.k1;) {
+      const state = blocked.has(k);
+      let kEnd = k;
+      while (kEnd < C.k1 && blocked.has(kEnd + 1) === state) kEnd++;
+      let band = piece;
+      if (k > C.k0) band = splitWallY(band, (k - bv) / av, true);
+      if (kEnd < C.k1 && band.length >= 9) band = splitWallY(band, (kEnd + 1 - bv) / av, false);
+      if (band.length >= 9) emitPolyUV(buf, hull, band, nrm, state ? uvP : uvF, tint, state ? plainLayer : layer);
+      k = kEnd + 1;
+    }
+  });
 }
 
 /**
  * Erzeugt ein Dreiecks-Netz aus einem ebenen Wandpolygon innerhalb gemeinsamer Fassadengrenzen [U0, U1]
  * und ganzer Geschosshöhen bis ySpanTop – verhindert halbe Fenster an Dachschrägen/Nähten und
  * begrenzt Giebel- sowie Seitenwände einheitlich auf maximal 2 Fenster nebeneinander.
+ * occ (optional, s. occluderAlong): was direkt vor der Wand steht – davon angeschnittene Fenster werden ruhige Wand.
  */
-function emitWallPart(buf, hull, p, nrm, hx, hz, hl, y0, tint, layer, isSideOrGable, isGableCap, ySpanTop, U0, U1, noWin, storeyH) {
+function emitWallPart(buf, hull, p, nrm, hx, hz, hl, y0, tint, layer, isSideOrGable, isGableCap, ySpanTop, U0, U1, noWin, storeyH, occ) {
   const n = p.length / 3;
   if (n < 3) return;
   const us = new Array(n);
@@ -410,7 +548,7 @@ function emitWallPart(buf, hull, p, nrm, hx, hz, hl, y0, tint, layer, isSideOrGa
   if (umax - umin < 0.05 || ymax - ymin < 0.05 || fW < 0.05) return;
 
   const isHouseOrShop = layer <= 4 || layer === 7 || layer === 8;
-  const gableLayer = (layer === 3 || layer === 7) ? L_FW_GABLE : (layer === 2 || layer === 8) ? L_SL_GABLE : layer <= 1 ? L_HS_GABLE : layer;
+  const gableLayer = plainLayerOf(layer);
   let drawLayer = layer;
   let uvOf;
 
@@ -421,29 +559,40 @@ function emitWallPart(buf, hull, p, nrm, hx, hz, hl, y0, tint, layer, isSideOrGa
     drawLayer = gableLayer;
     // Regel 1 (CLAUDE.md) fuer das Ochsenauge: der Kreis sitzt bei u = 0,5 / v = 1 - 86/128 der Kachel
     // mit Radius 14/128. Er muss ganz in der Giebelflaeche liegen und ringsum 10 % seiner Breite (= 0,2 R)
-    // Wand haben. Bei flachen oder aussermittigen Giebeln schneidet die Dachschraege ihn sonst an —
-    // dann lieber ein ruhiger Giebel ohne Fenster.
-    const KR = 14 / 128, KRAND = 0.2 * KR, KCU = 0.5, KCV = 1 - 86 / 128;
+    // Wand haben, also der Kreis mit Radius 1,2 R ganz in der Flaeche liegen – auch ueber und unter ihm.
+    // Bei flachen oder aussermittigen Giebeln schneidet die Dachschraege ihn sonst an, ein Gebaeude davor
+    // kann ihn verdecken — dann lieber ein ruhiger Giebel ohne Fenster.
+    const KR = 14 / 128, KRR = 1.2 * KR, KCU = 0.5, KCV = 1 - 86 / 128;
     let ohneGlas = noWin;
     if (!ohneGlas) {
       const uW = Math.max(fW, 0.2);
-      if (KCV + KR + KRAND > 1 || KCV - KR - KRAND < 0) ohneGlas = true;
-      for (let k = 0; k <= 4 && !ohneGlas; k++) {
-        const v = KCV - KR + 2 * KR * (k / 4);
-        const [lo, hi] = uSpanAtY(p, us, yFloor + v * gh);
-        if (!isFinite(lo)) { ohneGlas = true; break; }
-        const halb = Math.sqrt(Math.max(0, KR * KR - (v - KCV) * (v - KCV)));
-        if ((KCU - halb) - (lo - fU0) / uW < KRAND || (hi - fU0) / uW - (KCU + halb) < KRAND) ohneGlas = true;
+      if (KCV + KRR > 1 || KCV - KRR < 0) ohneGlas = true;
+      // Exakt in Kachel-Koordinaten (so wird die Textur aufgezogen): der Mittelpunkt liegt in der Giebelfläche
+      // und keine Kante kommt ihm näher als 1,2 R
+      const tu = (i) => (us[i] - fU0) / uW, tv = (i) => (p[i * 3 + 1] - yFloor) / gh;
+      let drin = false;
+      for (let i = 0, j = n - 1; i < n && !ohneGlas; j = i++) {
+        const ui = tu(i), vi = tv(i), uj = tu(j), vj = tv(j);
+        if ((vi > KCV) !== (vj > KCV) && KCU < (uj - ui) * (KCV - vi) / (vj - vi) + ui) drin = !drin;
+        const du = ui - uj, dv = vi - vj, L2 = du * du + dv * dv;
+        const t = L2 > 1e-12 ? Math.max(0, Math.min(1, ((KCU - uj) * du + (KCV - vj) * dv) / L2)) : 0;
+        if (Math.hypot(uj + t * du - KCU, vj + t * dv - KCV) < KRR) ohneGlas = true;
+      }
+      if (!drin) ohneGlas = true;
+      if (!ohneGlas && occ) {
+        const o = occ(fU0 + (KCU - KRR) * uW, fU0 + (KCU + KRR) * uW), yu = yFloor + (KCV - KRR) * gh;
+        if (o.b > yu || o.t > yu) ohneGlas = true;
       }
     }
+    // Ruhiger Streifen u 0,02–0,08: bleibt links vor jedem Fensterrahmen (Bank-OG: Rahmen ab u 0,10)
     uvOf = (i) => [
-      ohneGlas ? 0.02 + ((us[i] - fU0) / Math.max(fW, 0.2)) * 0.08 : (us[i] - fU0) / Math.max(fW, 0.2),
+      ohneGlas ? 0.02 + ((us[i] - fU0) / Math.max(fW, 0.2)) * 0.06 : (us[i] - fU0) / Math.max(fW, 0.2),
       (p[i * 3 + 1] - yFloor) / gh,
     ];
   } else if (hasWindows(layer) && (noWin || (ySpanTop && (ySpanTop - y0) < 1.95 && (ymax - ymin) < 1.95))) {
     // Zu niedrige Wandstreifen (< 1,95 m) bekommen keine abgeschnittenen halben Fenster
     drawLayer = gableLayer;
-    uvOf = (i) => [0.02 + ((us[i] - fU0) / Math.max(fW, 0.2)) * 0.08, (p[i * 3 + 1] - ymin) / Math.max(ymax - ymin, 0.5)];
+    uvOf = (i) => [0.02 + ((us[i] - fU0) / Math.max(fW, 0.2)) * 0.06, (p[i * 3 + 1] - ymin) / Math.max(ymax - ymin, 0.5)];
   } else {
     let bays;
     if (isHouseOrShop) {
@@ -464,21 +613,22 @@ function emitWallPart(buf, hull, p, nrm, hx, hz, hl, y0, tint, layer, isSideOrGa
     // ... und ebenso senkrecht: liegen Unter- oder Oberkante DIESES Wandstuecks nicht auf dem
     // Raster der Fassadenebene (Wand beginnt ueber dem Sockel, Durchfahrt, abgesetzte Traufe),
     // bekommt das Stueck ein eigenes ganzes Raster. Reicht es dafuer nicht, bleibt es ruhige Wand.
-    let vAt, ruhig = false;
+    // Kachel-v = av · y + bv (ganze Zahl = Grenze zwischen zwei Fensterreihen)
+    let av, bv, ruhig = false;
     if (hasWindows(layer) && yTop - yBase >= 1.95) {
       const st = Math.max(1, Math.round((yTop - yBase) / (storeyH || storeyTargetOf(layer))));
-      const vEbene = (y) => ((y - yBase) / (yTop - yBase)) * st;
-      const vu = vEbene(ymin), vo = vEbene(Math.min(ymax, yTop));
+      const aE = st / (yTop - yBase), bE = -yBase * aE;              // Raster der Fassadenebene
+      const vu = aE * ymin + bE, vo = aE * Math.min(ymax, yTop) + bE;
       if (Math.abs(vu - Math.round(vu)) < 0.02 && Math.abs(vo - Math.round(vo)) < 0.02) {
-        vAt = vEbene;
+        av = aE; bv = bE;
       } else if (ymax - ymin >= 1.95) {
         const eigenSt = Math.max(1, Math.round(vo - vu));
-        vAt = (y) => ((y - ymin) / (ymax - ymin)) * eigenSt;
+        av = eigenSt / (ymax - ymin); bv = -ymin * av;                 // eigenes ganzes Raster
       } else {
         ruhig = true;
       }
     } else {
-      vAt = (y) => (y - yBase) / storey;
+      av = 1 / storey; bv = -yBase / storey;
     }
     if (ruhig) {
       // Kein ganzes Geschoss moeglich: ruhiger Wandstreifen statt halber Fenster
@@ -498,19 +648,35 @@ function emitWallPart(buf, hull, p, nrm, hx, hz, hl, y0, tint, layer, isSideOrGa
     const eigenW = umax - umin;
     const t0 = ((umin - fU0) / fW) * bays, t1 = ((umax - fU0) / fW) * bays;
     const passt = Math.abs(t0 - Math.round(t0)) < 0.02 && Math.abs(t1 - Math.round(t1)) < 0.02;
-    let uAt;
+    // Kachel-u = au · (Fassaden-u) + bu
+    let au, bu, streifen = false;
     if (fW < 2.2 || eigenW < 2.2) {
-      uAt = (u) => 0.02 + ((u - umin) / Math.max(eigenW, 0.01)) * 0.06;          // ruhiger Wandstreifen
+      streifen = true;                                                            // ruhiger Wandstreifen
+      au = 0.06 / Math.max(eigenW, 0.01); bu = 0.02 - umin * au;
     } else if (passt) {
-      uAt = (u) => ((u - fU0) / fW) * bays;                                       // Raster der Fassadenebene
+      au = bays / fW; bu = -fU0 * au;                                             // Raster der Fassadenebene
     } else {
       const eigenBays = Math.max(1, Math.round(t1 - t0));
-      uAt = (u) => ((u - umin) / eigenW) * eigenBays;                             // eigenes ganzes Raster
+      au = eigenBays / eigenW; bu = -umin * au;                                   // eigenes ganzes Raster
     }
-    uvOf = (i) => [
-      uAt(us[i]),
-      vAt(p[i * 3 + 1]),
-    ];
+    uvOf = (i) => [au * us[i] + bu, av * p[i * 3 + 1] + bv];
+    // Regel 1 je Kachel: Fenster, die eine Kante, das Gelaende oder etwas davor anschneidet, werden ruhige Wand
+    let cells = null;
+    if (hasWindows(layer) && !streifen) {
+      cells = blockedCells(us, p, umin, umax, ymin, ymax, au, bu, av, bv, layer, occ);
+    } else if (streifen && meetsStreet(layer, 0)) {
+      // Schmaler Streifen u 0,02–0,08: Schaufenster und Bankglas reichen im EG bis dorthin → EG-Reihe ruhige Wand
+      const k0 = Math.floor(av * ymin + bv + 1e-4), k1 = Math.ceil(av * ymax + bv - 1e-4) - 1;
+      if (k0 <= 0 && k1 >= 0) cells = { j0: 0, j1: 0, k0, k1, cols: [[0]] };
+    }
+    if (cells) {
+      const uOf = (x, z) => (x * hx + z * hz) / hl;
+      const uvF = (x, y, z) => [au * uOf(x, z) + bu, av * y + bv];
+      const uvP = (x, y, z) => [0.02 + ((uOf(x, z) - umin) / Math.max(umax - umin, 0.01)) * 0.06,
+                                (y - ymin) / Math.max(ymax - ymin, 0.5)];
+      emitCells(buf, hull, p, nrm, hx, hz, hl, tint, cells, au, bu, av, bv, uvF, drawLayer, uvP, gableLayer);
+      return;
+    }
   }
   for (const f of triangulate3D(p, nrm)) {
     buf.tri(vtx(p, f[0]), vtx(p, f[1]), vtx(p, f[2]), uvOf(f[0]), uvOf(f[1]), uvOf(f[2]), tint, nrm, drawLayer);
@@ -521,9 +687,12 @@ function emitWallPart(buf, hull, p, nrm, hx, hz, hl, y0, tint, layer, isSideOrGa
 /**
  * Baut alle Außenwände eines Gebäudes nach zusammengefassten koplanaren Fassadenebenen:
  * verhindert zu viele Fenster auf mehrteiligen LoD2-Seitenwänden (max. 2) und halbe Fenster an Dachschrägen.
+ * front (s. frontHeights): was vor den Wänden steht, über alle Gebäude und das Gelände. Ohne Angabe zählen nur
+ * die eigenen Gebäudeteile.
  */
-function addBuildingWalls(buf, hull, b, y0, tint, layer, frontNormal = null) {
+function addBuildingWalls(buf, hull, b, y0, tint, layer, frontNormal = null, front = null) {
   const isHouseOrShop = layer <= 4 || layer === 7 || layer === 8;
+  const frontFn = front || frontHeights([b]);
   const groups = [];
   const misc = [];
 
@@ -595,6 +764,7 @@ function addBuildingWalls(buf, hull, b, y0, tint, layer, frontNormal = null) {
 
     for (const it of G.items) {
       const p = it.p, n = p.length / 3;
+      const occ = occluderAlong(frontFn, p, G);
       let uMin = Infinity, uMax = -Infinity, pyMin = Infinity, pyMax = -Infinity;
       for (let i = 0; i < p.length; i += 3) {
         const u = (p[i] * G.hx + p[i + 2] * G.hz) / G.hl, py = p[i + 1];
@@ -613,10 +783,10 @@ function addBuildingWalls(buf, hull, b, y0, tint, layer, frontNormal = null) {
         if (pyMin < ySplit - 0.15) {
           const low = splitWallY(p, ySplit, false);
           const high = splitWallY(p, ySplit, true);
-          emitWallPart(buf, hull, low, it.nrm, G.hx, G.hz, G.hl, G.yBase, tint, layer, isSideOrGable, false, ySplit, G.U0, G.U1, false, G.storeyH);
-          emitWallPart(buf, hull, high, it.nrm, G.hx, G.hz, G.hl, ySplit, tint, layer, true, true, G.yMax, G.U0, G.U1, false, G.storeyH);
+          emitWallPart(buf, hull, low, it.nrm, G.hx, G.hz, G.hl, G.yBase, tint, layer, isSideOrGable, false, ySplit, G.U0, G.U1, false, G.storeyH, occ);
+          emitWallPart(buf, hull, high, it.nrm, G.hx, G.hz, G.hl, ySplit, tint, layer, true, true, G.yMax, G.U0, G.U1, false, G.storeyH, occ);
         } else {
-          emitWallPart(buf, hull, p, it.nrm, G.hx, G.hz, G.hl, ySplit, tint, layer, true, true, G.yMax, G.U0, G.U1, false, G.storeyH);
+          emitWallPart(buf, hull, p, it.nrm, G.hx, G.hz, G.hl, ySplit, tint, layer, true, true, G.yMax, G.U0, G.U1, false, G.storeyH, occ);
         }
       } else if (hasWindows(layer) && (pyMax - pLowRoof > 0.45)) {
         // Schräge Dachkante ohne Giebelspitze: darunter ganze Geschosse, Keil darüber ohne angeschnittene
@@ -624,11 +794,11 @@ function addBuildingWalls(buf, hull, b, y0, tint, layer, frontNormal = null) {
         // unten nichts übrig und das ganze Dreieck wird zur ruhigen Wand — Regel 1 aus CLAUDE.md.
         const low = pLowRoof > pyMin + 0.15 ? splitWallY(p, pLowRoof, false) : null;
         const high = pLowRoof > pyMin + 0.15 ? splitWallY(p, pLowRoof, true) : p;
-        if (low) emitWallPart(buf, hull, low, it.nrm, G.hx, G.hz, G.hl, G.yBase, tint, layer, isSideOrGable, false, pLowRoof, G.U0, G.U1, false, G.storeyH);
-        emitWallPart(buf, hull, high, it.nrm, G.hx, G.hz, G.hl, pLowRoof, tint, layer, isSideOrGable, true, pyMax, G.U0, G.U1, true, G.storeyH);
+        if (low) emitWallPart(buf, hull, low, it.nrm, G.hx, G.hz, G.hl, G.yBase, tint, layer, isSideOrGable, false, pLowRoof, G.U0, G.U1, false, G.storeyH, occ);
+        emitWallPart(buf, hull, high, it.nrm, G.hx, G.hz, G.hl, pLowRoof, tint, layer, isSideOrGable, true, pyMax, G.U0, G.U1, true, G.storeyH, occ);
       } else {
         const yTopSpan = G.hasGablePeak ? ySplit : pyMax;
-        emitWallPart(buf, hull, p, it.nrm, G.hx, G.hz, G.hl, G.yBase, tint, layer, isSideOrGable, false, yTopSpan, G.U0, G.U1, false, G.storeyH);
+        emitWallPart(buf, hull, p, it.nrm, G.hx, G.hz, G.hl, G.yBase, tint, layer, isSideOrGable, false, yTopSpan, G.U0, G.U1, false, G.storeyH, occ);
       }
     }
   }
@@ -693,15 +863,131 @@ function addRoof(buf, hull, p, rect) {
     for (const k of f) hull.push(p[k * 3], p[k * 3 + 1], p[k * 3 + 2]);
   }
 }
-/** Zeigt die Wand nach außen? Ein Punkt knapp vor der Wand darf nicht im Grundriss liegen. */
+/**
+ * Zeigt die Wand in Datenrichtung nach außen? Die LoD2-Wände sind schon nach außen gerichtet; umgedreht wird nur,
+ * wenn es eindeutig falsch herum ist: knapp vor der Wand liegt Grundriss, knapp dahinter keiner.
+ * Früher reichte „vor der Wand liegt Grundriss“ – das drehte jede Wand eines hohen Hausteils um, die über einem
+ * niedrigeren Teil desselben Hauses aufragt. Einseitig gezeichnet war sie dann von außen unsichtbar (fehlende Wand,
+ * man sah ins Haus auf die Dach-Unterseite).
+ */
 function facesOut(p, rings) {
   const n = newell(p), hl = Math.hypot(n[0], n[2]);
   if (hl < 0.3) return true;
   let mx = 0, mz = 0;
   const k = p.length / 3;
   for (let i = 0; i < p.length; i += 3) { mx += p[i]; mz += p[i + 2]; }
-  const tx = mx / k + n[0] / hl * 0.3, tz = mz / k + n[2] / hl * 0.3;
-  return !rings.some(r => pointInPoly(tx, tz, r));
+  mx /= k; mz /= k;
+  const dx = n[0] / hl * 0.3, dz = n[2] / hl * 0.3;
+  const inside = (x, z) => rings.some(r => pointInPoly(x, z, r));
+  return !(inside(mx + dx, mz + dz) && !inside(mx - dx, mz - dz));
+}
+
+/**
+ * Dachflächen eines Gebäudes als Ebenen über ihrem Grundriss (für frontHeights), einmal je Gebäude berechnet.
+ * Senkrechte oder fast senkrechte Flächen (|ny| < 0,05) tragen nichts bei.
+ */
+function roofPlanes(b) {
+  if (b._roofPlanes) return b._roofPlanes;
+  const out = [];
+  for (const p of b.r) {
+    const ring = [];
+    let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+    for (let i = 0; i < p.length; i += 3) {
+      ring.push(p[i], p[i + 2]);
+      if (p[i] < x0) x0 = p[i]; if (p[i] > x1) x1 = p[i];
+      if (p[i + 2] < z0) z0 = p[i + 2]; if (p[i + 2] > z1) z1 = p[i + 2];
+    }
+    const n = newell(p);
+    if (Math.abs(n[1]) < 0.05 || ring.length < 6) continue;
+    out.push({ ring, x0, x1, z0, z1, px: p[0], py: p[1], pz: p[2], gx: n[0] / n[1], gz: n[2] / n[1] });
+  }
+  Object.defineProperty(b, '_roofPlanes', { value: out, enumerable: false, configurable: true });
+  return out;
+}
+
+/** Höchster Dachpunkt über (x, z) aus den Dachebenen; ohne Treffer fallback. */
+function roofTopAt(roofs, x, z, fallback) {
+  let best = -Infinity;
+  for (const R of roofs) {
+    if (x < R.x0 || x > R.x1 || z < R.z0 || z > R.z1 || !pointInPoly(x, z, R.ring)) continue;
+    const y = R.py - R.gx * (x - R.px) - R.gz * (z - R.pz);
+    if (y > best) best = y;
+  }
+  return best > -Infinity ? best : fallback;
+}
+
+/**
+ * Was steht an der Stelle (x, z)? → { b: höchstes Dach eines Gebäudes (auch des eigenen), dessen Grundriss die
+ * Stelle enthält, sonst -Infinity; t: Geländehöhe H(x, z) oder -Infinity }. Für Regel 1: Fenster hinter einem
+ * niedrigeren Hausteil, einem Nachbarhaus oder im Hang werden ruhige Wand (s. occluderAlong, blockedCells).
+ */
+function frontHeights(buildings, H = null) {
+  const CELL = 16, grid = new Map(), key = (gx, gz) => (gx + 32768) * 65536 + (gz + 32768);
+  const items = [];
+  for (const b of buildings) {
+    let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+    for (const g of b.g) for (let i = 0; i < g.length; i += 2) {
+      if (g[i] < x0) x0 = g[i]; if (g[i] > x1) x1 = g[i];
+      if (g[i + 1] < z0) z0 = g[i + 1]; if (g[i + 1] > z1) z1 = g[i + 1];
+    }
+    if (!(x1 >= x0)) continue;
+    const it = { b, x0, x1, z0, z1 };
+    items.push(it);
+    for (let gx = Math.floor(x0 / CELL); gx <= Math.floor(x1 / CELL); gx++) {
+      for (let gz = Math.floor(z0 / CELL); gz <= Math.floor(z1 / CELL); gz++) {
+        const k = key(gx, gz);
+        let l = grid.get(k);
+        if (!l) grid.set(k, l = []);
+        l.push(it);
+      }
+    }
+  }
+  return (x, z) => {
+    let top = -Infinity;
+    const l = grid.get(key(Math.floor(x / CELL), Math.floor(z / CELL)));
+    if (l) for (const it of l) {
+      if (x < it.x0 || x > it.x1 || z < it.z0 || z > it.z1) continue;
+      if (!it.b.g.some(r => pointInPoly(x, z, r))) continue;
+      const y = roofTopAt(roofPlanes(it.b), x, z, it.b.y1);
+      if (y > top) top = y;
+    }
+    return { b: top, t: H ? H(x, z) : -Infinity };
+  };
+}
+
+/**
+ * Höhen direkt vor einer Wand (0,3 m vor ihrer Ebene, alle 25 cm entlang der Wand) → occ(ua, ub) = { b, t, bMin, hMin }:
+ * höchstes Gebäude und höchstes Gelände vor dem Wandabschnitt u ∈ [ua, ub] (u wie in emitWallPart), dazu die
+ * niedrigste Stelle des Gebäudes (bMin) und die niedrigste Stelle von Gebäude und Gelände zusammen (hMin).
+ */
+function occluderAlong(front, p, G) {
+  const k = p.length / 3;
+  let off = 0;
+  for (let i = 0; i < p.length; i += 3) off += p[i] * G.nx + p[i + 2] * G.nz;
+  off = off / k + 0.3;
+  const rx = G.hx / G.hl, rz = G.hz / G.hl, cache = new Map();
+  const at = (q) => {
+    let v = cache.get(q);
+    if (!v) {
+      const u = q / 4;
+      v = front(rx * u + G.nx * off, rz * u + G.nz * off);
+      cache.set(q, v);
+    }
+    return v;
+  };
+  return (ua, ub) => {
+    let b = -Infinity, t = -Infinity, bMin = Infinity, hMin = Infinity;
+    const q0 = Math.floor(ua * 4), q1 = Math.ceil(ub * 4);
+    for (let q = q0; q <= q1; q++) {
+      const v = at(q);
+      if (v.b > b) b = v.b;
+      if (v.t > t) t = v.t;
+      if (v.b < bMin) bMin = v.b;
+      const h = v.b > v.t ? v.b : v.t;
+      if (h < hMin) hMin = h;
+    }
+    return { b, t, bMin, hMin };
+  };
 }
 
 /** Startwert je Gebäude-ID (FNV-1a): Zufallsfassaden bleiben gleich, auch wenn sich andere Häuser ändern. */
@@ -1293,6 +1579,10 @@ export async function buildNrwLevel(ctx, loc, osm, U) {
     D.buildingFixesApplied = true;
   }
   const within = (b, padX, padZ = padX) => b.maxX > bMinX - padX && b.minX < bMaxX + padX && b.maxZ > bMinZ - padZ && b.minZ < bMaxZ + padZ;
+  // Erst alle Läden aufstocken, dann wissen die Nachbarn, wie hoch sie wirklich sind (Regel 1: Fenster hinter
+  // einem Nachbarhaus oder im Hang werden ruhige Wand)
+  for (const b of D.buildings) { const s = shopOf(b); if (s?.raise) raiseBuilding(b, s.raise); }
+  const front = frontHeights(D.buildings, H);
   for (const b of D.buildings) {
     let bb = null;
     for (const g of b.g) {
@@ -1336,7 +1626,7 @@ export async function buildNrwLevel(ctx, loc, osm, U) {
     );
     const layer = Math.max(0, WALL_LAYERS.indexOf(style));
     const hull = [];
-    addBuildingWalls(t.buf, hull, b, floorY, tint, layer, frontNormal);
+    addBuildingWalls(t.buf, hull, b, floorY, tint, layer, frontNormal, front);
     for (const p of b.r) addRoof(t.buf, hull, p, t.dh);
     if (hull.length) {   // unsichtbare Trefferhülle je Gebäude: Schüsse prüfen nur Häuser in Strahlnähe
       const g = new THREE.BufferGeometry();

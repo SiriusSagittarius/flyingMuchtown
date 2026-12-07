@@ -20,7 +20,7 @@ import { MOVE_ANIM, MOVE_THIRD_PERSON } from './flight-moves.js?v=2';
 import { createExplore } from './explore.js?v=6';
 import { createTouch, isTouchDevice } from './touch.js?v=9';
 import { buildAtriumLevel } from './atrium-level.js?v=3';
-import { buildOsmLevel, showOsmCredit } from './osm-level.js?v=52';
+import { buildOsmLevel, showOsmCredit } from './osm-level.js?v=53';
 import { pointInPoly, closestOnPoly, segHitsPoly } from './poly2d.js';
 import { NavMap } from './navmap.js?v=5';
 import { loadPak } from './zombie-pak.js?v=1';
@@ -32,7 +32,7 @@ import { createProfile, VEHICLE_CATALOG } from './profile.js?v=3';
 import { applyOutfitToFlyer } from './outfit.js?v=3';
 import { createVehicleController } from './vehicles.js?v=3';
 import { createShopSystem } from './shops-interior.js?v=9';
-import { buildOverathTrackLevel } from './track-level.js?v=21';
+import { buildOverathTrackLevel } from './track-level.js?v=22';
 import { createRaceManager, RACE_TRACKS } from './race.js?v=2';
 import { createEventBoardSystem } from './events-boards.js?v=3';
 
