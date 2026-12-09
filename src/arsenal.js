@@ -5,7 +5,8 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
-import { createViewmodel } from './weapons/lite.js?v=39';
+import { clone as klonMitKnochen } from 'three/examples/jsm/utils/SkeletonUtils.js';
+import { createViewmodel } from './weapons/lite.js?v=41';
 import { armbrustSitz } from './weapons/clips.js?v=6';
 import { WEAPON_DEFS, buildRecoilPattern } from './weapons/defs.js?v=4';
 import { Rng } from './weapons/rng.js';
@@ -660,6 +661,413 @@ async function loadGlbModel(w) {
   };
 }
 
+/**
+ * Hand und Pistole aus einem Stueck: assets/models/weapons/hand_pistole.glb, in Blender gebaut
+ * (Quelle images/Hand_Pistole.blend). Rechter Unterarm mit schwarzem Handschuh, die Pistole in
+ * der Hand - so wie in Svens Vorlage pruef/vorlage_pistole.png.
+ *
+ * Anders als die uebrigen Waffen bringt dieses Modell die Schusshand selbst mit. Die gebaute
+ * rechte Hand aus hands.js bleibt dafuer unsichtbar (viewmodel.js, eigeneHand). Die linke Hand
+ * kommt wie bei allen Pistolen nur zum Nachladen ins Bild.
+ *
+ * Schlitten, Abzug und Magazin haengen in der Datei an eigenen Knochen. Hier werden sie in
+ * eigene Gruppen im Waffenraum umgehaengt, dann bewegt sie das Spiel wie bei den anderen
+ * Waffen: Schlitten beim Schuss (und offen bei leerem Magazin), Abzug mit der Maustaste,
+ * Magazin beim Nachladen. Muendungsfeuer und Huelse aus der Datei bleiben aus, die macht das
+ * Spiel selbst. Der Zeigefinger zieht mit dem Abzug mit; Ruhe- und Zuglage stammen aus der
+ * Animation "Fire" in der Datei (Bild 2 von 15 = Abzug ganz durchgezogen).
+ */
+const HAND_ZUG_ZEIT = 2 / 30;
+const H9_URL = './assets/models/weapons/hand_pistole.glb';
+
+// Jede Datei nur einmal laden: die H-9 und die Handschuh-Hand der anderen Einhandwaffen
+// (handschuhDran) kommen aus derselben. Wer sie benutzt, nimmt eine Kopie (klonMitKnochen).
+const _einmalGeladen = new Map();
+function ladeEinmal(url) {
+  if (!_einmalGeladen.has(url)) _einmalGeladen.set(url, gltfLoader().loadAsync(url));
+  return _einmalGeladen.get(url);
+}
+
+/** Teil der H-9-Datei nach Namen; fehlt es, sagt die Meldung welches. */
+function h9Teil(szene, name) {
+  const o = szene.getObjectByName(name);
+  if (!o) throw new Error(`Teil "${name}" fehlt im Modell der H-9 (hand_pistole.glb / handschuh.glb)`);
+  return o;
+}
+
+/**
+ * Wohin die H-9-Datei im Waffenraum geschoben wird (die Szene steht dabei im Ursprung).
+ * Sie steht schon richtig herum (glTF: vorne -Z, oben +Y, wie der Waffenraum) und wird nur
+ * verschoben: Laufachse und Kimme dorthin, wo sie bei der Vintage 9 liegen (REFERENZ.pistole).
+ * Die Kimme sitzt am hinteren Ende des Schlittens, oben.
+ */
+function h9Lage(szene) {
+  const ref = REFERENZ.pistole;
+  szene.updateMatrixWorld(true);
+  const m0 = h9Teil(szene, 'weapon_muzzle').getWorldPosition(new THREE.Vector3());
+  const s0 = new THREE.Box3().setFromObject(h9Teil(szene, 'Gun_Slide'));
+  return new THREE.Vector3(-m0.x, ref.bohrung - m0.y, ref.kimmeZ - s0.max.z);
+}
+
+/**
+ * Zeigefinger der H-9-Hand: Ruhe- und Zuglage aus der Animation "Fire", Finger in Ruhe.
+ * extra: zusaetzliche Kruemmung in Grad je Knochen (Handschuh-Hand, HANDSCHUH_ZEIGE). Sie muss
+ * in beide Lagen, weil der Abzug den Finger jedes Bild zwischen ihnen neu setzt.
+ */
+function zeigefinger(szene, animationen, extra = null) {
+  const fire = animationen.find((a) => a.name === 'Fire');
+  const finger = [];
+  for (const name of ['index_01_R', 'index_02_R', 'index_03_R']) {
+    const bone = szene.getObjectByName(name);
+    const spur = fire?.tracks.find((t) => t.name === `${name}.quaternion`);
+    if (!bone || !spur) continue;
+    const ip = spur.createInterpolant();
+    const ruhe = new THREE.Quaternion().fromArray(ip.evaluate(0));
+    const zug = new THREE.Quaternion().fromArray(ip.evaluate(HAND_ZUG_ZEIT));
+    if (extra?.[name]) {
+      const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0),
+        THREE.MathUtils.degToRad(extra[name]));
+      ruhe.multiply(q);
+      zug.multiply(q);
+    }
+    bone.quaternion.copy(ruhe);
+    finger.push({ bone, ruhe, zug });
+  }
+  return finger;
+}
+
+async function ladeHandWaffe(w) {
+  const gltf = await ladeEinmal(w.glb.url);
+  const szene = klonMitKnochen(gltf.scene);
+  await jackeAnziehen(szene);
+  const wurzel = new THREE.Group();
+  wurzel.name = `${w.id}-hand`;
+  wurzel.add(szene);
+  wurzel.updateMatrixWorld(true);
+  const nimm = (name) => {
+    const o = szene.getObjectByName(name);
+    if (!o) throw new Error(`Teil "${name}" fehlt in ${w.glb.url}`);
+    return o;
+  };
+  const ort = (name) => nimm(name).getWorldPosition(new THREE.Vector3());
+
+  // Die Datei steht schon richtig herum (glTF: vorne -Z, oben +Y, wie der Waffenraum). Sie wird
+  // nur verschoben: Laufachse und Kimme dorthin, wo sie bei der Vintage 9 liegen
+  // (REFERENZ.pistole). Auf diese Lage sind Hueftlage, Zielen und Nachladen der Pistolen
+  // eingestellt. Die Kimme sitzt am hinteren Ende des Schlittens, oben.
+  const ref = REFERENZ.pistole;
+  szene.position.copy(h9Lage(szene));
+  wurzel.updateMatrixWorld(true);
+
+  const muendung = ort('weapon_muzzle');
+  const schlitten = new THREE.Box3().setFromObject(nimm('Gun_Slide'));
+  const auswurf = ort('weapon_casing');
+  const abzugAchse = ort('weapon_trigger');
+  const magKasten = new THREE.Box3().setFromObject(nimm('Gun_Magazine'));
+  // Sitz des Magazins = Oberkante, mittig (wie bei den herausgeschnittenen Magazinen)
+  const magSitz = new THREE.Vector3(
+    (magKasten.min.x + magKasten.max.x) / 2, magKasten.max.y, (magKasten.min.z + magKasten.max.z) / 2);
+
+  // Bewegliche Teile vom Knochen in eine eigene Gruppe umhaengen. attach() behaelt die Lage im
+  // Raum bei; die Gruppe steht dort, wo sich das Teil dreht bzw. verschiebt.
+  const teil = (name, drehpunkt, objName) => {
+    const g = new THREE.Group();
+    g.name = `${w.id}-${name}`;
+    g.position.copy(drehpunkt);
+    wurzel.add(g);
+    g.updateMatrixWorld(true);
+    g.attach(nimm(objName));
+    return g;
+  };
+  const teile = {
+    slide: teil('slide', new THREE.Vector3(), 'Gun_Slide'),
+    trigger: teil('trigger', abzugAchse, 'Gun_Trigger'),
+    magazine: teil('magazine', magSitz, 'Gun_Magazine'),
+  };
+  for (const name of ['Muzzle_Flash', 'Muzzle_Flash_Core', 'Shell_Casing']) {
+    const o = szene.getObjectByName(name);
+    if (o) o.visible = false;
+  }
+  wurzel.traverse((o) => {
+    if (!o.isMesh) return;
+    o.castShadow = false;
+    o.receiveShadow = true;
+    o.frustumCulled = false;   // die Hand ist ein SkinnedMesh: ihre Grenzen stimmen nicht
+  });
+
+  // Zeigefinger: Ruhe- und Zuglage aus der Animation "Fire"
+  const finger = zeigefinger(szene, gltf.animations);
+
+  const bohrung = muendung.y;
+  const nodes = {
+    muzzle: [0, bohrung, muendung.z],
+    bohrung,
+    chamber: [0, bohrung, auswurf.z],
+    eject: [auswurf.x + 0.012, auswurf.y, auswurf.z],
+    ejectDir: [0.85, 0.45, 0.25],
+    // Visierlinie ueber Kimme und Korn: beim Zielen liegt sie genau auf der Blickachse
+    sight: [0, schlitten.max.y, ref.kimmeZ],
+    ironSight: [0, schlitten.max.y, ref.kimmeZ],
+    sightAxis: [0, 0, -1],
+    slideRest: { pos: [0, 0, 0], rot: [0, 0, 0] },
+    slideTravel: [0, 0, 0.03],           // 3 cm zurueck, wie in der Animation "Fire"
+    triggerPivot: { pos: abzugAchse.toArray(), rot: [0, 0, 0] },
+    triggerPull: -0.23,                  // 13 Grad, wie in der Animation "Fire"
+    magSeat: { pos: magSitz.toArray(), rot: [0, 0, 0] },
+    magLen: magKasten.max.y - magKasten.min.y,
+    magDrop: [0, -0.3, 0.05],
+    gripR: PISTOL_GRIP_R,
+    gripL: PISTOL_GRIP_L,
+  };
+  return {
+    id: w.id,
+    label: w.name,
+    fxClass: w.fxClass ?? 'pistol',
+    body: { name: `${w.id}-body`, meshes: [] },
+    moving: {},
+    // Fertig zusammengesetzt: viewmodel.addWeapon haengt es so, wie es ist, in die Waffengruppe
+    fertig: { wurzel, teile, finger },
+    nodes,
+    lhandPose: 'cup',
+  };
+}
+
+/** Laedt das Modell einer GLB-Waffe, je nach Art. */
+function ladeGlbWaffe(w) {
+  return w.glb?.eigeneHand ? ladeHandWaffe(w) : loadGlbModel(w);
+}
+
+/**
+ * Die Schusshand der H-9 (Unterarm mit schwarzem Handschuh) fuer alle anderen Einhandwaffen.
+ * Sven, 09.12.2026: "mach das mal fuer alle Einhandwaffen". Aus hand_pistole.glb kommt nur der
+ * Arm, die Pistole darin faellt weg. Die gebaute rechte Hand aus hands.js bleibt dann aus wie
+ * bei der H-9 (viewmodel.js, eigeneHand); die linke kommt weiter nur zum Nachladen ins Bild.
+ *
+ * Der Arm steht bei jeder Waffe an derselben Stelle. Alle Einhandwaffen sind so ausgerichtet,
+ * dass Laufachse und Griff-Hinterkante auf denen der Vintage 9 liegen (REFERENZ.pistole,
+ * richteAus; die P-19 hat denselben Griff). Die H-9 liegt mit Laufachse und Kimme dort, ihr
+ * Griff endet aber gut 1 cm weiter vorn. Um diesen Abstand rueckt der Arm nach hinten: dann
+ * liegt der Handballen an der Griff-Hinterkante der Waffe, die er haelt. Gemessen wie in
+ * messeSitze: hinterster Punkt des Griffs, der mehr als 6 cm unter der Laufachse liegt.
+ *
+ * Das Messer bekommt sie nicht, es liegt anders in der Hand (MESSER_GRIP_R).
+ */
+// Eigene Datei, aus hand_pistole.glb gemacht (tools/handschuh_glb.py): die Kerbe zwischen Daumen
+// und Zeigefinger, in der bei der H-9 der Fortsatz des Griffs steckt, ist zu einer runden Mulde
+// geglaettet, das Daumen-Grundglied schlanker (Sven, 09.12.2026). Die Pistole der H-9 steckt noch
+// darin: an ihr wird hier gemessen, wo die Hand hingehoert; handschuhDran nimmt sie heraus.
+// ?v= hochzaehlen, wenn tools/handschuh_glb.py die Datei neu schreibt (sonst nimmt der Browser
+// die alte aus dem Zwischenspeicher).
+const HANDSCHUH_URL = './assets/models/weapons/handschuh.glb?v=8';
+
+/*
+ * Stoff des Jackenaermels (tools/handschuh_glb.py, Schritt 4; Sven, 09.12.2026: "mach mir den
+ * Arm noch realistischer, vielleicht ein Kampfanzug oder Jacke"). Oliv, Rip-Stop wie bei
+ * Feldjacken: eine Kachel ist 2 cm gross (JACKE_KACHEL, in diesen Einheiten sind die UV des
+ * Aermels), darin 4 x 4 Karos aus verstaerkten Faeden (5 mm), dazwischen schraeger Koeper und
+ * etwas Unruhe. Farbe und Normalen werden in zwei Leinwaende gemalt, keine Bilddatei.
+ */
+const JACKE_FARBE = [85, 85, 58];   // sRGB, oliv
+let _jackenStoff = null;
+function jackenStoff() {
+  if (_jackenStoff) return _jackenStoff;
+  const N = 256;
+  const zufall = (x, y) => { const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return s - Math.floor(s); };
+  // Wert-Rauschen, kachelbar: Zellen von z Pixeln, N ist ein Vielfaches davon
+  const rauschen = (x, y, z) => {
+    const n = N / z, gx = x / z, gy = y / z, ix = Math.floor(gx), iy = Math.floor(gy);
+    const fx = gx - ix, fy = gy - iy, sx = fx * fx * (3 - 2 * fx), sy = fy * fy * (3 - 2 * fy);
+    const w = (i, j) => zufall((((ix + i) % n) + n) % n, (((iy + j) % n) + n) % n);
+    return (w(0, 0) * (1 - sx) + w(1, 0) * sx) * (1 - sy) + (w(0, 1) * (1 - sx) + w(1, 1) * sx) * sy;
+  };
+  const hoehe = new Float32Array(N * N);
+  for (let y = 0; y < N; y++) {
+    for (let x = 0; x < N; x++) {
+      const gx = Math.min(x % 64, 64 - (x % 64));
+      const gy = Math.min(y % 64, 64 - (y % 64));
+      const rip = Math.max(Math.exp(-gx * gx / 3), Math.exp(-gy * gy / 3));
+      const koeper = 0.5 + 0.5 * Math.sin((x + y) * (2 * Math.PI / 8));
+      hoehe[y * N + x] = 0.55 * rip + 0.25 * koeper + 0.2 * rauschen(x, y, 16) + 0.08 * zufall(x, y);
+    }
+  }
+  const h = (x, y) => hoehe[((y + N) % N) * N + ((x + N) % N)];
+  const leinwand = () => { const c = document.createElement('canvas'); c.width = c.height = N; return c; };
+  const farbe = leinwand();
+  const normal = leinwand();
+  const fc = farbe.getContext('2d');
+  const nc = normal.getContext('2d');
+  const fb = fc.createImageData(N, N);
+  const nb = nc.createImageData(N, N);
+  const STAERKE = 3;
+  for (let y = 0; y < N; y++) {
+    for (let x = 0; x < N; x++) {
+      const i = (y * N + x) * 4;
+      const dx = (h(x + 1, y) - h(x - 1, y)) * STAERKE;
+      const dy = (h(x, y + 1) - h(x, y - 1)) * STAERKE;
+      const l = Math.hypot(dx, dy, 1);
+      nb.data[i] = (-dx / l * 0.5 + 0.5) * 255;
+      nb.data[i + 1] = (dy / l * 0.5 + 0.5) * 255;   // Leinwand-y zeigt nach unten, v nach oben
+      nb.data[i + 2] = (1 / l * 0.5 + 0.5) * 255;
+      nb.data[i + 3] = 255;
+      const hell = 0.9 + 0.12 * hoehe[y * N + x] + 0.12 * (rauschen(x, y, 64) - 0.5);
+      for (let k = 0; k < 3; k++) fb.data[i + k] = Math.min(255, JACKE_FARBE[k] * hell);
+      fb.data[i + 3] = 255;
+    }
+  }
+  fc.putImageData(fb, 0, 0);
+  nc.putImageData(nb, 0, 0);
+  const tex = (c, srgb) => {
+    const t = new THREE.CanvasTexture(c);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.anisotropy = 4;
+    if (srgb) t.colorSpace = THREE.SRGBColorSpace;
+    return t;
+  };
+  _jackenStoff = new THREE.MeshStandardMaterial({
+    map: tex(farbe, true),
+    normalMap: tex(normal, false),
+    normalScale: new THREE.Vector2(0.7, 0.7),
+    roughness: 0.93,
+    metalness: 0,
+    side: THREE.DoubleSide,   // am Saum sieht man ins Rohr hinein
+  });
+  _jackenStoff.name = 'Jacke';   // daran finden handschuhVorlage und jackeAnziehen den Aermel
+  return _jackenStoff;
+}
+
+/**
+ * Die H-9 hat ihre eigene Hand (hand_pistole.glb) mit nacktem Unterarm. Sie bekommt den
+ * Jackenaermel der Handschuh-Hand: beide Dateien haben dasselbe Skelett (handschuh.glb ist aus
+ * hand_pistole.glb gemacht), die Gewichte des Aermels passen also auch an ihr.
+ */
+async function jackeAnziehen(szene) {
+  try {
+    const { aermel } = await handschuhVorlage();
+    if (!aermel) return;
+    szene.traverse((o) => {
+      if (!o.isSkinnedMesh || o.material?.name !== 'Skin') return;
+      o.geometry = aermel.geometry;
+      o.material = aermel.material;
+    });
+  } catch (err) {
+    console.warn('[arsenal] Jackenaermel fuer die H-9 nicht geladen:', err?.message ?? err);
+  }
+}
+
+let _handschuh = null;
+function handschuhVorlage() {
+  _handschuh ??= ladeEinmal(HANDSCHUH_URL).then((gltf) => {
+    const ref = REFERENZ.pistole;
+    const szene = gltf.scene;            // nur lesen: jede Waffe bekommt eine Kopie
+    // Der Aermel bekommt seinen Stoff, bevor kopiert wird: die Kopien teilen sich das Material.
+    let aermel = null;
+    szene.traverse((o) => {
+      if (!o.isSkinnedMesh || o.material?.name !== 'Jacke') return;
+      o.material = jackenStoff();
+      aermel = o;
+    });
+    const lage = h9Lage(szene);
+
+    const v = new THREE.Vector3();
+    let hinten = -Infinity;
+    for (const name of ['Gun_Frame', 'Gun_Magazine']) {
+      h9Teil(szene, name).traverse((o) => {
+        if (!o.isMesh) return;
+        const pos = o.geometry.getAttribute('position');
+        for (let i = 0; i < pos.count; i++) {
+          v.fromBufferAttribute(pos, i).applyMatrix4(o.matrixWorld).add(lage);
+          if (v.y < ref.bohrung - 0.06 && Math.abs(v.x) < 0.03) hinten = Math.max(hinten, v.z);
+        }
+      });
+    }
+    if (Number.isFinite(hinten)) lage.z += ref.griffHinten - hinten;
+    return { szene, lage, animationen: gltf.animations, aermel };
+  });
+  return _handschuh;
+}
+
+/**
+ * Sven, 09.12.2026 (an der Modular Kolt): Mittel-, Ring- und kleinen Finger "kraeftiger, dichter
+ * beisammen und enger, also dichter am Griff". Gilt nur fuer die Handschuh-Hand an den anderen
+ * Waffen: weil der Arm dort 1,3 cm weiter hinten steht (handschuhVorlage), standen die Finger
+ * gut 1 cm vor der Griff-Vorderkante. An der H-9 selbst liegen sie an und bleiben, wie sie sind.
+ *   krumm  zusaetzliche Kruemmung je Glied in Grad (Grund-, Mittel-, Endglied; um die
+ *          Beugeachse X des Knochens). Nachgerechnet am Griff der H-9: die Mittelglieder liegen
+ *          damit 2 mm vor der Griff-Vorderkante statt 11 mm, der kleine Finger liegt an.
+ *   hin    Grundglied in Grad zum Mittelfinger hin gedreht (um Z): die Finger faechern weniger.
+ *   breit  Breite quer zur Hand je Glied (Faktor auf X, vererbt sich auf die Glieder danach).
+ *          X ist die Beugeachse, deshalb verzerrt die Kruemmung darunter nichts. Mit Kruemmung
+ *          und Drehung liegen die Finger damit aneinander, am Endglied bleiben 1-2 mm.
+ */
+const HANDSCHUH_FINGER = {
+  middle: { krumm: [12, 5, 4], hin: 0, breit: [1.06, 1.06, 1.06] },
+  ring: { krumm: [12, 5, 4], hin: 2, breit: [1.06, 1.06, 1.06] },
+  pinky: { krumm: [12, 5, 4], hin: 8, breit: [1.1, 1.05, 1.05] },
+};
+/*
+ * Daumen und Zeigefinger der Handschuh-Hand. Sven, 09.12.2026: "sehen aus wie von einem Alien"
+ * - zu lang und duenn, knubbelige Gelenke, komisch gebogen. Dicker und gleichmaessig macht sie
+ * tools/handschuh_glb.py. Hier werden sie kuerzer: Knochen skaliert mit (1, laenge, laenge),
+ * x bleibt - x ist die Beugeachse, deshalb verzerren die Glieder dahinter nicht. Beim Daumen ab
+ * dem zweiten Glied (das Grundglied steckt im Handballen). Und staerker gekruemmt: der
+ * Zeigefinger stand gerade nach vorn (seine Kruemmung geht ueber zeigefinger(), weil der Abzug
+ * ihn jedes Bild neu setzt), der Daumen rueckt etwas zur Waffe hin. Das Endglied des Daumens
+ * bleibt gerade: von ihm ist nur die Kuppe am Ballen uebrig (tools/handschuh_glb.py), weit weg
+ * von seinem Gelenk; gekruemmt wuerde sie seitlich verrutschen.
+ */
+const HANDSCHUH_DAUMEN = { krumm: [0, 4, 0], laenge: 0.92 };
+const HANDSCHUH_ZEIGE = { krumm: { index_02_R: 20, index_03_R: 15 }, laenge: 0.92 };
+const FINGER_ACHSE_X = new THREE.Vector3(1, 0, 0);
+const FINGER_ACHSE_Z = new THREE.Vector3(0, 0, 1);
+function fingerFester(szene) {
+  const grad = THREE.MathUtils.degToRad;
+  const _q = new THREE.Quaternion();
+  for (const [f, e] of Object.entries(HANDSCHUH_FINGER)) {
+    for (let k = 0; k < 3; k++) {
+      const bone = szene.getObjectByName(`${f}_0${k + 1}_R`);
+      if (!bone) continue;
+      bone.quaternion.multiply(_q.setFromAxisAngle(FINGER_ACHSE_X, grad(e.krumm[k])));
+      if (k === 0) bone.quaternion.multiply(_q.setFromAxisAngle(FINGER_ACHSE_Z, -grad(e.hin)));
+      bone.scale.x *= e.breit[k];
+    }
+  }
+  for (let k = 0; k < 3; k++) {
+    szene.getObjectByName(`thumb_0${k + 1}_R`)?.quaternion
+      .multiply(_q.setFromAxisAngle(FINGER_ACHSE_X, grad(HANDSCHUH_DAUMEN.krumm[k])));
+  }
+  const kuerzer = (name, f) => szene.getObjectByName(name)?.scale.multiply(new THREE.Vector3(1, f, f));
+  kuerzer('thumb_02_R', HANDSCHUH_DAUMEN.laenge);
+  kuerzer('index_01_R', HANDSCHUH_ZEIGE.laenge);
+}
+
+/** Haengt die Handschuh-Hand an eine Einhandwaffe (model.handschuh, viewmodel.addWeapon). */
+async function handschuhDran(w, model) {
+  if (!w.def?.einhand || w.melee || model.fertig) return;
+  try {
+    const vorlage = await handschuhVorlage();
+    const szene = klonMitKnochen(vorlage.szene);
+    // Die Pistole der H-9 heraus: alles ausser der Hand selbst (SkinnedMesh)
+    const weg = [];
+    szene.traverse((o) => { if (o.isMesh && !o.isSkinnedMesh) weg.push(o); });
+    for (const o of weg) o.removeFromParent();
+    fingerFester(szene);
+    szene.position.copy(vorlage.lage);
+    const wurzel = new THREE.Group();
+    wurzel.name = `${w.id}-handschuh`;
+    wurzel.add(szene);
+    wurzel.traverse((o) => {
+      if (!o.isMesh) return;
+      o.castShadow = false;
+      o.receiveShadow = true;
+      o.frustumCulled = false;   // SkinnedMesh: ihre Grenzen stimmen nicht
+    });
+    model.handschuh = { wurzel, finger: zeigefinger(szene, vorlage.animationen, HANDSCHUH_ZEIGE.krumm) };
+  } catch (err) {
+    // Ohne die Datei haelt die gebaute Hand die Waffe wie bisher
+    console.warn(`[arsenal] Handschuh-Hand fuer ${w.name} nicht geladen:`, err?.message ?? err);
+  }
+}
+
 /* -------------------------------------------------------------------------- */
 /*  Waffenliste                                                               */
 /* -------------------------------------------------------------------------- */
@@ -741,6 +1149,15 @@ const CATALOG = [
     },
     prepare: (m) => { m.nodes.gripR = PISTOL_GRIP_R; m.nodes.gripL = PISTOL_GRIP_L; },
   }),
+  // In Blender gebaut (images/Hand_Pistole.blend): Hand und Pistole aus einem Stueck, die
+  // Schusshand kommt mit dem Modell (ladeHandWaffe). Zahlen wie die Vintage 9.
+  weapon('hand_pistole', 'H-9', 'secondary', 'Pistole mit Hand (Blender-Modell)', null, {
+    ...P, id: 'hand_pistole', label: 'H-9', rpm: 380, magSize: 15, reserve: 60, damage: 34, einhand: true,
+  }, {
+    sound: 'kard', fireMode: 'semi', camKick: 1.2, flashScale: 0.7, fxClass: 'pistol', lhandPose: 'cup',
+    boltHold: true,
+    glb: { url: H9_URL, eigeneHand: true },
+  }),
   weapon('knife', 'Stalker-17', 'secondary', 'Kampfmesser', buildKnife, {
     ...P, id: 'knife', label: 'Stalker-17', rpm: 90, magSize: 0, reserve: 0, damage: 180, einhand: true,
     hipPos: [0.14, -0.15, -0.38], hipRot: [-0.45, 0.25, -0.3],
@@ -757,6 +1174,7 @@ const CATALOG = [
 const MUNITION_GRUNDWAFFEN = {
   rifle: '5,56 × 45 mm', assault2: '7,62 × 39 mm', bullpup: '5,56 × 45 mm', sniper: '7,62 × 51 mm',
   smg: '9 × 19 mm', ak_tripo: '7,62 × 39 mm', pistol: '5,7 × 28 mm', pistol_meshy: '9 × 19 mm',
+  hand_pistole: '9 × 19 mm',
 };
 for (const w of CATALOG) w.ammo ??= MUNITION_GRUNDWAFFEN[w.id] ?? null;
 
@@ -996,7 +1414,8 @@ export class Arsenal {
     this.camera = camera;
     this.audio = audioManager;
     this.onShotFired = onShotFired;
-    this.loadout = { primary: 'rifle', secondary: 'pistol' };
+    // Zweitwaffe: die H-9 aus Blender (Hand und Pistole aus einem Stueck), Taste 2
+    this.loadout = { primary: 'rifle', secondary: 'hand_pistole' };
     this.slots = new Map();
     this.activeId = null;
     this.activeSlot = null;
@@ -1060,7 +1479,7 @@ export class Arsenal {
         if (w.deferred) continue;   // wird erst beim Ausruesten geladen (loadWeapon)
         if (w.glb) {
           // GLB-Waffen sind optional: fehlt die Datei (z. B. frischer Klon), läuft das Spiel ohne sie
-          try { model = await loadGlbModel(w); } catch (err) {
+          try { model = await ladeGlbWaffe(w); } catch (err) {
             console.warn(`[arsenal] ${w.name} nicht geladen (${w.glb.url}):`, err?.message ?? err);
             w.unavailable = true;
             continue;
@@ -1069,6 +1488,7 @@ export class Arsenal {
           model = w.id === 'rifle' ? ref : w.build();
         }
         w.prepare?.(model, ref);
+        await handschuhDran(w, model);
         list.push([model, w.def]);
       }
       this.vmCtx = createViewmodel(this.renderer, this.camera, list);
@@ -1123,8 +1543,9 @@ export class Arsenal {
     if (this._loadingIds?.has(id)) return null;
     (this._loadingIds ??= new Set()).add(id);
     try {
-      const model = await loadGlbModel(w);
+      const model = await ladeGlbWaffe(w);
       w.prepare?.(model, this.ref);
+      await handschuhDran(w, model);
       const def = { ...w.def };
       def.cycleTime = 60 / def.rpm;
       const entry = this.vm.addWeapon(model, def);

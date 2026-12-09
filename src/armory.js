@@ -487,6 +487,11 @@ export function createArmory({ arsenal, audio, modal, beimSpielen, beimAendern }
     if (!s?.entry?.group || !b) return false;
     if (modell) b.drehteller.remove(modell);
     const klon = s.entry.group.clone(true);
+    // Mitgebrachte Hand (H-9): in der Waffenkammer nur die Waffe zeigen. Ein geklontes
+    // SkinnedMesh haengt ausserdem noch an den Knochen des Originals und stuende woanders.
+    const haut = [];
+    klon.traverse((o) => { if (o.isSkinnedMesh) haut.push(o); });
+    for (const o of haut) o.removeFromParent();
     klon.visible = true;
     klon.position.set(0, 0, 0);
     klon.quaternion.identity();
@@ -511,7 +516,7 @@ export function createArmory({ arsenal, audio, modal, beimSpielen, beimAendern }
     sc.right = sc.top = lang * 0.8;
     sc.updateProjectionMatrix();
     blick.hoehe = gr.y / 2 + 0.05;
-    // Abstand: die Waffe fuellt gut zwei Drittel der Breite
+    // Abstand: die Waffe fuellt gut zwei Trittel der Breite
     const t = Math.tan(THREE.MathUtils.degToRad(b.camera.fov / 2));
     blick.abstand = Math.max(lang / (0.68 * 2 * t * Math.max(0.8, b.camera.aspect)), (gr.y + 0.1) / (0.6 * 2 * t));
     if (neu) {
@@ -522,7 +527,7 @@ export function createArmory({ arsenal, audio, modal, beimSpielen, beimAendern }
     return true;
   }
 
-  // Schraegansicht: Lauf nach links, leicht zum Betrachter gedreht. Von den gleichwertigen Winkeln
+  // Schraegansicht: Laauf nach links, leicht zum Betrachter gedreht. Von den gleichwertigen Winkeln
   // (alle 360 Grad) den naechsten nehmen, sonst dreht sich die Waffe erst ein paarmal herum.
   function grundansicht() {
     blick.basisYaw = 0.35 + Math.round((blick.yaw - 0.35) / (Math.PI * 2)) * Math.PI * 2;
@@ -531,7 +536,7 @@ export function createArmory({ arsenal, audio, modal, beimSpielen, beimAendern }
     blick.ruhe = 0;
   }
 
-  // Anfassen haelt das Pendeln an der Stelle an, an der die Waffe gerade steht, ohne Ruck
+  // Anfassen haelt das bendeln an der Stelle an, an der die Waffe gerade steht, ohne Ruck
   function anfassen() {
     blick.basisYaw = blick.zielYaw;
     blick.ruhe = 0;
@@ -584,7 +589,7 @@ export function createArmory({ arsenal, audio, modal, beimSpielen, beimAendern }
     blick.yaw += (blick.zielYaw - blick.yaw) * (1 - Math.exp(-dt * 7));
     blick.kick *= Math.exp(-dt * 14);
     b.drehteller.rotation.y = blick.yaw;
-    // Rueckstoss beim Probeschuss: die Waffe ruckt nach hinten und die Muendung steigt
+    // RÜckstoss beim Probeschuss: die Waffe ruckt nach hinten und die Muendung steigt
     const k = blick.kick;
     if (modell) modell.rotation.x = k * 0.07;
     b.drehteller.position.set(Math.sin(blick.yaw) * 0.035 * k, 0, Math.cos(blick.yaw) * 0.035 * k);

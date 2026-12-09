@@ -518,6 +518,20 @@ export class Viewmodel {
       build(asm, sub, name === 'magazine' ? 0.8 : 1);
       parts[name] = sub;
     }
+    // Fertig zusammengesetztes Modell mit eigener Schusshand (arsenal.js, ladeHandWaffe): so wie
+    // es ist in die Waffengruppe. Schlitten, Abzug und Magazin bringt es als eigene Gruppen mit.
+    if (model.fertig) {
+      group.add(model.fertig.wurzel);
+      Object.assign(parts, model.fertig.teile);
+      model.fertig.wurzel.traverse((o) => {
+        if (!o.isMesh) return;
+        meshes.push(o);
+        tris += triCount(o.geometry);
+      });
+    }
+    // Handschuh-Hand der H-9 an einer anderen Einhandwaffe (arsenal.js, handschuhDran): nur
+    // Unterarm und Hand, fest an der Waffe wie bei der H-9.
+    if (model.handschuh) group.add(model.handschuh.wurzel);
 
     // Seat the moving parts at their rest transforms.
     const n = model.nodes;
@@ -562,6 +576,10 @@ export class Viewmodel {
       magGriff: magGriff(model.nodes.magLen ?? def.magLen ?? 0.2),
       // Einhandwaffe: die linke Hand haelt NICHT mit, sie kommt nur zum Nachladen ins Bild.
       einhand: Boolean(def.einhand),
+      // Das Modell bringt die Schusshand selbst mit (H-9) oder hat die Handschuh-Hand der H-9
+      // bekommen: die gebaute rechte Hand bleibt aus.
+      eigeneHand: Boolean(model.fertig || model.handschuh),
+      finger: (model.fertig ?? model.handschuh)?.finger ?? null,
       // Ruhelage des Armbrustbolzens in der Rinne (nur Armbruste haben das Teil).
       pfeilSitzPos: new THREE.Vector3().fromArray(model.nodes.pfeilSitz?.pos ?? [0, 0, 0]),
       pfeilSitzQuat: new THREE.Quaternion().setFromEuler(
@@ -1039,6 +1057,10 @@ export class Viewmodel {
     if (p.trigger) {
       p.trigger.rotation.x = w.triggerPull * this.triggerT;
     }
+    // Mitgebrachte Schusshand: der Zeigefinger zieht mit dem Abzug mit.
+    if (w.finger) {
+      for (const f of w.finger) f.bone.quaternion.slerpQuaternions(f.ruhe, f.zug, this.triggerT);
+    }
     if (p.selector) {
       p.selector.rotation.x = lerp(-0.95, 0, clamp01(this.selectorLive ?? 1));
     }
@@ -1174,7 +1196,7 @@ export class Viewmodel {
     // steht der Arm beim Einblenden noch an der Stelle von vor dem Waffenwechsel.
     this.armL.root.visible = !w.einhand || (res.active && res.lhand.weight > 0.5);
     const haendeSichtbar = !(w.einhand && EINHAND_OHNE_HAENDE);
-    this.armR.root.visible = haendeSichtbar;
+    this.armR.root.visible = haendeSichtbar && !w.eigeneHand;
     if (!haendeSichtbar) this.armL.root.visible = false;
     const armSichtbar = !(w.einhand && EINHAND_OHNE_ARM);
     this.armR.setArmSichtbar?.(armSichtbar);
