@@ -6,7 +6,8 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
 import { clone as klonMitKnochen } from 'three/examples/jsm/utils/SkeletonUtils.js';
-import { createViewmodel } from './weapons/lite.js?v=42';
+import { createViewmodel } from './weapons/lite.js?v=43';
+import { stoffTexturen } from './weapons/stoff.js?v=1';
 import { armbrustSitz } from './weapons/clips.js?v=7';
 import { WEAPON_DEFS, buildRecoilPattern } from './weapons/defs.js?v=4';
 import { Rng } from './weapons/rng.js';
@@ -453,6 +454,11 @@ function richteAus(w, body) {
   }
   if (griffHinten !== undefined && bohrungJetzt !== undefined) {
     const d = [0, ref.bohrung - bohrungJetzt, ref.griffHinten - griffHinten];
+    // Manifest "fit": { "versatz": [dy, dz] } = danach noch so weit schieben (Meter). Fuer Waffen,
+    // deren Griff nach der Messung nicht in der Hand liegt: kleine Griffe weit unter einem hohen
+    // Gehaeuse (Raygun Mark 2, Neon Aurora AR; Seitenriss mit dem Griff der Vintage 9, 10.12.2026).
+    const vs = g.fit?.versatz;
+    if (Array.isArray(vs)) { d[1] += vs[0] ?? 0; d[2] += vs[1] ?? 0; }
     for (const b of body) b.geometry.translate(d[0], d[1], d[2]);
     const pts = [n.chamber, n.eject, n.magSeat?.pos];
     for (const p of pts) if (p) { p[0] += d[0]; p[1] += d[1]; p[2] += d[2]; }
@@ -740,6 +746,10 @@ async function ladeHandWaffe(w) {
   const gltf = await ladeEinmal(w.glb.url);
   const szene = klonMitKnochen(gltf.scene);
   await jackeAnziehen(szene);
+  // Mittel-, Ring- und kleiner Finger wie an der Handschuh-Hand der anderen Einhandwaffen
+  // (HANDSCHUH_FINGER). Sven, 10.12.2026: "bei der H-9 hast du die 3 Finger wieder auseinander
+  // gesetzt" - sie hatte als einzige noch die gefaecherten Finger aus der Blender-Datei.
+  dreiFingerFester(szene);
   const wurzel = new THREE.Group();
   wurzel.name = `${w.id}-hand`;
   wurzel.add(szene);
@@ -859,73 +869,17 @@ function ladeGlbWaffe(w) {
 // ?v= hochzaehlen, wenn tools/handschuh_glb.py die Datei neu schreibt (sonst nimmt der Browser
 // die alte aus dem Zwischenspeicher).
 const HANDSCHUH_URL = './assets/models/weapons/handschuh.glb?v=8';
-
 /*
- * Stoff des Jackenaermels (tools/handschuh_glb.py, Schritt 4; Sven, 09.12.2026: "mach mir den
- * Arm noch realistischer, vielleicht ein Kampfanzug oder Jacke"). Oliv, Rip-Stop wie bei
- * Feldjacken: eine Kachel ist 2 cm gross (JACKE_KACHEL, in diesen Einheiten sind die UV des
- * Aermels), darin 4 x 4 Karos aus verstaerkten Faeden (5 mm), dazwischen schraeger Koeper und
- * etwas Unruhe. Farbe und Normalen werden in zwei Leinwaende gemalt, keine Bilddatei.
+ * Stoff des Jackenaermels (tools/handschuh_glb.py, Schritt 4). Gemalt wird er in
+ * weapons/stoff.js, dort holen ihn auch die Aermel der gebauten Arme (lite.js).
  */
-const JACKE_FARBE = [85, 85, 58];   // sRGB, oliv
 let _jackenStoff = null;
 function jackenStoff() {
   if (_jackenStoff) return _jackenStoff;
-  const N = 256;
-  const zufall = (x, y) => { const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return s - Math.floor(s); };
-  // Wert-Rauschen, kachelbar: Zellen von z Pixeln, N ist ein Vielfaches davon
-  const rauschen = (x, y, z) => {
-    const n = N / z, gx = x / z, gy = y / z, ix = Math.floor(gx), iy = Math.floor(gy);
-    const fx = gx - ix, fy = gy - iy, sx = fx * fx * (3 - 2 * fx), sy = fy * fy * (3 - 2 * fy);
-    const w = (i, j) => zufall((((ix + i) % n) + n) % n, (((iy + j) % n) + n) % n);
-    return (w(0, 0) * (1 - sx) + w(1, 0) * sx) * (1 - sy) + (w(0, 1) * (1 - sx) + w(1, 1) * sx) * sy;
-  };
-  const hoehe = new Float32Array(N * N);
-  for (let y = 0; y < N; y++) {
-    for (let x = 0; x < N; x++) {
-      const gx = Math.min(x % 64, 64 - (x % 64));
-      const gy = Math.min(y % 64, 64 - (y % 64));
-      const rip = Math.max(Math.exp(-gx * gx / 3), Math.exp(-gy * gy / 3));
-      const koeper = 0.5 + 0.5 * Math.sin((x + y) * (2 * Math.PI / 8));
-      hoehe[y * N + x] = 0.55 * rip + 0.25 * koeper + 0.2 * rauschen(x, y, 16) + 0.08 * zufall(x, y);
-    }
-  }
-  const h = (x, y) => hoehe[((y + N) % N) * N + ((x + N) % N)];
-  const leinwand = () => { const c = document.createElement('canvas'); c.width = c.height = N; return c; };
-  const farbe = leinwand();
-  const normal = leinwand();
-  const fc = farbe.getContext('2d');
-  const nc = normal.getContext('2d');
-  const fb = fc.createImageData(N, N);
-  const nb = nc.createImageData(N, N);
-  const STAERKE = 3;
-  for (let y = 0; y < N; y++) {
-    for (let x = 0; x < N; x++) {
-      const i = (y * N + x) * 4;
-      const dx = (h(x + 1, y) - h(x - 1, y)) * STAERKE;
-      const dy = (h(x, y + 1) - h(x, y - 1)) * STAERKE;
-      const l = Math.hypot(dx, dy, 1);
-      nb.data[i] = (-dx / l * 0.5 + 0.5) * 255;
-      nb.data[i + 1] = (dy / l * 0.5 + 0.5) * 255;   // Leinwand-y zeigt nach unten, v nach oben
-      nb.data[i + 2] = (1 / l * 0.5 + 0.5) * 255;
-      nb.data[i + 3] = 255;
-      const hell = 0.9 + 0.12 * hoehe[y * N + x] + 0.12 * (rauschen(x, y, 64) - 0.5);
-      for (let k = 0; k < 3; k++) fb.data[i + k] = Math.min(255, JACKE_FARBE[k] * hell);
-      fb.data[i + 3] = 255;
-    }
-  }
-  fc.putImageData(fb, 0, 0);
-  nc.putImageData(nb, 0, 0);
-  const tex = (c, srgb) => {
-    const t = new THREE.CanvasTexture(c);
-    t.wrapS = t.wrapT = THREE.RepeatWrapping;
-    t.anisotropy = 4;
-    if (srgb) t.colorSpace = THREE.SRGBColorSpace;
-    return t;
-  };
+  const { map, normalMap } = stoffTexturen();
   _jackenStoff = new THREE.MeshStandardMaterial({
-    map: tex(farbe, true),
-    normalMap: tex(normal, false),
+    map,
+    normalMap,
     normalScale: new THREE.Vector2(0.7, 0.7),
     roughness: 0.93,
     metalness: 0,
@@ -988,9 +942,11 @@ function handschuhVorlage() {
 
 /**
  * Sven, 09.12.2026 (an der Modular Kolt): Mittel-, Ring- und kleinen Finger "kraeftiger, dichter
- * beisammen und enger, also dichter am Griff". Gilt nur fuer die Handschuh-Hand an den anderen
- * Waffen: weil der Arm dort 1,3 cm weiter hinten steht (handschuhVorlage), standen die Finger
- * gut 1 cm vor der Griff-Vorderkante. An der H-9 selbst liegen sie an und bleiben, wie sie sind.
+ * beisammen und enger, also dichter am Griff". An der Handschuh-Hand der anderen Waffen steht der
+ * Arm 1,3 cm weiter hinten (handschuhVorlage), dort standen die Finger gut 1 cm vor der
+ * Griff-Vorderkante. Seit 10.12.2026 gilt das auch fuer die eigene Hand der H-9 (ladeHandWaffe).
+ * Nachgemessen als Abstand der Fingerachsen zur Griffoberflaeche: damit liegen die Finger an der
+ * H-9 so am Griff wie an der Vintage 9; ohne standen sie dort 0,4-0,8 cm weiter ab und gefaechert.
  *   krumm  zusaetzliche Kruemmung je Glied in Grad (Grund-, Mittel-, Endglied; um die
  *          Beugeachse X des Knochens). Nachgerechnet am Griff der H-9: die Mittelglieder liegen
  *          damit 2 mm vor der Griff-Vorderkante statt 11 mm, der kleine Finger liegt an.
@@ -1017,20 +973,65 @@ const HANDSCHUH_FINGER = {
  */
 const HANDSCHUH_DAUMEN = { krumm: [0, 4, 0], laenge: 0.92 };
 const HANDSCHUH_ZEIGE = { krumm: { index_02_R: 20, index_03_R: 15 }, laenge: 0.92 };
+/*
+ * Finger je Waffe. Sven, 10.12.2026: alle Einhandwaffen sollen beim Anschauen so gehalten werden
+ * wie die Vintage 9 - die Hand liegt um den Griff, kein Finger steht in der Luft. Die Hand steht
+ * bei allen an derselben Stelle (handschuhVorlage), die Griffe sind aber verschieden dick und
+ * lang: an duennen Griffen standen die Finger bis 2 cm davor, an anderen stachen Kuppen hinein
+ * oder der Zeigefinger lag im Abzugsbuegel. Zusaetzliche Beugung in Grad je Glied (Grund-,
+ * Mittel-, Endglied), fuer middle/ring/pinky zu HANDSCHUH_FINGER.krumm, fuer index zu
+ * HANDSCHUH_ZEIGE.krumm. Gesucht so, dass jeder Punkt der Fingerachse so weit von der
+ * Waffenoberflaeche liegt wie an der Vintage 9 (Abstandsfeld aus dem Waffenmodell, 1 mm).
+ * Fehlt eine Waffe oder ein Finger: wie an der Vintage 9. Aendert sich ein Modell: neu messen.
+ */
+const GRIFF_FINGER = {
+  pistol: { middle: [12, -14, -1], ring: [15, -8, -2], pinky: [28, 7, 1], index: [-24, -3, 7] },
+  iron_warden_pistol: { middle: [25, -15, -3], ring: [18, -5, -8], pinky: [23, -1, -4], index: [-17, 22, 8] },
+  desert_eagle: { middle: [13, 5, 2], ring: [13, 5, 4], pinky: [5, 2, -4], index: [-10, 3, -7] },
+  ir50_magnum: { index: [-13, 16, 12] },
+  plasma_blaster: { middle: [8, 15, -2], ring: [18, 15, 9], pinky: [3, 5, 0], index: [-24, -16, 26] },
+  stellar_vortex_blaster: { middle: [29, 8, 4], ring: [35, -22, -8], pinky: [30, -5, -6], index: [-12, 16, 4] },
+  neon_aurora_ar: { middle: [10, 15, -9], ring: [49, -9, -3], pinky: [40, 20, 10], index: [-7, -6, -9] },
+  mark2_raygun: { middle: [30, -8, 5], ring: [30, 0, 1], pinky: [49, 5, 4] },
+  retro_plasma_blaster: { middle: [30, -13, 0], ring: [35, -15, -2], pinky: [38, -6, -5], index: [-24, -17, -6] },
+  crimson_pulse_rifle: { middle: [10, 0, -5], ring: [15, 0, -8], pinky: [15, 7, 0], index: [-18, 1, -1] },
+  violet_requiem: { middle: [22, 13, 4], ring: [49, -17, -3], pinky: [49, 1, -13], index: [-20, -10, 5] },
+  neon_requiem: { middle: [28, -5, -1], ring: [40, -13, -2], pinky: [49, -4, -13], index: [-15, 5, 16] },
+  nebula_pulse_blaster: { middle: [28, -10, -5], ring: [35, -7, -2], pinky: [44, -2, -6], index: [-15, 13, -1] },
+  modular_kolt: { middle: [25, -15, 0], ring: [30, -3, -5], pinky: [30, 0, 4] },
+};
+/** Kruemmung des Zeigefingers einer Waffe: HANDSCHUH_ZEIGE.krumm plus GRIFF_FINGER[...].index. */
+function zeigeKrumm(zusatz) {
+  const z = zusatz?.index;
+  if (!z) return HANDSCHUH_ZEIGE.krumm;
+  const k = HANDSCHUH_ZEIGE.krumm;
+  return { index_01_R: (k.index_01_R ?? 0) + z[0], index_02_R: (k.index_02_R ?? 0) + z[1],
+    index_03_R: (k.index_03_R ?? 0) + z[2] };
+}
 const FINGER_ACHSE_X = new THREE.Vector3(1, 0, 0);
 const FINGER_ACHSE_Z = new THREE.Vector3(0, 0, 1);
-function fingerFester(szene) {
+/**
+ * Mittel-, Ring- und kleiner Finger nach HANDSCHUH_FINGER. zusatz: { middle: [Grund, Mittel,
+ * End], ... } in Grad zusaetzlich zu krumm, fuer eine Waffe mit anderem Griff (GRIFF_FINGER).
+ */
+function dreiFingerFester(szene, zusatz = null) {
   const grad = THREE.MathUtils.degToRad;
   const _q = new THREE.Quaternion();
   for (const [f, e] of Object.entries(HANDSCHUH_FINGER)) {
     for (let k = 0; k < 3; k++) {
       const bone = szene.getObjectByName(`${f}_0${k + 1}_R`);
       if (!bone) continue;
-      bone.quaternion.multiply(_q.setFromAxisAngle(FINGER_ACHSE_X, grad(e.krumm[k])));
+      const krumm = e.krumm[k] + (zusatz?.[f]?.[k] ?? 0);
+      bone.quaternion.multiply(_q.setFromAxisAngle(FINGER_ACHSE_X, grad(krumm)));
       if (k === 0) bone.quaternion.multiply(_q.setFromAxisAngle(FINGER_ACHSE_Z, -grad(e.hin)));
       bone.scale.x *= e.breit[k];
     }
   }
+}
+function fingerFester(szene, zusatz = null) {
+  const grad = THREE.MathUtils.degToRad;
+  const _q = new THREE.Quaternion();
+  dreiFingerFester(szene, zusatz);
   for (let k = 0; k < 3; k++) {
     szene.getObjectByName(`thumb_0${k + 1}_R`)?.quaternion
       .multiply(_q.setFromAxisAngle(FINGER_ACHSE_X, grad(HANDSCHUH_DAUMEN.krumm[k])));
@@ -1050,7 +1051,8 @@ async function handschuhDran(w, model) {
     const weg = [];
     szene.traverse((o) => { if (o.isMesh && !o.isSkinnedMesh) weg.push(o); });
     for (const o of weg) o.removeFromParent();
-    fingerFester(szene);
+    const zusatz = GRIFF_FINGER[w.id] ?? null;
+    fingerFester(szene, zusatz);
     szene.position.copy(vorlage.lage);
     const wurzel = new THREE.Group();
     wurzel.name = `${w.id}-handschuh`;
@@ -1061,11 +1063,42 @@ async function handschuhDran(w, model) {
       o.receiveShadow = true;
       o.frustumCulled = false;   // SkinnedMesh: ihre Grenzen stimmen nicht
     });
-    model.handschuh = { wurzel, finger: zeigefinger(szene, vorlage.animationen, HANDSCHUH_ZEIGE.krumm) };
+    model.handschuh = { wurzel, finger: zeigefinger(szene, vorlage.animationen, zeigeKrumm(zusatz)) };
   } catch (err) {
     // Ohne die Datei haelt die gebaute Hand die Waffe wie bisher
     console.warn(`[arsenal] Handschuh-Hand fuer ${w.name} nicht geladen:`, err?.message ?? err);
   }
+}
+
+/*
+ * P-19 an die Stelle der Vintage 9. Sven, 10.12.2026, zwei Bilder vom Anschauen: an der
+ * Vintage 9 liegt die Hand richtig um den Griff, an der P-19 standen die Finger in der Luft.
+ * Grund: models/pistol.js baut die P-19 an ihrer eigenen Stelle, die Laufachse 0,5 cm hoeher
+ * und den Griff gut 4 cm weiter hinten. Die Hand steht aber bei allen Einhandwaffen dort, wo
+ * sie die Vintage 9 haelt (REFERENZ.pistole, handschuhVorlage): ihre Finger lagen 6,5 cm vor
+ * dem Griff der P-19. Wie die Manifest-Waffen (richteAus) wird die P-19 deshalb mit Laufachse
+ * und Griff-Hinterkante auf die Vintage 9 geschoben. Gemessen mit messeSitze (einhaendig) am
+ * Koerper von buildPistol(): Laufachse 0.0357, Griff-Hinterkante 0.068. Dieselbe Messung an der
+ * Vintage 9 ergibt genau die Werte in REFERENZ.pistole. Aendert sich models/pistol.js: neu messen.
+ */
+const P19_MASS = { bohrung: 0.0357, griffHinten: 0.068 };
+
+/** Schiebt eine gebaute Waffe (Koerper aus einer Assembly, Teile an Knoten) im Waffenraum um d. */
+function schiebeGebauteWaffe(model, d) {
+  const body = model.body;
+  model.body = {
+    name: body.name,
+    build: () => {
+      const map = body.build();
+      for (const g of map.values()) g.translate(d[0], d[1], d[2]);
+      return map;
+    },
+  };
+  const n = model.nodes;
+  const schiebe = (p) => { if (p) { p[0] += d[0]; p[1] += d[1]; p[2] += d[2]; } };
+  for (const k of ['muzzle', 'chamber', 'eject', 'sight', 'ironSight']) schiebe(n[k]);
+  for (const k of ['magSeat', 'slideRest', 'triggerPivot']) schiebe(n[k]?.pos);
+  schiebe(n.opticGlass?.center);
 }
 
 /* -------------------------------------------------------------------------- */
@@ -1133,8 +1166,14 @@ const CATALOG = [
   }),
   weapon('pistol', 'P-19', 'secondary', 'Pistole', buildPistol, { ...P, einhand: true }, {
     sound: 'fiveseven', fireMode: 'semi', camKick: 1.1, boltHold: true, flashScale: 0.7,
-    // Griff wie die Vintage 9 (gleicher Griffwinkel, gleiche Lage), Hand also gleich gedreht.
-    prepare: (m) => { m.nodes.gripR = PISTOL_GRIP_R; },
+    // Gleicher Griffwinkel wie die Vintage 9. Damit die Hand so sitzt wie bei ihr, wird die P-19
+    // an ihre Stelle geschoben (P19_MASS) und die Finger am duenneren Griff staerker gebeugt
+    // (GRIFF_FINGER).
+    prepare: (m) => {
+      schiebeGebauteWaffe(m, [0, REFERENZ.pistole.bohrung - P19_MASS.bohrung,
+        REFERENZ.pistole.griffHinten - P19_MASS.griffHinten]);
+      m.nodes.gripR = PISTOL_GRIP_R;
+    },
   }),
   // Meshy-Modell, verkleinert von 876.000 auf 15.800 Dreiecke; Pistolen-Handhaltung der P-19
   weapon('pistol_meshy', 'Vintage 9', 'secondary', 'Pistole (Meshy-Modell)', null, {

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
-import { Arm, HAND_POSES } from './hands.js?v=15';
+import { Arm, HAND_POSES } from './hands.js?v=16';
 
 /**
  * Hände und Arme aus einem echten Modell, als Ersatz für die gebauten aus hands.js.

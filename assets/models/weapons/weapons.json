@@ -426,6 +426,7 @@
       },
       "ammo": "5,56 × 45 mm",
       "fit": {
+        "versatz": [-0.02, 0],
         "mag": [
           -0.111,
           -0.047,
@@ -434,7 +435,8 @@
         "griffHinten": 0.85
       },
       "_mag": "Magazin-Schnitt (04.12.2026): [z vorn, z hinten, y gegen die Laufachse]. Alles in diesem Kasten wird beim Laden als eigenes Teil herausgeschnitten, damit die Nachlade-Animation es herausziehen kann. Abgelesen an pruef/magazin.html; Schnittkante steckt im Magazinschacht. Umgerechnet 05.12.2026 auf die neue Groesse (Gewehre bis 25 cm hoch statt 17,5): Faktor 0.558 um die Griff-Hinterkante (z = 0.0642), gemessen war bei voller Ziellaenge 0.86 m; vorher [-0.33, -0.145, -0.03]. Einhaendig 06.12.2026: auf 30 statt 48 cm Laenge (Faktor 0.625) und an die Pistolen-Referenz umgerechnet (Griff-Hinterkante z = 0.0261 statt 0.0642, y mitskaliert); vorher [-0.156, -0.053, -0.017]. Im Spiel und in pruef/magazin.html noch nicht nachgesehen.",
-      "_griff": "fit.griffHinten = Hinterkante des Pistolengriffs als Anteil der Laenge von der Muendung (Blender-Messung 05.12.2026, blender/messe_griffe.py, Bericht in blender/griff-messung.json). Die Suche hielt das Magazin (bis 0.58, 104 mm tief) fuer den Griff; der echte Griff sitzt bei 0.72-0.84 und reicht nur 46 mm unter die Laufachse. Die Hand sass rund 90 mm zu weit vorn."
+      "_griff": "fit.griffHinten = Hinterkante des Pistolengriffs als Anteil der Laenge von der Muendung (Blender-Messung 05.12.2026, blender/messe_griffe.py, Bericht in blender/griff-messung.json). Die Suche hielt das Magazin (bis 0.58, 104 mm tief) fuer den Griff; der echte Griff sitzt bei 0.72-0.84 und reicht nur 46 mm unter die Laufachse. Die Hand sass rund 90 mm zu weit vorn.",
+      "_versatz": "fit.versatz = [y, z] in m, nach der Ausrichtung auf die Vintage 9 zusaetzlich verschoben (10.12.2026): 2 cm tiefer. Der Griff ist nur gut 4 cm lang, sein oberes Ende stand 2 cm ueber der Hand. Aendert sich versatz[1] (z), muss fit.mag in z mitwandern."
     },
     {
       "id": "voidbreaker_shotgun",
@@ -502,7 +504,11 @@
       },
       "ammo": "Strahlenkapsel",
       "visier": false,
-      "_visier": "Kein Visier-Aufsatz (04.12.2026): Der Strahler vorn ragt 25 mm ueber die Visierlinie und verdeckt das Sichtfenster. Gemessen mit pruef/visierhoehe.html, Sichtlinie 70 mm ueber dem Lauf."
+      "_visier": "Kein Visier-Aufsatz (04.12.2026): Der Strahler vorn ragt 25 mm ueber die Visierlinie und verdeckt das Sichtfenster. Gemessen mit pruef/visierhoehe.html, Sichtlinie 70 mm ueber dem Lauf.",
+      "fit": {
+        "versatz": [-0.015, -0.014]
+      },
+      "_versatz": "fit.versatz = [y, z] in m, nach der Ausrichtung auf die Vintage 9 zusaetzlich verschoben (10.12.2026). Der Griff ist duenn und kurz und stand 1,5 cm zu hoch und 1,4 cm zu weit hinten; so liegt er in der Hand. Gemessen im Seitenriss gegen den Griff der Vintage 9."
     },
     {
       "id": "retro_plasma_blaster",

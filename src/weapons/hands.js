@@ -1,5 +1,7 @@
 import * as THREE from 'three';
+import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { box, blob, latheZ, rodZ, dome, extrude, roundRect, ring, mergeAll } from './geometry.js';
+import { JACKE_KACHEL } from './stoff.js?v=1';
 
 /**
  * First-person arms.
@@ -422,6 +424,37 @@ function buildBareLimb(material, len, r0, r1) {
 const THUMB = { l0: 0.05, l1: 0.032, r0: 0.0115, r1: 0.0102, r2: 0.0078 };
 
 /**
+ * Stoff-UV fuer einen Aermel (Flying Much, 09.12.2026): in Kacheln zu JACKE_KACHEL (stoff.js),
+ * damit der Rip-Stop genauso gross liegt wie am Jackenaermel der Handschuh-Hand. Um die Achse
+ * (z) nach dem Bogen, laengs nach z. Wo der Winkel einmal herum springt, bekommen die Dreiecke
+ * eigene Eckpunkte - sonst liefe der ganze Stoff dort in einem schmalen Streifen zusammen. Die
+ * Stelle ist eine Naht, wie am echten Aermel. Danach wird wieder zusammengeschweisst, die
+ * Abnutzungs-Masken (bakeSurfaceMasks) brauchen die gemeinsamen Eckpunkte.
+ */
+function stoffUV(geo) {
+  const flach = geo.getIndex() ? geo.toNonIndexed() : geo;
+  const pos = flach.getAttribute('position');
+  const uv = new Float32Array(pos.count * 2);
+  const w = [0, 0, 0];
+  for (let i = 0; i < pos.count; i += 3) {
+    for (let k = 0; k < 3; k++) w[k] = Math.atan2(pos.getY(i + k), pos.getX(i + k));
+    const springt = Math.max(w[0], w[1], w[2]) - Math.min(w[0], w[1], w[2]) > Math.PI;
+    for (let k = 0; k < 3; k++) {
+      const x = pos.getX(i + k);
+      const y = pos.getY(i + k);
+      const a = springt && w[k] < 0 ? w[k] + 2 * Math.PI : w[k];
+      uv[(i + k) * 2] = (a * Math.hypot(x, y)) / JACKE_KACHEL;
+      uv[(i + k) * 2 + 1] = pos.getZ(i + k) / JACKE_KACHEL;
+    }
+  }
+  flach.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  const g = mergeVertices(flach, 1e-6);
+  if (flach !== geo) flach.dispose();
+  if (g !== flach) geo.dispose();
+  return g;
+}
+
+/**
  * Tapered sleeve with fold rings, an elbow pad and a rolled cuff.
  * Both ends are CLOSED — an open lathe reads as a length of pipe, which is
  * exactly the "grey sausage" failure this rig has to avoid.
@@ -546,7 +579,7 @@ function buildSleeve(material, len, r0, r1, opts = {}) {
     );
     parts.push(cuff);
   }
-  const g = mergeAll(parts);
+  const g = stoffUV(mergeAll(parts));
   g.rotateY(Math.PI); // extend along -Z, like the bones
   return new THREE.Mesh(g, material);
 }

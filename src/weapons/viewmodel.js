@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { Arm, HAND_POSES } from './hands.js?v=15';
-import { ArmModell } from './hands-modell.js?v=16';
+import { Arm, HAND_POSES } from './hands.js?v=16';
+import { ArmModell } from './hands-modell.js?v=17';
 import { buildClips, makeSampleResult, magGriff } from './clips.js?v=7';
 import { triCount, mergeAll } from './geometry.js';
 import {
@@ -197,8 +197,11 @@ export class Viewmodel {
       sleeve: mats.get('sleeve'),
       // Fingerlose Handschuhe: nackte Kuppen. Siehe hands.js, buildFinger.
       skin: mats.get('skin'),
-      // Nackter Unterarm zwischen Handschuh und Ärmel, wie in Svens Vorlagen.
-      haut: mats.get('haut'),
+      // Nackter Unterarm zwischen Handschuh und Ärmel, wie in Svens Vorlagen (06.12.2026).
+      // 09.12.2026 aus: die rechte Handschuh-Hand trägt jetzt eine Jacke bis zum Handgelenk, die
+      // gebauten Arme ziehen gleich (Sven: "bekommst du die andere Hand angepasst"). Ohne haut
+      // baut hands.js den Unterarm als Ärmel mit Falten und Saum. mats.get('haut') = wieder an.
+      haut: null,
     };
     // Shoulder joints in CAMERA space: ~200 mm lateral, ~210 mm below the eye
     // and only just behind it.

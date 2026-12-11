@@ -9,7 +9,8 @@
 import * as THREE from 'three';
 import { bakeMasks } from './masks.js';
 import { WeaponMaterials } from './materials.js';
-import { Viewmodel } from './viewmodel.js?v=39';
+import { Viewmodel } from './viewmodel.js?v=40';
+import { stoffTexturen } from './stoff.js?v=1';
 import { WEAPON_DEFS } from './defs.js?v=4';
 import { buildRifle } from './models/rifle.js?v=2';
 import { buildSmg } from './models/smg.js';
@@ -35,9 +36,12 @@ const LOOK = {
   // Schwarze Handschuhe wie in Svens Vorlage (pruef/vorlage_gewehr.png, vorlage_pistole.png, 05.12.2026).
   // Leder: rauer als Lack, glatter als Stoff - die weichen Glanzstellen wie in der Vorlage.
   // 06.12.2026: eine Spur kühler und matter - unter dem warmen Licht wirkte #141414 braun.
-  glove:        { color: '#111418', rough: 0.58, metal: 0.0,  wear: '#2a2d31', wearRough: 0.5,  wearMetal: 0.0,  grain: [420, 0.25] },
-  glove_pad:    { color: '#0c0c0c', rough: 0.95, metal: 0.0,  wear: '#2a2927', wearRough: 0.9,  wearMetal: 0.0,  grain: [380, 0.35] },
-  glove_seam:   { color: '#262626', rough: 0.90, metal: 0.0,  wear: '#24231f', wearRough: 0.9,  wearMetal: 0.0,  grain: [500, 0.30] },
+  // 09.12.2026 (Sven: "bekommst du die andere Hand angepasst", nur das Aussehen): wie der
+  // Handschuh der Handschuh-Hand (hand_pistole.glb, Material Glove: linear 0.016 = sRGB #222224,
+  // Rauheit 0.62). Vorher #111418 - die gebaute Hand war deutlich dunkler als die rechte.
+  glove:        { color: '#222224', rough: 0.62, metal: 0.0,  wear: '#38393d', wearRough: 0.5,  wearMetal: 0.0,  grain: [420, 0.25] },
+  glove_pad:    { color: '#1a1a1b', rough: 0.95, metal: 0.0,  wear: '#323130', wearRough: 0.9,  wearMetal: 0.0,  grain: [380, 0.35] },
+  glove_seam:   { color: '#2c2c2e', rough: 0.90, metal: 0.0,  wear: '#34332f', wearRough: 0.9,  wearMetal: 0.0,  grain: [500, 0.30] },
   // Nackte Fingerkuppen der fingerlosen Handschuhe. Deutlich heller als
   // glove (#4d4034), damit sich die Finger gegen Handschuh UND Waffe
   // abheben — genau das macht sie in der Vorlage lesbar.
@@ -45,13 +49,16 @@ const LOOK = {
   // Handschuh. #9c6b50 war die erste Wahl und kam als (237,175,114) heraus: leuchtende
   // Wuerstchen. Abstand 90 statt 137 reicht voellig, um die Finger zu lesen.
   // In der Vorlage sind die Handschuhe durchgehend: die Kuppen tragen denselben Ton, eine Spur heller.
-  skin:         { color: '#1b1b1a', rough: 0.8,  metal: 0.0,  wear: '#3d3b37', wearRough: 0.7,  wearMetal: 0.0,  grain: [520, 0.18] },
+  skin:         { color: '#262628', rough: 0.8,  metal: 0.0,  wear: '#45433f', wearRough: 0.7,  wearMetal: 0.0,  grain: [520, 0.18] },
   // Dunkler, oliv-grauer Ärmel wie in der Vorlage.
   // Nackte Haut am Unterarm (Vorlage: Handschuh, Bündchen, dahinter Haut).
   // 06.12.2026: dunkler. #8f6a55 kam als (122,80,65) heraus, die Vorlage hat etwa (75,58,52);
   // #5c4e43 rendert als (81,61,53).
   haut:         { color: '#5c4e43', rough: 0.62, metal: 0.0,  wear: '#6a594c', wearRough: 0.55, wearMetal: 0.0,  grain: [700, 0.10] },
-  sleeve:       { color: '#2a2b24', rough: 0.95, metal: 0.0,  wear: '#4a4b3f', wearRough: 0.95, wearMetal: 0.0,  grain: [160, 0.40] },
+  // 09.12.2026: derselbe oliv Rip-Stop wie am Jackenaermel der Handschuh-Hand (stoff.js). Die
+  // Farbe bringt die Stoffkarte mit, darum hier weiss; an den Faltenkuppen scheuert er heller.
+  // Vorher #2a2b24, ein dunkles Oliv-Grau ohne Muster.
+  sleeve:       { color: '#ffffff', rough: 0.93, metal: 0.0,  wear: '#7c7c5e', wearRough: 0.95, wearMetal: 0.0,  grain: [220, 0.12], stoff: true },
 };
 
 const GRIME = new THREE.Color('#0b0a08');
@@ -116,6 +123,13 @@ class LiteWeaponMaterials extends WeaponMaterials {
     let m = this.cache.get(key);
     if (m) return m;
     m = new THREE.MeshStandardMaterial({ color: look.color, roughness: look.rough, metalness: look.metal });
+    if (look.stoff) {
+      // Stoffkarte (stoff.js); die UV der Aermel sind in Kacheln zu 2 cm (hands.js, stoffUV)
+      const { map, normalMap } = stoffTexturen();
+      m.map = map;
+      m.normalMap = normalMap;
+      m.normalScale.set(0.7, 0.7);
+    }
     m.name = `rod-${key}`;
     patchShader(m, look);
     this.cache.set(key, m);

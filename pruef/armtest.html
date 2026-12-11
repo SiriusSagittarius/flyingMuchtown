@@ -92,7 +92,7 @@ for (const [nm, url] of Object.entries(DATEIEN)) {
 // --- 3. Baut ArmModell ein Skelett? --------------------------------------
 schreib('');
 schreib('3) ArmModell baut das Skelett');
-const { ArmModell } = await import('./src/weapons/hands-modell.js?v=16');
+const { ArmModell } = await import('./src/weapons/hands-modell.js?v=17');
 // Materialien braucht nur der Rueckfall; einfache Standardmaterialien genuegen.
 const mats = { sleeve: new THREE.MeshStandardMaterial({ color: '#46412f' }),
                glove: new THREE.MeshStandardMaterial({ color: '#4d4034' }),

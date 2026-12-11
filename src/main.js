@@ -6,11 +6,11 @@ import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 import { Net } from './net.js?v=4';
 import { AudioManager } from './audio.js?v=7';
 import { Music } from './music.js?v=3';
-import { Arsenal, buildGrenadeMesh } from './arsenal.js?v=73';
+import { Arsenal, buildGrenadeMesh } from './arsenal.js?v=75';
 import { createArmory } from './armory.js?v=7';
 import { createBroom, BROOM_SPEED, BROOM_BOOST } from './broom.js?v=7';
 import { createAutopilot } from './autopilot.js?v=1';
-import { createGuide } from './guide.js?v=8';
+import { createGuide } from './guide.js?v=9';
 import { createWishlist } from './wishlist.js?v=3';
 import { createEnergyBalls } from './energyball.js?v=1';
 import { createProjectiles } from './projectiles.js?v=1';
@@ -35,6 +35,7 @@ import { createShopSystem } from './shops-interior.js?v=9';
 import { buildOverathTrackLevel } from './track-level.js?v=22';
 import { createRaceManager, RACE_TRACKS } from './race.js?v=2';
 import { createEventBoardSystem } from './events-boards.js?v=3';
+import { createCars } from './cars.js?v=2';
 
 // 3D-Shooter Soldaten-Template (GLTF-Modell mit Skelett & Animationen)
 let soldierTemplate = null;
@@ -428,6 +429,8 @@ const crates = createPickups({
 
 function loadMap(mapId = 'much') {
   currentMapId = mapId;
+  if (cars.driving) leaveCar();
+  cars.clear();                                         // neue Karte: Autos werden nach dem Aufbau neu geparkt
   broom.reset();
   vehicles?.reset();
   race?.stop();
@@ -503,6 +506,7 @@ function loadMap(mapId = 'much') {
       camera.position.set(mapSpawn.x, groundAt(mapSpawn.x, mapSpawn.z) + player.height, mapSpawn.z); yaw = mapSpawn.yaw; pitch = 0;
       player.vy = 0;
       nav?.setLevel({ layers: info.mapLayers, roads: info.roads });   // Luftbild + Straßen für Karte & Navi
+      placeCars(info.roads);                              // Autos am Straßenrand nahe dem Startpunkt
       if (info.shops) {
         shops?.setShops(info.shops, groundAt);
         shops?.setMarkersVisible(profile.showShops);
@@ -736,6 +740,7 @@ function loadMap(mapId = 'much') {
   pitch = 0;
   player.vy = 0;
   player.onGround = true;
+  if (!['osm', 'much', 'much_overath'].includes(mapId)) placeCars([]);   // OSM-Karten parken die Autos nach dem Laden
   setTimeout(warmUpGpu, 0);         // nach dem Aufbau (OSM-/NRW-Karten wärmen nach dem Laden nochmals vor)
 }
 // ---------- Profil, Coins, Lebenspunkte/Panzerung, Fahrzeuge, Geschäfte & Rennen ----------
@@ -880,6 +885,7 @@ function applyMyOutfit() {
 
 function switchVehicle(id) {
   if (shops.active) return;
+  if (cars.driving) leaveCar();
   if (id === 'foot') {
     if (vehicles.active) {
       const ex = vehicles.dismount();
@@ -1002,6 +1008,26 @@ const broom = createBroom({
   // Manöver gestartet: die Mitflieger spielen dieselbe Kurve und Animation nach (flyer.js)
   onMove: (m) => { const a = MOVE_ANIM[m.move]; if (ONCE.includes(a)) me.f?.playOnce(a); sendFlyFx({ type: 'move', move: m.move, dir: m.dir, startTime: Date.now(), pitch: +m.pitch.toFixed(3) }); },
 });
+// Autos (src/cars.js): BMW M5 und Mercedes CLK parken am Straßenrand nahe dem Startpunkt. Zu Fuß F = einsteigen,
+// E = Tür/Haube/Kofferraum anschauen und öffnen. Im Auto: F oder B = aussteigen.
+const cars = createCars({
+  scene, camera, renderer, audio, groundAt,
+  pushOut: (p, r) => pushOutObstacles(p, r),
+  bounds: () => getMapBounds(),
+});
+const _seatV = new THREE.Vector3();
+function placeCars(roads){
+  cars.place({ spawn: mapSpawn, roads: roads || [], free: (x, z, r) => !pointBlocked(x, z, r) });
+}
+/** Aus dem Auto aussteigen: neben die Fahrertür stellen, Blick in Fahrtrichtung. */
+function leaveCar(){
+  const p = cars.exit(); if (!p) return;
+  camera.position.set(p.x, p.y + player.height, p.z);
+  yaw = p.yaw; pitch = 0;
+  player.vy = 0; player.onGround = true;
+  camera.rotation.set(pitch, yaw, 0, 'YXZ');
+  syncProfileUi();
+}
 let previewRundflugId = null;
 const eventBoards = createEventBoardSystem({
   scene, groundAt, profile, explore, race, RACE_TRACKS,
@@ -1040,6 +1066,7 @@ const eventBoards = createEventBoardSystem({
 });
 function toggleBroom() {
   if (state !== 'playing' || shops.active) return;
+  if (cars.driving) { leaveCar(); return; }           // im Auto: B steigt aus
   if (gameMode === 'explore') {
     // Im Erkundungs-/Rennmodus wechselt B zwischen aktivem Fahrzeug und Zu Fuß (um z. B. Läden zu betreten)
     if (vehicles.active) {
@@ -1220,7 +1247,7 @@ function fussWaffe(f){
  * Ducken und Liegen von allein tiefer.
  */
 function fussUpdate(dt){
-  if (!camThirdFoot || broom.active || vehicles.active) {
+  if (!camThirdFoot || broom.active || vehicles.active || cars.driving) {   // im Auto: Kamera kommt aus cars.js
     fuss.tp = 0;
     if (fuss.f) fuss.f.g.visible = false;
     return;
@@ -2407,6 +2434,17 @@ addEventListener('keydown', e=>{
     return;
   }
   if ((e.code === 'KeyN' || e.code === 'Tab') && state === 'playing') { e.preventDefault(); openNavMap(); return; }
+  if (state === 'playing') {                             // Autos: einsteigen, aussteigen, Türen, im Auto alle Fahrtasten
+    camera.getWorldDirection(tmp);
+    const r = cars.key(e, { onFoot: !broom.active && !vehicles.active && !cars.driving, eye: camera.position, dir: tmp });
+    if (r === 'exit') { leaveCar(); return; }
+    if (typeof r === 'string' && r.startsWith('enter:')) {
+      if (stance !== 'stand') setStance('stand');
+      firing = false; ads = false; arsenal.setTrigger(false);
+      setPrompt(null); cars.enter(+r.slice(6)); syncProfileUi(); return;
+    }
+    if (r) { e.preventDefault(); return; }
+  }
   if (e.code === 'KeyF' && state === 'playing' && activePromptAction && !e.repeat) {
     e.preventDefault();
     activePromptAction();
@@ -2446,7 +2484,7 @@ addEventListener('keydown', e=>{
   if(e.code==='ControlLeft' || e.code==='ControlRight') setStance(stance==='crouch' ? 'stand' : 'crouch');
   if(e.code==='Escape' && state==='playing'){ /* pointerlock exit löst Pause aus */ }
 });
-addEventListener('keyup', e=>{ keys[e.code]=false; });
+addEventListener('keyup', e=>{ keys[e.code]=false; cars.keyup(e); });
 
 // Testmodus: mit dem Mausrad durch den GANZEN Katalog blaettern, nicht nur zwischen den
 // zwei Slots. So laesst sich jede Waffe hintereinander ansehen, ohne jedes Mal die
@@ -2486,6 +2524,7 @@ async function testWaffeBlaettern(richtung) {
 
 addEventListener('wheel', e => {
   if (document.pointerLockElement !== canvas) return;
+  if (cars.driving) return;
   if (broom.active) { broom.wheel(e.deltaY < 0 ? 1 : -1); return; }   // hoch = Spirale nach vorne, runter = nach hinten
   if (WAFFEN_BLAETTERN && !vehicles.active) { testWaffeBlaettern(e.deltaY < 0 ? 1 : -1); return; }
   arsenal.toggleSlot();
@@ -2502,6 +2541,7 @@ addEventListener('mousemove', e=>{
   const mx = THREE.MathUtils.clamp(e.movementX, -75, 75);
   const my = THREE.MathUtils.clamp(e.movementY, -75, 75);
 
+  if (cars.driving) { cars.look(mx, my); return; }       // im Auto: Kamera frei drehen (V = zurück)
   if (vehicles.active) {
     lastVehicleMouseAt = performance.now();
     vehicles.addCameraDelta(-mx * 0.0026, -my * 0.002);
@@ -2517,6 +2557,7 @@ addEventListener('mousemove', e=>{
 });
 addEventListener('mousedown', e=>{
   if(document.pointerLockElement!==canvas) return;
+  if (cars.driving) return;
   if (broom.active) {                     // Besen: links = Zauber, rechts = Schub, Mitte (Mausrad-Klick) = Energieball
     if (e.button === 0 && gameMode !== 'explore') broom.fire(true);   // Erkundungsflug: keine Zauber, dafür die Minigun
     if (e.button === 0 && gameMode === 'explore' && MINIGUN_AN) fly.mgFire = true;
@@ -2698,7 +2739,7 @@ function lock(){
 }
 /** Beim Übergang ins Spiel: Spieler startet standardmäßig zu Fuß vor seiner Wohnung; nur bei laufendem Rennen wird das Fahrzeug gesattelt. */
 function onPlayStart(){
-  if (gameMode === 'explore' && (race.active || currentMapId === 'much_overath') && !broom.active && !vehicles.active && !shops.active) {
+  if (gameMode === 'explore' && (race.active || currentMapId === 'much_overath') && !broom.active && !vehicles.active && !shops.active && !cars.driving) {
     if (profile.activeVehicle === 'broom') broom.mount();
     else vehicles.mount(profile.activeVehicle, camera.position, yaw, camera);
   }
@@ -2762,6 +2803,7 @@ function resetRun(){
     const sp = $('shopPanel'); if (sp) sp.style.display = 'none';
     const bh = $('billiardHud'); if (bh) bh.style.display = 'none';
   }
+  cars.reset();
   broom.reset(); vehicles.reset(); race.stop(); resetFly();
   explore.stop(); document.body.classList.remove('explore', 'cockpit-on');
   setPrompt(null);
@@ -2878,8 +2920,10 @@ function update(dt){
     return;
   }
 
-  // Blickrichtung
-  if (vehicles.active) {
+  // Blickrichtung (im eigenen Auto setzt cars.update die Kamera)
+  if (cars.driving) {
+    /* Kamera folgt dem Auto */
+  } else if (vehicles.active) {
     yaw = vehicles.heading;
   } else if (broom.active) {
     broom.orient(camera.quaternion, yaw, pitch);   // Besen: Schräglage und Manöver (Looping, Rolle …)
@@ -2910,7 +2954,12 @@ function update(dt){
 
   let speed = 5.2;
   const raceLocked = race.countdownLocked;
-  if (vehicles.active) {
+  const carInput = { throttle: !!(keys['KeyW'] || keys['ArrowUp']), brake: !!(keys['KeyS'] || keys['ArrowDown']),
+    left: !!(keys['KeyA'] || keys['ArrowLeft']), right: !!(keys['KeyD'] || keys['ArrowRight']), handbrake: !!keys['Space'], boost: sprint };
+  if (cars.driving) {
+    cars.drive(dt, carInput);                 // Fahrphysik, Gelände, Kollision (src/cars.js)
+    player.vy = 0; player.onGround = true;
+  } else if (vehicles.active) {
     const preX = vehicles.position.x, preZ = vehicles.position.z;
     const ti = TOUCH && touch.shown ? touch.state : null;
     if (ti) {                                   // Wischen dreht auch im Fahrzeug die Kamera (und leert den Puffer)
@@ -3057,6 +3106,10 @@ function update(dt){
     collide(camera.position);
   }
 
+  if (!cars.driving && !broom.active && !vehicles.active) cars.pushFoot(camera.position, player.radius, player.height);   // zu Fuß nicht durch Autos laufen
+  camera.getWorldDirection(tmp2);
+  cars.update(dt, { onFoot: !broom.active && !vehicles.active && !cars.driving, onBroom: broom.active, eye: camera.position, dir: tmp2, input: carInput });
+
   // Tacho (km/h) & Fahrzeug-Badge im Cockpit-HUD aktualisieren
   const spdMps = vehicles.active ? vehicles.speed : broom.active ? broom.speed : (moving ? speed : 0);
   const kmh = Math.round(spdMps * 3.6);
@@ -3083,7 +3136,7 @@ function update(dt){
   const currentWpn = arsenal.currentWeapon;
   const isSniper = Boolean(currentWpn?.scope);
   const zoomFov = currentWpn?.scope?.zoomFov || 15;
-  const targetFov = broom.active
+  const targetFov = cars.driving ? cars.fov : broom.active
     ? 75 + 14 * broom.speedFrac + broom.spiralFov       // Besen: weiteres Sichtfeld bei hoher Fahrt und in der Spirale
     : ads
       ? (isSniper ? zoomFov : (currentWpn?.adsFov || 50))
@@ -3257,14 +3310,14 @@ function update(dt){
   }
   // Welle geschafft? (nur Solo — im Mehrspieler keine KI-Wellen)
   if(state==='playing' && !mpActive && alive===0 && aliveTarget<=0){ startWave(); }
-  const playerPos = vehicles.active ? vehicles.position : camera.position;
-  if (gameMode === 'explore' && explore.active && !race.active) explore.update(dt, playerPos, yaw);
+  const playerPos = cars.driving ? cars.seat(_seatV) : vehicles.active ? vehicles.position : camera.position;
+  if (gameMode === 'explore' && explore.active && !race.active) explore.update(dt, playerPos, cars.driving ? cars.heading + Math.PI : yaw);
   if (race.active) race.update(dt, playerPos);
   if (gameMode === 'explore') {
     flyUpdate(dt);
     eventBoards.update(dt, playerPos);
   }
-  if (!race.active && gameMode === 'explore') {
+  if (!race.active && gameMode === 'explore' && !cars.driving) {
     const eb = eventBoards.nearestBoard(playerPos);
     const ent = eb ? null : shops.nearestEntrance(playerPos);
     setPrompt(
@@ -3815,7 +3868,7 @@ function frame(now){
   const dt = Math.min(0.05, (now-last)/1000); last=now;
   if(state==='playing') update(dt);
   else {
-    broom.quiet(); vehicles.quiet();                 // Pause/Menü: Flugwind & Motor aus
+    broom.quiet(); vehicles.quiet(); cars.quiet();   // Pause/Menü: Flugwind & Motor aus
     for (const e of enemies) {
       if (e.mixer) e.mixer.update(dt);
     }
@@ -3831,8 +3884,9 @@ function frame(now){
   skyRig.position.copy(camera.position);
   sky.material.uniforms.sunDir.value.copy(sunSprite.position).normalize();
   if (mapTick && !shops.active) mapTick(camera);
-  if (state === 'playing' && !shops.active) nav.update(dt, camera.position, yaw);
-  if (nav.isOpen) nav.draw(camera.position, yaw);
+  const navP = cars.driving ? cars.seat(_seatV) : camera.position, navYaw = cars.driving ? cars.heading + Math.PI : yaw;   // im Auto: Fahrerplatz
+  if (state === 'playing' && !shops.active) nav.update(dt, navP, navYaw);
+  if (nav.isOpen) nav.draw(navP, navYaw);
   const naviOn = nav.hud.style.display === 'flex';           // Navi-Hinweis oben: Besen-Hilfetext darunter ausblenden
   if (naviOn !== document.body.classList.contains('navi-on')) document.body.classList.toggle('navi-on', naviOn);
   document.body.classList.toggle('shop-on', shops.active);
@@ -3853,7 +3907,7 @@ function renderFrame(){
       // Die Waffe ist ein Ich-Ansicht-Modell (Haende vor der Kamera). In der 3. Person steckt
       // sie in der eigenen Figur und ist nicht zu sehen - dort also gar nicht erst zeichnen.
       // Mit O auf Ich-Ansicht umschalten, dann liegt die Waffe in der Hand.
-      if (!broom.active && !vehicles.active && !TOUCH && me.tp < 0.5 && fuss.tp < 0.5
+      if (!broom.active && !vehicles.active && !cars.driving && !TOUCH && me.tp < 0.5 && fuss.tp < 0.5
           && (WAFFEN_TEST || (KAMPF_SICHTBAR && !inMuchCityWeaponBan()))) arsenal.render(renderer);
     }
   } finally { gpuTimerEnd(q); }
@@ -4541,8 +4595,8 @@ let exLastSend = 0, exTagT = 0;
 function exploreNetUpdate(dt){
   const now = performance.now();
   if (now - exLastSend >= MP_MOVE_MS) {
-    exLastSend = now; const p = camera.position;
-    net.sendMove(p.x, p.y, p.z, yaw, false, {                // dazu, was die Figur bei den anderen zeigen soll
+    exLastSend = now; const p = cars.driving ? cars.seat(_seatV) : camera.position;   // im Auto: Fahrerplatz
+    net.sendMove(p.x, p.y, p.z, cars.driving ? cars.heading + Math.PI : yaw, false, {                // dazu, was die Figur bei den anderen zeigen soll
       anim: broom.moving ? broom.anim : (fly.fidget || broom.anim), lean: Math.round(broom.lean * 20) / 20,
       sh: fly.shOn, she: Math.round(fly.shE * 100) / 100,
       mg: MINIGUN_AN && fly.mgFire && broom.active, pt: Math.round(pitch * 100) / 100 });
@@ -4809,7 +4863,7 @@ window.__ROD__ = {
   camera, scene, renderer, arsenal, audio, music, player, damageFeedback, meleeAttack,
   crates, gameOver, broom, explore, touch, net,
   toast: showToast,
-  profile, vehicles, shops, race, startRaceTrack, switchVehicle, applyMyOutfit,
+  profile, vehicles, cars, shops, race, startRaceTrack, switchVehicle, applyMyOutfit,
   balls, fly, remoteAvatars, spit, shieldOn, get flyerTemplate(){return tmplOf('soldat');},
   ap, pilot, autopilotOn, autopilotOff, friendList, ceilingAt,
   get exploreTeam(){return exploreTeam;},
