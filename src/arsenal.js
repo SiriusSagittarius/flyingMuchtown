@@ -6,8 +6,8 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
 import { clone as klonMitKnochen } from 'three/examples/jsm/utils/SkeletonUtils.js';
-import { createViewmodel } from './weapons/lite.js?v=41';
-import { armbrustSitz } from './weapons/clips.js?v=6';
+import { createViewmodel } from './weapons/lite.js?v=42';
+import { armbrustSitz } from './weapons/clips.js?v=7';
 import { WEAPON_DEFS, buildRecoilPattern } from './weapons/defs.js?v=4';
 import { Rng } from './weapons/rng.js';
 import { buildRifle } from './weapons/models/rifle.js?v=2';
@@ -1809,6 +1809,9 @@ export class Arsenal {
       if (this.idleT > IDLE_INSPECT_AFTER) { vm.play('inspect'); this.idleT = 0; }
     } else if (!ruht) {
       this.idleT = 0;
+      // Bewegen, Zielen, Schiessen, Nachladen: die Waffe kommt sofort wieder hoch (in 0,25 s,
+      // nicht mit einem Sprung - beim Anschauen der Einhandwaffen steht sie dabei hochkant).
+      if (vm.clipName === 'inspect') vm.clipAusblenden(0.25);
     }
     const canFire = !w.melee && !st.reloading && !meleeing && !sprinting && !drawing;
     if (this.triggerHeld && canFire && st.cooldown <= 0 && !(w.fireMode !== 'auto' && st.latch)) {

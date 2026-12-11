@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { Arm, HAND_POSES } from './hands.js?v=15';
 import { ArmModell } from './hands-modell.js?v=16';
-import { buildClips, makeSampleResult, magGriff } from './clips.js?v=6';
+import { buildClips, makeSampleResult, magGriff } from './clips.js?v=7';
 import { triCount, mergeAll } from './geometry.js';
 import {
   Spring,
@@ -379,6 +379,8 @@ export class Viewmodel {
     this.clipT = 0;
     this.clipPrevT = 0;
     this.clipResult = makeSampleResult();
+    this.clipAus = 0;        // > 0: der Clip blendet gerade aus (clipAusblenden)
+    this.clipAusDauer = 0.25;
     this.onClipEvent = null;
 
     // moving-part drive
@@ -706,10 +708,23 @@ export class Viewmodel {
     this.clip = clip;
     this.clipT = 0;
     this.clipPrevT = -1;
+    this.clipAus = 0;
     return clip.duration;
   }
 
+  /**
+   * Clip weich beenden: sein Zusatz laeuft in `dauer` Sekunden auf null, dann ist er aus.
+   * Fuer das Anschauen (arsenal.js): wer sich bewegt, zielt oder schiesst, nimmt die Waffe
+   * sofort wieder hoch - ohne dass sie aus der Seitenlage in die Hueftlage springt.
+   */
+  clipAusblenden(dauer = 0.25) {
+    if (!this.clip || this.clipAus > 0) return;
+    this.clipAus = dauer;
+    this.clipAusDauer = dauer;
+  }
+
   stopClip() {
+    this.clipAus = 0;
     this.clip = null;
     this.clipResult.active = false;
     this.clipResult.lhand.weight = 0;
@@ -969,13 +984,18 @@ export class Viewmodel {
         if (ev.t > this.clipPrevT && ev.t <= tt) this.onClipEvent?.(ev.name, c.name);
       }
       this.clipPrevT = tt;
+      if (this.clipAus > 0) {
+        const f = smootherstep(0, 1, this.clipAus / this.clipAusDauer);
+        for (let k = 0; k < 3; k++) { res.pos[k] *= f; res.rot[k] *= f; }
+        this.clipAus -= dt;
+      }
       px += res.pos[0];
       py += res.pos[1];
       pz += res.pos[2];
       rx += res.rot[0];
       ry += res.rot[1];
       rz += res.rot[2];
-      if (this.clipT >= c.duration) {
+      if (this.clipT >= c.duration || this.clipAus < 0) {
         this.stopClip();
       }
     }

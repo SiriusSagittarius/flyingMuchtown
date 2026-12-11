@@ -9,7 +9,7 @@
 import * as THREE from 'three';
 import { bakeMasks } from './masks.js';
 import { WeaponMaterials } from './materials.js';
-import { Viewmodel } from './viewmodel.js?v=38';
+import { Viewmodel } from './viewmodel.js?v=39';
 import { WEAPON_DEFS } from './defs.js?v=4';
 import { buildRifle } from './models/rifle.js?v=2';
 import { buildSmg } from './models/smg.js';

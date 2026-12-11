@@ -6,7 +6,7 @@ import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 import { Net } from './net.js?v=4';
 import { AudioManager } from './audio.js?v=7';
 import { Music } from './music.js?v=3';
-import { Arsenal, buildGrenadeMesh } from './arsenal.js?v=72';
+import { Arsenal, buildGrenadeMesh } from './arsenal.js?v=73';
 import { createArmory } from './armory.js?v=7';
 import { createBroom, BROOM_SPEED, BROOM_BOOST } from './broom.js?v=7';
 import { createAutopilot } from './autopilot.js?v=1';

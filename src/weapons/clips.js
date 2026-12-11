@@ -1,3 +1,4 @@
+import * as THREE from 'three';
 import { smootherstep, easeOutBack, easeOutCubic, clamp01, lerp } from './mathx.js';
 
 /**
@@ -334,7 +335,9 @@ export function buildClips(nodes, def) {
 
   /* ----------------------------------------------------------------- inspect */
   const insp = def.inspectTime ?? 3.0;
-  const inspect = new Clip('inspect', insp, {
+  // Einhandwaffen mit Magazin (Pistolen) drehen die Waffe in der Hand und schauen sie von der
+  // Seite an (einhandAnschauen); das Messer und die Gewehre behalten die Bewegung hier.
+  const inspect = einhand && (def.magSize ?? 1) > 0 ? einhandAnschauen(def) : new Clip('inspect', insp, {
     /* Flying Much, 05.12.2026: ruhiger und mit beiden Haenden an der Waffe.
      * Die alte Bewegung (bis 0.78 rad Gieren und 1.15 rad Rollen) war fuer die Lage weit
      * rechts unten gebaut. In der neuen, mittigen Haltung nach Svens Vorlage schwang sie die
@@ -406,7 +409,63 @@ export function buildClips(nodes, def) {
 }
 
 /**
+ * Anschauen einer Einhandwaffe, wenn der Spieler eine Weile nichts tut (arsenal.js,
+ * IDLE_INSPECT_AFTER). Sven, 09.12.2026: "stell dir vor, du zielst nach vorne, dann drehst du die
+ * Hand um 90 Grad und ziehst das untere Ende an die Brust, so dass du die gesamte Waffe siehst,
+ * wie sie in der Hand liegt."
+ * Also zwei Schritte: erst die Hand nach aussen drehen (Handflaeche nach oben; die Waffe rollt
+ * um ihren Lauf, der Griff zeigt nach links), dann das hintere Ende mit Hand und Unterarm zur
+ * Brust ziehen - die Muendung kommt hoch, die linke Seite der Waffe steht zum Auge, der Unterarm
+ * geht nach unten aus dem Bild. Dort ein Moment Ruhe mit etwas Drehen, dann zurueck.
+ *
+ * Die Schluessel sind Lagen im Kameraraum: Drehung als kippen (um x, zur Brust), gieren (um y),
+ * rollen (um den Lauf), Ort als Abstand zur Hueftlage. Der Clip braucht aber den Zusatz zur
+ * Hueftlage (viewmodel.js: Lage = hipPos + p, Drehung = hipRot * r), der wird hier gerechnet.
+ * Nachgerechnet mit der Spielkamera (60 Grad, 16:9) an der H-9: in der Mitte steht die Waffe
+ * aufrecht rechts unter dem Fadenkreuz und nimmt gut 40 % der Bildhoehe ein, die Hand am Griff
+ * ist ganz zu sehen, das Handgelenk liegt knapp unter dem Bildrand.
+ */
+const ANSCHAUEN = [
+  // Anteil der Dauer, Ort zur Hueftlage (m), kippen, gieren, rollen (rad)
+  [0.19, [-0.01, 0.01, 0.05], 0.12, 0, -1.45],    // Hand gedreht, Waffe liegt auf der Seite
+  [0.36, [0.005, -0.005, 0.11], 0.95, 0, -1.57],  // unteres Ende an der Brust, Muendung oben
+  [0.52, [0.0, -0.001, 0.115], 1.02, 0.12, -1.6],
+  [0.68, [0.003, -0.005, 0.108], 0.92, -0.06, -1.53],
+  [0.84, [-0.005, 0.005, 0.05], 0.25, 0, -0.6],   // auf dem Rueckweg
+];
+function einhandAnschauen(def) {
+  const d = Math.max(def.inspectTime ?? 2.6, 4.6);
+  const hr = def.hipRot ?? [0, 0, 0];
+  const basisInv = new THREE.Quaternion().setFromEuler(new THREE.Euler(hr[0], hr[1], hr[2], 'XYZ')).invert();
+  const q = new THREE.Quaternion();
+  const qy = new THREE.Quaternion();
+  const qz = new THREE.Quaternion();
+  const e = new THREE.Euler();
+  const X = new THREE.Vector3(1, 0, 0);
+  const Y = new THREE.Vector3(0, 1, 0);
+  const Z = new THREE.Vector3(0, 0, 1);
+  const weapon = [{ t: 0, p: v3(0, 0, 0), r: v3(0, 0, 0) }];
+  for (const [t, ort, kippen, gieren, rollen] of ANSCHAUEN) {
+    q.setFromAxisAngle(X, kippen).multiply(qy.setFromAxisAngle(Y, gieren)).multiply(qz.setFromAxisAngle(Z, rollen));
+    q.premultiply(basisInv);
+    e.setFromQuaternion(q, 'XYZ');
+    weapon.push({ t: t * d, p: v3(ort[0], ort[1], ort[2]), r: v3(e.x, e.y, e.z) });
+  }
+  weapon.push({ t: d, p: v3(0, 0, 0), r: v3(0, 0, 0), ease: 'out' });
+  return new Clip('inspect', d, {
+    weapon,
+    lhand: null,
+    parts: [
+      { t: 0, mag: 0, magVisible: 1 },
+      { t: d, mag: 0, magVisible: 1 },
+    ],
+    events: [{ t: 0.995 * d, name: 'end' }],
+  });
+}
+
+/**
  * Nachladen einer Klappwaffe (Raygun).
+
  *
  * Sven, 05.12.2026: "der vordere teil der waffe kann runtergeklappt werden so das man
  * eine energiezelle reinmachen und wieder zuklappen kann damit die geladen ist."
