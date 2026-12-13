@@ -6,11 +6,11 @@ import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 import { Net } from './net.js?v=5';
 import { AudioManager } from './audio.js?v=7';
 import { Music } from './music.js?v=3';
-import { Arsenal, buildGrenadeMesh } from './arsenal.js?v=75';
+import { Arsenal, buildGrenadeMesh } from './arsenal.js?v=76';
 import { createArmory } from './armory.js?v=7';
 import { createBroom, BROOM_SPEED, BROOM_BOOST } from './broom.js?v=7';
 import { createAutopilot } from './autopilot.js?v=1';
-import { createGuide } from './guide.js?v=10';
+import { createGuide } from './guide.js?v=11';
 import { createWishlist } from './wishlist.js?v=3';
 import { createPinnwand } from './pinnwand.js?v=2';
 import { createChat } from './chat.js?v=1';
@@ -23,6 +23,7 @@ import { createExplore } from './explore.js?v=6';
 import { createTouch, isTouchDevice } from './touch.js?v=9';
 import { buildAtriumLevel } from './atrium-level.js?v=3';
 import { buildOsmLevel, showOsmCredit } from './osm-level.js?v=53';
+import { buildKistenfeldLevel, KISTENFELD_HALB, KISTENFELD_SONNE } from './kistenfeld-level.js?v=1';
 import { pointInPoly, closestOnPoly, segHitsPoly } from './poly2d.js';
 import { NavMap } from './navmap.js?v=5';
 import { loadPak } from './zombie-pak.js?v=1';
@@ -30,13 +31,14 @@ import { createPickups } from './pickups.js?v=1';
 import { fetchTop, submitScore, renderTop } from './highscore.js?v=3';
 import { auth } from './auth.js?v=1';
 import { createPresence } from './presence.js?v=1';
-import { createProfile, VEHICLE_CATALOG } from './profile.js?v=3';
-import { applyOutfitToFlyer } from './outfit.js?v=3';
+import { createProfile, VEHICLE_CATALOG, OUTFIT_CATALOG } from './profile.js?v=4';
+import { createZimmer } from './zimmer.js?v=2';
+import { applyOutfitToFlyer } from './outfit.js?v=4';
 import { createVehicleController } from './vehicles.js?v=3';
-import { createShopSystem } from './shops-interior.js?v=9';
+import { createShopSystem } from './shops-interior.js?v=10';
 import { buildOverathTrackLevel } from './track-level.js?v=22';
 import { createRaceManager, RACE_TRACKS } from './race.js?v=2';
-import { createEventBoardSystem } from './events-boards.js?v=3';
+import { createEventBoardSystem, DELIVERY_JOBS } from './events-boards.js?v=4';
 import { createCars } from './cars.js?v=3';
 
 // 3D-Shooter Soldaten-Template (GLTF-Modell mit Skelett & Animationen)
@@ -329,6 +331,9 @@ let trackData = null;                         // { roads, shops, checkpoints, cl
 let pendingRaceId = null;                     // nach Kartenwechsel automatisch Rennen starten
 function groundAt(x, z) { return terrainAt ? terrainAt(x, z) : 0; }
 let mapTick = null;                           // (camera) => void, z. B. Detailstufen der Much-Kulisse, je Bild
+let kistenfeld = null;                        // Deathmatch-Karte (src/kistenfeld-level.js): Farbkleckse, Zielscheiben
+// Deathmatch im Kistenfeld: läuft gerade? Zielscheiben-Treffer, eigene Klecksfarbe, Takt der Punktetafel
+let dmActive = false, dmZiele = 0, dmFarbe = 0, dmBoardT = 0;
 let nav = null;                               // Karte & Navi (src/navmap.js), wird unten angelegt
 const obstacles = []; // {minX,maxX,minZ,maxZ,minY,maxY,top} — alle Deckung, für 3D-Kollision
 const floorPlates = []; // {minX,maxX,minZ,maxZ,y,label} — begehbare Etagen-Böden
@@ -344,6 +349,7 @@ const BIG_BOUND = {
 function getMapBounds() {
   if (currentMapId === 'atrium') return { x: 26, z: 26 };
   if (currentMapId === 'warehouse') return { x: 30, z: 30 };
+  if (currentMapId === 'kistenfeld') return { x: KISTENFELD_HALB, z: KISTENFELD_HALB };
   return BIG_BOUND[currentMapId] || { x: ARENA, z: ARENA };
 }
 function getMapBound() { const b = getMapBounds(); return Math.max(b.x, b.z); }   // größere Halbkante (z. B. für „große Karte?“)
@@ -458,6 +464,8 @@ function loadMap(mapId = 'much') {
   showOsmCredit(null);
   terrainAt = null;
   ground.visible = true;
+  skyRig.visible = true;                                // das Kistenfeld hat einen eigenen Himmel
+  kistenfeld = null;
   const loadToken = ++mapLoadToken;
 
   if (mapId === 'much_overath') {
@@ -527,6 +535,13 @@ function loadMap(mapId = 'much') {
       }
       warmUpGpu(true);                                    // inkl. Geometrie aller Kacheln (große Karten)
     });
+
+  } else if (mapId === 'kistenfeld') {
+    // -------------------------------------------------------------
+    // Deathmatch-Karte: bunte Kisten zum Draufspringen und Verstecken (src/kistenfeld-level.js)
+    // -------------------------------------------------------------
+    kistenfeld = buildKistenfeldLevel({ scene, mapGroup, obstacles, worldColliders, floorPlates, hemi, amb, sun, skyRig, ground });
+    mapTick = kistenfeld.tick;
 
   } else if (mapId === 'warehouse') {
     floorPlates.push({ minX: -60, maxX: 60, minZ: -60, maxZ: 60, y: 0, label: 'Lagerhalle Boden' });
@@ -736,6 +751,7 @@ function loadMap(mapId = 'much') {
 
   if (mapId === 'warehouse' || mapId === 'atrium') mapSpawn = { x: 0, z: 12, yaw: 0 };
   else if (mapId === 'osm' || mapId === 'much' || mapId === 'much_overath') mapSpawn = { x: 0, z: 10, yaw: Math.PI };   // nach dem Laden der OSM-Daten ersetzt
+  else if (mapId === 'kistenfeld') mapSpawn = { ...kistenfeld.spawn };
   else mapSpawn = { x: 0, z: 8, yaw: Math.PI };
   camera.position.set(mapSpawn.x, 1.7, mapSpawn.z);
   yaw = mapSpawn.yaw;
@@ -886,7 +902,7 @@ function applyMyOutfit() {
 }
 
 function switchVehicle(id) {
-  if (shops.active) return;
+  if (shops.active || zimmer.active) return;
   if (cars.driving) leaveCar();
   if (id === 'foot') {
     if (vehicles.active) {
@@ -1034,16 +1050,25 @@ function leaveCar(){
   syncProfileUi();
 }
 let previewRundflugId = null;
+function startRundflug(routeId) {
+  previewRundflugId = routeId;
+  explore.setup(currentMapId, getMapBounds(), trackData?.roads || [], routeId);
+  explore.start(routeId);
+  document.body.classList.add('explore', 'cockpit-on');
+  showBanner(`🧹 RUNDFLUG: ${explore.activeRoute?.name?.toUpperCase() || ''}`);
+  lock();
+}
+// Im eigenen Zimmer startet nichts sofort: Was man auf dem weißen Brett wählt, wird zum Vorhaben (setVorhaben),
+// und das beginnt, sobald man durch die Tür geht, den Besen nimmt oder aus der Garage fährt (leaveZimmer).
 const eventBoards = createEventBoardSystem({
   scene, groundAt, profile, explore, race, RACE_TRACKS,
-  onStartRace: (trackId, mode) => startRaceTrack(trackId, null, null, { mode }),
+  onStartRace: (trackId, mode) => {
+    if (zimmer.active) { setVorhaben({ art: 'rennen', id: trackId, mode, name: `🏁 ${RACE_TRACKS.find((t) => t.id === trackId)?.name || 'Rennen'}` }); return; }
+    startRaceTrack(trackId, null, null, { mode });
+  },
   onStartRundflug: (routeId) => {
-    previewRundflugId = routeId;
-    explore.setup(currentMapId, getMapBounds(), trackData?.roads || [], routeId);
-    explore.start(routeId);
-    document.body.classList.add('explore', 'cockpit-on');
-    showBanner(`🧹 RUNDFLUG: ${explore.activeRoute?.name?.toUpperCase() || ''}`);
-    lock();
+    if (zimmer.active) { setVorhaben({ art: 'rundflug', id: routeId, name: `🧹 ${explore.routesForMap('much').find((r) => r.id === routeId)?.name || 'Rundflug'}` }); return; }
+    startRundflug(routeId);
   },
   onStopRundflug: () => {
     previewRundflugId = null;
@@ -1051,6 +1076,7 @@ const eventBoards = createEventBoardSystem({
     showToast('Rundflug beendet – Tore wieder ausgeblendet');
   },
   onShowExploreOnMap: (routeId) => {
+    if (zimmer.active) { showToast('🗺️ Die Karte gibt es draußen: Taste N oder der Kartenknopf'); lock(); return; }
     previewRundflugId = routeId;
     openNavMap();
   },
@@ -1061,7 +1087,13 @@ const eventBoards = createEventBoardSystem({
   onBanner: showBanner,
   onBeforeOpen: () => { if (state === 'playing') state = 'map'; },
   onCloseModal: () => { if (state === 'map') lock(); },
+  onStartDeathmatch: () => {
+    if (TOUCH) { showToast('⚔️ Das Kistenfeld gibt es bisher nur am PC mit Maus und Tastatur.', 'leave'); lock(); return; }
+    if (zimmer.active) { setVorhaben({ art: 'deathmatch', id: 'kistenfeld', name: '⚔️ Deathmatch im Kistenfeld' }); return; }
+    startDeathmatch();
+  },
   onOpenStartLock: () => {
+    if (zimmer.active) { setVorhaben({ art: 'job', name: eventBoards.activeJob?.job?.name || '📦 Lieferauftrag' }); return; }
     if (state === 'ready' && gameMode === 'explore') {
       beginExplore();                      // Startpunkt notfalls als Vorgabe, kein Nachfragen
     } else if (state !== 'playing') {
@@ -1069,6 +1101,23 @@ const eventBoards = createEventBoardSystem({
     }
   },
 });
+
+// Eigenes Zimmer mit Garage (src/zimmer.js): nur angemeldet, Startmenü → Spielen → Ab in dein Zimmer
+let vorhaben = null;   // auf dem weißen Brett gewählt: { art: 'rundflug' | 'rennen' | 'job' | 'deathmatch', id, mode, name }
+let openArmoryModal = null, openGarageModal = null;   // werden in setupArmoryUI / setupGarageAndRaceUI gesetzt
+const zimmer = createZimmer({
+  profile, canvas, renderer, touch: TOUCH,
+  isBlocked: () => state !== 'playing' || menuOffen(),
+  onAction: zimmerAktion,
+  onWhere: (w) => { $('zimmerTitle').textContent = w === 'garage' ? '🚗 Deine Garage' : '🏠 Dein Zimmer'; },
+  getBoard: () => ({
+    rundfluege: explore.routesForMap('much').map((r) => r.name),
+    rennen: RACE_TRACKS.filter((t) => t.mapId === 'much').map((t) => t.name),
+    auftraege: DELIVERY_JOBS.map((j) => j.name.replace(/^\S+\s/, '')),
+    vorhaben: vorhaben?.name || null,
+  }),
+});
+if (TOUCH) $('zimmerHint').textContent = 'Wischen: umsehen · Antippen: benutzen';
 function toggleBroom() {
   if (state !== 'playing' || shops.active) return;
   if (cars.driving) { leaveCar(); return; }           // im Auto: B steigt aus
@@ -1741,9 +1790,15 @@ function hitscanShot(dmg, o = {}) {
     }
   } else if (wHit) {
     end = wHit.point;
+    // Kistenfeld: Farbklecks an Boden, Mauer und Kisten; Zielscheiben klappen um
+    const kf = dmActive ? kistenfeld : null;
+    const ziel = kf ? wHit.object.userData.zielscheibe : null;
+    const kl = kf && wHit.face ? { obj: wHit.object, n: wHit.face.normal.clone().transformDirection(wHit.object.matrixWorld) } : null;
     treffen = () => {
       if (!g) impact(end, o.worldColor || '#ffcf7a', 8);
-      audio.hit(false);
+      if (kl && kf === kistenfeld) kf.klecks(kl.obj, end, kl.n, dmFarbe);
+      if (ziel && kf === kistenfeld && kf.zielscheibe(ziel)) { dmZiele++; dmBoardT = 0; showHitmarker(false); audio.hit(true); }
+      else audio.hit(false);
     };
   } else {
     end = ray.ray.at(120, new THREE.Vector3());
@@ -2438,11 +2493,19 @@ addEventListener('keydown', e=>{
     e.preventDefault(); if (chat.isOpen) chat.close(); else chat.open(); return;
   }
   keys[e.code]=true;
+  if (zimmer.active && state === 'playing') {          // eigenes Zimmer: F benutzt, Esc öffnet das Menü
+    if (e.code === 'Escape') {
+      e.preventDefault();
+      if ($('kisteModal').style.display === 'flex') $('kisteModal').style.display = 'none';
+      else if (!menuOffen()) { state = 'paused'; setOverlay(); showPauseButtons(); }
+    } else if (e.code === 'KeyF' && !e.repeat && !menuOffen()) { e.preventDefault(); zimmer.useTarget(); }
+    return;
+  }
   if (shops.active) {
     if (shops.handleKey(e.code)) { e.preventDefault(); return; }
     return;
   }
-  if ((e.code === 'KeyN' || e.code === 'Tab') && state === 'playing') { e.preventDefault(); openNavMap(); return; }
+  if ((e.code === 'KeyN' || e.code === 'Tab') && state === 'playing') { e.preventDefault(); if (!dmActive) openNavMap(); return; }
   if (state === 'playing') {                             // Autos: einsteigen, aussteigen, Türen, im Auto alle Fahrtasten
     camera.getWorldDirection(tmp);
     const r = cars.key(e, { onFoot: !broom.active && !vehicles.active && !cars.driving, eye: camera.position, dir: tmp });
@@ -2459,7 +2522,7 @@ addEventListener('keydown', e=>{
     activePromptAction();
     return;
   }
-  if (gameMode === 'explore' && state === 'playing' && !e.repeat) {
+  if (gameMode === 'explore' && state === 'playing' && !e.repeat && !dmActive) {   // Kistenfeld: 1/2 sind Waffen, keine Fahrzeuge
     if (e.code === 'Digit0') { switchVehicle('foot'); return; }
     if (e.code === 'Digit1') { switchVehicle('broom'); return; }
     if (e.code === 'Digit2') { switchVehicle('moto'); return; }
@@ -2472,16 +2535,16 @@ addEventListener('keydown', e=>{
   if ((e.code === 'KeyO' || e.code === 'F5') && state === 'playing') { e.preventDefault(); if (!e.repeat) toggleCamView(); return; }
   if (e.code === 'KeyI' && state === 'playing') { if (!e.repeat) toggleHud(); return; }
   if (e.code === 'KeyB') {
-    toggleBroom();
+    if (!dmActive) toggleBroom();                        // im Kistenfeld nur zu Fuß
     return;
   }
-  if (e.code === 'KeyP' && gameMode === 'explore' && state === 'playing') { if (!e.repeat) { if (ap.on) autopilotOff('key'); else autopilotOn(); } return; }
+  if (e.code === 'KeyP' && gameMode === 'explore' && state === 'playing' && !dmActive) { if (!e.repeat) { if (ap.on) autopilotOff('key'); else autopilotOn(); } return; }
   if (vehicles.active) return;
   if (broom.active && flyKey(e)) return;                  // Manöver, Energieball, Schild
   // Auf dem Besen: keine Waffen- und Haltungstasten (C und Strg heißen dort sinken)
   if (broom.active && /^(KeyR|Digit[12]|KeyE|KeyV|KeyC|KeyX|KeyY|KeyZ|ControlLeft|ControlRight)$/.test(e.code)) return;
   // Waffenverbot zu Fuss in Much City - im Waffen-Testmodus aufgehoben, sonst sieht man nichts
-  if (!WAFFEN_TEST && (gameMode === 'explore' || !KAMPF_SICHTBAR || inMuchCityWeaponBan()) && /^(KeyR|Digit[12]|KeyG|KeyE|KeyV|KeyX|KeyY|KeyZ)$/.test(e.code)) return;
+  if (!WAFFEN_TEST && !dmActive && (gameMode === 'explore' || !KAMPF_SICHTBAR || inMuchCityWeaponBan()) && /^(KeyR|Digit[12]|KeyG|KeyE|KeyV|KeyX|KeyY|KeyZ)$/.test(e.code)) return;
   if(e.code==='KeyR') arsenal.reload();
   if(e.code==='Digit1') { arsenal.switchSlot('primary'); updateAmmo(); updateWeaponHud(); }
   if(e.code==='Digit2') { arsenal.switchSlot('secondary'); updateAmmo(); updateWeaponHud(); }
@@ -2574,7 +2637,8 @@ addEventListener('mousedown', e=>{
     if (e.button === 1) { e.preventDefault(); if (gameMode === 'explore') spit(); }
     return;
   }
-  const zuFussBewaffnet = WAFFEN_TEST && !vehicles.active && !broom.active;
+  if (dmActive && mpFrozen) return;                       // im Kistenfeld erwischt: bis zum Neustart nicht schießen
+  const zuFussBewaffnet = (WAFFEN_TEST || dmActive) && !vehicles.active && !broom.active;
   if ((vehicles.active || gameMode === 'explore') && !zuFussBewaffnet) {
     if (e.button === 0 && !vehicles.active && !broom.active && inMuchCityWeaponBan()) {
       showToast('🚫 Waffenverbot für Personen in Much City (dein Besen [1/B] bleibt bewaffnet!)', 'leave');
@@ -2725,22 +2789,25 @@ function damageFeedback(){
 // Pointer-Lock / Zustände
 // ----------------------------------------------------------------------------
 let state = 'boot'; // boot | ready | playing | paused | over
+let playMode = null;  // im Startmenü gewählt: 'konto' (Fortschritt gespeichert) | 'gast' (nichts gespeichert)
 function setOverlay(){ music.setMode(state==='playing' ? 'game' : (state==='paused' || state==='map') ? 'pause' : 'menu');
   ui.start.style.display = state==='ready'?'flex':'none';
+  if (state === 'playing') { $('optModal').style.display = 'none'; $('impModal').style.display = 'none'; }
+  const home = $('pauseHomeBtn'); if (home) home.style.display = (playMode === 'konto' && !zimmer.active) ? '' : 'none';
   ui.pause.style.display = state==='paused'?'flex':'none';
   ui.gameover.style.display = state==='over'?'flex':'none';
   const fin = $('pauseFinishBtn'); if (fin) fin.style.display = (gameMode === 'explore' && explore.active) ? '' : 'none';
   if (state !== 'playing' && chat?.isOpen) chat.close(true);   // Pause/Menü: Chat-Eingabe zu, ohne die Maus einzufangen
-  touch.show(TOUCH && state === 'playing' && !shops.active);
+  touch.show(TOUCH && state === 'playing' && !shops.active && !zimmer.active);
   if (TOUCH) touch.setMode(vehicles.active ? 'drive' : broom.active ? 'fly' : 'foot');
   document.body.classList.toggle('playing', state === 'playing');   // CSS: Radar auf dem Handy nur im Flug
-  document.body.classList.toggle('cockpit-on', gameMode === 'explore' || !!vehicles.active || race.active || shops.active);
+  document.body.classList.toggle('cockpit-on', (gameMode === 'explore' && !dmActive) || !!vehicles.active || race.active || shops.active);
   if (state !== 'playing') setPrompt(null);
   syncProfileUi();
   syncMusicUi(); }
 /** Spiel aufnehmen: am PC per Pointer-Lock (pointerlockchange setzt 'playing'), auf dem Handy direkt. */
 function lock(){
-  if (shops.active) { state = 'playing'; setOverlay(); return; }
+  if (shops.active || zimmer.active) { state = 'playing'; setOverlay(); return; }
   if (!TOUCH) { canvas.requestPointerLock(); return; }
   if (state === 'ready' || state === 'paused' || state === 'map') {
     if (state === 'ready') arsenal.resetActions?.();
@@ -2755,13 +2822,14 @@ function onPlayStart(){
   }
   syncProfileUi();
 }
-/** Klick im Startmenü: Erkundungsflug fragt erst nach dem Namen, sonst geht es los. */
+/** Losfliegen ohne den Knopf im Startmenü (z. B. aus der Waffenkammer): Wer in dieser Sitzung schon Konto oder Gast
+ *  gewählt hat, fliegt gleich los, sonst kommt die Seite „Spielen“ (siehe showStartView). */
 function startClick(){
   audio.ensure();
   if (gameMode !== 'explore') { lock(); return; }
-  // Ist der Name gemerkt, geht es ohne Nachfragen los (Startpunkt notfalls als Vorgabe, siehe beginExplore).
-  if ((localStorage.getItem('rod.name') || '').trim()) beginExplore();
-  else openExploreDialog();
+  if (playMode === 'konto') enterZimmer();
+  else if (playMode && (localStorage.getItem('rod.name') || '').trim()) beginExplore();
+  else showStartView('play');
 }
 document.addEventListener('pointerlockchange', ()=>{
   if(document.pointerLockElement===canvas){
@@ -2780,7 +2848,6 @@ document.addEventListener('pointerlockchange', ()=>{
   }
 });
 $('startCard')?.addEventListener('click', (e) => e.stopPropagation());
-ui.start.addEventListener('click', (e) => { if (e.target === ui.start) startClick(); });
 // Anleitung: wie man den Besen steuert (Startmenü „📖 Anleitung“, Pause „📖 Anleitung & Steuerung“)
 const guide = createGuide({ touch: TOUCH, minigun: MINIGUN_AN, kampf: KAMPF_SICHTBAR });
 $('guideBtn')?.addEventListener('click', (e) => { e.stopPropagation(); guide.open(); });
@@ -2792,7 +2859,7 @@ const pinnwand = createPinnwand({ loginBox });
 $('boardBtn')?.addEventListener('click', (e) => { e.stopPropagation(); pinnwand.open(); });
 canvas.addEventListener('click', ()=>{
   if(state==='ready') startClick();
-  else if(state==='playing' && !TOUCH && !shops.active && document.pointerLockElement!==canvas){   // z. B. nach dem Chat: zurück ins Spiel
+  else if(state==='playing' && !TOUCH && !shops.active && !zimmer.active && document.pointerLockElement!==canvas){   // z. B. nach dem Chat: zurück ins Spiel
     if (chat?.isOpen) chat.close(); else lock();
   }
 });
@@ -2802,22 +2869,24 @@ function showPauseButtons(){ $('pauseButtons').style.display='grid'; }
 ui.pause.addEventListener('click', e=>{
   const act = e.target.getAttribute('data-act'); if(!act) return;
   if(act==='resume') lock();
-  else if(act==='controls') guide.open();               // Anleitung (src/guide.js)
-  else if(act==='wish') wishlist.open();                // Wunschliste (src/wishlist.js, Einträge in wunschliste.json)
-  else if(act==='board') pinnwand.open();               // Pinnwand (src/pinnwand.js)
-  else if(act==='music') toggleMusic();
-  else if(act==='mute'){ audio.muted=!audio.muted; e.target.textContent = audio.muted?'🔇 Sound-FX: AUS':'🔊 Sound-FX: AN'; }
+  else if(act==='options') openOptions();               // Ton, Startpunkt, Anleitung, Pinnwand, Wunschliste
   else if(act==='quit') quit();
 });
 ui.gameover.addEventListener('click', e=>{ if(e.target.getAttribute('data-act')==='restart') restart(); });
-function quit(){
+/** Mehrspieler, Teamflug und Chat beenden (Hauptmenü oder ab ins eigene Zimmer). */
+function leaveWorld(){
   chat?.stop();
   if(mpActive || net.connected){ net.disconnect(); clearRemotes(); mpActive=false; frags=0; $('frags').style.display='none'; $('mpStatus').textContent=''; }
   exploreTeam = false;
-  state='ready'; setOverlay(); resetRun();
+  endDeathmatch();                                       // aus dem Kistenfeld zurück nach Much
 }
-function restart(){ resetRun(); state='ready'; setOverlay(); }
+function quit(){
+  leaveWorld();
+  state='ready'; showStartView('main'); setOverlay(); resetRun();
+}
+function restart(){ resetRun(); state='ready'; showStartView('main'); setOverlay(); }
 function resetRun(){
+  zimmer.exit();
   if (shops.active) {
     // Panel ausblenden ohne neu zu sperren
     const sp = $('shopPanel'); if (sp) sp.style.display = 'none';
@@ -2933,6 +3002,12 @@ function segBlocked(ax,az,bx,bz){
 const fwd = new THREE.Vector3(), right = new THREE.Vector3(), tmp = new THREE.Vector3(), tmp2 = new THREE.Vector3();
 let stepTimer = 0;
 function update(dt){
+  if (zimmer.active) {
+    broom.quiet(); vehicles.quiet(); cars.quiet();
+    zimmer.update(dt, keys, camera.aspect);
+    setPrompt(zimmer.prompt());
+    return;
+  }
   if (shops.active) {
     broom.quiet(); vehicles.quiet();
     shops.update(dt, keys, camera.aspect);
@@ -3329,15 +3404,15 @@ function update(dt){
     }
   }
   // Welle geschafft? (nur Solo — im Mehrspieler keine KI-Wellen)
-  if(state==='playing' && !mpActive && alive===0 && aliveTarget<=0){ startWave(); }
+  if(state==='playing' && !mpActive && !dmActive && alive===0 && aliveTarget<=0){ startWave(); }
   const playerPos = cars.driving ? cars.seat(_seatV) : vehicles.active ? vehicles.position : camera.position;
   if (gameMode === 'explore' && explore.active && !race.active) explore.update(dt, playerPos, cars.driving ? cars.heading + Math.PI : yaw);
   if (race.active) race.update(dt, playerPos);
-  if (gameMode === 'explore') {
+  if (gameMode === 'explore' && !dmActive) {
     flyUpdate(dt);
     eventBoards.update(dt, playerPos);
   }
-  if (!race.active && gameMode === 'explore' && !cars.driving) {
+  if (!race.active && gameMode === 'explore' && !cars.driving && !dmActive) {
     const eb = eventBoards.nearestBoard(playerPos);
     const ent = eb ? null : shops.nearestEntrance(playerPos);
     setPrompt(
@@ -3349,6 +3424,7 @@ function update(dt){
     setPrompt(null);
   }
   if(net.connected) { if (exploreTeam) exploreNetUpdate(dt); else mpUpdate(dt); }
+  if (dmActive) dmBoardTick(dt);
 
   // Munitionskisten: auftauchen lassen, drehen, einsammeln
   {
@@ -3374,6 +3450,8 @@ function update(dt){
       sun.position.set(camera.position.x - 30, 40, camera.position.z - 30);
     } else if (currentMapId === 'osm' || currentMapId === 'much' || currentMapId === 'much_overath') {
       sun.position.set(camera.position.x + 50, camera.position.y + 75, camera.position.z - 50);
+    } else if (currentMapId === 'kistenfeld') {
+      sun.position.copy(camera.position).addScaledVector(KISTENFELD_SONNE, 80);   // Schatten passend zur Sonne am Himmel
     } else {
       sun.position.set(camera.position.x - 60, 22, camera.position.z - 40);
     }
@@ -3473,17 +3551,26 @@ $('hsName').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preven
 function openHighscoreModal(){
   $('hsModalMap').textContent = mapName(currentMapId);
   $('hsModal').style.display = 'flex';
-  $('hsModalMsg').textContent = 'Lade …';
-  const lists = { classic: $('hsListClassic'), zombies: $('hsListZombies'), explore: $('hsListExplore') };
-  let failed = 0;
-  for (const mode of (SOELDNER_SICHTBAR ? ['classic', 'zombies', 'explore'] : ['zombies', 'explore'])) {
-    lists[mode].replaceChildren();
-    fetchTop(currentMapId, mode)
-      .then(d => { renderTop(lists[mode], d.top, null, mode); if (!d.top.length) lists[mode].innerHTML = '<li class="empty">Noch keine Einträge</li>'; })
-      .catch(() => { failed++; })
-      .finally(() => { $('hsModalMsg').textContent = failed ? 'Bestenliste gerade nicht erreichbar.' : ''; });
-  }
+  showHsTab('explore');
 }
+/** Reiter der Bestenliste: Erkundungsflug kommt vom Server, Flugrennen und Deathmatch folgen noch. */
+function showHsTab(tab){
+  document.querySelectorAll('#hsTabs [data-hstab]').forEach((b) => b.classList.toggle('on', b.dataset.hstab === tab));
+  document.querySelectorAll('#hsModal [data-hspane]').forEach((p) => { p.hidden = p.dataset.hspane !== tab; });
+  $('hsModalMsg').textContent = '';
+  if (tab !== 'explore') return;
+  const ol = $('hsListExplore');
+  ol.replaceChildren();
+  $('hsModalMsg').textContent = 'Lade …';
+  fetchTop(currentMapId, 'explore')
+    .then((d) => {
+      renderTop(ol, d.top, null, 'explore');
+      if (!d.top.length) ol.innerHTML = '<li class="empty">Noch keine Einträge</li>';
+      $('hsModalMsg').textContent = '';
+    })
+    .catch(() => { $('hsModalMsg').textContent = 'Bestenliste gerade nicht erreichbar.'; });
+}
+document.querySelectorAll('#hsTabs [data-hstab]').forEach((b) => b.addEventListener('click', (e) => { e.stopPropagation(); showHsTab(b.dataset.hstab); }));
 $('hsBtn').addEventListener('click', e => { e.stopPropagation(); openHighscoreModal(); });
 $('hsCloseBtn').addEventListener('click', e => { e.stopPropagation(); $('hsModal').style.display = 'none'; });
 $('hsModal').addEventListener('click', e => { e.stopPropagation(); if (e.target.id === 'hsModal') $('hsModal').style.display = 'none'; });
@@ -3806,8 +3893,7 @@ function setupGameModeAndMusicListeners() {
     for (const id of weg) {
       const el = $(id); if (el) el.style.display = 'none';
     }
-    for (const id of ['hsListClassic', 'hsListZombies']) { const col = $(id)?.parentElement; if (col) col.style.display = 'none'; }
-    const cols = $('hsListExplore')?.parentElement?.parentElement; if (cols) cols.style.gridTemplateColumns = '1fr';
+
     const hint = ui.start.querySelector('.hint.pulse');
     if (hint) hint.textContent = 'Startpunkt auf der Much-Karte wählen & los geht’s – allein oder automatisch gemeinsam';
     const solo = $('soloPlayBtn'); if (solo) solo.textContent = '▶ Erlebe den Ort';
@@ -3894,8 +3980,8 @@ function frame(now){
     }
     arsenal.update(dt, { speed: 0, grounded: true, sprinting: false, moving: false, aiming: false });
   }
-  selfUpdate(state === 'playing' && !shops.active && !vehicles.active ? dt : 0);
-  fussUpdate(state === 'playing' && !shops.active ? dt : 0);
+  selfUpdate(state === 'playing' && !shops.active && !zimmer.active && !vehicles.active ? dt : 0);
+  fussUpdate(state === 'playing' && !shops.active && !zimmer.active ? dt : 0);
   updateRadar(dt);
   const currentWpn = arsenal.currentWeapon;
   const isSniper = Boolean(currentWpn?.scope);
@@ -3903,13 +3989,14 @@ function frame(now){
   ui.crosshair.classList.toggle('ads', arsenal.isAiming || isScoped);
   skyRig.position.copy(camera.position);
   sky.material.uniforms.sunDir.value.copy(sunSprite.position).normalize();
-  if (mapTick && !shops.active) mapTick(camera);
+  if (mapTick && !shops.active && !zimmer.active) mapTick(camera);
   const navP = cars.driving ? cars.seat(_seatV) : camera.position, navYaw = cars.driving ? cars.heading + Math.PI : yaw;   // im Auto: Fahrerplatz
-  if (state === 'playing' && !shops.active) nav.update(dt, navP, navYaw);
+  if (state === 'playing' && !shops.active && !zimmer.active) nav.update(dt, navP, navYaw);
   if (nav.isOpen) nav.draw(navP, navYaw);
   const naviOn = nav.hud.style.display === 'flex';           // Navi-Hinweis oben: Besen-Hilfetext darunter ausblenden
   if (naviOn !== document.body.classList.contains('navi-on')) document.body.classList.toggle('navi-on', naviOn);
   document.body.classList.toggle('shop-on', shops.active);
+  document.body.classList.toggle('zimmer-on', zimmer.active);
   document.body.classList.toggle('billiard-on', shops.billiardPlaying);
   document.body.classList.toggle('veh-on', !!vehicles.active);
   renderFrame();
@@ -3918,7 +4005,9 @@ function renderFrame(){
   const q = gpuTimerBegin();
   try {
     renderer.clear();
-    if (shops.active && shops.interiorScene) {
+    if (zimmer.active && zimmer.scene) {
+      renderer.render(zimmer.scene, zimmer.camera);
+    } else if (shops.active && shops.interiorScene) {
       renderer.render(shops.interiorScene, shops.interiorCamera);
     } else {
       const tp = selfCamPush() || fussCamPush();   // Besen: Handstand/Hinlegen/Tanzen. Zu Fuss: die 3. Person
@@ -3928,7 +4017,7 @@ function renderFrame(){
       // sie in der eigenen Figur und ist nicht zu sehen - dort also gar nicht erst zeichnen.
       // Mit O auf Ich-Ansicht umschalten, dann liegt die Waffe in der Hand.
       if (!broom.active && !vehicles.active && !cars.driving && !TOUCH && me.tp < 0.5 && fuss.tp < 0.5
-          && (WAFFEN_TEST || (KAMPF_SICHTBAR && !inMuchCityWeaponBan()))) arsenal.render(renderer);
+          && (WAFFEN_TEST || dmActive || (KAMPF_SICHTBAR && !inMuchCityWeaponBan()))) arsenal.render(renderer);
     }
   } finally { gpuTimerEnd(q); }
   adaptResolution();
@@ -4094,6 +4183,7 @@ function setupArmoryUI() {
     if (ev) ev.stopPropagation();
     armory.oeffnen().catch((err) => console.warn('[waffenkammer]', err));
   };
+  openArmoryModal = openArmory;                       // Waffenschrank im eigenen Zimmer
   $('armoryBtn')?.addEventListener('click', openArmory);
   $('pauseArmoryBtn')?.addEventListener('click', openArmory);
   $('gameOverArmoryBtn')?.addEventListener('click', openArmory);
@@ -4271,6 +4361,7 @@ function setupGarageAndRaceUI() {
     if (e) e.stopPropagation();
     if (gModal) gModal.style.display = 'none';
   };
+  openGarageModal = openGarage;                       // Werkbank und freie Plätze in der eigenen Garage
   $('garageBtn')?.addEventListener('click', openGarage);
   $('pauseGarageBtn')?.addEventListener('click', openGarage);
   $('garageCloseBtn')?.addEventListener('click', closeGarage);
@@ -4556,7 +4647,7 @@ function syncRemote(dt){
     a.g.position.x += (p.x - a.g.position.x)*k;
     a.g.position.z += (p.z - a.g.position.z)*k;
     a.g.position.y = exploreTeam ? a.g.position.y + (p.y - (a.flyer ? a.head : 1.6) - a.g.position.y) * k   // Flug: echte Höhe (auch unter 0)
-      : Math.max(0, p.y - 1.6);                            // Server-y ist Augenhöhe (1.6); Avatar steht am Boden
+      : Math.max(0, p.y - (dmActive ? STAND_HEIGHT : 1.6));   // Server-y ist Augenhöhe; Avatar steht am Boden (im Kistenfeld auch auf Kisten)
     if (a.flyer) {                                         // Besen-Flieger: Drehung, Animationen, Schild, Minigun (flyer.js)
       a.flyer.update(dt, p);
       if (a.flyer.firing) { a.mgT = (a.mgT || 0) - dt; if (a.mgT <= 0) { a.mgT += 1 / 12; remoteMgShot(a, p); } } else a.mgT = 0;
@@ -4732,11 +4823,13 @@ function openExploreDialog(){
   $('exMsg').textContent = '';
   paintCharTiles();
   loginBox($('exLogin'), { okText: '✓ Mit Google angemeldet – dein Ergebnis kommt in die Bestenliste' });
+  $('exJoinBtn').textContent = (state === 'ready' || zimmer.active || dmActive) ? '✓ Fertig' : '▶ In Much starten';   // Startmenü, Zimmer, Kistenfeld: nur merken
   $('exploreDialog').style.display = 'flex';
   drawSpawnPickerMap();
   if (!TOUCH) setTimeout(() => $('exName').focus(), 30);
 }
-function beginExplore(){
+/** Losfliegen in Much. start: 'broom' (Vorgabe), 'foot' (Tür im Zimmer) oder ein eigenes Fahrzeug (Garage). */
+function beginExplore({ start = 'broom' } = {}){
   const name = (($('exName')?.value || '').trim() || localStorage.getItem('rod.name') || '').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, 16);
   if (!name) { openExploreDialog(); $('exMsg').textContent = 'Bitte gib zuerst einen Namen ein.'; $('exName').focus(); return; }
   if (!profile.spawnPoint) profile.setSpawnPoint(DEFAULT_SPAWN);   // ohne eigene Wahl: Vorgabe, nie nachfragen
@@ -4749,7 +4842,7 @@ function beginExplore(){
   resetRun();
   explore.setup(currentMapId, getMapBounds(), trackData?.roads || [], null); // keine automatischen Tore/Säulen!
   setCamView(false);                        // immer in der Ich-Ansicht starten (Taste O schaltet um)
-  switchVehicle('broom');                   // immer auf dem Besen starten (Taste B oder 0 steigt ab)
+  if (start !== 'foot') switchVehicle(start !== 'broom' && profile.ownsVehicle(start) ? start : 'broom');   // Taste B oder 0 steigt ab
   document.body.classList.add('explore', 'cockpit-on');
   if ($('broomHelp')) $('broomHelp').textContent = BROOM_HELP_EXPLORE;
   lock();
@@ -4814,9 +4907,163 @@ document.querySelectorAll('[data-sp]').forEach((btn) => btn.addEventListener('cl
   $('exMsg').textContent = '';
   drawSpawnPickerMap();
 }));
-$('exJoinBtn')?.addEventListener('click', (e) => { e.stopPropagation(); beginExplore(); });
+/** Knopf im Wohnort-Fenster: im Spiel neu am Startpunkt beginnen; im Startmenü und im Zimmer nur Name und Startpunkt übernehmen. */
+function exJoin(){
+  if (state !== 'ready' && !zimmer.active && !dmActive) { beginExplore(); return; }
+  const name = cleanName($('exName').value);
+  if (name) { localStorage.setItem('rod.name', name); $('smName').value = name; }
+  $('exploreDialog').style.display = 'none';
+}
+$('exJoinBtn')?.addEventListener('click', (e) => { e.stopPropagation(); exJoin(); });
 $('exBackBtn')?.addEventListener('click', (e) => { e.stopPropagation(); $('exploreDialog').style.display = 'none'; });
-$('exName')?.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); beginExplore(); } });
+$('exName')?.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); exJoin(); } });
+
+// ---------- Startmenü: SPIELEN · BESTENLISTE · OPTIONEN · IMPRESSUM ----------
+function cleanName(v){ return String(v || '').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, 16); }
+/** Seite im Startmenü: 'main' (die vier Knöpfe) oder 'play' (Name, dann anmelden oder als Gast spielen). */
+function showStartView(v){
+  $('smMain').hidden = v !== 'main';
+  $('smPlay').hidden = v !== 'play';
+  if (v !== 'play') return;
+  if (!$('smName').value) $('smName').value = localStorage.getItem('rod.name') || '';
+  $('smMsg').textContent = '';
+  paintPlayAccount();
+  if (!TOUCH && !$('smName').value) setTimeout(() => $('smName').focus(), 30);
+}
+/** Linkes Feld auf „Spielen“: ohne Anmeldung der Knopf zu Google, angemeldet „Los geht’s“. */
+function paintPlayAccount(){
+  const box = $('smAcct');
+  const note = document.createElement('div'); note.className = 'sm-note';
+  if (auth.signedIn) {
+    const ok = document.createElement('div'); ok.className = 'sm-ok'; ok.textContent = '✓ Mit Google angemeldet';
+    const go = document.createElement('button'); go.type = 'button'; go.className = 'btn primary'; go.textContent = '🏠 Ab in dein Zimmer';
+    go.addEventListener('click', (e) => { e.stopPropagation(); playAs('konto'); });
+    note.textContent = 'Dein Fortschritt wird gespeichert.';
+    const out = document.createElement('a'); out.textContent = 'Abmelden';
+    out.addEventListener('click', (e) => { e.stopPropagation(); auth.signOut(); paintPlayAccount(); });
+    box.replaceChildren(ok, go, note, out);
+    return;
+  }
+  const btn = document.createElement('button'); btn.type = 'button'; btn.className = 'btn primary'; btn.textContent = '🔐 Anmelden';
+  btn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const hint = document.createElement('div'); hint.className = 'sm-note'; hint.textContent = 'Jetzt auf den Google-Knopf tippen:';
+    const slot = document.createElement('div');
+    box.replaceChildren(hint, slot);
+    auth.button(slot, () => paintPlayAccount());
+  });
+  note.textContent = 'Mit Google – dein Fortschritt wird gespeichert.';
+  const priv = document.createElement('a'); priv.textContent = 'Datenschutz'; priv.href = './datenschutz.html'; priv.target = '_blank'; priv.rel = 'noopener';
+  priv.addEventListener('click', (e) => e.stopPropagation());
+  box.replaceChildren(btn, note, priv);
+}
+auth.onChange(() => { if (!$('smPlay').hidden) paintPlayAccount(); });
+/** Losfliegen als 'konto' (gespeichertes Profil) oder 'gast' (frisches Profil, das nicht gespeichert wird). */
+function playAs(mode){
+  const name = cleanName($('smName').value);
+  if (!name) { $('smMsg').textContent = 'Bitte gib zuerst einen Namen ein.'; $('smName').focus(); return; }
+  localStorage.setItem('rod.name', name);
+  $('smName').value = name;
+  $('exName').value = name;
+  playMode = mode;
+  profile.setGuest(mode === 'gast');
+  syncProfileUi();
+  if (mode === 'konto') enterZimmer(); else beginExplore();
+}
+function syncSfxUi(){ $('optSfxBtn').textContent = audio.muted ? '🔇 Sound-FX: AUS' : '🔊 Sound-FX: AN'; }
+function openOptions(){ syncMusicUi(); syncSfxUi(); $('optModal').style.display = 'flex'; }
+const closeModal = (id) => { $(id).style.display = 'none'; };
+$('smPlayBtn').addEventListener('click', (e) => { e.stopPropagation(); audio.ensure(); showStartView('play'); });
+$('smBackBtn').addEventListener('click', (e) => { e.stopPropagation(); showStartView('main'); });
+$('smGuestBtn').addEventListener('click', (e) => { e.stopPropagation(); playAs('gast'); });
+$('smName').addEventListener('keydown', (e) => { if (e.key === 'Enter' && auth.signedIn) { e.preventDefault(); playAs('konto'); } });
+$('smOptBtn').addEventListener('click', (e) => { e.stopPropagation(); openOptions(); });
+$('smImpBtn').addEventListener('click', (e) => { e.stopPropagation(); $('impModal').style.display = 'flex'; });
+$('optSfxBtn').addEventListener('click', (e) => { e.stopPropagation(); audio.muted = !audio.muted; syncSfxUi(); });
+for (const [modal, btn] of [['optModal', 'optCloseBtn'], ['impModal', 'impCloseBtn'], ['kisteModal', 'kisteCloseBtn']]) {
+  $(btn).addEventListener('click', (e) => { e.stopPropagation(); closeModal(modal); });
+  $(modal).addEventListener('click', (e) => { e.stopPropagation(); if (e.target.id === modal) closeModal(modal); });
+}
+// ---------- Eigenes Zimmer und Garage (src/zimmer.js) ----------
+/** Ist gerade ein Fenster (Menü, Shop, Kiste, Waffenkammer …) über dem Spiel offen? */
+function menuOffen(){
+  for (const el of document.querySelectorAll('.overlay, .ovp')) if (el.style.display && el.style.display !== 'none') return true;
+  return false;
+}
+/** Ins eigene Zimmer (angemeldet): Welt verlassen, Zimmer oder Garage zeigen. */
+function enterZimmer(where = 'zimmer'){
+  audio.ensure();
+  leaveWorld();
+  resetRun();
+  if (TOUCH) touch.enable();
+  document.exitPointerLock?.();
+  zimmer.enter(where);
+  state = 'playing'; setOverlay(); setPrompt(null);
+}
+/** Durch die Tür (zu Fuß), mit dem Besen oder durchs Rolltor raus nach Much. Ein Vorhaben vom Brett beginnt gleich. */
+function leaveZimmer(start){
+  if (vorhaben?.art === 'deathmatch') { vorhaben = null; startDeathmatch(); return; }   // Kistenfeld statt Much
+  zimmer.exit();
+  beginExplore({ start });
+  const v = vorhaben;
+  vorhaben = null;
+  if (v?.art === 'rundflug') startRundflug(v.id);
+  else if (v?.art === 'rennen') startRaceTrack(v.id, null, null, { mode: v.mode });
+}
+function setVorhaben(v){
+  vorhaben = v;
+  zimmer.refreshBoard();
+  showToast(`📌 Vorhaben: ${v.name}. Geh durch die Tür, nimm den Besen oder fahr aus der Garage.`);
+  lock();
+}
+/** Was die Gegenstände im Zimmer und in der Garage tun. */
+function zimmerAktion(id){
+  if (id === 'schrank') openArmoryModal?.();
+  else if (id === 'kiste') openKiste();
+  else if (id === 'brett') eventBoards.open('Weißes Brett', 'rundflug');
+  else if (id === 'fenster') openExploreDialog();
+  else if (id === 'tuer') leaveZimmer('foot');
+  else if (id === 'besen') leaveZimmer('broom');
+  else if (id === 'rolltor') leaveZimmer(profile.activeVehicle);
+  else if (id === 'werkbank' || id === 'kaufen') openGarageModal?.();
+  else if (id.startsWith('fz:')) {
+    const v = id.slice(3), cat = VEHICLE_CATALOG.find((x) => x.id === v);
+    if (profile.selectVehicle(v)) showToast(`${cat?.icon || ''} ${cat?.name || v} ausgewählt – durchs Rolltor geht es los`);
+    syncProfileUi();
+  }
+}
+/** Kiste im Zimmer: Geld, Fahrzeuge, gekaufte Kleidung, Bestzeiten und was man in Much gesammelt hat. */
+function openKiste(){
+  const body = $('kisteBody');
+  body.replaceChildren();
+  const sec = (title, items, empty) => {
+    const h = document.createElement('div'); h.className = 'k-sec'; h.textContent = title;
+    const row = document.createElement('div'); row.className = 'k-row';
+    if (!items.length) { const e = document.createElement('div'); e.className = 'k-empty'; e.textContent = empty; row.append(e); }
+    for (const t of items) { const s = document.createElement('span'); s.className = 'k-item'; s.textContent = t; row.append(s); }
+    body.append(h, row);
+  };
+  const lv = profile.levelInfo(), st = profile.stats;
+  sec('Geld und Level', [`🪙 ${profile.coins.toLocaleString('de-DE')} Bargeld`, `🏦 ${profile.bankBalance.toLocaleString('de-DE')} auf dem Konto`, `⭐ Level ${lv.level} · ${lv.xp} XP`], '');
+  sec('Fahrzeuge', VEHICLE_CATALOG.filter((v) => profile.ownsVehicle(v.id)).map((v) => `${v.icon} ${v.name}`), 'Noch keine.');
+  const kleider = [];
+  for (const list of Object.values(OUTFIT_CATALOG)) for (const it of list) if (it.price > 0 && profile.ownsItem(it.id)) kleider.push(it.name);
+  sec('Kleidung', kleider, 'Noch nichts gekauft. Schau mal in die Klamottenläden in Much.');
+  sec('Bestzeiten', Object.entries(profile.bestRaces).map(([id, t]) => `🏁 ${RACE_TRACKS.find((r) => r.id === id)?.name || id}: ${Number(t).toFixed(1)} s`), 'Noch kein Rennen gefahren.');
+  sec('Gesammelt', [`🧭 ${st.gatesPassed || 0} Orte entdeckt`, `🏁 ${st.racesWon || 0} Rennen beendet`, `📦 ${st.deliveries || 0} Lieferungen`,
+    `🛍️ ${st.shopsVisited || 0} Läden besucht`, `🎱 ${st.billiardWins || 0} Billard-Siege`], '');
+  $('kisteModal').style.display = 'flex';
+}
+$('zimmerMenuBtn').addEventListener('click', (e) => { e.stopPropagation(); if (state === 'playing') { state = 'paused'; setOverlay(); showPauseButtons(); } });
+$('pauseHomeBtn').addEventListener('click', (e) => { e.stopPropagation(); enterZimmer(); });
+
+// Esc im Startmenü: offenes Fenster schließen, sonst von „Spielen“ zurück zur Hauptseite
+addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape' || state !== 'ready' || $('exploreDialog').style.display === 'flex') return;
+  if ($('impModal').style.display === 'flex') closeModal('impModal');
+  else if ($('optModal').style.display === 'flex') closeModal('optModal');
+  else if (!$('smPlay').hidden) showStartView('main');
+});
 
 function syncMyHealth(){
   const me = net.getPlayer(net.sessionId); if(!me) return;
@@ -4824,7 +5071,8 @@ function syncMyHealth(){
   if(me.hp<lastMyHp) damageFeedback();
   if(me.hp!==lastMyHp){ player.hp=me.hp; updateHealth(); lastMyHp=me.hp; }
   if(me.kills!==frags){ frags=me.kills; $('fragsNum').textContent=frags; }
-  if(mpFrozen && !me.dead){ camera.position.set(me.x,me.y,me.z); mpFrozen=false; lastMyHp=me.hp; }        // Respawn
+  if(mpFrozen && !me.dead){ camera.position.set(me.x,me.y,me.z); mpFrozen=false; lastMyHp=me.hp;          // Respawn
+    if (dmActive) { player.vy = 0; arsenal.refill?.(); updateAmmo(); updateWeaponHud(); } }
 }
 function mpUpdate(dt){
   syncMyHealth();
@@ -4835,11 +5083,16 @@ function mpUpdate(dt){
   syncRemote(dt);
 }
 
-net.on('shot', s=>{ const m=new THREE.Vector3(s.x,s.y,s.z).addScaledVector(new THREE.Vector3(s.dx,s.dy,s.dz),1.0); impact(m,'#ffd98a',6); audio.play('shot_rifle', { volume:0.7, pitch:0.95 }); })
-   .on('killed', k=>{ if(k.victim===net.sessionId){ mpFrozen=true; showBanner('ELIMINIERT'); } else if(k.killer===net.sessionId){ showBanner('KILL!'); } })
+net.on('shot', s=>{ const m=new THREE.Vector3(s.x,s.y,s.z).addScaledVector(new THREE.Vector3(s.dx,s.dy,s.dz),1.0); impact(m,'#ffd98a',6); audio.play('shot_rifle', { volume:0.7, pitch:0.95 });
+     if (dmActive) dmFremderKlecks(s); })
+   .on('killed', k=>{
+     if(k.victim===net.sessionId){ mpFrozen=true; if (dmActive) { firing=false; arsenal.setTrigger(false); } showBanner(dmActive ? 'ERWISCHT! GLEICH GEHT’S WEITER' : 'ELIMINIERT'); }
+     else if(k.killer===net.sessionId){ showBanner(dmActive ? 'TREFFER! +1 PUNKT' : 'KILL!'); }
+   })
    .on('left', ()=>{
      chat.stop();
      mpActive=false; $('mpStatus').textContent='Verbindung getrennt.'; clearRemotes();
+     if (dmActive && state === 'playing') showBanner('VERBINDUNG WEG – WEITER MIT DEN ZIELSCHEIBEN');
      if (exploreTeam) { exploreTeam = false; if (state === 'playing') showBanner('VERBINDUNG WEG – DU FLIEGST ALLEIN WEITER'); }
    })
    .on('join', (id,p)=> { showBanner(((p&&p.name)||(exploreTeam?'MITSPIELER':'GEGNER')).toUpperCase()+' IST DA'); if (exploreTeam) chat.hint(); })
@@ -4881,6 +5134,77 @@ $('mpBtn').addEventListener('click', async (ev)=>{
   player.hp=100; updateHealth(); $('fragsNum').textContent='0'; $('frags').style.display='block';
   $('mpStatus').textContent=''; audio.ensure(); lock();
 });
+
+// ---------- Deathmatch im Kistenfeld (src/kistenfeld-level.js, Server: ArenaRoom wie oben) ----------
+// Gewählt am weißen Brett im Zimmer (Reiter „⚔️ Deathmatch“), los geht es durch die Tür. Nur am PC: zu Fuß mit der
+// Waffe aus der Waffenkammer, bis zu 8 Spieler, Treffer hinterlassen Farbkleckse. Allein übt man an Zielscheiben.
+function farbIndex(s){ let h = 0; for (const ch of String(s)) h = (h * 31 + ch.charCodeAt(0)) | 0; return Math.abs(h); }
+function startDeathmatch(){
+  if (dmActive) return;
+  if (TOUCH) { showToast('⚔️ Das Kistenfeld gibt es bisher nur am PC mit Maus und Tastatur.', 'leave'); return; }
+  const name = (localStorage.getItem('rod.name') || 'Spieler').slice(0, 16);
+  audio.ensure();
+  zimmer.exit();
+  $('exploreDialog').style.display = 'none';
+  leaveWorld();                                          // Teamflug und Chat trennen
+  resetRun();
+  dmActive = true; dmZiele = 0; dmBoardT = 0; dmFarbe = farbIndex(name);
+  document.body.classList.add('dm-on');
+  $('fragsIcon').textContent = '🎨'; $('fragsLabel').textContent = 'PUNKTE:'; $('fragsNum').textContent = '0';
+  $('frags').style.display = 'flex';
+  loadMap('kistenfeld');
+  setCamView(false);
+  setStance('stand');
+  player.hp = 100; updateHealth();
+  arsenal.refill?.(); updateAmmo(); updateWeaponHud();
+  lock();                                                // noch in der Klick-Geste: Maus einfangen
+  setOverlay();
+  showBanner('⚔️ KISTENFELD');
+  net.connect(net.defaultUrl(), name, 'arena', { map: 'kistenfeld' })
+    .then(() => {
+      if (!dmActive) { net.disconnect(); return; }
+      mpActive = true; mpFrozen = false; mpSpawned = false; frags = 0; lastMyHp = 100;
+      const n = net.players ? net.players.size : 1;
+      showToast(n > 1 ? `⚔️ ${n} Spieler im Kistenfeld – los geht’s!` : '⚔️ Noch allein im Kistenfeld. Übe an den Zielscheiben, bis jemand kommt.');
+    })
+    .catch(() => { if (dmActive) showToast('Spielserver nicht erreichbar – du übst allein an den Zielscheiben.', 'leave'); });
+}
+/** Kistenfeld verlassen (über leaveWorld: Hauptmenü oder nach Hause ins Zimmer) und Much wieder aufbauen. */
+function endDeathmatch(){
+  if (!dmActive) return;
+  dmActive = false; mpFrozen = false;
+  document.body.classList.remove('dm-on');
+  $('fragsIcon').textContent = '💀'; $('fragsLabel').textContent = 'KILLS:'; $('frags').style.display = 'none';
+  loadMap('much');
+}
+/** Punktetafel oben rechts: alle im Kistenfeld nach Treffern, darunter die eigenen Zielscheiben. */
+function dmBoardTick(dt){
+  if ((dmBoardT -= dt) > 0) return;
+  dmBoardT = 0.4;
+  const box = $('dmBoard'); if (!box) return;
+  const rows = [];
+  if (mpActive && net.players) net.players.forEach((p, id) => rows.push({ name: p.name || 'Spieler', punkte: p.kills || 0, ich: id === net.sessionId }));
+  rows.sort((a, b) => b.punkte - a.punkte);
+  const kopf = document.createElement('div'); kopf.className = 'dm-h';
+  kopf.textContent = rows.length > 1 ? `⚔️ Kistenfeld · ${rows.length} Spieler` : '⚔️ Kistenfeld · noch allein';
+  const zeilen = rows.slice(0, 8).map((r) => {
+    const d = document.createElement('div'); d.className = 'dm-r' + (r.ich ? ' ich' : '');
+    const n = document.createElement('span'); n.textContent = r.name;
+    const k = document.createElement('b'); k.textContent = r.punkte;
+    d.append(n, k); return d;
+  });
+  const ziele = document.createElement('div'); ziele.className = 'dm-z'; ziele.textContent = `🎯 Zielscheiben: ${dmZiele}`;
+  box.replaceChildren(kopf, ...zeilen, ziele);
+}
+/** Schuss eines anderen Spielers: Farbklecks dort, wo sein Strahl die Karte trifft (in seiner Farbe). */
+const _dmRay = new THREE.Raycaster(), _dmO = new THREE.Vector3(), _dmD = new THREE.Vector3();
+function dmFremderKlecks(s){
+  if (!kistenfeld) return;
+  _dmRay.set(_dmO.set(s.x, s.y, s.z), _dmD.set(s.dx, s.dy, s.dz).normalize());
+  _dmRay.far = 150;
+  const h = _dmRay.intersectObjects(worldColliders, false)[0];
+  if (h?.face) kistenfeld.klecks(h.object, h.point, h.face.normal.clone().transformDirection(h.object.matrixWorld), farbIndex(s.id));
+}
 
 // ---------- Wer ist online: Lobby, Beitritts-Meldungen, Besucherzähler (src/presence.js) ----------
 function showToast(text, kind){

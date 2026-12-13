@@ -1,4 +1,4 @@
-// Anleitung: wie man den Besen steuert. Knopf „📖 Anleitung“ im Startmenü und in der Pause.
+// Anleitung: wie man den Besen steuert. Knopf „📖 Anleitung & Steuerung“ unter ⚙️ Optionen (Startmenü und Esc-Menü).
 //
 // Zwei Reiter: PC (Tastatur und Maus) und Handy (Gamepad auf dem Bildschirm, Neigen freiwillig), voreingestellt nach Gerät. Die Minigun steht
 // nur drin, wenn sie eingeschaltet ist (MINIGUN_AN), die Kampf-Steuerung nur, wenn die Kampfmodi sichtbar sind.
@@ -42,11 +42,11 @@ function pcHtml({ minigun, kampf }) {
       [`${k('1')} … ${k('9')} oder „🧭 Weg“`, 'Weg zu einem Mitflieger zeigen: Leuchtband in der Luft, Pfeil oben, Linie im Radar'],
       [`${k('P')} oder „🤖 Autopilot“`, 'Der Besen fliegt selbst zum Mitflieger und dann neben ihm her. Nochmal P: aus.'],
       ['selbst lenken', `${k('W')} ${k('A')} ${k('S')} ${k('D')}, ${k('Leertaste')}, ${k('C')} oder die Maus kräftig bewegen schaltet den Autopiloten aus`],
-    ], 'Mitflieger gibt es, wenn ihr im Team fliegt (Startmenü → Losfliegen → Im Team fliegen).'),
+    ], 'Mitflieger gibt es, sobald andere zur selben Zeit in Much unterwegs sind. Ihr seht euch dann von selbst.'),
     sec('Chat und Pinnwand', [
       [k('Enter'), 'Chat im Team öffnen, Enter schickt ab. Esc oder ein Klick ins Bild schließt ihn.'],
       ['⚑ an einer Nachricht', 'Gemeine Nachricht melden'],
-      ['„💬 Pinnwand“ im Menü', 'Beiträge lesen und schreiben, die stehen bleiben'],
+      ['„💬 Pinnwand“ unter ⚙️ Optionen', 'Beiträge lesen und schreiben, die stehen bleiben'],
     ], 'Lesen kann jeder. Schreiben geht nur mit Google-Anmeldung, dabei steht nur dein Spielname da.'),
     sec('Fahrzeuge, Geschäfte & Rennen', [
       [`${k('1')} ${k('2')} ${k('3')}`, 'Zwischen 🧹 Besen, 🏍️ Motorrad und 🚗 Auto wechseln (falls gekauft)'],
@@ -123,11 +123,11 @@ function touchHtml() {
       ['„🧭 Weg“', 'zeigt den Weg zum Mitflieger: Leuchtband in der Luft, Pfeil oben, Linie im Radar'],
       ['„🤖 Autopilot“', 'Der Besen fliegt selbst hin und dann neben ihm her'],
       [`${k('✕')} ${k('○')} ${k('▲')} ${k('▼')} ${k('◀')} ${k('▶')}`, 'Du lenkst wieder selbst, der Autopilot geht aus'],
-    ], 'Mitflieger gibt es, wenn ihr im Team fliegt (Losfliegen → Im Team fliegen).'),
+    ], 'Mitflieger gibt es, sobald andere zur selben Zeit in Much unterwegs sind. Ihr seht euch dann von selbst.'),
     sec('Chat und Pinnwand', [
       [k('💬'), 'Chat im Team öffnen (Knopf links über dem Joystick)'],
       ['⚑ an einer Nachricht', 'Gemeine Nachricht melden'],
-      ['„💬 Pinnwand“ im Menü', 'Beiträge lesen und schreiben, die stehen bleiben'],
+      ['„💬 Pinnwand“ unter ⚙️ Optionen', 'Beiträge lesen und schreiben, die stehen bleiben'],
     ], 'Lesen kann jeder. Schreiben geht nur mit Google-Anmeldung, dabei steht nur dein Spielname da.'),
   ].join('');
 }

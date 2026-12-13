@@ -14,9 +14,9 @@
 import * as THREE from 'three';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 import { getSharedGLTFLoader } from './gltf-loader.js?v=1';
-import { OUTFIT_CATALOG, VEHICLE_CATALOG } from './profile.js?v=3';
+import { OUTFIT_CATALOG, VEHICLE_CATALOG } from './profile.js?v=4';
 import { createFlyer } from './flyer.js?v=11';
-import { applyOutfitToFlyer } from './outfit.js?v=3';
+import { applyOutfitToFlyer } from './outfit.js?v=4';
 import { buildMotoModel, buildCarModel, buildBikeModel, buildSleighModel } from './vehicles.js?v=3';
 import { createBilliardTable, GROUP_NAME } from './billiard.js?v=2';
 import { createScoreBoard, recordDuo, recordSolo, cleanName } from './billiard-board.js?v=1';

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { Arm, HAND_POSES } from './hands.js?v=16';
 import { ArmModell } from './hands-modell.js?v=17';
-import { buildClips, makeSampleResult, magGriff } from './clips.js?v=7';
+import { buildClips, makeSampleResult, magGriff } from './clips.js?v=8';
 import { triCount, mergeAll } from './geometry.js';
 import {
   Spring,
@@ -96,6 +96,8 @@ const _v2 = new THREE.Vector3();
 const _v3 = new THREE.Vector3();
 const _q = new THREE.Quaternion();
 const _q2 = new THREE.Quaternion();
+const _sitzP = new THREE.Vector3();        // Sitz der Batterie, wenn sie im Vorderteil mitklappt
+const _sitzQ = new THREE.Quaternion();
 const _e = new THREE.Euler(0, 0, 0, 'XYZ');
 const _m = new THREE.Matrix4();
 const _axisX = new THREE.Vector3(1, 0, 0);
@@ -594,6 +596,8 @@ export class Viewmodel {
       zelleSitzQuat: new THREE.Quaternion().setFromEuler(
         new THREE.Euler().fromArray(model.nodes.zelleSitz?.rot ?? [0, 0, 0])
       ),
+      // Batterie steckt im Vorderteil (arsenal.js, baueZelle): Sitz im Raum der Klappe
+      zelleImKlappe: model.nodes.zelleImKlappe ? new THREE.Vector3().fromArray(model.nodes.zelleImKlappe.pos) : null,
       shell: model.shell,
       lhandPose: model.lhandPose ?? (model.id === 'pistol' ? 'cup' : 'clamp'),
     };
@@ -1142,6 +1146,15 @@ export class Viewmodel {
     if (p.zelle) {
       const inHand = res.active ? res.parts.zelle : 0;
       p.zelle.visible = res.active ? res.parts.zelleVisible : false;
+      // Steckt die Batterie im Vorderteil, klappt ihr Sitz mit: Lage = Klappe * Sitz im Vorderteil
+      // (Sven, 13.12.2026: aufklappen, Batterie einstecken, zuklappen).
+      if (w.zelleImKlappe && p.klappe) {
+        _sitzP.copy(w.zelleImKlappe).applyQuaternion(p.klappe.quaternion).add(p.klappe.position);
+        _sitzQ.copy(p.klappe.quaternion).multiply(w.zelleSitzQuat);
+      } else {
+        _sitzP.copy(w.zelleSitzPos);
+        _sitzQ.copy(w.zelleSitzQuat);
+      }
       if (inHand > 1e-4) {
         // Die Zelle liegt laengs in den Fingern: ihre Achse ist -Z, und -Z ist im
         // Handsystem genau die Fingerrichtung, also passt die Handdrehung direkt.
@@ -1149,12 +1162,12 @@ export class Viewmodel {
         _v.copy(this._handPosL);
         _v2.set(0, -0.01, -0.055).applyQuaternion(_q);
         _v.add(_v2);
-        p.zelle.position.lerpVectors(w.zelleSitzPos, _v, inHand);
-        _q2.copy(w.zelleSitzQuat).slerp(_q, inHand);
+        p.zelle.position.lerpVectors(_sitzP, _v, inHand);
+        _q2.copy(_sitzQ).slerp(_q, inHand);
         p.zelle.quaternion.copy(_q2);
       } else {
-        p.zelle.position.copy(w.zelleSitzPos);
-        p.zelle.quaternion.copy(w.zelleSitzQuat);
+        p.zelle.position.copy(_sitzP);
+        p.zelle.quaternion.copy(_sitzQ);
       }
     }
   }

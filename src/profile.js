@@ -1,5 +1,6 @@
 /**
  * Spieler-Profil, Coins, Lebenspunkte, Panzerung, Fahrzeuge & Outfits (gespeichert in localStorage).
+ * Als Gast (setGuest(true)) beginnt jeder Besuch mit einem frischen Profil, und nichts davon wird gespeichert.
  */
 
 const STORAGE_KEY = 'rod.profile.v1';
@@ -172,13 +173,16 @@ function loadRaw() {
 
 export function createProfile() {
   let d = loadRaw();
+  let guest = false;               // Gast: Fortschritt nur im Speicher, nichts landet in localStorage
   const listeners = new Set();
 
   function save() {
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(d));
-    } catch {
-      /* Speicher voll / privat */
+    if (!guest) {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(d));
+      } catch {
+        /* Speicher voll / privat */
+      }
     }
     for (const cb of listeners) cb(api);
   }
@@ -187,6 +191,13 @@ export function createProfile() {
     onChange(cb) {
       listeners.add(cb);
       return () => listeners.delete(cb);
+    },
+    get guest() { return guest; },
+    /** true: als Gast mit frischem Profil spielen (wird nicht gespeichert). false: gespeichertes Profil laden. */
+    setGuest(on) {
+      guest = !!on;
+      d = guest ? defaultData() : loadRaw();
+      for (const cb of listeners) cb(api);
     },
     get coins() { return d.coins; },
     get bankBalance() { return d.bankBalance; },

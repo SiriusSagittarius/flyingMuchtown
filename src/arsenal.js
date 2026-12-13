@@ -6,9 +6,9 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
 import { clone as klonMitKnochen } from 'three/examples/jsm/utils/SkeletonUtils.js';
-import { createViewmodel } from './weapons/lite.js?v=43';
+import { createViewmodel } from './weapons/lite.js?v=44';
 import { stoffTexturen } from './weapons/stoff.js?v=1';
-import { armbrustSitz } from './weapons/clips.js?v=7';
+import { armbrustSitz } from './weapons/clips.js?v=8';
 import { WEAPON_DEFS, buildRecoilPattern } from './weapons/defs.js?v=4';
 import { Rng } from './weapons/rng.js';
 import { buildRifle } from './weapons/models/rifle.js?v=2';
@@ -176,43 +176,80 @@ function baueBolzen(nodes) {
 }
 
 /**
- * Energiezelle für die Klappwaffen. Kein Modell dazu vorhanden (siehe
- * MESHY-BESTELLUNG.md, Abschnitt 2), also gebaut: ein Zylinder von 22 mm
- * Durchmesser und 46 mm Länge mit zwei Kontaktringen und einem leuchtenden Band
- * in der Farbe des Geschosses — so sieht man in der Hand, dass es Munition ist.
+ * Batterie für die Klappwaffen (Raygun). Sven, 13.12.2026, mit einem Foto: "so sieht das aus,
+ * wenn man die Strahlenkanone lädt - mit der linken Hand aufklappen, dann die Batterie
+ * einstecken und wieder zuklappen." Also keine kleine graue Zelle mehr, sondern eine richtige
+ * Batterie wie auf dem Bild: gelbe Hülle mit rotem Blitz und schwarzen Rändern, Metallkappen,
+ * vorn der Pluspol. Die Aufschrift vom Foto ist nicht übernommen, das Bild ist eigenes Design.
+ * Ein schmaler Ring am Pluspol leuchtet in der Farbe des Geschosses.
  *
- * Die Zelle liegt längs zum Lauf (Achse -Z) und steckt im geschlossenen Zustand
- * dicht hinter der Schnittkante. Sichtbar ist sie nur beim Nachladen; außerhalb
- * davon steht `zelleVisible` auf 0, damit sie nicht aus dem Gehäuse schaut.
+ * Die Batterie steckt IM Vorderteil: längs zum Lauf (Achse -Z), gleich vor der Schnittkante.
+ * Klappt das Vorderteil herunter, kommt seine Öffnung nach oben zum Spieler, die Hand schiebt
+ * die Batterie längs hinein, und beim Zuklappen dreht sie mit (viewmodel.js, zelleImKlappe).
+ * Dadurch steckt sie nie in der Wand des heruntergeklappten Vorderteils.
+ *
+ * Die Größe kommt aus dem Vorderteil selbst: so dick, wie sein Querschnitt hergibt (30 %),
+ * und 60 % seiner Länge, damit sie bei jeder Klappwaffe hineinpasst.
+ *
+ * nodes.zelleImKlappe = Sitz im Raum des Vorderteils (Scharnier = 0), nodes.zelleSitz = derselbe
+ * Sitz bei geschlossener Klappe im Waffenraum (Ruhelage beim Bauen, Handweg in clips.js).
  */
-function baueZelle(nodes, zG, farbe) {
-  const L = 0.046, R = 0.011;
+let _batterieBild = null;
+function batterieBild() {
+  if (_batterieBild) return _batterieBild;
+  const c = document.createElement('canvas');
+  c.width = 256; c.height = 128;
+  const g = c.getContext('2d');
+  // u läuft um die Batterie herum, v längs: oben im Bild ist der Pluspol (vorn, -Z)
+  g.fillStyle = '#f4c21f'; g.fillRect(0, 0, 256, 128);
+  g.fillStyle = '#16181c'; g.fillRect(0, 0, 256, 16); g.fillRect(0, 112, 256, 16);
+  g.fillStyle = '#d8261c'; g.fillRect(0, 16, 256, 5); g.fillRect(0, 107, 256, 5);
+  for (const mx of [64, 192]) {                      // zwei Blitze: einer ist von jeder Seite zu sehen
+    g.fillStyle = '#d8261c';
+    g.beginPath();
+    g.moveTo(mx + 10, 26); g.lineTo(mx - 16, 68); g.lineTo(mx - 1, 68);
+    g.lineTo(mx - 10, 102); g.lineTo(mx + 17, 56); g.lineTo(mx + 2, 56); g.closePath();
+    g.fill();
+    g.strokeStyle = '#16181c'; g.lineWidth = 2.5; g.stroke();
+  }
+  _batterieBild = new THREE.CanvasTexture(c);
+  _batterieBild.colorSpace = THREE.SRGBColorSpace;
+  _batterieBild.anisotropy = 4;
+  return _batterieBild;
+}
+function baueZelle(nodes, box, achse, farbe) {
   const bohrung = nodes.bohrung ?? nodes.muzzle[1];
-  const huelle = new THREE.CylinderGeometry(R, R, L * 0.74, 14, 1);
-  huelle.rotateX(-Math.PI / 2);                               // Achse +Y -> -Z
-  const glas = new THREE.CylinderGeometry(R * 0.96, R * 0.96, L * 0.26, 14, 1);
-  glas.rotateX(-Math.PI / 2);
-  const kontakt = (z, r) => {
-    const k = new THREE.CylinderGeometry(r, r, 0.004, 14, 1);
-    k.rotateX(-Math.PI / 2);
-    k.translate(0, 0, z);
+  const breite = box.max.x - box.min.x, hoehe = box.max.y - box.min.y, laenge = achse[2] - box.min.z;
+  const R = THREE.MathUtils.clamp(0.3 * Math.min(breite, hoehe), 0.009, 0.015);
+  const L = Math.min(Math.max(0.6 * laenge, 0.04), 0.07, Math.max(0.02, laenge - 0.012));
+  // Höhe im Vorderteil: auf der Laufachse, aber ganz innerhalb seines Querschnitts
+  const yUnten = R + 0.003, yOben = hoehe - R - 0.003;
+  const y = yOben > yUnten ? THREE.MathUtils.clamp(bohrung - achse[1], yUnten, yOben) : hoehe / 2;
+  const z = -(0.004 + L / 2);                                 // gleich vor der Schnittkante
+  const rund = (r, h, zMitte) => {
+    const k = new THREE.CylinderGeometry(r, r, h, 20, 1);
+    k.rotateX(-Math.PI / 2);                                  // Achse +Y -> -Z (oben = vorn = Pluspol)
+    k.translate(0, 0, zMitte);
     return k;
   };
-  const mHuelle = new THREE.MeshStandardMaterial({ color: 0x3a4048, roughness: 0.5, metalness: 0.6 });
-  const mRing = new THREE.MeshStandardMaterial({ color: 0xc9ccd2, roughness: 0.3, metalness: 0.9 });
-  const mGlas = new THREE.MeshStandardMaterial({
+  const kappe = 0.0035, huelleL = L - 2 * kappe;
+  const mHuelle = new THREE.MeshStandardMaterial({ map: batterieBild(), roughness: 0.42, metalness: 0.05 });
+  const mMetall = new THREE.MeshStandardMaterial({ color: 0xd4d7dc, roughness: 0.28, metalness: 0.9 });
+  const mLeucht = new THREE.MeshStandardMaterial({
     color: new THREE.Color(farbe ?? '#9ad8ff'),
     emissive: new THREE.Color(farbe ?? '#9ad8ff'),
     emissiveIntensity: 2.2,
     roughness: 0.25,
     metalness: 0,
   });
-  nodes.zelleSitz = { pos: [0, bohrung - 0.004, zG - L * 0.6], rot: [0, 0, 0] };
+  nodes.zelleImKlappe = { pos: [0, y, z], rot: [0, 0, 0] };
+  nodes.zelleSitz = { pos: [achse[0], achse[1] + y, achse[2] + z], rot: [0, 0, 0] };
   return [
-    { geometry: huelle, material: mHuelle },
-    { geometry: glas, material: mGlas },
-    { geometry: kontakt(-L / 2 + 0.002, R * 0.7), material: mRing },
-    { geometry: kontakt(L / 2 - 0.002, R * 0.7), material: mRing },
+    { geometry: rund(R, huelleL, 0), material: mHuelle },
+    { geometry: rund(R * 0.97, kappe, -huelleL / 2 - kappe / 2), material: mMetall },              // vorn
+    { geometry: rund(R * 0.97, kappe, huelleL / 2 + kappe / 2), material: mMetall },               // hinten
+    { geometry: rund(R * 0.38, 0.004, -L / 2 - 0.002), material: mMetall },                       // Pluspol
+    { geometry: rund(R * 1.015, 0.0022, -huelleL / 2 + 0.0035), material: mLeucht },              // Leuchtring
   ];
 }
 
@@ -624,7 +661,7 @@ async function loadGlbModel(w) {
       w.nodes.klappeSpitze = box.min.z;            // vorderster Punkt, dort greift die Hand
       koerper = t.koerper;
       moving.klappe = { name: `${w.id}-klappe`, meshes: t.klappe };
-      moving.zelle = { name: `${w.id}-zelle`, meshes: baueZelle(w.nodes, zG, w.projectile?.color) };
+      moving.zelle = { name: `${w.id}-zelle`, meshes: baueZelle(w.nodes, box, achse, w.projectile?.color) };
     } else {
       console.warn('[waffen] Klappe trifft nichts:', w.id, 'z =', zG.toFixed(3));
     }

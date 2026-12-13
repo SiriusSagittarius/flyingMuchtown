@@ -110,6 +110,7 @@ export function createEventBoardSystem({
   onBeforeOpen,
   onCloseModal,
   onOpenStartLock,
+  onStartDeathmatch,
 }) {
   const boardGroup = new THREE.Group();
   boardGroup.name = 'muchEventBoards';
@@ -341,6 +342,34 @@ export function createEventBoardSystem({
         close();
         onStartRace?.(b.dataset.rcStart, raceModeChoice);
       }));
+    } else if (activeTab === 'dm') {
+      // Deathmatch auf eigener Karte (src/kistenfeld-level.js), Start über main.js → startDeathmatch
+      bodyEl.innerHTML = `
+        <div style="font-size:13px;color:var(--muted);margin-bottom:10px">
+          Eigene Karten fürs Kräftemessen mit anderen Spielern. Getroffen wird mit Farbe – es gibt kein Blut.
+        </div>
+        <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:12px">
+          <div style="background:#121a24;border:2px solid #ff8a3d;border-radius:10px;padding:14px;display:flex;flex-direction:column;gap:8px;text-align:left">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+              <span style="font-weight:900;color:#fff;font-size:15px">📦 Kistenfeld</span>
+              <span style="font-size:11px;font-weight:800;color:#ff8a3d">bis 8 Spieler</span>
+            </div>
+            <div style="font-size:12.5px;color:var(--muted);line-height:1.4;flex:1">
+              Bunte Kisten zum Draufspringen und Verstecken, in der Mitte eine Pyramide. Wer getroffen wird, ist nach
+              3 Sekunden wieder da. Allein? Dann übst du an den Zielscheiben, bis jemand kommt.
+            </div>
+            <div style="font-size:12px;color:var(--mint);font-weight:700">Nur am PC: WASD laufen · Leertaste springen · Maus zielen und schießen</div>
+            <button type="button" class="btn primary" data-dm-start="kistenfeld" style="min-width:0;padding:8px 12px;font-size:12.5px">⚔️ Ins Kistenfeld</button>
+          </div>
+          <div style="background:#121a24;border:1px dashed rgba(255,255,255,0.18);border-radius:10px;padding:14px;text-align:left;opacity:0.7">
+            <div style="font-weight:900;color:#fff;font-size:15px">🔒 Weitere Karten</div>
+            <div style="font-size:12.5px;color:var(--muted);line-height:1.4;margin-top:6px">Kommen später dazu.</div>
+          </div>
+        </div>`;
+      bodyEl.querySelector('[data-dm-start]')?.addEventListener('click', () => {
+        close();
+        onStartDeathmatch?.('kistenfeld');
+      });
     } else if (activeTab === 'jobs') {
       bodyEl.innerHTML = `
         <div style="font-size:13px;color:var(--muted);margin-bottom:10px">

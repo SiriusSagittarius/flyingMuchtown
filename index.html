@@ -65,6 +65,66 @@
     .start-grid { width: 100%; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-top: 4px; }
     .start-grid .btn { min-width: 0; width: 100%; padding: 12px 10px; font-size: .95rem; display: flex; align-items: center; justify-content: center; gap: 6px; }
     @media (max-width: 700px) { .start-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .start-card { padding: 18px 16px; } }
+    /* Startmenü: Hauptseite (SPIELEN · BESTENLISTE · OPTIONEN · IMPRESSUM) und Seite „Spielen“ */
+    #startCard { width: min(560px, 95vw); }
+    .sm-view { width: 100%; display: flex; flex-direction: column; align-items: center; gap: 12px; }
+    .sm-view[hidden] { display: none; }
+    .sm-list { width: min(360px, 100%); display: flex; flex-direction: column; gap: 12px; margin: 8px 0 4px; }
+    .sm-list .btn { min-width: 0; width: 100%; padding: 15px 18px; font-size: 1.15rem; letter-spacing: .16em; }
+    .sm-title { font-size: .95rem; font-weight: 900; letter-spacing: .3em; color: var(--accent-2); }
+    .sm-lbl { font-size: 12px; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); font-weight: 700; margin-bottom: -6px; }
+    #smName { width: min(320px, 100%); padding: 11px 14px; font-size: 1.1rem; border-radius: 8px; text-align: center;
+      border: 1px solid rgba(255,255,255,.25); background: #0b1016; color: #fff; }
+    .sm-choice { width: 100%; display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    @media (max-width: 520px) { .sm-choice { grid-template-columns: 1fr; } }
+    .sm-opt { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 14px 12px; border-radius: 12px;
+      border: 1px solid rgba(255,255,255,.12); background: rgba(255,255,255,.03); text-align: center; }
+    .sm-opt .btn { min-width: 0; width: 100%; padding: 13px 12px; }
+    .sm-opt a { color: #9fd3ff; cursor: pointer; text-decoration: underline; font-size: 12px; }
+    .sm-note { font-size: 12.5px; color: var(--muted); line-height: 1.4; }
+    .sm-ok { color: var(--mint); font-weight: 800; font-size: 14px; }
+    .sm-msg { min-height: 18px; font-size: 13px; color: #ff8a8a; }
+    .sm-back { min-width: 0 !important; padding: 8px 18px !important; font-size: .95rem !important; }
+    /* Fenster aus dem Menü: Optionen und Impressum (unter Anleitung und Pinnwand, die liegen bei z-index 70) */
+    .sm-modal { z-index: 50; background: rgba(6,9,14,.9); backdrop-filter: blur(6px); padding: 16px; }
+    .sm-box { width: min(520px, 95vw); max-height: 90vh; overflow-y: auto; display: flex; flex-direction: column; gap: 10px;
+      background: #111720; border: 1px solid rgba(255,210,74,.4); border-radius: 14px; padding: 18px 20px; box-shadow: 0 12px 40px rgba(0,0,0,.85); }
+    .sm-head { display: flex; justify-content: space-between; align-items: center; gap: 10px;
+      border-bottom: 1px solid rgba(255,255,255,.1); padding-bottom: 10px; }
+    .sm-head b { font-size: 1.15rem; letter-spacing: .14em; color: var(--accent-2); }
+    .sm-head .btn { min-width: 0; padding: 6px 14px; font-size: .95rem; }
+    .sm-sec { margin-top: 6px; font-size: 11px; letter-spacing: .2em; text-transform: uppercase; color: var(--mint); font-weight: 800; }
+    .sm-row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .sm-row2 .btn { min-width: 0; width: 100%; padding: 11px 10px; font-size: .95rem; }
+    .sm-row2 a.btn { display: block; text-align: center; text-decoration: none; box-sizing: border-box; }
+    @media (max-width: 480px) { .sm-row2 { grid-template-columns: 1fr; } }
+    .sm-text { color: #cfdbe4; font-size: 14px; line-height: 1.6; }
+    .sm-text a { color: #9fd3ff; }
+    .sm-tabs { display: flex; gap: 8px; flex-wrap: wrap; }
+    .sm-tabs .btn { min-width: 0; padding: 8px 14px; font-size: .92rem; }
+    .sm-tabs .btn.on { background: rgba(255,204,64,.2); border-color: #ffcc40; color: #ffe7a0; }
+    .hs-soon { padding: 26px 10px; text-align: center; color: var(--muted); font-size: 14px; line-height: 1.5; }
+    /* Eigenes Zimmer (src/zimmer.js): HUD der Welt aus, eigene Leiste oben links, Zielpunkt in der Mitte */
+    body.zimmer-on #hud > *:not(#toasts):not(#banner):not(#interactPrompt):not(#popups) { display: none !important; }
+    #zimmerHud { display: none; position: fixed; top: 14px; left: 14px; z-index: 21; flex-direction: column; gap: 6px;
+      align-items: flex-start; padding: 10px 14px; border-radius: 12px; background: rgba(8,14,20,.72); border: 1px solid rgba(255,210,74,.35); }
+    body.zimmer-on.playing #zimmerHud { display: flex; }
+    #zimmerHud .zh-title { font: 900 16px system-ui, sans-serif; color: var(--accent-2); letter-spacing: .06em; }
+    #zimmerHud .zh-hint { font: 600 12px system-ui, sans-serif; color: #cfdbe4; max-width: 300px; line-height: 1.4; }
+    #zimmerHud .btn { min-width: 0; padding: 6px 14px; font-size: .9rem; }
+    #zimmerDot { display: none; position: fixed; left: 50%; top: 50%; width: 6px; height: 6px; margin: -3px 0 0 -3px; border-radius: 50%;
+      background: rgba(255,255,255,.8); box-shadow: 0 0 0 2px rgba(0,0,0,.35); z-index: 20; pointer-events: none; }
+    body.zimmer-on.playing #zimmerDot { display: block; }
+    #kisteBody .k-sec { margin-top: 10px; font-size: 11px; letter-spacing: .2em; text-transform: uppercase; color: var(--mint); font-weight: 800; }
+    #kisteBody .k-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+    #kisteBody .k-item { padding: 5px 10px; border-radius: 999px; background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.12);
+      font: 700 13px system-ui, sans-serif; color: var(--ink); }
+    #kisteBody .k-empty { color: var(--muted); font-size: 13px; }
+    @media (max-height: 520px) {   /* Handy quer: Knöpfe enger, Esc-Menü zweispaltig */
+      .sm-list { gap: 8px; margin: 2px 0; } .sm-list .btn { padding: 10px 14px; font-size: 1rem; }
+      .sm-opt { padding: 10px; gap: 6px; } .sm-view { gap: 8px; }
+      #pauseButtons { grid-template-columns: 1fr 1fr !important; max-width: 560px !important; }
+    }
     #start .big, #gameover .big { font-size: clamp(1.6rem,4vw,2.4rem); font-weight: 800; letter-spacing: .06em; }
     #start .hint, #gameover .hint { color: var(--muted); font-size: .9rem; }
     .pulse { animation: pulse 1.4s ease-in-out infinite; }
@@ -562,6 +622,22 @@
     /* Die Lebensanzeige der unteren Leiste waere damit doppelt - die kann weg. */
     body.waffentest #healthWrap { display: none; }
     body.hud-off #healthWrap { display: none !important; }
+    /* ---------- Deathmatch im Kistenfeld (body.dm-on, main.js startDeathmatch) ----------
+       Zu Fuß mit Waffe: Fadenkreuz, Waffenleiste, Leben und Punkte; nichts vom Erkundungsflug. */
+    body.dm-on #crosshair { display: block !important; }
+    body.dm-on #botbar { display: flex !important; }
+    body.dm-on #healthWrap { display: block; }
+    body.dm-on #score, body.dm-on #combo, body.dm-on #wave, body.dm-on #cockpitHud, body.dm-on #exploreHud,
+    body.dm-on #navHud, body.dm-on #vehBar, body.dm-on #pauseEventsBtn, body.dm-on #pauseGarageBtn { display: none !important; }
+    #dmBoard { position: fixed; top: 214px; right: 20px; z-index: 17; display: none; min-width: 170px; max-width: 230px;
+      padding: 8px 10px; border-radius: 10px; background: rgba(8,14,20,0.78); border: 1px solid rgba(255,138,61,0.55);
+      color: #e6eef4; font: 600 12.5px/1.45 system-ui, sans-serif; pointer-events: none; }
+    body.dm-on.playing #dmBoard { display: block; }
+    #dmBoard .dm-h { font-weight: 800; color: #ffb27a; margin-bottom: 4px; }
+    #dmBoard .dm-r { display: flex; justify-content: space-between; gap: 10px; }
+    #dmBoard .dm-r span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    #dmBoard .dm-r.ich { color: #ffd24a; }
+    #dmBoard .dm-z { margin-top: 5px; padding-top: 4px; border-top: 1px solid rgba(255,255,255,0.12); color: #9fe8c4; }
     /* Waffenkammer: Platzhalter, solange es zu einer Waffe noch kein Vorschaubild gibt */
     .armory-art { position: relative; height: 80px; display: flex; align-items: center; justify-content: center; }
     .armory-art img { width: 100%; height: 80px; object-fit: contain;
@@ -656,6 +732,7 @@
     <div id="reloadHint">[R] NACHLADEN</div>
     <div id="banner"></div>
     <div id="toasts"></div>
+    <div id="dmBoard"></div>
     <div id="damageFlash"></div>
     <div id="popups"></div>
 
@@ -733,64 +810,97 @@
     </div>
   </div>
 
+  <!-- Eigenes Zimmer und Garage (src/zimmer.js) -->
+  <div id="zimmerHud">
+    <div class="zh-title" id="zimmerTitle">🏠 Dein Zimmer</div>
+    <div class="zh-hint" id="zimmerHint">Ziehen: umsehen · W A S D: laufen · Klick oder F: benutzen</div>
+    <button type="button" class="btn" id="zimmerMenuBtn">☰ Menü</button>
+  </div>
+  <div id="zimmerDot"></div>
+
   <!-- Start (auf eigener Card, Buttons in 2 Reihen) -->
   <div id="start" class="overlay" style="display:none">
     <div class="start-card" id="startCard">
       <div class="start-card-head">
         <div class="big">🌍 FLYING <span style="color:var(--accent)">MUCH</span></div>
-        <div class="start-sub">Erlebe den Ort · Much City · Jobs · Rennen · Bank · Billard</div>
+        <div class="start-sub">Much von oben erleben</div>
         <div class="presence-line"></div>
       </div>
 
-      <div class="start-status-bar" id="startStatusBar">
-        <span class="start-pill coins">🪙 <span id="startCoinsVal">600</span> Bar</span>
-        <span class="start-pill">🏦 <span id="startBankVal">0</span> Konto</span>
-        <span class="start-pill">⭐ <span id="startLevelVal">Level 1</span></span>
-        <span class="start-pill">🏠 <span id="startSpawnPill">Wohnung wählen</span></span>
-        <span class="start-pill" id="startVehPill">🚶 Zu Fuß</span>
-      </div>
-
-      <div class="hint pulse">Direkt los auf dem Besen – deinen Startpunkt änderst du unten unter „Wohnort / Startpunkt“ (allein oder automatisch mit Freunden online)</div>
-
-      <!-- Modus-Wahl: Söldner vs Zombie-Überleben (nur bei KAMPF_SICHTBAR) -->
-      <div style="margin:4px 0;display:flex;flex-direction:column;align-items:center;gap:6px;">
-        <div id="modeHeader" style="font-size:11px;letter-spacing:2px;text-transform:uppercase;color:rgba(255,255,255,0.65);font-weight:800;">⚔️ SPIELMODUS WÄHLEN</div>
-        <div id="modeButtons" style="display:flex;gap:10px;flex-wrap:wrap;justify-content:center;">
-          <button class="btn mode-btn" id="modeClassicBtn" style="min-width:170px;padding:10px 14px;border:2px solid #7ef0c0;background:rgba(26,54,46,0.9);color:#fff;font-weight:800;border-radius:8px;cursor:pointer;text-align:center;">
-            🛡️ KLASSISCH: SÖLDNER<br><span style="font-size:11px;font-weight:400;opacity:0.85;">Taktische Feuergefechte</span>
-          </button>
-          <button class="btn mode-btn" id="modeZombiesBtn" style="min-width:170px;padding:10px 14px;border:2px solid rgba(255,77,109,0.4);background:rgba(30,12,18,0.8);color:#fff;font-weight:800;border-radius:8px;cursor:pointer;text-align:center;">
-            🧟 ZOMBIE-ÜBERLEBEN<br><span style="font-size:11px;font-weight:400;opacity:0.85;">Gefräßige Horden abwehren</span>
-          </button>
-          <button class="btn mode-btn" id="modeExploreBtn" style="min-width:170px;padding:10px 14px;border:2px solid rgba(255,204,64,0.4);background:rgba(30,26,12,0.8);color:#fff;font-weight:800;border-radius:8px;cursor:pointer;text-align:center;">
-            🌍 ERLEBE DEN ORT<br><span style="font-size:11px;font-weight:400;opacity:0.85;">Much City frei erleben, allein &amp; gemeinsam</span>
-          </button>
+      <!-- Hauptseite -->
+      <div class="sm-view" id="smMain">
+        <div class="sm-list">
+          <button class="btn primary" id="smPlayBtn">▶ SPIELEN</button>
+          <button class="btn" id="hsBtn">🏆 BESTENLISTE</button>
+          <button class="btn" id="smOptBtn">⚙️ OPTIONEN</button>
+          <button class="btn" id="smImpBtn">📄 IMPRESSUM</button>
         </div>
-        <div id="modeDescription" style="font-size:12px;color:#7ef0c0;font-weight:600;min-height:16px;"></div>
       </div>
 
-      <!-- Buttons in 2 Reihen -->
-      <div class="start-grid" id="startRows">
-        <button class="btn primary" id="soloPlayBtn">▶ Erlebe den Ort</button>
-        <button class="btn" id="spawnMenuBtn">🏠 Wohnort / Startpunkt</button>
-        <button class="btn" id="raceMenuBtn">🏁 Event-Tafel &amp; Rennen</button>
-        <button class="btn" id="garageBtn">🚗 Garage &amp; Shop</button>
-        <button class="btn" id="mapSelectBtn">🗺️ Karten &amp; Level</button>
-        <button class="btn" id="guideBtn">📖 Anleitung</button>
-        <button class="btn" id="hsBtn">🏆 Bestenliste</button>
+      <!-- Seite „Spielen“: Name, dann anmelden oder als Gast spielen -->
+      <div class="sm-view" id="smPlay" hidden>
+        <div class="sm-title">SPIELEN</div>
+        <label class="sm-lbl" for="smName">Dein Name</label>
+        <input id="smName" name="spielname" maxlength="16" placeholder="Dein Name" autocomplete="nickname" spellcheck="false">
+        <div class="sm-choice">
+          <div class="sm-opt" id="smAcct"></div>
+          <div class="sm-opt">
+            <button class="btn" id="smGuestBtn">👤 Als Gast spielen</button>
+            <div class="sm-note">Gast-Aktivitäten werden nicht gespeichert.</div>
+          </div>
+        </div>
+        <div class="sm-msg" id="smMsg"></div>
+        <button class="btn sm-back" id="smBackBtn">◀ Zurück</button>
+      </div>
+
+      <!-- LAN-Mehrspieler: nur mit den Kampfmodi (KAMPF_SICHTBAR in src/main.js), im Menü nicht zu sehen -->
+      <div hidden><button class="btn" id="mpBtn">🌐 Mehrspieler (LAN)</button><div class="hint" id="mpStatus"></div></div>
+    </div>
+  </div>
+
+  <!-- Optionen (aus dem Startmenü und dem Esc-Menü) -->
+  <div id="optModal" class="overlay sm-modal" style="display:none">
+    <div class="sm-box">
+      <div class="sm-head"><b>⚙️ OPTIONEN</b><button class="btn" id="optCloseBtn">✕ Schließen</button></div>
+      <div class="sm-sec">Ton</div>
+      <div class="sm-row2">
         <button class="btn" id="startMusicBtn">🎵 Musik: AN</button>
+        <button class="btn" id="optSfxBtn">🔊 Sound-FX: AN</button>
       </div>
-
-      <div style="display:flex;gap:10px;flex-wrap:wrap;justify-content:center;">
-        <button class="btn" id="armoryBtn">⚔️ Waffen-Inventar (Einsätze)</button>
-        <button class="btn" id="wishBtn">💡 Wunschliste</button>
+      <div class="sm-sec">Spiel</div>
+      <div class="sm-row2">
+        <button class="btn" id="spawnMenuBtn">🏠 Startpunkt ändern</button>
+        <button class="btn" id="guideBtn">📖 Anleitung &amp; Steuerung</button>
+      </div>
+      <div class="sm-sec">Mitmachen</div>
+      <div class="sm-row2">
         <button class="btn" id="boardBtn">💬 Pinnwand</button>
-        <button class="btn" id="mpBtn">🌐 Mehrspieler (LAN)</button>
+        <button class="btn" id="wishBtn">💡 Wunschliste</button>
       </div>
-      <div class="hint" id="mpStatus" style="color:var(--accent-2)"></div>
-      <div style="font-size:12px;color:#5d7186">
-        <a href="./datenschutz.html" target="_blank" rel="noopener" onclick="event.stopPropagation()" style="color:#8fb8d8">Datenschutz</a> ·
-        <a href="./credits.html" target="_blank" rel="noopener" onclick="event.stopPropagation()" style="color:#8fb8d8">Credits &amp; Lizenzen</a>
+    </div>
+  </div>
+
+  <!-- Kiste im eigenen Zimmer: was man hat und gesammelt hat (Inhalt baut openKiste in src/main.js) -->
+  <div id="kisteModal" class="overlay sm-modal" style="display:none">
+    <div class="sm-box">
+      <div class="sm-head"><b>📦 DEINE KISTE</b><button class="btn" id="kisteCloseBtn">✕ Schließen</button></div>
+      <div id="kisteBody"></div>
+    </div>
+  </div>
+
+  <!-- Impressum (Anschrift wie in datenschutz.html) -->
+  <div id="impModal" class="overlay sm-modal" style="display:none">
+    <div class="sm-box">
+      <div class="sm-head"><b>📄 IMPRESSUM</b><button class="btn" id="impCloseBtn">✕ Schließen</button></div>
+      <div class="sm-text">
+        <b>Angaben gemäß § 5 DDG</b><br>
+        Sven Haase<br>Hauptstraße 28<br>53804 Much<br>
+        E-Mail: <a href="mailto:info@svenhaase.de">info@svenhaase.de</a>
+      </div>
+      <div class="sm-text">Flying Much ist ein kostenloses, nicht kommerzielles Hobbyspiel.</div>
+      <div class="sm-row2">
+        <a class="btn" href="./datenschutz.html" target="_blank" rel="noopener">🔒 Datenschutz</a>
+        <a class="btn" href="./credits.html" target="_blank" rel="noopener">🎨 Credits &amp; Lizenzen</a>
       </div>
     </div>
   </div>
@@ -820,6 +930,7 @@
         <button type="button" class="btn primary" data-ebtab="rundflug" style="min-width:0;padding:7px 13px;font-size:13px">🧹 Rundflüge</button>
         <button type="button" class="btn" data-ebtab="rennen" style="min-width:0;padding:7px 13px;font-size:13px">🏁 Rennen</button>
         <button type="button" class="btn" data-ebtab="jobs" style="min-width:0;padding:7px 13px;font-size:13px">📦 Lieferaufträge</button>
+        <button type="button" class="btn" data-ebtab="dm" style="min-width:0;padding:7px 13px;font-size:13px">⚔️ Deathmatch</button>
         <button type="button" class="btn" data-ebtab="story" style="min-width:0;padding:7px 13px;font-size:13px">🔒 Level-Karten &amp; Geheimnis</button>
       </div>
       <div id="eventBoardBody" style="overflow-y:auto;padding-right:4px;max-height:58vh"></div>
@@ -876,22 +987,15 @@
     <div class="title">🌍 FLYING <b>MUCH</b></div>
     <div class="paused">PAUSE</div>
     <div class="presence-line"></div>
-    <div id="pauseButtons" style="display:grid;grid-template-columns:repeat(2,minmax(200px,1fr));gap:10px;max-width:520px;width:92vw;">
+    <div id="pauseButtons" style="display:grid;grid-template-columns:minmax(0,1fr);gap:10px;max-width:340px;width:90vw;">
       <button class="btn primary" data-act="resume" style="min-width:0">▶ Weiter spielen</button>
       <button class="btn" id="pauseFinishBtn" style="display:none;min-width:0">🏁 Rundflug beenden</button>
-      <button class="btn" id="pauseEventsBtn" style="min-width:0">📋 Event-Tafeln &amp; Jobs</button>
-      <button class="btn" id="pauseSpawnBtn" style="min-width:0">🏠 Wohnort / Startpunkt</button>
-      <button class="btn" id="pauseRaceBtn" style="min-width:0">🏁 Rennen starten</button>
-      <button class="btn" id="pauseGarageBtn" style="min-width:0">🚗 Garage &amp; Fahrzeuge</button>
-      <button class="btn" id="pauseModeBtn" style="min-width:0">🎮 Modus wechseln</button>
+      <button class="btn" id="pauseHomeBtn" style="display:none;min-width:0">🏠 Nach Hause ins Zimmer</button>
+      <button class="btn" id="pauseEventsBtn" style="min-width:0">📋 Aufträge &amp; Events</button>
+      <button class="btn" id="pauseGarageBtn" style="min-width:0">🚗 Fahrzeuge &amp; Garage</button>
       <button class="btn" id="pauseArmoryBtn" style="min-width:0">⚔️ Waffen-Inventar</button>
-      <button class="btn" id="pauseMapBtn" style="min-width:0">🗺️ Karten &amp; Level</button>
-      <button class="btn" data-act="controls" style="min-width:0">📖 Anleitung &amp; Steuerung</button>
-      <button class="btn" data-act="wish" style="min-width:0">💡 Wunschliste &amp; Vorschläge</button>
-      <button class="btn" data-act="board" style="min-width:0">💬 Pinnwand</button>
-      <button class="btn" id="pauseMusicBtn" data-act="music" style="min-width:0">🎵 Musik: AN</button>
-      <button class="btn" data-act="mute" style="min-width:0">🔊 Sound-FX: AN</button>
-      <button class="btn" data-act="quit" style="min-width:0">✖ Beenden</button>
+      <button class="btn" data-act="options" style="min-width:0">⚙️ Optionen</button>
+      <button class="btn" data-act="quit" style="min-width:0">✖ Zum Hauptmenü</button>
     </div>
   </div>
 
@@ -917,18 +1021,21 @@
     </div>
   </div>
 
-  <!-- Bestenliste (aus dem Startmenü) -->
+  <!-- Bestenliste (aus dem Startmenü), unterteilt nach Spielart -->
   <div id="hsModal" class="overlay" style="display:none;background:rgba(6,9,14,0.94);backdrop-filter:blur(8px);z-index:60">
-    <div style="max-width:760px;width:94%;max-height:88vh;display:flex;flex-direction:column;gap:12px;background:#111720;border:1px solid rgba(255,255,255,0.14);border-radius:12px;padding:22px;box-shadow:0 12px 40px rgba(0,0,0,0.85);overflow:hidden">
+    <div style="max-width:620px;width:94%;max-height:88vh;display:flex;flex-direction:column;gap:12px;background:#111720;border:1px solid rgba(255,255,255,0.14);border-radius:12px;padding:22px;box-shadow:0 12px 40px rgba(0,0,0,0.85);overflow:hidden">
       <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid rgba(255,255,255,0.1);padding-bottom:12px">
         <div style="font-size:1.35rem;font-weight:900;letter-spacing:1.5px;color:var(--accent)">🏆 BESTENLISTE <span id="hsModalMap" style="font-size:0.95rem;color:var(--muted);font-weight:500"></span></div>
         <button class="btn" id="hsCloseBtn" style="min-width:auto;padding:6px 14px">✕ Schließen</button>
       </div>
-      <div class="hs-cols">
-        <div><div class="hs-title">🛡️ Söldner</div><ol class="hs-list" id="hsListClassic"></ol></div>
-        <div><div class="hs-title">🧟 Zombies</div><ol class="hs-list" id="hsListZombies"></ol></div>
-        <div><div class="hs-title">🧹 Erkundungsflug</div><ol class="hs-list" id="hsListExplore"></ol></div>
+      <div class="sm-tabs" id="hsTabs">
+        <button type="button" class="btn on" data-hstab="explore">🧹 Erkundungsflug</button>
+        <button type="button" class="btn" data-hstab="race">🏁 Flugrennen</button>
+        <button type="button" class="btn" data-hstab="dm">⚔️ Deathmatch</button>
       </div>
+      <div data-hspane="explore"><ol class="hs-list" id="hsListExplore"></ol></div>
+      <div data-hspane="race" hidden><div class="hs-soon">🏁 Hier stehen bald die schnellsten Zeiten jeder Rennstrecke.</div></div>
+      <div data-hspane="dm" hidden><div class="hs-soon">⚔️ Kommt mit der eigenen Deathmatch-Karte.</div></div>
       <div class="hs-msg" id="hsModalMsg"></div>
     </div>
   </div>
@@ -987,6 +1094,6 @@
     }
   }
   </script>
-  <script type="module" src="./src/main.js?v=190"></script>
+  <script type="module" src="./src/main.js?v=194"></script>
 </body>
 </html>

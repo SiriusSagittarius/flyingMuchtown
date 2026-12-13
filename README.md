@@ -5,10 +5,11 @@ den Ortskern von Much im Bergischen Land: Das Dorf ist aus amtlichen offenen Geo
 echten Häusern, Luftbild, Bäumen und Straßen. Das Spiel läuft ohne Installation im Browser, auch auf Laptops mit
 integrierter Grafik.
 
-Ein unabhängiges, nicht kommerzielles Hobbyprojekt, gedacht auch für Kinder: Es gibt kein Blut und keine Lebenspunkte,
-niemand scheidet aus. Energieball und Minigun am Besen bremsen getroffene Mitflieger nur kurz aus oder kosten Schildenergie.
-Die früheren Kampfmodi (Zombies, Söldner, Deathmatch, Waffenkammer) stecken noch im Code, sind aber ausgeblendet:
-`KAMPF_SICHTBAR` in `src/main.js` schaltet sie wieder ein. Die Abschnitte dazu weiter unten gelten nur dann.
+Ein unabhängiges, nicht kommerzielles Hobbyprojekt, gedacht auch für Kinder: Es gibt kein Blut. Beim Fliegen scheidet
+niemand aus: Energieball und Minigun am Besen bremsen getroffene Mitflieger nur kurz aus oder kosten Schildenergie.
+Gegeneinander gekämpft wird nur im Deathmatch auf der eigenen Karte „Kistenfeld“, mit Farbklecksen statt Blut
+(siehe unten). Die früheren Kampfmodi (Zombies, Söldner, das alte LAN-Deathmatch) stecken noch im Code, sind aber
+ausgeblendet: `KAMPF_SICHTBAR` in `src/main.js` schaltet sie wieder ein. Die Abschnitte dazu weiter unten gelten nur dann.
 
 ## Was drinsteckt
 
@@ -20,10 +21,31 @@ Die früheren Kampfmodi (Zombies, Söldner, Deathmatch, Waffenkammer) stecken no
     ausgeblendet, `SOELDNER_SICHTBAR` in `src/main.js` schaltet ihn wieder ein.
 - **Munitionskisten:** Im Einzelspiel taucht immer wieder eine Kiste in der Nähe auf, erkennbar an einer Lichtsäule
   und einem gelben Punkt auf dem Radar. Drüberlaufen füllt die Reserve aller Waffen auf und bringt eine Granate.
+- **Startmenü:** vier Knöpfe: Spielen, Bestenliste, Optionen, Impressum. „Spielen“ fragt nach dem Namen
+  (der letzte steht schon drin) und bietet dann zwei Wege an: mit Google anmelden (der Fortschritt wird gespeichert)
+  oder als Gast spielen (frisches Profil, nichts wird gespeichert, `profile.setGuest` in `src/profile.js`).
+  Unter „Optionen“ liegen Ton, Startpunkt, Anleitung, Pinnwand und Wunschliste. Das Esc-Menü hat nur noch Weiter,
+  Aufträge & Events, Fahrzeuge, Optionen und Zum Hauptmenü.
+- **Eigenes Zimmer (`src/zimmer.js`):** Wer angemeldet spielt, startet nicht in Much, sondern im eigenen Zimmer.
+  Umsehen mit Maus oder Finger, Gegenstände anklicken oder antippen (am PC auch F, laufen mit W A S D):
+  Waffenschrank (Waffenkammer), Kiste (Geld, Fahrzeuge, Kleidung, Bestzeiten, Gesammeltes), weißes Brett
+  (Rundflüge, Rennen, Aufträge: das Gewählte wird zum Vorhaben und beginnt beim Rausgehen), Fenster (Startpunkt),
+  Tür (zu Fuß raus), Besen (losfliegen) und Garagenschlüssel. In der Garage stehen die eigenen Fahrzeuge,
+  anklicken wählt aus, die Werkbank öffnet den Fahrzeug-Shop, durchs Rolltor fährt man los.
+  Im Esc-Menü bringt „Nach Hause ins Zimmer“ zurück. Das Zimmer bekommt seine Spiegelungen aus `RoomEnvironment`
+  (three/addons).
+- **Deathmatch im Kistenfeld (`src/kistenfeld-level.js`):** eigene Karte, Idee aus dem three.js-Beispiel
+  `misc_controls_pointerlock`. Bunte Kisten zum Draufspringen (jede Stufe 1 m, passend zur Sprunghöhe) und
+  Deckungsmauern, in der Mitte eine Stufenpyramide, Himmel aus `Sky.js`. Gewählt wird es am weißen Brett (Reiter
+  „⚔️ Deathmatch“, auch auf der Event-Tafel in Much), los geht es durch die Tür. Gespielt wird zu Fuß mit der Waffe
+  aus der Waffenkammer über den Server-Raum `arena` (bis 8 Spieler, Neustart nach 3 s). Treffer hinterlassen
+  Farbkleckse (`DecalGeometry`), kein Blut. Wer allein ist oder den Server nicht erreicht, übt an Zielscheiben.
+  Bisher nur am PC (auf dem Handy fehlt zu Fuß ein Feuerknopf).
 - **Bestenliste:** Am Ende eines Flugs kommt dein Ergebnis mit deinem Spielnamen in die Liste, getrennt nach Karte
   und Modus. Eintragen geht nur mit **Google-Anmeldung** (freiwillig, Fliegen geht ohne). In der Liste steht der
   Spielname, vom Konto speichert der Server nur eine pseudonyme Kennung, damit jedes Konto einmal vorkommt. Googles
-  Skript lädt erst nach dem Klick auf „Mit Google anmelden“. Im Menü zeigt **Bestenliste** die besten zehn.
+  Skript lädt erst nach dem Klick auf „Mit Google anmelden“. Im Menü zeigt **Bestenliste** die besten zehn, mit
+  Reitern für Erkundungsflug, Flugrennen und Deathmatch (die beiden letzten folgen noch).
 - **Sieben Karten:** Muchtown (Standard), OpenStreetMap 3D (Potsdamer Platz, Berlin), Dämmerungs-Stadt,
   Luxus-Atrium, Industrie-Lagerhalle, Wüsten-Außenposten und Nacht-Einsatz.
 - **Neun Waffen und eine Granate:** Ausgewählt werden sie in der Waffenkammer.
@@ -184,7 +206,7 @@ eigenen Rekord.
 | M | Musik an oder aus |
 | Esc | Pause |
 
-Auf dem Besen (dieselbe Übersicht steht im Spiel unter „📖 Anleitung“ im Startmenü und in der Pause, mit eigenem Reiter fürs Handy):
+Auf dem Besen (dieselbe Übersicht steht im Spiel unter ⚙️ Optionen → „📖 Anleitung & Steuerung“, mit eigenem Reiter fürs Handy):
 
 | Taste | Aktion |
 |---|---|
@@ -221,7 +243,7 @@ Auf dem Besen (dieselbe Übersicht steht im Spiel unter „📖 Anleitung“ im 
 | `src/navmap.js` | Karte und Navi, Mitflieger-Liste und Luftroute im Erkundungsflug |
 | `src/autopilot.js` | Autopilot: fliegt die Luftroute zum Mitflieger, dann Begleitflug |
 | `src/wishlist.js`, `wunschliste.json` | Wunschliste im Menü und ihre Einträge |
-| `src/guide.js` | Anleitung (Startmenü „📖 Anleitung“ und Pause): Besen-Steuerung für PC und Handy |
+| `src/guide.js` | Anleitung (unter ⚙️ Optionen im Startmenü und im Esc-Menü): Besen-Steuerung für PC und Handy |
 | `src/zombie-pak.js` | öffnet das verschlüsselte Zombie-Paket |
 | `src/pickups.js` | Munitionskisten |
 | `src/broom.js` | Flugbesen: Flugphysik, Manöver, Boost, Zauber, Fluggeräusch |
@@ -242,7 +264,7 @@ Auf dem Besen (dieselbe Übersicht steht im Spiel unter „📖 Anleitung“ im 
 | `assets/` | Kartendaten (`nrw/`, `osm/`), Modelle und Sounds |
 | `ui/` | Vorschaubilder der Karten (`maps/`) und Waffen (`armory/`), Bild des Flugbesens |
 | `tools/` | Werkzeuge für Kartendaten, Fassadenfotos, Sounds und das Zombie-Modell (Python, Packen mit Node) |
-| `vendor/three/` | Three.js |
+| `vendor/three/` | Three.js (r183) mit den benutzten Addons aus `examples/jsm/`, u. a. `objects/Sky.js`, `geometries/DecalGeometry.js`, `environments/RoomEnvironment.js` |
 
 ## Erweitern
 

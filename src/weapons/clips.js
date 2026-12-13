@@ -476,6 +476,11 @@ function einhandAnschauen(def) {
  * Dann holt sie unter dem Bildrand eine Zelle, legt sie ins offene Lager und klappt
  * das Vorderteil wieder zu.
  *
+ * Sven, 13.12.2026, mit einem Foto der Strahlenkanone: "mit der linken Hand aufklappen,
+ * dann die Batterie einstecken und wieder zuklappen." Seitdem ist die Zelle eine
+ * richtige Batterie (arsenal.js, baueZelle), sie kommt aus der Tasche links unten und
+ * wird laengs in die Oeffnung des heruntergeklappten Vorderteils geschoben.
+ *
  * Alle Punkte kommen aus gemessenen Knoten (Scharnier, Klappenspitze, Bohrung,
  * Zellenlager), damit der Weg zu jeder Klappwaffe passt und nicht nur zu dieser.
  */
@@ -486,6 +491,8 @@ function klappeNachladen(nodes, def, o) {
   const bohrung = nodes.bohrung ?? nodes.muzzle[1];
   const spitze = nodes.klappeSpitze ?? nodes.muzzle[2];
   const sitz = nodes.zelleSitz?.pos ?? v3(0, bohrung - 0.004, achse[2] - 0.028);
+  // Steckt die Batterie im Vorderteil (arsenal.js, baueZelle), klappt ihr Sitz mit herunter.
+  const imVorderteil = Boolean(nodes.zelleImKlappe);
 
   /** Ein Punkt der Klappe, um das Scharnier gedreht (t = 0 zu, 1 ganz offen). */
   const dreh = (p, t) => {
@@ -493,27 +500,47 @@ function klappeNachladen(nodes, def, o) {
     const dy = p[1] - achse[1], dz = p[2] - achse[2];
     return v3(p[0], achse[1] + dy * c - dz * s, achse[2] + dy * s + dz * c);
   };
+  /** Eine Richtung der Klappe, ebenso gedreht. */
+  const drehR = (r, t) => {
+    const a = winkel * t, c = Math.cos(a), s = Math.sin(a);
+    return v3(r[0], r[1] * c - r[2] * s, r[1] * s + r[2] * c);
+  };
   // Gegriffen wird oben auf der Klappe, auf halber Laenge zwischen Scharnier und Spitze.
   const greifZu = v3(0, bohrung + 0.022, (achse[2] + spitze) / 2);
   const greifAuf = dreh(greifZu, 1);
   // Die Finger zeigen nach vorn-unten auf die Oberseite der Klappe.
   const klapFinger = v3(0.2, -0.78, -0.59);
   const klapBack = v3(-0.06, 0.62, -0.78);
-  // Zelle quer in den Fingern, Achse in Fingerrichtung.
-  const zelFinger = v3(0.12, -0.5, -0.86);
-  const zelBack = v3(-0.08, 0.84, -0.53);
   /**
-   * Der Clip steuert das HANDGELENK, nicht die Zelle: die liegt 5,5 cm weiter in
-   * Fingerrichtung und 1 cm unter der Handflaeche (viewmodel.js, _updateParts).
-   * Also das Gelenk um genau das zurueckversetzen, dann landet die Zelle im Lager
-   * statt 5,5 cm davor.
+   * Batterie einstecken (Sven, 13.12.2026, nach einem Foto): laengs, mit der Spitze voran in
+   * die Oeffnung des heruntergeklappten Vorderteils. Die Finger zeigen dabei in Richtung der
+   * Batterie-Achse (= -Z des Vorderteils, mit ihm gedreht: nach vorn-unten), der Handruecken
+   * steht senkrecht dazu nach oben-vorn. Bei der alten Zelle (ohne zelleImKlappe) wie bisher.
+   */
+  const zelFinger = imVorderteil ? drehR(v3(0.1, 0, -1), 1) : v3(0.12, -0.5, -0.86);
+  const zelBack = imVorderteil ? drehR(v3(0, 1, 0), 1) : v3(-0.08, 0.84, -0.53);
+  const lang = Math.hypot(zelFinger[0], zelFinger[1], zelFinger[2]);
+  const fN = v3(zelFinger[0] / lang, zelFinger[1] / lang, zelFinger[2] / lang);
+  const sitzAuf = imVorderteil ? dreh(sitz, 1) : sitz;
+  /**
+   * Der Clip steuert das HANDGELENK, nicht die Batterie: die liegt 5,5 cm weiter in
+   * Fingerrichtung und 1 cm unter der Handflaeche, also gegen den Handruecken
+   * (viewmodel.js, _updateParts). Das Gelenk um genau das zurueckversetzen, dann landet
+   * die Batterie im Sitz statt 5,5 cm davor.
    */
   const amLager = v3(
-    sitz[0] - 0.055 * zelFinger[0],
-    sitz[1] - 0.055 * zelFinger[1] + 0.01,
-    sitz[2] - 0.055 * zelFinger[2],
+    sitzAuf[0] - 0.055 * fN[0] + 0.01 * zelBack[0],
+    sitzAuf[1] - 0.055 * fN[1] + 0.01 * zelBack[1],
+    sitzAuf[2] - 0.055 * fN[2] + 0.01 * zelBack[2],
   );
-  const holen = v3(o.hgP[0] + 0.13, bohrung - 0.3, achse[2] + 0.12);
+  // Vor dem Einschieben: dieselbe Lage, 5 cm entlang der Batterie-Achse aus der Oeffnung heraus.
+  const vorLager = imVorderteil
+    ? v3(amLager[0] - 0.05 * fN[0], amLager[1] - 0.05 * fN[1], amLager[2] - 0.05 * fN[2])
+    : v3(amLager[0], amLager[1] + 0.03, amLager[2]);
+  // Die Batterie kommt aus der Tasche links unten, ausserhalb des Bildes.
+  const holen = imVorderteil
+    ? v3(o.hgP[0] - 0.06, bohrung - 0.34, achse[2] + 0.14)
+    : v3(o.hgP[0] + 0.13, bohrung - 0.3, achse[2] + 0.12);
 
   return new Clip('reloadEmpty', d, {
     // Die Waffe kommt hoch und dreht sich etwas auf die Seite: so schaut der Spieler
@@ -532,10 +559,10 @@ function klappeNachladen(nodes, def, o) {
       { t: 0.16 * d, p: greifZu, finger: klapFinger, back: klapBack, pose: 'pinch' },
       { t: 0.3 * d, p: greifAuf, finger: klapFinger, back: klapBack, pose: 'pinch', ease: 'linear' },
       { t: 0.36 * d, p: greifAuf, finger: klapFinger, back: klapBack, pose: 'open' },
-      { t: 0.44 * d, p: holen, finger: zelFinger, back: zelBack, pose: 'open', ease: 'out' },
+      { t: 0.45 * d, p: holen, finger: zelFinger, back: zelBack, pose: 'open', ease: 'out' },
       { t: 0.52 * d, p: holen, finger: zelFinger, back: zelBack, pose: 'pinch' },
-      { t: 0.66 * d, p: v3(amLager[0], amLager[1] + 0.03, amLager[2]), finger: zelFinger, back: zelBack, pose: 'pinch', ease: 'out' },
-      { t: 0.71 * d, p: amLager, finger: zelFinger, back: zelBack, pose: 'pinch' },
+      { t: 0.63 * d, p: vorLager, finger: zelFinger, back: zelBack, pose: 'pinch', ease: 'out' },
+      { t: 0.71 * d, p: amLager, finger: zelFinger, back: zelBack, pose: 'pinch', ease: 'linear' },   // einschieben
       { t: 0.76 * d, p: amLager, finger: zelFinger, back: zelBack, pose: 'open' },
       { t: 0.82 * d, p: greifAuf, finger: klapFinger, back: klapBack, pose: 'open' },
       { t: 0.86 * d, p: greifAuf, finger: klapFinger, back: klapBack, pose: 'pinch' },
@@ -543,26 +570,40 @@ function klappeNachladen(nodes, def, o) {
       { t: 0.97 * d, p: greifZu, finger: klapFinger, back: klapBack, pose: 'open' },
       { t: 1 * d, p: o.ruheL, finger: o.wrapFinger, back: o.wrapBack, pose: o.ruhePose, weight: o.ruheGew, ease: 'out' },
     ],
-    parts: [
+    parts: imVorderteil ? [
       { t: 0, klappe: 0, zelle: 0, zelleVisible: 0 },
       { t: 0.16 * d, klappe: 0, zelle: 0, zelleVisible: 0 },
       { t: 0.3 * d, klappe: 1, zelle: 0, zelleVisible: 0, ease: 'linear' },
       { t: 0.5 * d, klappe: 1, zelle: 0, zelleVisible: 0 },
-      // Der Sprung "liegt im Lager" -> "liegt in der Hand" faellt in die Zeit, in der
-      // die Zelle unsichtbar ist: die Hand ist unter dem Bildrand und holt sie.
+      // Der Sprung "steckt im Vorderteil" -> "liegt in der Hand" faellt in die Zeit, in der
+      // die Batterie unsichtbar ist: die Hand ist unter dem Bildrand und holt sie.
+      { t: 0.53 * d, klappe: 1, zelle: 1, zelleVisible: 0 },
+      { t: 0.56 * d, klappe: 1, zelle: 1, zelleVisible: 1 },
+      // Bis zum Ende des Einschiebens in der Hand; dort sind Hand- und Sitzlage dieselbe.
+      { t: 0.71 * d, klappe: 1, zelle: 1, zelleVisible: 1 },
+      { t: 0.73 * d, klappe: 1, zelle: 0, zelleVisible: 1 },
+      { t: 0.86 * d, klappe: 1, zelle: 0, zelleVisible: 1 },
+      // Die Batterie dreht beim Zuklappen im Vorderteil mit (viewmodel.js); zu ist sie im Gehaeuse.
+      { t: 0.94 * d, klappe: 0, zelle: 0, zelleVisible: 1, ease: 'linear' },
+      { t: 0.95 * d, klappe: 0, zelle: 0, zelleVisible: 0 },
+      { t: 1 * d, klappe: 0, zelle: 0, zelleVisible: 0 },
+    ] : [
+      { t: 0, klappe: 0, zelle: 0, zelleVisible: 0 },
+      { t: 0.16 * d, klappe: 0, zelle: 0, zelleVisible: 0 },
+      { t: 0.3 * d, klappe: 1, zelle: 0, zelleVisible: 0, ease: 'linear' },
+      { t: 0.5 * d, klappe: 1, zelle: 0, zelleVisible: 0 },
       { t: 0.53 * d, klappe: 1, zelle: 1, zelleVisible: 0 },
       { t: 0.56 * d, klappe: 1, zelle: 1, zelleVisible: 1 },
       { t: 0.71 * d, klappe: 1, zelle: 1, zelleVisible: 1, ease: 'out' },
       { t: 0.74 * d, klappe: 1, zelle: 0, zelleVisible: 1 },
       { t: 0.88 * d, klappe: 0.78, zelle: 0, zelleVisible: 1, ease: 'linear' },
-      // Zugeklappt verschwindet die Zelle im Gehaeuse — ab hier braucht sie niemand.
       { t: 0.94 * d, klappe: 0, zelle: 0, zelleVisible: 0 },
       { t: 1 * d, klappe: 0, zelle: 0, zelleVisible: 0 },
     ],
     events: [
       { t: 0.02 * d, name: 'start' },
       { t: 0.3 * d, name: 'magout' },
-      { t: 0.74 * d, name: 'magin' },
+      { t: 0.72 * d, name: 'magin' },
       { t: 0.94 * d, name: 'charge' },
       { t: 0.995 * d, name: 'end' },
     ],
