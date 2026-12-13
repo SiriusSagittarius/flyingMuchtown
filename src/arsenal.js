@@ -517,6 +517,14 @@ function richteAus(w, body) {
   if (Number.isFinite(frei)) ky = Math.max(ky, frei + (einhand ? 0.004 : 0.006));
   // Keine Obergrenze: bei klobigen Blastern ragt das Gehaeuse hoch ueber den Lauf. Ein Deckel
   // auf 10 cm liess das Auge dort im Gehaeuse stecken (graue Wand beim Zielen, 04.12.2026).
+  //
+  // Manifest "fit": { "kimmeUeberLauf": m } = Hoehe der Visierlinie ueber der Laufachse, ohne die
+  // Pruefung oben. Fuer Waffen mit eigenem Visier, durch das man HINDURCH schaut statt darueber:
+  // die Raygun hat hinten einen hohen Buegel und vorn einen Ring. Die Pruefung legte das Auge
+  // ueber den Buegel, 64 mm ueber den Lauf, der Ring sitzt aber bei 38 mm - das Bild lag knapp
+  // 3 Grad unter dem Treffpunkt (Sven, 13.12.2026: "zielen tut die viel zu weit nach oben").
+  const fk = g.fit?.kimmeUeberLauf;
+  if (typeof fk === 'number') ky = bohrung + fk;
   n.sight = [0, ky, kz];
   n.ironSight = n.sight.slice();
   w.kimmeUeberLauf = ky - bohrung;
