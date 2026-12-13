@@ -60,6 +60,12 @@ Die früheren Kampfmodi (Zombies, Söldner, Deathmatch, Waffenkammer) stecken no
   mit dem Namen dessen, der sie vorgeschlagen hat. Ein Knopf bietet eine Mail mit Vorlage an flyingmuch@hapaluv.de an (Mail-Programm, Gmail, Outlook oder Vorlage kopieren),
   dorthin schicken Spieler Vorschläge und Material (Fotos, Töne, Musik, 3D-Modelle). Gepflegt wird die Liste in
   `wunschliste.json` (siehe „Erweitern“).
+- **Pinnwand und Chat:** Im Start- und Pausemenü steht „💬 Pinnwand“: Beiträge, die stehen bleiben. Im Teamflug öffnet
+  **Enter** (am Handy der Knopf 💬) einen Chat mit den anderen im Raum. Lesen kann jeder, schreiben nur, wer mit Google
+  angemeldet ist; es steht nur der Spielname da. Der Server lehnt Schimpfwörter, Links, Telefonnummern, Mail-Adressen
+  und Namen anderer Chat-Apps ab (`server/src/moderation.ts`). Jeder kann melden (⚑); Verwalter sehen in der Pinnwand
+  Gemeldetes und können löschen und sperren. Beiträge liegen in `server/data/board.json`, Chat-Nachrichten werden nicht
+  gespeichert, nur gemeldete (`server/data/moderation.json`).
 - **Wer ist online:** Im Menü steht „🟢 3 online · 12 heute · 345 gesamt“. Wer mit Spielnamen das Spiel öffnet oder
   verlässt, wird allen anderen kurz angezeigt („Lars ist dem Spiel beigetreten“). Der Besucherzähler kommt ohne
   Cookies aus: Der Server zählt Besucher je Tag über einen Hash aus IP-Adresse, Browserkennung und einem täglich neuen
@@ -153,6 +159,9 @@ eigenen Rekord.
   Die Client-ID steht in `src/auth.js` und als Vorgabe im Server (`GOOGLE_CLIENT_ID` überschreibt sie). Lokal klappt
   die Anmeldung nur über `http://localhost:8080`, nicht über `127.0.0.1`. `HS_NO_AUTH=1` erlaubt Einträge ohne
   Anmeldung (nur zum Testen), `HS_SALT` setzt das Salz für die pseudonyme Kennung.
+- **Verwalter der Pinnwand:** `BOARD_ADMINS=kennung1,kennung2 npm start`. Die eigene Kennung steht in
+  `server/data/board.json` beim eigenen Beitrag (Feld `uid`): einmal etwas schreiben und dort nachsehen. Mit
+  `HS_NO_AUTH=1` ist der feste Test-Nutzer Verwalter.
 
 ## Steuerung
 

@@ -43,6 +43,11 @@ function pcHtml({ minigun, kampf }) {
       [`${k('P')} oder „🤖 Autopilot“`, 'Der Besen fliegt selbst zum Mitflieger und dann neben ihm her. Nochmal P: aus.'],
       ['selbst lenken', `${k('W')} ${k('A')} ${k('S')} ${k('D')}, ${k('Leertaste')}, ${k('C')} oder die Maus kräftig bewegen schaltet den Autopiloten aus`],
     ], 'Mitflieger gibt es, wenn ihr im Team fliegt (Startmenü → Losfliegen → Im Team fliegen).'),
+    sec('Chat und Pinnwand', [
+      [k('Enter'), 'Chat im Team öffnen, Enter schickt ab. Esc oder ein Klick ins Bild schließt ihn.'],
+      ['⚑ an einer Nachricht', 'Gemeine Nachricht melden'],
+      ['„💬 Pinnwand“ im Menü', 'Beiträge lesen und schreiben, die stehen bleiben'],
+    ], 'Lesen kann jeder. Schreiben geht nur mit Google-Anmeldung, dabei steht nur dein Spielname da.'),
     sec('Fahrzeuge, Geschäfte & Rennen', [
       [`${k('1')} ${k('2')} ${k('3')}`, 'Zwischen 🧹 Besen, 🏍️ Motorrad und 🚗 Auto wechseln (falls gekauft)'],
       [k('B'), 'Absteigen und zu Fuß gehen (oder wieder aufsteigen)'],
@@ -119,6 +124,11 @@ function touchHtml() {
       ['„🤖 Autopilot“', 'Der Besen fliegt selbst hin und dann neben ihm her'],
       [`${k('✕')} ${k('○')} ${k('▲')} ${k('▼')} ${k('◀')} ${k('▶')}`, 'Du lenkst wieder selbst, der Autopilot geht aus'],
     ], 'Mitflieger gibt es, wenn ihr im Team fliegt (Losfliegen → Im Team fliegen).'),
+    sec('Chat und Pinnwand', [
+      [k('💬'), 'Chat im Team öffnen (Knopf links über dem Joystick)'],
+      ['⚑ an einer Nachricht', 'Gemeine Nachricht melden'],
+      ['„💬 Pinnwand“ im Menü', 'Beiträge lesen und schreiben, die stehen bleiben'],
+    ], 'Lesen kann jeder. Schreiben geht nur mit Google-Anmeldung, dabei steht nur dein Spielname da.'),
   ].join('');
 }
 

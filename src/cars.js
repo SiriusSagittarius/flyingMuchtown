@@ -24,7 +24,8 @@ const _e = new THREE.Euler(0, 0, 0, 'YXZ');
 const AX_Y = new THREE.Vector3(0, 1, 0), AX_X = new THREE.Vector3(1, 0, 0);
 const ease = (t) => t * t * (3 - 2 * t);
 
-export function createCars({ scene, camera, renderer, audio, groundAt, pushOut, bounds }) {
+/** an = false: Autos ausgeblendet – die Modelle werden gar nicht erst geladen, geparkt wird nichts. */
+export function createCars({ scene, camera, renderer, audio, groundAt, pushOut, bounds, an = true }) {
   const cars = [];
   let driving = null;
   let camMode = 'chase';                                   // 'chase' | 'cockpit'
@@ -85,7 +86,7 @@ export function createCars({ scene, camera, renderer, audio, groundAt, pushOut, 
 
   // ---------- Laden ----------
   const loader = new GLTFLoader();
-  const ready = Promise.all(MODELS.map((def) => loader.loadAsync(def.url).then((g) => setup(def, g.scene)).catch((err) => {
+  const ready = Promise.all((an ? MODELS : []).map((def) => loader.loadAsync(def.url).then((g) => setup(def, g.scene)).catch((err) => {
     console.warn('Auto nicht geladen:', def.url, err);
   }))).then(() => { if (pendingPlace) place(pendingPlace); });
 

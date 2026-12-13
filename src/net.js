@@ -33,6 +33,13 @@ export class Net {
     this.room.onMessage('killed', d => this._emit('killed', d));
     // Erkundungsflug: Ereignisse der Mitflieger (Manöver, Energieball, Treffer), siehe ExploreRoom 'fx'
     this.room.onMessage('fx',     d => this._emit('fx', d));
+    // Chat im Erkundungsflug (src/chat.js): Nachrichten, Verlauf/Schreibrecht, Ablehnungen, Hinweise
+    if(room === 'explore'){
+      this.room.onMessage('chat',      d => this._emit('chat', d));
+      this.room.onMessage('chatState', d => this._emit('chatState', d));
+      this.room.onMessage('chatErr',   d => this._emit('chatErr', d));
+      this.room.onMessage('chatInfo',  d => this._emit('chatInfo', d));
+    }
 
     const players = this.room.state && this.room.state.players;
     players && players.onAdd && players.onAdd((p, id) => { if(id !== this.sessionId) this._emit('join', id, p); });
@@ -56,6 +63,10 @@ export class Net {
   sendShoot(x,y,z,dx,dy,dz){ this.room && this.room.send('shoot', { x,y,z,dx,dy,dz }); }
   sendHit(target, damage){ this.room && this.room.send('hit', { target, damage }); }
   sendFound(id){ this.room && this.room.send('found', { id }); }
+  /** Chat: anmelden (idToken leer = nur lesen), schreiben, melden. */
+  sendChatHello(idToken){ this.room && this.room.send('chatHello', { idToken: idToken || '' }); }
+  sendChat(text){ this.room && this.room.send('chat', { text }); }
+  sendChatReport(id){ this.room && this.room.send('chatReport', { id }); }
 
   disconnect(){ this.room && this.room.leave(); this.room = null; this.connected = false; this.sessionId = ''; }
 }

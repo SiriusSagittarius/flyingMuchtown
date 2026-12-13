@@ -3,15 +3,17 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
-import { Net } from './net.js?v=4';
+import { Net } from './net.js?v=5';
 import { AudioManager } from './audio.js?v=7';
 import { Music } from './music.js?v=3';
 import { Arsenal, buildGrenadeMesh } from './arsenal.js?v=75';
 import { createArmory } from './armory.js?v=7';
 import { createBroom, BROOM_SPEED, BROOM_BOOST } from './broom.js?v=7';
 import { createAutopilot } from './autopilot.js?v=1';
-import { createGuide } from './guide.js?v=9';
+import { createGuide } from './guide.js?v=10';
 import { createWishlist } from './wishlist.js?v=3';
+import { createPinnwand } from './pinnwand.js?v=2';
+import { createChat } from './chat.js?v=1';
 import { createEnergyBalls } from './energyball.js?v=1';
 import { createProjectiles } from './projectiles.js?v=1';
 import { loadFlyerTemplate, createFlyer, createMuzzleFlash, flickerFlash, CHARACTERS, CHAR_IDS, charId, FIDGETS, ONCE, SPIN_MAX, SPIN_UP, SPIN_DOWN } from './flyer.js?v=11';
@@ -35,7 +37,7 @@ import { createShopSystem } from './shops-interior.js?v=9';
 import { buildOverathTrackLevel } from './track-level.js?v=22';
 import { createRaceManager, RACE_TRACKS } from './race.js?v=2';
 import { createEventBoardSystem } from './events-boards.js?v=3';
-import { createCars } from './cars.js?v=2';
+import { createCars } from './cars.js?v=3';
 
 // 3D-Shooter Soldaten-Template (GLTF-Modell mit Skelett & Animationen)
 let soldierTemplate = null;
@@ -997,8 +999,9 @@ const touch = createTouch({
 // Erkundungsflug: Orte entdecken ohne Gegner, allein oder im Team (src/explore.js)
 const explore = createExplore({ scene, groundAt, banner: showBanner, chime: () => audio.pickup?.() });
 let exploreTeam = false;                     // im Erkundungsraum des Servers (statt Deathmatch-Arena)
+let chat = null;                             // Chat im Teamflug (src/chat.js), angelegt bei den Netz-Ereignissen
 const BROOM_HELP = $('broomHelp')?.textContent || '';
-const BROOM_HELP_EXPLORE = 'W/Rechte Maus: Schub · Shift: Boost · Maus lenkt · S: bremsen · Leertaste/C: hoch/runter · 0–5: Zu Fuß / Fahrzeuge · U: Läden · T: Event-Tafel · F: Interagieren';
+const BROOM_HELP_EXPLORE = 'W/Rechte Maus: Schub · Shift: Boost · Maus lenkt · S: bremsen · Leertaste/C: hoch/runter · 0–5: Zu Fuß / Fahrzeuge · U: Läden · T: Event-Tafel · F: Interagieren · Enter: Chat im Team';
 // Vor dem ersten loadMap() anlegen: loadMap, resetRun und gameOver räumen den Besen auf.
 // Flugbesen (Taste B, siehe broom.js). In der Ich-Ansicht sieht man die eigene 3D-Figur (selfUpdate).
 const broom = createBroom({
@@ -1010,8 +1013,10 @@ const broom = createBroom({
 });
 // Autos (src/cars.js): BMW M5 und Mercedes CLK parken am Straßenrand nahe dem Startpunkt. Zu Fuß F = einsteigen,
 // E = Tür/Haube/Kofferraum anschauen und öffnen. Im Auto: F oder B = aussteigen.
+// AUTOS_AN = false blendet beide aus: Die Modelle werden nicht geladen, nichts wird geparkt. true holt sie zurück.
+const AUTOS_AN = false;
 const cars = createCars({
-  scene, camera, renderer, audio, groundAt,
+  scene, camera, renderer, audio, groundAt, an: AUTOS_AN,
   pushOut: (p, r) => pushOutObstacles(p, r),
   bounds: () => getMapBounds(),
 });
@@ -2428,6 +2433,10 @@ addEventListener('keydown', e=>{
   const tag = e.target && e.target.tagName;
   if (tag === 'INPUT' || tag === 'TEXTAREA') return;      // Tippen (z. B. Name für die Bestenliste) steuert nicht das Spiel
   if (nav?.isOpen) { navMapKey(e); return; }            // Karte offen: nur Kartentasten
+  // Chat im Teamflug (src/chat.js): Enter öffnet das Eingabefeld (und schließt es, falls es ohne Anmeldung gesperrt ist)
+  if ((e.code === 'Enter' || e.code === 'NumpadEnter') && state === 'playing' && chat?.active && !shops.active && !e.repeat) {
+    e.preventDefault(); if (chat.isOpen) chat.close(); else chat.open(); return;
+  }
   keys[e.code]=true;
   if (shops.active) {
     if (shops.handleKey(e.code)) { e.preventDefault(); return; }
@@ -2721,6 +2730,7 @@ function setOverlay(){ music.setMode(state==='playing' ? 'game' : (state==='paus
   ui.pause.style.display = state==='paused'?'flex':'none';
   ui.gameover.style.display = state==='over'?'flex':'none';
   const fin = $('pauseFinishBtn'); if (fin) fin.style.display = (gameMode === 'explore' && explore.active) ? '' : 'none';
+  if (state !== 'playing' && chat?.isOpen) chat.close(true);   // Pause/Menü: Chat-Eingabe zu, ohne die Maus einzufangen
   touch.show(TOUCH && state === 'playing' && !shops.active);
   if (TOUCH) touch.setMode(vehicles.active ? 'drive' : broom.active ? 'fly' : 'foot');
   document.body.classList.toggle('playing', state === 'playing');   // CSS: Radar auf dem Handy nur im Flug
@@ -2762,7 +2772,7 @@ document.addEventListener('pointerlockchange', ()=>{
       onPlayStart();
     }
   } else {
-    if(state==='playing' && !shops.active){
+    if(state==='playing' && !shops.active && !chat?.isOpen){   // Chat offen: Maus ist absichtlich frei, keine Pause
       state='paused';
       setOverlay();
       showPauseButtons();
@@ -2777,7 +2787,15 @@ $('guideBtn')?.addEventListener('click', (e) => { e.stopPropagation(); guide.ope
 // Wunschliste: Vorschläge der Spieler, Material per Mail (src/wishlist.js, Einträge pflegt der Entwickler in wunschliste.json)
 const wishlist = createWishlist();
 $('wishBtn')?.addEventListener('click', (e) => { e.stopPropagation(); wishlist.open(); });
-canvas.addEventListener('click', ()=>{ if(state==='ready') startClick(); });
+// Pinnwand: Beiträge der Spieler, schreiben mit Google-Anmeldung (src/pinnwand.js, Server: server/src/board.ts)
+const pinnwand = createPinnwand({ loginBox });
+$('boardBtn')?.addEventListener('click', (e) => { e.stopPropagation(); pinnwand.open(); });
+canvas.addEventListener('click', ()=>{
+  if(state==='ready') startClick();
+  else if(state==='playing' && !TOUCH && !shops.active && document.pointerLockElement!==canvas){   // z. B. nach dem Chat: zurück ins Spiel
+    if (chat?.isOpen) chat.close(); else lock();
+  }
+});
 
 // Pause-Menü-Buttons
 function showPauseButtons(){ $('pauseButtons').style.display='grid'; }
@@ -2786,12 +2804,14 @@ ui.pause.addEventListener('click', e=>{
   if(act==='resume') lock();
   else if(act==='controls') guide.open();               // Anleitung (src/guide.js)
   else if(act==='wish') wishlist.open();                // Wunschliste (src/wishlist.js, Einträge in wunschliste.json)
+  else if(act==='board') pinnwand.open();               // Pinnwand (src/pinnwand.js)
   else if(act==='music') toggleMusic();
   else if(act==='mute'){ audio.muted=!audio.muted; e.target.textContent = audio.muted?'🔇 Sound-FX: AUS':'🔊 Sound-FX: AN'; }
   else if(act==='quit') quit();
 });
 ui.gameover.addEventListener('click', e=>{ if(e.target.getAttribute('data-act')==='restart') restart(); });
 function quit(){
+  chat?.stop();
   if(mpActive || net.connected){ net.disconnect(); clearRemotes(); mpActive=false; frags=0; $('frags').style.display='none'; $('mpStatus').textContent=''; }
   exploreTeam = false;
   state='ready'; setOverlay(); resetRun();
@@ -4739,8 +4759,9 @@ function beginExplore(){
     .then(() => {
       if (!exploreTeam) { net.disconnect(); return; }
       exLastSend = 0;
+      chat.start();                                        // Chat im Team: Verlauf holen, mit Anmeldung auch schreiben
       const n = net.players ? net.players.size : 1;
-      if (n > 1) showToast(`👥 ${n} Leute in Much City aktiv!`);
+      if (n > 1) { showToast(`👥 ${n} Leute in Much City aktiv!`); chat.hint(); }
     })
     .catch(() => { exploreTeam = false; });
 }
@@ -4817,13 +4838,35 @@ function mpUpdate(dt){
 net.on('shot', s=>{ const m=new THREE.Vector3(s.x,s.y,s.z).addScaledVector(new THREE.Vector3(s.dx,s.dy,s.dz),1.0); impact(m,'#ffd98a',6); audio.play('shot_rifle', { volume:0.7, pitch:0.95 }); })
    .on('killed', k=>{ if(k.victim===net.sessionId){ mpFrozen=true; showBanner('ELIMINIERT'); } else if(k.killer===net.sessionId){ showBanner('KILL!'); } })
    .on('left', ()=>{
+     chat.stop();
      mpActive=false; $('mpStatus').textContent='Verbindung getrennt.'; clearRemotes();
      if (exploreTeam) { exploreTeam = false; if (state === 'playing') showBanner('VERBINDUNG WEG – DU FLIEGST ALLEIN WEITER'); }
    })
-   .on('join', (id,p)=> showBanner(((p&&p.name)||(exploreTeam?'MITSPIELER':'GEGNER')).toUpperCase()+' IST DA'))
+   .on('join', (id,p)=> { showBanner(((p&&p.name)||(exploreTeam?'MITSPIELER':'GEGNER')).toUpperCase()+' IST DA'); if (exploreTeam) chat.hint(); })
    .on('leave', ()=> showBanner(exploreTeam ? 'MITSPIELER WEG' : 'GEGNER WEG'))
    .on('found', (id, by)=> { if (exploreTeam) explore.markFound(id, by); })
    .on('fx', onFlyFx);
+
+// Chat im Teamflug (src/chat.js). Am PC gibt das offene Eingabefeld die Maus frei (zum Melden), danach wird sie
+// wieder eingefangen. Klappt das nicht (z. B. nach Esc, das zählt im Browser nicht als Klick), geht es in die Pause.
+chat = createChat({
+  net, auth, loginBox, touch: TOUCH,
+  onOpen: () => {
+    for (const k in keys) keys[k] = false;                // nichts bleibt gedrückt, während man tippt
+    firing = false; ads = false; arsenal.setTrigger(false);
+    broom.setThrust(false); broom.fire(false); fly.mgFire = false;
+    if (!TOUCH && document.pointerLockElement === canvas) document.exitPointerLock();
+  },
+  onClose: () => {
+    if (TOUCH || state !== 'playing') return;
+    lock();
+    setTimeout(() => {
+      if (state === 'playing' && !chat.isOpen && !shops.active && document.pointerLockElement !== canvas) {
+        state = 'paused'; setOverlay(); showPauseButtons();
+      }
+    }, 600);
+  },
+});
 
 $('mpBtn').addEventListener('click', async (ev)=>{
   ev.stopPropagation();                                   // nicht gleichzeitig Solo-Start auslösen

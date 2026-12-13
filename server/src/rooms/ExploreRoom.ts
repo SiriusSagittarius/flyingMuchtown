@@ -1,5 +1,11 @@
 import { Room, Client } from 'colyseus';
 import { Schema, MapSchema, type } from '@colyseus/schema';
+import { verifyGoogleIdToken } from '../google-auth';
+import * as mod from '../moderation';
+
+/** Chat-Nachricht im Raum. uid bleibt auf dem Server (für Meldungen), nach außen geht pub(). */
+type ChatMsg = { id: number; from: string; name: string; text: string; t: number; uid: string };
+const pub = (m: ChatMsg) => ({ id: m.id, from: m.from, name: m.name, text: m.text, t: m.t });
 
 /**
  * Ein Flieger im Erkundungsflug: Name und Position (Augenhöhe y, Blickrichtung ry), dazu für die Figur der anderen:
@@ -42,11 +48,22 @@ export class ExploreState extends Schema {
  * Ereignisse ('fx': Manöver, Energieball, Treffer) reicht der Server nur geprüft an die anderen weiter. Ein Treffer
  * bremst den Getroffenen kurz aus oder trifft seinen Schild, Lebenspunkte gibt es nicht.
  * Ein Raum gilt für eine Karte; leert er sich, schließt Colyseus ihn und die Funde beginnen von vorn.
+ *
+ * Chat: Lesen darf jeder im Raum, schreiben nur, wer mit Google angemeldet ist (der Client schickt sein ID-Token mit
+ * 'chatHello'). Texte prüft moderation.ts, gesperrte Konten schreiben nicht. Gespeichert wird nichts, nur die letzten
+ * 50 Nachrichten bleiben im Speicher, damit Neue den Verlauf sehen und man melden kann. Gemeldete Nachrichten landen
+ * bei den Chat-Meldungen der Pinnwand (Verwalter-Ansicht).
  */
 export class ExploreRoom extends Room<ExploreState> {
   maxClients = 8;
   /** Ereignisse je Spieler begrenzen (Eimer mit 16 Marken, 12 pro Sekunde nachgefüllt; Minigun meldet gebündelt). */
   private fxBucket = new Map<string, { n: number; t: number }>();
+  /** Chat: Sitzung → pseudonyme Konto-Kennung (nur angemeldete), Eimer gegen Spam, Verlauf. */
+  private uids = new Map<string, string>();
+  private chatBucket = new Map<string, { n: number; t: number }>();
+  private reportCount = new Map<string, number>();
+  private chatLog: ChatMsg[] = [];
+  private chatNext = 1;
 
   onCreate(options?: { map?: string }): void {
     this.setState(new ExploreState());
@@ -93,6 +110,52 @@ export class ExploreRoom extends Room<ExploreState> {
       if (out) this.broadcast('fx', { ...out, from }, { except: client });
     });
 
+    // Chat: Der Client meldet sich nach dem Beitritt (mit ID-Token, wenn angemeldet) und bekommt den Verlauf.
+    // Meldet er sich später an, schickt er 'chatHello' noch einmal.
+    this.onMessage('chatHello', async (client, d: { idToken?: string }) => {
+      let uid = this.uids.get(client.sessionId) || '';
+      if (!uid && (d?.idToken || mod.NO_AUTH)) {
+        try { uid = mod.NO_AUTH ? mod.TEST_UID : (await verifyGoogleIdToken(String(d.idToken))).uid; }
+        catch { uid = ''; }
+        if (!this.state.players.has(client.sessionId)) return;          // inzwischen gegangen
+        if (uid) this.uids.set(client.sessionId, uid);
+      }
+      const banned = mod.isBanned(uid);
+      client.send('chatState', { canWrite: !!uid && !banned, banned, log: this.chatLog.slice(-20).map(pub) });
+    });
+
+    this.onMessage('chat', (client, d: { text?: string }) => {
+      const p = this.state.players.get(client.sessionId), uid = this.uids.get(client.sessionId);
+      if (!p) return;
+      if (!uid) { client.send('chatErr', { error: 'Zum Schreiben im Menü unter „Pinnwand“ mit Google anmelden.' }); return; }
+      if (mod.isBanned(uid)) { client.send('chatErr', { error: 'Du bist gesperrt und kannst nicht mehr schreiben.' }); return; }
+      const t = mod.checkText(d?.text, 160, 1);
+      if ('error' in t) { client.send('chatErr', { error: t.error }); return; }
+      const now = Date.now(), b = this.chatBucket.get(client.sessionId) || { n: 5, t: now };
+      b.n = Math.min(5, b.n + (now - b.t) / 2500); b.t = now;            // 5 auf einmal, dann eine alle 2,5 s
+      if (b.n < 1) { client.send('chatErr', { error: 'Nicht so schnell.' }); return; }
+      b.n -= 1; this.chatBucket.set(client.sessionId, b);
+      const m: ChatMsg = { id: this.chatNext++, from: client.sessionId, name: p.name, text: t.text, t: now, uid };
+      this.chatLog.push(m);
+      if (this.chatLog.length > 50) this.chatLog.shift();
+      this.broadcast('chat', pub(m));
+    });
+
+    // Melden geht auch ohne Anmeldung (Kinder lesen oft nur mit). Höchstens 10 Meldungen je Sitzung.
+    this.onMessage('chatReport', (client, d: { id?: number }) => {
+      if (!this.state.players.has(client.sessionId)) return;
+      const n = this.reportCount.get(client.sessionId) || 0;
+      if (n >= 10) return;
+      const m = this.chatLog.find((x) => x.id === Math.floor(Number(d?.id)));
+      if (!m) { client.send('chatErr', { error: 'Die Nachricht ist schon zu alt zum Melden.' }); return; }
+      const by = this.uids.get(client.sessionId) || `gast-${client.sessionId}`;
+      if (m.uid === by) return;
+      this.reportCount.set(client.sessionId, n + 1);
+      mod.reportChat(`${this.roomId}:${m.id}`, m, by);
+      console.log(`[explore !] Chat-Nachricht von ${m.name} gemeldet`);
+      client.send('chatInfo', { text: 'Danke, die Nachricht ist gemeldet.' });
+    });
+
     // Ort entdeckt: der erste Finder zählt, alle im Raum bekommen ihn über den Zustand
     this.onMessage('found', (client, d: { id?: string }) => {
       const p = this.state.players.get(client.sessionId);
@@ -105,7 +168,7 @@ export class ExploreRoom extends Room<ExploreState> {
   onJoin(client: Client, options?: { name?: string; char?: string }): void {
     const p = new Flyer();
     p.char = options?.char === 'hexe' ? 'hexe' : 'soldat';
-    p.name = String(options?.name || '').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, 16) || `Flieger-${this.clients.length}`;
+    p.name = mod.cleanName(options?.name, `Flieger-${this.clients.length}`);   // ohne Schimpfwörter und Kontaktdaten
     this.state.players.set(client.sessionId, p);
     console.log(`[explore +] ${p.name} (${client.sessionId}) – Spieler: ${this.state.players.size}`);
   }
@@ -113,6 +176,9 @@ export class ExploreRoom extends Room<ExploreState> {
   onLeave(client: Client): void {
     this.state.players.delete(client.sessionId);
     this.fxBucket.delete(client.sessionId);
+    this.uids.delete(client.sessionId);
+    this.chatBucket.delete(client.sessionId);
+    this.reportCount.delete(client.sessionId);
     console.log(`[explore -] ${client.sessionId} – Spieler: ${this.state.players.size}`);
   }
 }
