@@ -38,7 +38,8 @@ import { createZimmer } from './zimmer.js?v=6';
 import { buildDrohne } from './drohne.js?v=1';
 import { applyOutfitToFlyer } from './outfit.js?v=5';
 import { createVehicleController } from './vehicles.js?v=4';
-import { createShopSystem } from './shops-interior.js?v=11';
+import { createShopSystem } from './shops-interior.js?v=12';
+import { angebotBei, angeboteSetzen, angebotOeffnen } from './angebote.js?v=1';
 import { buildOverathTrackLevel } from './track-level.js?v=23';
 import { createRaceManager, RACE_TRACKS } from './race.js?v=2';
 import { createEventBoardSystem, DELIVERY_JOBS } from './events-boards.js?v=4';
@@ -526,6 +527,7 @@ function loadMap(mapId = 'much') {
         shops?.setShops(info.shops, groundAt);
         shops?.setMarkersVisible(profile.showShops);
       }
+      angeboteSetzen(info.shops, groundAt);              // echte Seiten der Läden (angebote.js), andere Karten: keine
       eventBoards?.buildBoardsForMap(mapId);
       if (explore?.active) explore.setup(currentMapId, getMapBounds(), info.roads || []);
       if (pendingRaceId && pendingRaceId !== 'much_overath') {
@@ -2591,6 +2593,12 @@ function setPrompt(cfg) {
   activePromptAction = cfg.action;
 }
 
+/** Echte Seite eines Orts oder Ladens im neuen Tab (angebote.js). Das Spiel pausiert dabei, weil die Maus frei wird. */
+function angebotZeigen(url){
+  for (const k in keys) keys[k] = false;                // das Loslassen der Tasten bekommt sonst die neue Seite
+  if (!angebotOeffnen(url)) showToast('Der Browser hat die Seite blockiert: tippe direkt auf den Hinweis unten.');
+}
+
 const keys = {};
 addEventListener('keydown', e=>{
   const tag = e.target && e.target.tagName;
@@ -3532,10 +3540,12 @@ function update(dt){
   if (!race.active && gameMode === 'explore' && !cars.driving && !dmActive) {
     const eb = eventBoards.nearestBoard(playerPos);
     const ent = eb ? null : shops.nearestEntrance(playerPos);
+    const seite = eb || ent || currentMapId !== 'much' ? null : angebotBei(playerPos, groundAt);   // echte Seite (angebote.js)
     setPrompt(
       eb ? { text: `[F] 📋 ${eb.name} öffnen`, action: () => eventBoards.open(eb.name) }
         : ent ? { text: `[F] ${ent.icon} „${ent.shop.name}“ betreten`, action: () => shops.enter(ent, playerPos, yaw) }
-          : null,
+          : seite ? { text: `[F] ${seite.icon} ${seite.name}: ${seite.was} ↗`, action: () => angebotZeigen(seite.url) }
+            : null,
     );
   } else if (!shops.active) {
     setPrompt(null);

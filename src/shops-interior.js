@@ -20,6 +20,7 @@ import { applyOutfitToFlyer } from './outfit.js?v=5';
 import { buildMotoModel, buildCarModel, buildBikeModel, buildSleighModel } from './vehicles.js?v=4';
 import { createBilliardTable, GROUP_NAME } from './billiard.js?v=2';
 import { createScoreBoard, recordDuo, recordSolo, cleanName } from './billiard-board.js?v=1';
+import { ladenAngebot } from './angebote.js?v=1';
 
 const DANCER_URL = new URL('../assets/models/gallery/characters/Michelle.glb', import.meta.url).href;
 let dancerTemplatePromise = null;
@@ -725,6 +726,12 @@ export function createShopSystem({
     return sc;
   }
 
+  /** Link auf die echte Seite des Ladens im neuen Tab (angebote.js), sonst nichts. */
+  function angebotLink(name) {
+    const a = ladenAngebot(name);
+    return a ? `<a class="sp-angebot" href="${esc(a.url)}" target="_blank" rel="noopener noreferrer">${a.icon} ${esc(a.name)}: ${esc(a.was)} ↗</a>` : '';
+  }
+
   function renderPanel() {
     if (!panel || !active) return;
     const { shop, kind } = active;
@@ -735,7 +742,7 @@ export function createShopSystem({
           <div class="sp-sub">🪙 ${profile.coins} Coins · ❤️ ${Math.round(profile.hp)} · 🛡️ ${Math.round(profile.armor)}</div>
         </div>
         <button type="button" class="sp-buy" id="spExitBtn">🚪 Raus [F]</button>
-      </div>`;
+      </div>${angebotLink(shop.name)}`;
 
     let body = '';
     if (kind === 'food' || kind === 'pharmacy') {
