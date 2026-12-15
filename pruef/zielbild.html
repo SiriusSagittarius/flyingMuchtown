@@ -19,7 +19,7 @@
 <script type="module">
 import * as THREE from 'three';
 import { Arsenal } from './src/arsenal.js?v=84';
-import { Arsenal2 } from './src/arsenal2.js?v=14';
+import { Arsenal2 } from './src/arsenal2.js?v=19';
 import { passendeAufsaetze } from './src/attachments.js?v=10';
 
 const logEl = document.getElementById('log');
@@ -71,6 +71,7 @@ const blatt = document.createElement('canvas');
 blatt.width = PW * SPALTEN;
 blatt.height = (PH + 34) * zeilen;
 const g = blatt.getContext('2d');
+document.body.appendChild(blatt);   // auch im Browser sichtbar, nicht nur als Datei
 g.fillStyle = '#10161f';
 g.fillRect(0, 0, blatt.width, blatt.height);
 
@@ -100,6 +101,26 @@ function imAuge(vc, welt) {
   return vc.worldToLocal(welt.clone());
 }
 
+// Wie weit steht die Oberkante der Waffe in der Bildmitte unter dem Fadenkreuz?
+const _mess = document.createElement('canvas');
+_mess.width = PW; _mess.height = PH;
+const _mg = _mess.getContext('2d', { willReadFrequently: true });
+function obenInDerMitte(bild) {
+  _mg.clearRect(0, 0, PW, PH);
+  _mg.drawImage(bild, 0, 0);
+  const d = _mg.getImageData(Math.floor(PW / 2) - 2, 0, 5, PH).data;
+  for (let y = 0; y < PH; y++) {
+    for (let x = 0; x < 5; x++) {
+      const i = (y * 5 + x) * 4;
+      // Hintergrund ist 0x29303c (41,48,60) - alles andere ist Waffe oder Hand
+      if (Math.abs(d[i] - 41) > 10 || Math.abs(d[i + 1] - 48) > 10 || Math.abs(d[i + 2] - 60) > 10) {
+        return y - PH / 2;   // positiv: Waffe steht unter der Mitte
+      }
+    }
+  }
+  return null;
+}
+
 function kachel(i, bild, titel, zeilen2) {
   const sx = (i % SPALTEN) * PW;
   const sy = Math.floor(i / SPALTEN) * (PH + 34);
@@ -121,7 +142,7 @@ function kachel(i, bild, titel, zeilen2) {
   g.fillText(zeilen2, sx + 6, sy + PH + 29);
 }
 
-log('waffe                        auge-visier  visierlinie(x/y Grad)  naechstesTeil  visier');
+log('waffe                    Oberkante in der Bildmitte   Auge-Visier   Visierlinie   naechstes Teil  Visier');
 
 let i = 0;
 for (const { w, nr, visier } of aufgaben) {
@@ -172,11 +193,13 @@ for (const { w, nr, visier } of aufgaben) {
     const wy = Math.atan2(v.y, -v.z);
     const auge = vc.getWorldPosition(new THREE.Vector3());
     const nah = naechstesTeil(teile, auge);
+    const obenPx = obenInDerMitte(renderer.domElement);
+    const obenGrad = obenPx === null ? null : (obenPx / PH) * vc.fov;
     const abstand = a.length();
 
     kachel(i, renderer.domElement, `${nr === 1 ? 'K1' : 'K2'} ${w.name} (${id})`,
-      `Auge-Visier ${cm(abstand)} cm · Visierpunkt ab Mitte ${cm(a.x)}/${cm(a.y)} cm · Linie ${grad(wx)}/${grad(wy)} Grad · naechstes Teil ${cm(nah)} cm · ${auf}`);
-    log(`${id.padEnd(28)} ${cm(abstand).padStart(6)} cm  ab Mitte ${cm(a.x).padStart(6)}/${cm(a.y).padStart(6)} cm  ${grad(wx).padStart(7)}/${grad(wy).padStart(7)}  ${cm(nah).padStart(7)} cm  ${auf}`);
+      `Oberkante ${obenPx === null ? 'frei' : obenPx + ' px / ' + obenGrad.toFixed(2) + ' Grad'} unter der Mitte · Auge-Visier ${cm(abstand)} cm · naechstes Teil ${cm(nah)} cm · ${auf}`);
+    log(`${id.padEnd(24)} Oberkante ${String(obenPx ?? '-').padStart(5)} px ${(obenGrad === null ? '-' : obenGrad.toFixed(2)).padStart(6)} Grad   Auge-Visier ${cm(abstand).padStart(6)} cm  Linie ${grad(wx).padStart(6)}/${grad(wy).padStart(6)}  naechstes ${cm(nah).padStart(6)} cm  ${auf}`);
   } catch (err) {
     log(id.padEnd(28) + ' FEHLER: ' + (err?.message || err));
   }
@@ -184,7 +207,7 @@ for (const { w, nr, visier } of aufgaben) {
 }
 
 const png = await new Promise((r) => blatt.toBlob(r, 'image/png'));
-await fetch('/__save?path=pruef/' + DATEI, { method: 'POST', body: png });
+try { await fetch('/__save?path=pruef/' + DATEI, { method: 'POST', body: png }); } catch { /* ohne Speicher-Server: Bild steht auf der Seite */ }
 log('fertig.');
 </script>
 </body>

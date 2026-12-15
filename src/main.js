@@ -6,9 +6,9 @@ import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 import { Net } from './net.js?v=6';
 import { AudioManager } from './audio.js?v=11';
 import { Music } from './music.js?v=4';
-import { Arsenal, buildGrenadeMesh, makeMuzzleFlash } from './arsenal.js?v=82';
-import { createArmory } from './armory.js?v=14';
-import { Arsenal2 } from './arsenal2.js?v=13';
+import { Arsenal, buildGrenadeMesh, makeMuzzleFlash } from './arsenal.js?v=83';
+import { createArmory } from './armory.js?v=16';
+import { Arsenal2 } from './arsenal2.js?v=19';
 import { createArmory2 } from './armory2.js?v=4';
 import { createBroom, BROOM_SPEED, BROOM_BOOST } from './broom.js?v=7';
 import { createAutopilot } from './autopilot.js?v=1';
@@ -2553,7 +2553,7 @@ function meleeAttack() {
   if (meleeCd > 0 || state !== 'playing') return;
   meleeCd = 0.75;
 
-  // Nahkampf: Messerschnitt bzw. Stoß mit der Waffe
+  // Nahkampf: Stoß mit der Waffe (das Messer ist aus der Auswahl heraus)
   arsenal.melee();
   audio.knife(false);
 
@@ -2572,7 +2572,7 @@ function meleeAttack() {
         damageEnemy(e, 180, true);
         impact(hits[0].point, '#ff3333', 20);
         showHitmarker(true);
-        showBanner('MESSER-KILL!');
+        showBanner('NAHKAMPF-KILL!');
       }
     }
   }, 120);

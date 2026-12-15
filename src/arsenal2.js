@@ -13,7 +13,7 @@
 // gleiche Neigung), in ihrer echten Laenge. Die Arme haengen am Modell und kommen mit.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { messeSitze, fitAttachment, ladeAufsatz, wirkungVon, PLAETZE, passendeAufsaetze } from './attachments.js?v=10';
+import { messeSitze, fitAttachment, ladeAufsatz, wirkungVon, PLAETZE, passendeAufsaetze } from './attachments.js?v=16';
 import { loadWeaponManifest } from './weapon-manifest.js?v=12';
 
 const PFAD = './assets/models/weapons2/';
@@ -29,6 +29,7 @@ const VM_FOV = 60;              // wie viewmodel.js
 
 // Material der Arme (je Waffe ueberschreibbar mit armMat, z. B. Remington: "material")
 // "hand(?!le)": der Tragegriff des LMG heisst handle_LMG und ist kein Arm
+const ABFALL = /^(Plane|Circle)([._]|\d|$)/;
 const ARM_MAT = /arm|hand(?!le)|glove|sleeve|knuckle|shirt|soldier_gear|tp5003/i;
 // Knotennamen nach three.js (Punkte fallen weg: "arm.L_02" -> "armL_02", "Upperarm.L_040" -> "UpperarmL_040")
 const SCHULTER_L = /^(L_arm|upperarm_l|upperarm_L|upperarm_LL|LeftShoulder1|UpArm_L|LeftArm|armL|UpperarmL|UpperArmL)_\d+$/;
@@ -93,7 +94,8 @@ export const ALLE_WAFFEN2 = [
     werte: { rpm: 50, magSize: 10, reserve: 40, damage: 140, sound: 'sa58', camKick: 3, fireMode: 'semi', scope: true },
   },
   {
-    id: 'w2_granatwerfer', name: 'Granatwerfer', rolle: 'Granatwerfer', datei: 'w2_granatwerfer', laenge: 0.7,
+    id: 'w2_granatwerfer',
+    ohneUnterlauf: true, name: 'Granatwerfer', rolle: 'Granatwerfer', datei: 'w2_granatwerfer', laenge: 0.7,
     // kurz und dick (Trommel, Leuchtpunkt oben): etwas weiter rechts und tiefer als die Gewehre
     // Lauf liegt im Modell genau laengs z (der Griff unter dem Lauf verzieht die Messung)
     seele: [0, 0, 1], lage: { x: 0.035, y: -0.03 }, hinten: 0, visierAbzug: 0.013,
@@ -107,13 +109,16 @@ export const ALLE_WAFFEN2 = [
     werte: { rpm: 90, magSize: 6, reserve: 24, damage: 120, sound: 'granatwerfer', camKick: 2.2, fireMode: 'semi' },
   },
   {
-    id: 'w2_lmg', name: 'LMG', rolle: 'Leichtes MG', datei: 'w2_lmg', laenge: 1.05,
+    id: 'w2_lmg',
+    ohneUnterlauf: true, name: 'LMG', rolle: 'Leichtes MG', datei: 'w2_lmg', laenge: 1.05,
+    ads: { y: 0.02 },   // Bildlage beim Zielen (pruef/zielbild.html): Waffe stand zu tief
     titel: 'LMG animated', ...DJ, lizenz: 'CC-BY-4.0', quelle: SF + 'lmg-animated-50d67a9e586148a49c086fe3127e7abb',
     clips: { idle: 0, fire: [0, 0.2], reload: [0.2, 6.2] },
     werte: { rpm: 750, magSize: 100, reserve: 300, damage: 34, sound: 'mg', camKick: 1.1 },
   },
   {
-    id: 'w2_minigun', name: 'Minigun', rolle: 'Drehrohr-MG', datei: 'w2_minigun', laenge: 0.95,
+    id: 'w2_minigun',
+    ohneUnterlauf: true, ohneMuendung: true, name: 'Minigun', rolle: 'Drehrohr-MG', datei: 'w2_minigun', laenge: 0.95,
     // wird an den Tragegriffen oben gehalten: tief an der Huefte, fast waagerecht
     lage: { y: -0.11, nick: -0.03, x: 0.03 }, hinten: -0.02, ohneVisier: true,
     titel: 'Minigun animated', ...DJ, lizenz: 'CC-BY-4.0', quelle: SF + 'minigun-animated-e5dbbb2d2e594ebfac33d82d65a97380',
@@ -121,7 +126,8 @@ export const ALLE_WAFFEN2 = [
     werte: { rpm: 1500, magSize: 200, reserve: 400, damage: 22, sound: 'mg', camKick: 0.6 },
   },
   {
-    id: 'w2_aks74u', name: 'AKS-74U', rolle: 'Kurzes Sturmgewehr', datei: 'w2_aks74u', laenge: 0.73,
+    id: 'w2_aks74u',
+    ohneUnterlauf: true, name: 'AKS-74U', rolle: 'Kurzes Sturmgewehr', datei: 'w2_aks74u', laenge: 0.73,
     titel: 'Animated AKs-74u', autor: 'Vlasov Daniil', profil: 'https://sketchfab.com/dan741vlasov',
     lizenz: 'CC-BY-4.0', quelle: SF + 'animated-aks-74u-34220aaa62e44b34b7d5ac30701f2b5f',
     clips: {
@@ -132,6 +138,7 @@ export const ALLE_WAFFEN2 = [
   },
   {
     id: 'w2_m16', name: 'Sturmgewehr', rolle: 'Sturmgewehr', datei: 'w2_m16', laenge: 0.99,
+    ads: { y: 0.003 },   // Bildlage beim Zielen (pruef/zielbild.html): Waffe stand zu tief
     seele: [0, 0, 1],   // liegt im Modell gerade; die Messung laesst sich vom Kornfuss nach oben ziehen
     titel: 'Animated Rifle', autor: 'JUST', profil: 'https://sketchfab.com/teenjust500',
     lizenz: 'CC-BY-4.0', quelle: SF + 'animated-rifle-fabbdb28933b4209a49405a6d7842490',
@@ -151,6 +158,7 @@ export const ALLE_WAFFEN2 = [
   },
   {
     id: 'w2_vector', name: 'Vector', rolle: 'Maschinenpistole', klasse: 'secondary', datei: 'w2_vector', laenge: 0.62,
+    ads: { y: 0.007 },   // Bildlage beim Zielen (pruef/zielbild.html): Waffe stand zu tief
     titel: 'Kriss Vector Animated( Free)', autor: 'BarcodeGame', profil: 'https://sketchfab.com/barcodegame',
     lizenz: 'CC-BY-4.0', quelle: SF + 'kriss-vector-animated-free-54530c888cfd4ae7aab3c3852b229c7e',
     clips: { idle: { clip: 'Shoot', anfang: true }, draw: 'Draw', fire: 'Shoot', reload: 'Reload' },
@@ -214,6 +222,7 @@ export const ALLE_WAFFEN2 = [
   },
   {
     id: 'w2_mp5', name: 'MP5', rolle: 'Maschinenpistole', klasse: 'secondary', datei: 'w2_mp5', laenge: 0.68,
+    ads: { y: 0.008 },   // Bildlage beim Zielen (pruef/zielbild.html): Waffe stand zu tief
     // Paketfehler: MP rund 43.000-mal zu gross und auf dem Kopf
     waffeSkala: 0.0000231, waffeDrehX: Math.PI,
     titel: 'Animated MP5', ...JUST, lizenz: 'CC-BY-4.0', quelle: SF + 'animated-mp5-19278d5f4a334f4abf320bc303ff9be1',
@@ -224,16 +233,16 @@ export const ALLE_WAFFEN2 = [
   },
   {
     id: 'w2_pp19', name: 'PP-19-01', rolle: 'Maschinenpistole', klasse: 'secondary', datei: 'w2_pp19', laenge: 0.7,
+    ads: { y: 0.004 },   // Bildlage beim Zielen (pruef/zielbild.html): Waffe stand zu tief
     titel: 'Animated PP-19-01', ...JUST, lizenz: 'CC-BY-4.0', quelle: SF + 'animated-pp-19-01-15c8e4a315da4683976ad67b35f7e965',
     clips: { idle: 'Akito Rig|Idle', draw: 'Akito Rig|Take', fire: 'Akito Rig|Shoot', reload: 'Akito Rig|Reload' },
-    ohne: /^(Plane|Circle)/,
     werte: { rpm: 800, magSize: 30, reserve: 180, damage: 25, sound: 'kard', camKick: 0.7 },
   },
   {
     id: 'w2_gewehr3', name: 'Gewehr', rolle: 'Sturmgewehr', datei: 'w2_gewehr3', laenge: 0.9,
+    ads: { y: 0.003 },   // Bildlage beim Zielen (pruef/zielbild.html): Waffe stand zu tief
     titel: 'Animated Rifle', ...JUST, lizenz: 'CC-BY-4.0', quelle: SF + 'animated-rifle-1cfaabe4c0bd4db189d4768ead272e8a',
     clips: { idle: 'Akito Rig|Idle', draw: 'Akito Rig|Take', fire: 'Akito Rig|Shoot', reload: 'Akito Rig|Reload' },
-    ohne: /^(Plane|Circle)/,
     werte: { rpm: 700, magSize: 30, reserve: 210, damage: 34, sound: 'm27' },
   },
   {
@@ -242,7 +251,6 @@ export const ALLE_WAFFEN2 = [
     waffeSkala: 0.125, waffeDrehX: Math.PI,
     titel: 'Animated Scar', ...JUST, lizenz: 'CC-BY-4.0', quelle: SF + 'animated-scar-5e64d6245bba4a819b9fef578c34b3fe',
     clips: { idle: 'Akito Rig|Idle', draw: 'Akito Rig|Take', fire: 'Akito Rig|Shoot', reload: 'Akito Rig|Reload' },
-    ohne: /^(Plane|Circle)/,
     werte: { rpm: 600, magSize: 20, reserve: 140, damage: 42, sound: 'scar', camKick: 1.3 },
   },
   {
@@ -276,6 +284,9 @@ export const ALLE_WAFFEN2 = [
     id: 'w2_remington', name: 'Remington', rolle: 'Schrotflinte', datei: 'w2_remington', laenge: 1.0,
     titel: 'FPS Arms remington (shotgun)', ...CRANSH, lizenz: 'CC-BY-4.0', quelle: SF + 'fps-arms-remington-shotgun-e68ef617fe8a48cca8610d016ffd5881',
     armMat: /^material$/i,   // das Armmaterial heisst in diesem Paket nur "material"
+    // Der hoechste Punkt ist hier der Schaftruecken, nicht die Laufschiene: ohne Abzug sass das
+    // Auge 15 cm ueber der Seele und schaute in den Schaft (Sven, 15.12.2026)
+    visierAbzug: 0.11,
     clips: { idle: 'Armature|SG_FPS_Idle', fire: 'Armature|SG_FPS_Shot', reload: 'Armature|SG_FPS_Reload', walk: 'Armature|SG_FPS_Walk' },
     // Aus der Datei: vier Patronen rutschen bei 1,33 / 2,70 / 4,02 / 5,33 s ins Rohr (von 6,82 s)
     ereignisse: [['magout', 0.05], ['magin', 0.195], ['magin', 0.396], ['magin', 0.589], ['magin', 0.781], ['bolt', 0.92]],
@@ -293,7 +304,7 @@ export const ALLE_WAFFEN2 = [
     werte: { rpm: 180, magSize: 8, reserve: 40, damage: 90, sound: 'schrot', camKick: 2.1, fireMode: 'semi' },
   },
   {
-    id: 'w2_benelli', name: 'Benelli M4', rolle: 'Selbstlade-Schrotflinte', datei: 'w2_benelli', laenge: 1.01,
+    id: 'w2_benelli', name: 'Benelli M4', rolle: 'Selbstlade-Schrotflinte', datei: 'w2_benelli', laenge: 1.01, ads: { y: 0.013 },
     titel: 'FPS Benelli M4 Animations', ...CRANSH, lizenz: 'CC-BY-4.0', quelle: SF + 'fps-benelli-m4-animations-225a62190f6043ca975eaa2798ab7e2c',
     clips: {
       idle: 'Rig|M4_Idle', fire: 'Rig|M4_Fire', reload: 'Rig|M4_ReloadFull_type1', walk: 'Rig|M4_Walk', run: 'Rig|M4_Run',
@@ -354,6 +365,11 @@ function bauart(w) {
     scope: Boolean(w.werte.scope),
     // Minigun und Granatwerfer haben oben keine ebene Flaeche: ein Visier versaenke im Gehaeuse
     visier: w.ohneVisier ? false : undefined,   // Granatwerfer darf jetzt auch ein Visier tragen
+    // Sven, 15.12.2026: "granatwerfer brauch kein frontgriff ... gatling gun ... auch den
+    // daempfer oder frontgriff weglassen". Unter Trommel, Gurtkasten und Rohrbuendel ist kein
+    // Platz - der Griff stand dort frei in der Luft.
+    unterlauf: w.ohneUnterlauf ? false : undefined,
+    muendung: w.ohneMuendung ? false : undefined,
   };
 }
 
@@ -761,22 +777,33 @@ function vermesse(root, cfg) {
   };
   const zielen = zielBau(visierH, visierX);
 
+  /**
+   * Der Knochen, an dem ein Punkt der Waffe haengt.
+   *
+   * Sven, 15.12.2026: Visier und Frontgriff standen neben der Waffe in der Luft. Grund: jeder
+   * Aufsatz hing am Muendungsknochen. Bei den Paketen mit mehreren Knochen (Lauf, Gehaeuse,
+   * Magazin, Verschluss) bewegt sich das Gehaeuse gegen den Lauf - und der Aufsatz wanderte mit
+   * dem falschen Teil davon. Jetzt sucht jeder Aufsatz den Knochen seines eigenen Sitzes.
+   */
+  const knochenBei = (ziel) => {
+    let best = Infinity, traeger = 0;
+    for (let i = 0; i < N; i++) {
+      const d = P(i, _v).distanceToSquared(ziel);
+      if (d < best) { best = d; traeger = i; }
+    }
+    const mesh = waffe[wo[traeger * 2]], vi = wo[traeger * 2 + 1];
+    let k2 = mesh;
+    if (mesh.isSkinnedMesh) {
+      const si = mesh.geometry.attributes.skinIndex, sw = mesh.geometry.attributes.skinWeight;
+      let k = 0, g = -1;
+      for (let c = 0; c < 4; c++) { const ww = sw.getComponent(vi, c); if (ww > g) { g = ww; k = si.getComponent(vi, c); } }
+      k2 = mesh.skeleton.bones[k] ?? mesh;
+    }
+    k2.updateWorldMatrix(true, false);
+    return { knochen: k2, inv: k2.matrixWorld.clone().invert() };
+  };
   // Knochen, der die Muendung traegt (fuers Muendungsfeuer)
-  let best = Infinity, traeger = null;
-  for (let i = 0; i < N; i++) {
-    const d = P(i, _v).distanceToSquared(muendung);
-    if (d < best) { best = d; traeger = i; }
-  }
-  const mesh = waffe[wo[traeger * 2]], vi = wo[traeger * 2 + 1];
-  let knochen = mesh;
-  if (mesh.isSkinnedMesh) {
-    const si = mesh.geometry.attributes.skinIndex, sw = mesh.geometry.attributes.skinWeight;
-    let k = 0, g = -1;
-    for (let c = 0; c < 4; c++) { const ww = sw.getComponent(vi, c); if (ww > g) { g = ww; k = si.getComponent(vi, c); } }
-    knochen = mesh.skeleton.bones[k] ?? mesh;
-  }
-  knochen.updateWorldMatrix(true, false);
-  const inv = knochen.matrixWorld.clone().invert();
+  const { knochen, inv } = knochenBei(muendung);
   const feuerLokal = muendung.clone().applyMatrix4(inv);
   const feuerRichtung = vor.clone().transformDirection(inv);
   const knochenMass = knochen.getWorldScale(new THREE.Vector3()).x;
@@ -800,7 +827,7 @@ function vermesse(root, cfg) {
 
   return {
     s, Lb, achse: achse.toArray(), vor: vor.toArray(), muendung: muendung.toArray(), huefte, zielen, zielBau,
-    knochen, knochenInv: inv.clone(), feuerLokal, feuerRichtung, feuerMass: 1 / (s * knochenMass),
+    knochen, knochenInv: inv.clone(), knochenBei, feuerLokal, feuerRichtung, feuerMass: 1 / (s * knochenMass),
     rahmenPunkte, rahmen, visierH, visierX, mitteKamera: muendungZiel.clone().addScaledVector(D, -cfg.laenge * 0.6),
   };
 }
@@ -910,6 +937,7 @@ export class Arsenal2 {
     if (nr !== slot.montageNr) return;   // inzwischen anders gewaehlt
     for (const m of slot.aufsatzMeshes ?? []) m.parent?.remove(m);
     slot.aufsatzMeshes = [];
+    slot.optik = null;
     w.scope = slot.basis.scope;
     const mass = entry.mass;
     let visierH = mass.visierH, visierX = mass.visierX;
@@ -917,14 +945,19 @@ export class Arsenal2 {
     const zumKnochen = mass.knochenInv.clone().multiply(mass.rahmen);
     for (const [e, teil] of teile) {
       const { m4, nodes: eigen, box } = fitAttachment(e, teil.boxen, entry.nodes);
-      const m = zumKnochen.clone().multiply(m4);
+      // Jeder Aufsatz haengt an dem Knochen, der sein Stueck Waffe traegt (Gehaeuse, Lauf,
+      // Handschutz) - sonst wandert er beim Nachladen oder Schiessen von der Waffe weg.
+      const sitz = box.getCenter(new THREE.Vector3()).applyMatrix4(mass.rahmen);
+      const { knochen: knBone, inv: knInv } = mass.knochenBei(sitz);
+      const zum = knInv.clone().multiply(mass.rahmen);
+      const m = zum.clone().multiply(m4);
       for (const src of teil.meshes) {
         const mesh = new THREE.Mesh(src.geometry, src.material);
         mesh.matrixAutoUpdate = false;
         mesh.matrix.copy(m);
         mesh.name = `aufsatz-${e.id}`;
         mesh.frustumCulled = false;
-        mass.knochen.add(mesh);
+        knBone.add(mesh);
         slot.aufsatzMeshes.push(mesh);
       }
       if (e.type === 'sight' && eigen.sight) {
@@ -935,13 +968,20 @@ export class Arsenal2 {
         visierX = 0;
         const zoom = e.zoom ?? 1;
         if (zoom >= 3) w.scope = { zoomFov: 75 / zoom, overlay: this.vorlage?.scopeOverlayUrl ?? '' };
+        else {
+          // Reflexvisier: Mitte des Glases als Punkt am Knochen merken, daran haengt der Leuchtpunkt
+          const mitte = new THREE.Object3D();
+          mitte.position.set(0, eigen.sight[1], (box.min.z + box.max.z) / 2).applyMatrix4(zum);
+          knBone.add(mitte);
+          slot.aufsatzMeshes.push(mitte);
+          slot.optik = { mitte, oeffnung: Math.max(0.006, Math.min(box.max.y - box.min.y, box.max.x - box.min.x) * 0.32) };
+        }
       }
       if (e.type === 'muzzle' && eigen.muzzle) {
         // Muendungsfeuer wandert ans vordere Ende des Daempfers
         const vorn = new THREE.Vector3().fromArray(eigen.muzzle).applyMatrix4(zumKnochen);
         slot.flash?.group.position.copy(vorn);
       }
-      void box;
     }
     if (!teile.some(([e]) => e.type === 'muzzle') && slot.flash) {
       slot.flash.group.position.copy(mass.feuerLokal);
@@ -975,6 +1015,21 @@ export class Arsenal2 {
     if (env) { viewScene.environment = env; viewScene.environmentIntensity = 0.5; }
     this.flashLight = new THREE.PointLight('#ffb35c', 0, 1.6, 2);
     viewScene.add(this.flashLight);
+    // Leuchtpunkt im Visier: wie bei Waffenkammer 1 ein Kollimatorpunkt. Er steht auf der
+    // Sehachse (0/0 im Kameraraum) und wird schwach, sobald das Auge seitlich am Glas vorbeischaut.
+    const punkt = new THREE.Group();
+    punkt.name = 'leuchtpunkt';
+    const kern = new THREE.Mesh(new THREE.CircleGeometry(1, 16),
+      new THREE.MeshBasicMaterial({ color: '#ff2a10', transparent: true, opacity: 0.95,
+        depthTest: false, depthWrite: false, toneMapped: false, blending: THREE.AdditiveBlending }));
+    const hof = new THREE.Mesh(new THREE.CircleGeometry(2.6, 16),
+      new THREE.MeshBasicMaterial({ color: '#ff3a14', transparent: true, opacity: 0.22,
+        depthTest: false, depthWrite: false, toneMapped: false, blending: THREE.AdditiveBlending }));
+    punkt.add(hof, kern);
+    punkt.visible = false;
+    punkt.renderOrder = 999;
+    viewCamera.add(punkt);
+    this.leuchtpunkt = punkt;
     this.vmCtx = { viewScene, viewCamera };
     this.ready = true;
   }
@@ -1004,7 +1059,12 @@ export class Arsenal2 {
     // Fest angebaute Aufsaetze (Zielfernrohr, Schalldaempfer) ausblenden - Sven, 15.12.2026:
     // "entfernen alle aufsaetze von den waffen auch fest montierte". An ihre Stelle kommen die
     // Aufsaetze aus attachments.js. vermesse() ueberspringt unsichtbare Netze von selbst.
-    if (w.weg) root.traverse((o) => { if (o.isMesh && w.weg.test(o.name)) o.visible = false; });
+    // Dazu der Blender-Abfall der Pakete: "Plane" (weisser Balken) und "Circle" (rosa Ring)
+    // standen in der Waffenkammer unter der Waffe herum (Sven, 15.12.2026).
+    root.traverse((o) => {
+      if (!o.isMesh) return;
+      if (ABFALL.test(o.name) || (w.weg && w.weg.test(o.name))) o.visible = false;
+    });
     // Manche Pakete haben die Waffe 100-mal zu gross exportiert (die Arme stimmen): dann hier verkleinern
     if (w.waffeSkala) {
       root.traverse((o) => {
@@ -1337,6 +1397,7 @@ export class Arsenal2 {
 
     s.entry.mixer.update(dt);
     this._fuehre(s, dt, { speed, grounded, moving });
+    this._leuchtpunkt(s);
 
     // Muendungsfeuer ausblenden
     if (s.flash && s.flash.t > 0) {
@@ -1345,6 +1406,34 @@ export class Arsenal2 {
     }
     const zielFov = VM_FOV * (1 - 0.1 * this.adsT);
     if (Math.abs(vc.fov - zielFov) > 0.01) { vc.fov = zielFov; vc.updateProjectionMatrix(); }
+  }
+
+  /**
+   * Leuchtpunkt im Reflexvisier. Ein Rotpunktvisier ist ein Kollimator: der Punkt steht im
+   * Unendlichen auf der Rohrachse, also im Kameraraum immer geradeaus (x = y = 0). Er wird
+   * blass, sobald das Auge seitlich am Glas vorbeischaut, und ist ganz weg, wenn man nicht zielt.
+   */
+  _leuchtpunkt(s) {
+    const p = this.leuchtpunkt;
+    if (!p) return;
+    const o = s.optik;
+    if (!o || this.adsT < 0.15 || this.isScoped) { p.visible = false; return; }
+    const vc = this.vmCtx.viewCamera;
+    vc.updateWorldMatrix(true, false);
+    o.mitte.updateWorldMatrix(true, false);
+    const m = o.mitte.getWorldPosition(_w);
+    vc.worldToLocal(m);
+    const tiefe = -m.z;
+    if (tiefe <= 0.02) { p.visible = false; return; }
+    // Wie weit neben der Glasmitte landet der Punkt? Danach wird er blass (Vignette).
+    const ab = Math.hypot(m.x, m.y);
+    const alpha = THREE.MathUtils.clamp(1 - (ab - o.oeffnung * 0.5) / (o.oeffnung * 0.55), 0, 1) * this.adsT;
+    if (alpha <= 0.02) { p.visible = false; return; }
+    p.visible = true;
+    p.position.set(0, 0, m.z);
+    p.scale.setScalar(tiefe * 0.005);   // Punkt mit etwa 0,3 Grad - so gross wie in anderen Spielen
+    p.children[0].material.opacity = 0.22 * alpha;
+    p.children[1].material.opacity = 0.95 * alpha;
   }
 
   /** Lage der Waffe: Huefte/Zielen gemischt, dazu Rennen, Schwanken, Wippen, Rueckstoss, Stoss. */

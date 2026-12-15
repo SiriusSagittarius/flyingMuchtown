@@ -103,10 +103,13 @@ export function passendeAufsaetze(e) {
   } else if (energie && zweihand) {
     r.muendung = ['duese'];
   }
-  if (zweihand && !armbrust) {
+  // "unterlauf": false im Manifest - an Trommel-Granatwerfer, MG und kurzen Karabinern ist unter
+  // dem Lauf kein Platz: der Frontgriff stand dort in der Luft (Sven, 15.12.2026).
+  if (zweihand && !armbrust && e.unterlauf !== false) {
     r.unterlauf = ['frontgriff'];
     r.seite = ['taschenlampe'];
   }
+  if (e.muendung === false) delete r.muendung;
   return r;
 }
 
@@ -138,6 +141,9 @@ function loader() {
   return _loader;
 }
 
+/** Netze und Materialien, die eine Linse sind: die bleiben durchsichtig. */
+const LINSE = /lens|linse|glas|glass|scheibe|optic/i;
+
 const _teile = new Map();
 
 /**
@@ -167,14 +173,80 @@ export function ladeAufsatz(e, manifest) {
         emissive: src.emissive ?? 0x000000, emissiveMap: src.emissiveMap ?? null,
       });
       if (src.normalScale) mat.normalScale.copy(src.normalScale);
+      // Glas bleibt Glas: die Linsen der Visiere kommen mit transparent/opacity aus der Datei.
+      // Das ging beim Neubau des Materials verloren - der Spieler schaute beim Zielen gegen eine
+      // deckende Scheibe statt durch das Visier (Sven, 15.12.2026: "das nennst du zielen?").
+      if (src.transparent || (src.opacity ?? 1) < 1 || LINSE.test(src.name || '') || LINSE.test(o.name || '')) {
+        mat.transparent = true;
+        mat.opacity = Math.min(src.opacity ?? 1, 0.3);
+        mat.depthWrite = false;
+        mat.side = THREE.DoubleSide;
+        mat.roughness = 0.15;
+        mat.metalness = 0;
+      }
       meshes.push({ geometry: geo, material: mat });
     });
     if (!meshes.length) throw new Error(`Aufsatz ${e.id}: kein Mesh`);
+    // Visiere ohne eigenes Glas: Linse aus dem Netz herausloesen und durchsichtig machen
+    if (e.type === 'sight' && !meshes.some((m) => m.material.transparent)) schneideLinse(meshes, boxen);
     return { meshes, boxen };
   });
   _teile.set(e.id, p);
   p.catch(() => _teile.delete(e.id));
   return p;
+}
+
+/**
+ * Linse eines Visiers freistellen, das keine eigene Glasscheibe mitbringt.
+ *
+ * Die Visiere aus dem Meshy-Paket sind EIN Netz mit einer aufgemalten Linse: beim Zielen
+ * schaute der Spieler gegen eine deckende Flaeche (Sven, 15.12.2026). Gesucht werden die
+ * Dreiecke, die nah an der Sichtachse liegen UND quer dazu stehen - das sind Vorder- und
+ * Rueckseite der Linse. Das Gehaeuse ringsum hat dort Normalen nach aussen und bleibt stehen.
+ */
+function schneideLinse(meshes, boxen) {
+  const box = new THREE.Box3();
+  for (const b of boxen) box.union(b);
+  const gr = box.getSize(new THREE.Vector3());
+  const mitte = box.getCenter(new THREE.Vector3());
+  const achse = gr.x >= gr.y && gr.x >= gr.z ? 'x' : (gr.y >= gr.z ? 'y' : 'z');
+  const quer = achse === 'x' ? ['y', 'z'] : achse === 'y' ? ['x', 'z'] : ['x', 'y'];
+  const R = 0.34 * Math.min(gr[quer[0]], gr[quer[1]]);
+  const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
+  const n = new THREE.Vector3(), ab = new THREE.Vector3(), ac = new THREE.Vector3();
+  const neu = [];
+  for (const m of meshes) {
+    const geo = m.geometry;
+    const pos = geo.attributes.position;
+    const idx = geo.index;
+    const dreiecke = idx ? idx.count / 3 : pos.count / 3;
+    const koerper = [], glas = [];
+    for (let t = 0; t < dreiecke; t++) {
+      const i0 = idx ? idx.getX(t * 3) : t * 3;
+      const i1 = idx ? idx.getX(t * 3 + 1) : t * 3 + 1;
+      const i2 = idx ? idx.getX(t * 3 + 2) : t * 3 + 2;
+      a.fromBufferAttribute(pos, i0); b.fromBufferAttribute(pos, i1); c.fromBufferAttribute(pos, i2);
+      const mx = (a.x + b.x + c.x) / 3, my = (a.y + b.y + c.y) / 3, mz = (a.z + b.z + c.z) / 3;
+      const d0 = (quer[0] === 'x' ? mx : quer[0] === 'y' ? my : mz) - mitte[quer[0]];
+      const d1 = (quer[1] === 'x' ? mx : quer[1] === 'y' ? my : mz) - mitte[quer[1]];
+      n.crossVectors(ab.subVectors(b, a), ac.subVectors(c, a)).normalize();
+      const laengs = Math.abs(n[achse]);
+      if (Math.hypot(d0, d1) < R && laengs > 0.4) glas.push(i0, i1, i2);
+      else koerper.push(i0, i1, i2);
+    }
+    if (!glas.length || !koerper.length) { neu.push(m); continue; }
+    const glasMat = m.material.clone();
+    glasMat.transparent = true;
+    glasMat.opacity = 0.22;
+    glasMat.depthWrite = false;
+    glasMat.side = THREE.DoubleSide;
+    glasMat.roughness = 0.1;
+    glasMat.metalness = 0;
+    neu.push({ geometry: _teilGeometrie(geo, koerper), material: m.material });
+    neu.push({ geometry: _teilGeometrie(geo, glas), material: glasMat });
+  }
+  meshes.length = 0;
+  meshes.push(...neu);
 }
 
 /**
