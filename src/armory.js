@@ -10,17 +10,39 @@
 // die Ausruestung. Das Modell auf der Buehne ist eine Kopie des Blickfeld-Modells aus arsenal.js,
 // mit genau den Aufsaetzen, die auch im Spiel dranhaengen.
 import * as THREE from 'three';
-import { PLAETZE, GEPLANT, WIRKUNG, passendeAufsaetze, wirkungVon } from './attachments.js?v=9';
+import { PLAETZE, GEPLANT, WIRKUNG, passendeAufsaetze, wirkungVon } from './attachments.js?v=10';
 import { createProjectiles, ARTEN } from './projectiles.js?v=1';
 
 const KATEGORIEN = [
   { id: 'alle', name: 'Alle' },
+  { id: 'gewaehlt', name: '✓ Ausgewählt' },
   { id: 'gewehr', name: 'Gewehre' },
   { id: 'mg', name: 'MG' },
   { id: 'energie', name: 'Energie' },
   { id: 'pistole', name: 'Pistolen' },
   { id: 'spezial', name: 'Spezial' },
+  { id: 'animiert', name: 'Mit Händen' },
 ];
+
+/* ------------------------------------------------------------------------------------------------
+ * Auswahl: welche Waffen am Ende im Spiel bleiben sollen.
+ *
+ * Sven, 15.12.2026: "ich werde die waffen testen und auswaehlen welche wir fuer spiel am ende
+ * behalten dafuer machst du mir am besten auswahl kaestchen hin". Das Kaestchen auf jeder Karte
+ * haekelt eine Waffe an; die Liste steht im Browser unter fm.waffenwahl und laesst sich mit dem
+ * Filter "Ausgewaehlt" allein ansehen. Aus dem Spiel nimmt das Haekchen noch nichts heraus -
+ * ausgemistet wird erst, wenn die Auswahl steht.
+ */
+const WAHL_KEY = 'fm.waffenwahl';
+function ladeWahl() {
+  try {
+    const x = JSON.parse(localStorage.getItem(WAHL_KEY) || '[]');
+    return new Set(Array.isArray(x) ? x : []);
+  } catch { return new Set(); }
+}
+function merkeWahl(set) {
+  try { localStorage.setItem(WAHL_KEY, JSON.stringify([...set])); } catch { /* privater Modus */ }
+}
 
 const GESCHOSS_NAME = {
   kugel: 'Projektil mit Leuchtspur', bolzen: 'Bolzen', puls: 'Pulsbolzen',
@@ -37,6 +59,17 @@ function kategorieVon(w) {
   if (w.class === 'secondary') return 'pistole';
   return 'gewehr';
 }
+
+const LIZENZ_URL = {
+  'CC-BY-4.0': 'http://creativecommons.org/licenses/by/4.0/',
+  'CC-BY-SA-4.0': 'http://creativecommons.org/licenses/by-sa/4.0/',
+  'CC-BY-NC-4.0': 'http://creativecommons.org/licenses/by-nc/4.0/',
+};
+// Ablaeufe, die die fertig animierten Waffen vorfuehren koennen (Knoepfe auf der Buehne)
+const ABLAUF = [
+  ['draw', 'Ziehen'], ['fire', 'Schießen'], ['reload', 'Nachladen'], ['reloadEmpty', 'Leer nachladen'],
+  ['inspect', 'Anschauen'], ['ads', 'Zielen'],
+];
 
 const esc = (t) => String(t ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const clamp01 = (x) => Math.max(0, Math.min(1, x));
@@ -83,6 +116,30 @@ const STIL = `
 .wk-karte .marke { position: absolute; top: 7px; right: 8px; font-size: .62rem; font-weight: 900; letter-spacing: .1em;
   padding: 3px 6px; border-radius: 5px; background: var(--mint); color: #062018; }
 .wk-leer { color: var(--muted); padding: 20px; text-align: center; font-size: .85rem; }
+/* Auswahlkaestchen: oben links auf der Karte, gross genug zum Treffen */
+.wk-karte .haken { position: absolute; top: 6px; left: 6px; width: 22px; height: 22px; border-radius: 6px;
+  border: 1px solid rgba(255,255,255,.3); background: rgba(8,11,16,.75); display: grid; place-items: center;
+  font-size: .8rem; font-weight: 900; color: transparent; cursor: pointer; z-index: 2; }
+.wk-karte .haken:hover { border-color: var(--accent); }
+.wk-karte .haken.an { background: var(--mint); border-color: transparent; color: #062018; }
+.wk-karte .bild, .wk-karte .n { padding-left: 24px; }
+/* Marke fuer die fertig animierten Waffen (Waffenkammer 2) */
+.wk-karte .w2 { display: inline-block; margin-left: 6px; padding: 1px 5px; border-radius: 5px; font-size: .58rem;
+  font-weight: 900; letter-spacing: .08em; background: rgba(126,214,255,.22); color: #9fe4ff; vertical-align: 2px; }
+.wk-karte .nc { display: inline-block; margin-left: 4px; padding: 1px 5px; border-radius: 5px; font-size: .58rem;
+  font-weight: 900; letter-spacing: .08em; background: #ffcf5a; color: #241a00; vertical-align: 2px; }
+.wk-lizenz { font-size: .74rem; line-height: 1.5; color: #c7d1da; }
+.wk-lizenz a { color: var(--accent-2); }
+/* Ich-Sicht fuer die animierten Waffen: Himmel und Boden wie im Spiel */
+.wk-buehne.ichsicht { background: linear-gradient(180deg, #8fa9c4 0%, #b9c7d3 55%, #6d6a60 56%, #4a463e 100%); }
+.wk-buehne.ichsicht canvas { cursor: default; }
+.wk-abl { position: absolute; left: 24px; top: 124px; display: flex; flex-direction: column; gap: 7px; align-items: flex-start; }
+.wk-abl button { padding: 9px 14px; border-radius: 999px; border: 1px solid rgba(255,255,255,.18);
+  background: rgba(10,14,20,.72); color: var(--ink); font-family: inherit; font-weight: 800; font-size: .8rem;
+  line-height: 1; cursor: pointer; backdrop-filter: blur(4px); }
+.wk-abl button:hover:not(:disabled) { border-color: var(--accent); background: rgba(255,138,61,.2); }
+.wk-abl button.an { background: var(--accent); color: #170d03; border-color: transparent; }
+.wk-abl button:disabled { opacity: .35; cursor: default; }
 
 .wk-buehne { grid-area: buehne; position: relative; overflow: hidden;
   background: radial-gradient(ellipse at 50% 46%, #26344d 0%, #121a28 46%, #07090d 100%); }
@@ -289,14 +346,20 @@ function erstelleBuehne(canvas) {
 
 /**
  * @param {object} o
- *   arsenal     die Arsenal-Instanz des Spiels
+ *   arsenal     die Arsenal-Instanz des Spiels (Waffenkammer 1)
+ *   arsenal2    die Arsenal2-Instanz: die fertig animierten Waffen mit eigenen Haenden.
+ *               Sven, 15.12.2026: "wir werden jetzt alle waffen aus waffenkammer 2 nach
+ *               waffenkammer 1 machen" - sie stehen darum in derselben Liste. Ausgewaehlt
+ *               zeigt die Buehne sie so, wie man sie im Spiel sieht (Ich-Sicht mit Armen),
+ *               statt auf dem Drehteller.
  *   audio       AudioManager (Probeschuss)
  *   modal       das Element #armoryModal
  *   beimSpielen wird beim Knopf "Spielen" aufgerufen (nach dem Schliessen)
  *   beimAendern nach jeder Aenderung an Ausruestung oder Aufsaetzen (HUD auffrischen)
- *   beimAusruesten(id) nach "Ausruesten" (main.js schaltet dann auf Waffenkammer 1 zurueck)
+ *   beimAusruesten(id, zweites) nach "Ausruesten"; zweites = true, wenn die Waffe aus
+ *               Arsenal 2 kommt (main.js schaltet dann auf dieses Arsenal um)
  */
-export function createArmory({ arsenal, audio, modal, beimSpielen, beimAendern, beimAusruesten }) {
+export function createArmory({ arsenal, arsenal2 = null, audio, modal, beimSpielen, beimAendern, beimAusruesten }) {
   if (!document.getElementById('wk-stil')) {
     const st = document.createElement('style');
     st.id = 'wk-stil';
@@ -316,7 +379,8 @@ export function createArmory({ arsenal, audio, modal, beimSpielen, beimAendern, 
         <canvas data-k="canvas"></canvas>
         <div class="wk-name"><span data-k="rolle"></span><b data-k="name"></b></div>
         <div class="wk-laedt" data-k="laedt"><i></i></div>
-        <div class="wk-tipp">Ziehen zum Drehen · Mausrad zum Zoomen · Doppelklick setzt zurück</div>
+        <div class="wk-abl" data-k="abl"></div>
+        <div class="wk-tipp" data-k="tipp">Ziehen zum Drehen · Mausrad zum Zoomen · Doppelklick setzt zurück</div>
       </main>
       <section class="wk-info" data-k="info"></section>
       <footer class="wk-fuss">
@@ -329,7 +393,7 @@ export function createArmory({ arsenal, audio, modal, beimSpielen, beimAendern, 
   const el = {
     zahl: $k('zahl'), filter: $k('filter'), zu: $k('zu'), liste: $k('liste'), buehne: $k('buehne'),
     canvas: $k('canvas'), rolle: $k('rolle'), name: $k('name'), laedt: $k('laedt'), info: $k('info'),
-    lo: $k('lo'), ruesten: $k('ruesten'), spielen: $k('spielen'),
+    lo: $k('lo'), ruesten: $k('ruesten'), spielen: $k('spielen'), abl: $k('abl'), tipp: $k('tipp'),
   };
 
   let offen = false;
@@ -342,49 +406,75 @@ export function createArmory({ arsenal, audio, modal, beimSpielen, beimAendern, 
   let raf = 0;
   let letzte = 0;
   const blick = { yaw: 0.35, pitch: 0.2, zoom: 1, zielYaw: 0.35, basisYaw: 0.35, ruhe: 0, kick: 0, blitzT: 0, abstand: 1.4 };
+  const behalten = ladeWahl();   // angehaekelte Waffen (bleiben am Ende im Spiel)
+  // Ich-Sicht fuer die animierten Waffen
+  let ichKamera = null;       // eigene Kamera auf die Blickfeld-Szene von Arsenal 2
+  let zielt = false;          // Knopf "Zielen" gedrueckt
+  let schussBis = 0;          // bis wann der Abzug beim Probeschuss gehalten wird
+  let vorher2 = null;         // Waffe aus Arsenal 2, die vor dem Oeffnen in der Hand war
+  let schussZiel = null;      // onShotFired von Arsenal 2, waehrend des Menues abgeklemmt
 
-  const katalog = () => [...arsenal.weaponsOfClass('primary'), ...arsenal.weaponsOfClass('secondary')];
-  const slotVon = (id) => arsenal.slots.get(id) ?? null;
+  const istW2 = (w) => Boolean(w?.waffen2);
+  /** Das Arsenal, zu dem eine Waffe (oder eine id) gehoert. */
+  const arsVon = (w) => (istW2(typeof w === 'string' ? findeWaffe(w) : w) ? arsenal2 : arsenal);
+  const findeWaffe = (id) => arsenal.findWeapon(id) ?? arsenal2?.findWeapon(id) ?? null;
+  const katalog = () => [
+    ...arsenal.weaponsOfClass('primary'), ...arsenal.weaponsOfClass('secondary'),
+    ...(arsenal2 ? [...arsenal2.weaponsOfClass('primary'), ...arsenal2.weaponsOfClass('secondary')] : []),
+  ];
+  const slotVon = (id) => arsenal.slots.get(id) ?? arsenal2?.slots.get(id) ?? null;
+  const passtZuFilter = (w, f) => (f === 'alle' ? true
+    : f === 'gewaehlt' ? behalten.has(w.id)
+      : f === 'animiert' ? istW2(w)
+        : kategorieVon(w) === f);
 
   /* ---------------- Liste ---------------------------------------------------------------- */
   function zeichneFilter() {
     const alle = katalog();
     el.filter.innerHTML = KATEGORIEN.map((k) => {
-      const n = k.id === 'alle' ? alle.length : alle.filter((w) => kategorieVon(w) === k.id).length;
-      if (!n) return '';
+      const n = k.id === 'alle' ? alle.length : alle.filter((w) => passtZuFilter(w, k.id)).length;
+      if (!n && k.id !== 'gewaehlt') return '';
       return `<button data-f="${k.id}" class="${filter === k.id ? 'an' : ''}">${k.name}<span>${n}</span></button>`;
     }).join('');
     const waffen = alle.filter((w) => !w.melee).length;
-    el.zahl.textContent = `${waffen} Waffen`;
+    el.zahl.textContent = `${waffen} Waffen · ${behalten.size} angehäkelt`;
   }
 
   function zeichneListe() {
-    const lo = arsenal.loadout;
-    const liste = katalog().filter((w) => filter === 'alle' || kategorieVon(w) === filter);
-    if (!liste.length) { el.liste.innerHTML = '<div class="wk-leer">Keine Waffen in dieser Gruppe.</div>'; return; }
+    const liste = katalog().filter((w) => passtZuFilter(w, filter));
+    if (!liste.length) {
+      el.liste.innerHTML = `<div class="wk-leer">${filter === 'gewaehlt'
+        ? 'Noch keine Waffe angehäkelt. Das Kästchen oben links auf einer Karte wählt sie aus.'
+        : 'Keine Waffen in dieser Gruppe.'}</div>`;
+      return;
+    }
     el.liste.innerHTML = liste.map((w) => {
+      const lo = arsVon(w).loadout;
       const farbe = w.projectile?.color;
       const marke = lo.primary === w.id ? 'PRIMÄR' : lo.secondary === w.id ? 'ZWEIT' : '';
+      const nc = String(w.lizenz || '').includes('NC');
       return `<div class="wk-karte${w.id === gewaehlt ? ' an' : ''}" data-id="${esc(w.id)}">
+        <span class="haken${behalten.has(w.id) ? ' an' : ''}" data-haken="${esc(w.id)}" role="checkbox"
+          aria-checked="${behalten.has(w.id)}" title="Behalten: diese Waffe bleibt am Ende im Spiel">✓</span>
         ${marke ? `<span class="marke">${marke}</span>` : ''}
         <div class="bild">${w.cardArt ? `<img src="${esc(w.cardArt)}" alt="" loading="lazy" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'ph',textContent:'${esc(w.name.slice(0, 2).toUpperCase())}'}))">` : `<span class="ph">${esc(w.name.slice(0, 2).toUpperCase())}</span>`}</div>
-        <div class="n">${esc(w.name)}</div>
-        <div class="r">${farbe ? `<i class="fleck" style="color:${esc(farbe)};background:${esc(farbe)}"></i>` : ''}${esc(w.role || '')}</div>
+        <div class="n">${esc(w.name)}${istW2(w) ? '<span class="w2" title="Fertig animiert, mit eigenen Händen">ANIM</span>' : ''}${nc ? '<span class="nc" title="Lizenz CC-BY-NC: nur solange das Spiel kein Geld verdient">NC</span>' : ''}</div>
+        <div class="r">${farbe ? `<i class="fleck" style="color:${esc(farbe)};background:${esc(farbe)}"></i>` : ''}${esc(w.role || w.rolle || '')}</div>
       </div>`;
     }).join('');
   }
 
   function zeichneAusruestung() {
-    const lo = arsenal.loadout;
     const teil = (titel, id) => {
-      const w = arsenal.findWeapon(id);
+      const w = findeWaffe(id);
       if (!w) return '';
-      const auf = Object.values(arsenal.aufsaetzeVon(id)).length;
+      const auf = Object.values(arsVon(w).aufsaetzeVon(id)).length;
       return `<div class="slot">${w.cardArt ? `<img src="${esc(w.cardArt)}" alt="" onerror="this.remove()">` : ''}
         <div><small>${titel}</small><b>${esc(w.name)}${auf ? ` · ${auf} Aufs.` : ''}</b></div></div>`;
     };
+    const w = findeWaffe(gewaehlt);
+    const lo = (w ? arsVon(w) : arsenal).loadout;
     el.lo.innerHTML = teil('PRIMÄRWAFFE', lo.primary) + teil('ZWEITWAFFE', lo.secondary);
-    const w = arsenal.findWeapon(gewaehlt);
     if (!w) { el.ruesten.disabled = true; el.ruesten.textContent = 'Ausrüsten'; return; }
     const platz = w.class === 'secondary' ? 'secondary' : 'primary';
     const schon = lo[platz] === w.id;
@@ -430,9 +520,10 @@ export function createArmory({ arsenal, audio, modal, beimSpielen, beimAendern, 
 
   /* ---------------- Info und Aufsaetze --------------------------------------------------- */
   function zeichneInfo() {
-    const w = arsenal.findWeapon(gewaehlt);
+    const w = findeWaffe(gewaehlt);
     if (!w) { el.info.innerHTML = ''; return; }
-    const wahl = arsenal.aufsaetzeVon(w.id);
+    const ars = arsVon(w);
+    const wahl = ars.aufsaetzeVon(w.id);
     const p = w.projectile;
     const farbe = p?.color;
     const energie = p && p.type !== 'kugel' && p.type !== 'bolzen';
@@ -441,15 +532,16 @@ export function createArmory({ arsenal, audio, modal, beimSpielen, beimAendern, 
         <b>${esc(w.ammo || 'Standardmunition')}</b>
         <small>${farbe ? `<i class="fleck" style="color:${esc(farbe)};background:${esc(farbe)}"></i>` : ''}${esc(GESCHOSS_NAME[p?.type || 'kugel'])} · ${esc(FEUERART[w.fireMode] || '')}</small>
       </div></div>`;
-    const passt = passendeAufsaetze(w.quelle);
+    const bauart = istW2(w) ? w.bauart : w.quelle;
+    const passt = passendeAufsaetze(bauart);
     const plaetze = PLAETZE.filter((pl) => passt[pl.id]?.length);
     let auf = '';
-    if (!w.quelle) {
+    if (!bauart) {
       auf = `<div class="wk-hinweis">Diese Waffe ist im Spiel selbst gebaut und hat feste Teile. Aufsätze gibt es für alle Waffen aus der Modell-Sammlung.</div>`;
     } else if (!plaetze.length) {
-      auf = `<div class="wk-hinweis">${w.quelle.scope ? 'Das Zielfernrohr ist fest eingebaut. ' : ''}Diese Waffe hat keine freien Aufsatz-Plätze.</div>`;
+      auf = `<div class="wk-hinweis">${bauart.scope ? 'Das Zielfernrohr ist fest eingebaut. ' : ''}Diese Waffe hat keine freien Aufsatz-Plätze.</div>`;
     } else {
-      const manifest = arsenal.manifest;
+      const manifest = ars.manifest ?? arsenal.manifest;
       auf = plaetze.map((pl) => {
         const ids = passt[pl.id];
         const jetzt = wahl[pl.id] || null;
@@ -467,10 +559,23 @@ export function createArmory({ arsenal, audio, modal, beimSpielen, beimAendern, 
         return `<div class="wk-platz"><div class="kopf">${pl.name}<span>${esc(text)}</span></div><div class="wk-chips">${chips.join('')}</div></div>`;
       }).join('');
     }
+    // Fertig animierte Waffen: woher das Modell kommt und unter welcher Lizenz
+    let quelle = '';
+    if (istW2(w)) {
+      const lz = LIZENZ_URL[w.lizenz] || '#';
+      quelle = `<div class="wk-block"><h4>Modell</h4>
+        <div class="wk-lizenz">„<a href="${esc(w.quelle)}" target="_blank" rel="noopener">${esc(w.titel)}</a>“ von
+          <a href="${esc(w.profil)}" target="_blank" rel="noopener">${esc(w.autor)}</a>, Lizenz
+          <a href="${esc(lz)}" target="_blank" rel="noopener">${esc(w.lizenz)}</a>.
+          Arme, Waffe und alle Bewegungen stammen aus dem Paket; für das Spiel verkleinert und neu ausgerichtet.</div></div>
+        ${String(w.lizenz).includes('NC') ? '<div class="wk-hinweis">NC heißt: nur erlaubt, solange mit dem Spiel kein Geld verdient wird.</div>' : ''}
+        ${String(w.lizenz).includes('SA') ? '<div class="wk-hinweis">SA heißt: Änderungen am Modell müssen unter derselben Lizenz weitergegeben werden.</div>' : ''}`;
+    }
     el.info.innerHTML = `${mun}
       ${w.melee ? '' : `<div class="wk-block"><h4>Werte</h4>${zeichneWerte(w, wahl)}</div>`}
       <button class="wk-probe" data-k="probe">▶  PROBESCHUSS</button>
-      <div class="wk-block"><h4>Aufsätze</h4>${auf}</div>`;
+      <div class="wk-block"><h4>Aufsätze</h4>${auf}</div>
+      ${quelle}`;
   }
 
   /* ---------------- Buehne ---------------------------------------------------------------- */
@@ -481,6 +586,37 @@ export function createArmory({ arsenal, audio, modal, beimSpielen, beimAendern, 
     b.renderer.setSize(w, h, false);
     b.camera.aspect = w / h;
     b.camera.updateProjectionMatrix();
+    if (ichKamera) { ichKamera.aspect = w / h; ichKamera.updateProjectionMatrix(); }
+  }
+
+  /* ---------------- Ich-Sicht (fertig animierte Waffen) ---------------------------------- */
+
+  /** Zeigt die Buehne gerade eine Waffe aus Arsenal 2? */
+  const ichSicht = () => istW2(findeWaffe(gewaehlt));
+
+  function zeichneAblaeufe() {
+    const w = findeWaffe(gewaehlt);
+    if (!istW2(w) || !arsenal2) { el.abl.innerHTML = ''; return; }
+    const da = new Set(arsenal2.ablaeufe(w.id));
+    el.abl.innerHTML = ABLAUF.map(([id, name]) => {
+      const geht = id === 'ads' || id === 'reloadEmpty' ? da.has('reload') || da.has('reloadEmpty') : da.has(id);
+      return `<button data-a="${id}"${geht ? '' : ' disabled'} class="${id === 'ads' && zielt ? 'an' : ''}">${name}</button>`;
+    }).join('');
+  }
+
+  /** Einen Ablauf vorfuehren: Ziehen, Schiessen, Nachladen, Anschauen, Zielen. */
+  function vorfuehren(a) {
+    if (!arsenal2) return;
+    if (a === 'ads') { zielt = !zielt; zeichneAblaeufe(); return; }
+    if (a === 'fire') {
+      const w = arsenal2.currentWeapon;
+      const st = arsenal2.activeSlot?.state;
+      if (st && st.mag <= 0) st.mag = w.magazineSize;
+      arsenal2.setTrigger(true);
+      schussBis = performance.now() + (w?.fireMode === 'auto' ? 320 : 60);
+      return;
+    }
+    arsenal2.vorfuehren(a);
   }
 
   function zeigeModell(w, neu) {
@@ -544,8 +680,10 @@ export function createArmory({ arsenal, audio, modal, beimSpielen, beimAendern, 
   }
 
   function probeschuss() {
-    const w = arsenal.findWeapon(gewaehlt);
+    const w = findeWaffe(gewaehlt);
     if (!w || w.melee) { audio?.play?.('knife', { volume: 0.5 }); return; }
+    // Fertig animierte Waffe: sie schiesst selbst, mit ihrer eigenen Bewegung
+    if (istW2(w)) { audio?.ensure?.(); vorfuehren('fire'); return; }
     const s = slotVon(w.id);
     audio?.ensure?.();
     audio?.shot?.(w.sound, s?.mods?.laut < 1 ? { laut: s.mods.laut } : undefined);
@@ -581,6 +719,16 @@ export function createArmory({ arsenal, audio, modal, beimSpielen, beimAendern, 
     if (!b) return;
     const dt = Math.min(0.05, letzte ? (t - letzte) / 1000 : 0.016);
     letzte = t;
+    // Ich-Sicht: das Blickfeld von Arsenal 2 wird hier getrieben (main.js laesst es dann in Ruhe)
+    if (ichSicht() && arsenal2?.vmCtx) {
+      if (schussBis && t > schussBis) { arsenal2.setTrigger(false); schussBis = 0; }
+      arsenal2.update(dt, { aiming: zielt });
+      const vc = arsenal2.vmCtx.viewCamera;
+      if (ichKamera.fov !== vc.fov) { ichKamera.fov = vc.fov; ichKamera.updateProjectionMatrix(); }
+      b.renderer.clear();
+      b.renderer.render(arsenal2.vmCtx.viewScene, ichKamera);
+      return;
+    }
     blick.ruhe += dt;
     // Ohne Anfassen pendelt die Waffe nach 2,5 s sanft um ihren Grundwinkel (+-18 Grad), statt sich
     // ganz herumzudrehen: sie bleibt lebendig, zeigt dem Spieler aber nie nur Muendung oder Kolben.
@@ -609,20 +757,28 @@ export function createArmory({ arsenal, audio, modal, beimSpielen, beimAendern, 
 
   /* ---------------- Waffe waehlen -------------------------------------------------------- */
   async function waehle(id) {
-    const w = arsenal.findWeapon(id);
+    const w = findeWaffe(id);
     if (!w) return;
+    const ars = arsVon(w);
     gewaehlt = id;
     const nr = ++ladeNr;
     zeichneListe();
-    el.rolle.textContent = [w.role, w.class === 'secondary' ? 'Zweitwaffe' : 'Primärwaffe'].filter(Boolean).join(' · ');
+    el.rolle.textContent = [w.role || w.rolle, w.class === 'secondary' ? 'Zweitwaffe' : 'Primärwaffe'].filter(Boolean).join(' · ');
     el.name.textContent = w.name;
+    // Buehne umschalten: Drehteller fuer die eigenen Waffen, Ich-Sicht fuer die animierten
+    el.buehne.classList.toggle('ichsicht', istW2(w));
+    el.tipp.textContent = istW2(w)
+      ? 'So sieht die Waffe im Spiel aus · Leertaste: Schießen · R: Nachladen'
+      : 'Ziehen zum Drehen · Mausrad zum Zoomen · Doppelklick setzt zurück';
+    el.abl.innerHTML = '';
+    zielt = false;
     zeichneInfo();
     zeichneAusruestung();
     el.laedt.classList.add('an');
     let s = slotVon(id);
     // Manifest-Waffen werden erst jetzt geladen; laedt sie schon (Mausrad), kurz warten
     for (let i = 0; !s && !w.unavailable && i < 100; i++) {
-      s = await arsenal.loadWeapon(id) ?? slotVon(id);
+      s = await ars.loadWeapon(id) ?? slotVon(id);
       if (!s) await new Promise((r) => setTimeout(r, 100));
       if (nr !== ladeNr) return;
     }
@@ -633,25 +789,31 @@ export function createArmory({ arsenal, audio, modal, beimSpielen, beimAendern, 
       if (modell && b) { b.drehteller.remove(modell); modell = null; }
       return;
     }
-    zeigeModell(w, true);
+    if (istW2(w)) {
+      arsenal2.equip(id, true);
+      zeichneAblaeufe();
+    } else {
+      zeigeModell(w, true);
+    }
     zeichneInfo();   // Grundwerte stehen jetzt fest
   }
 
   async function steckeAuf(platz, aid) {
-    const w = arsenal.findWeapon(gewaehlt);
+    const w = findeWaffe(gewaehlt);
     if (!w) return;
-    const wahl = arsenal.aufsaetzeVon(w.id);
+    const ars = arsVon(w);
+    const wahl = ars.aufsaetzeVon(w.id);
     if (aid) wahl[platz] = aid; else delete wahl[platz];
     el.laedt.classList.add('an');
     const id = w.id;
     try {
-      await arsenal.setAufsaetze(id, wahl);
+      await ars.setAufsaetze(id, wahl);
     } catch (err) {
       console.warn('[waffenkammer] Aufsatz', aid, err);
     }
     if (gewaehlt !== id) return;
     el.laedt.classList.remove('an');
-    zeigeModell(w, false);
+    if (!istW2(w)) zeigeModell(w, false);
     zeichneInfo();
     zeichneAusruestung();
     audio?.play?.('mag_in', { volume: 0.55, pitch: 1.15 });
@@ -659,16 +821,19 @@ export function createArmory({ arsenal, audio, modal, beimSpielen, beimAendern, 
   }
 
   async function ruesteAus() {
-    const w = arsenal.findWeapon(gewaehlt);
+    const w = findeWaffe(gewaehlt);
     if (!w) return;
+    const ars = arsVon(w);
     const platz = w.class === 'secondary' ? 'secondary' : 'primary';
-    const s = slotVon(w.id) ?? await arsenal.loadWeapon(w.id);
+    const s = slotVon(w.id) ?? await ars.loadWeapon(w.id);
     if (!s) return;
-    const warAktiv = arsenal.activeId === arsenal.loadout[platz];
-    arsenal.loadout[platz] = w.id;
-    try { localStorage.setItem('fm.loadout', JSON.stringify(arsenal.loadout)); } catch { /* privat */ }
-    if (warAktiv || !arsenal.activeId) arsenal.equip(w.id, true);
-    beimAusruesten?.(w.id);
+    const warAktiv = ars.activeId === ars.loadout[platz];
+    ars.loadout[platz] = w.id;
+    const schluessel = istW2(w) ? 'fm.loadout2' : 'fm.loadout';
+    try { localStorage.setItem(schluessel, JSON.stringify(ars.loadout)); } catch { /* privat */ }
+    if (warAktiv || !ars.activeId) ars.equip(w.id, true);
+    if (istW2(w)) vorher2 = w.id;
+    beimAusruesten?.(w.id, istW2(w));
     audio?.play?.('bolt', { volume: 0.7 });
     zeichneListe();
     zeichneAusruestung();
@@ -715,8 +880,25 @@ export function createArmory({ arsenal, audio, modal, beimSpielen, beimAendern, 
     zeichneListe();
   });
   el.liste.addEventListener('click', (e) => {
+    // Kaestchen: Waffe anhaekeln, ohne sie auszuwaehlen
+    const h = e.target.closest('[data-haken]');
+    if (h) {
+      e.stopPropagation();
+      const id = h.dataset.haken;
+      if (behalten.has(id)) behalten.delete(id); else behalten.add(id);
+      merkeWahl(behalten);
+      h.classList.toggle('an', behalten.has(id));
+      h.setAttribute('aria-checked', String(behalten.has(id)));
+      zeichneFilter();
+      if (filter === 'gewaehlt') zeichneListe();
+      return;
+    }
     const id = e.target.closest('[data-id]')?.dataset.id;
     if (id && id !== gewaehlt) waehle(id);
+  });
+  el.abl.addEventListener('click', (e) => {
+    const a = e.target.closest('[data-a]')?.dataset.a;
+    if (a) vorfuehren(a);
   });
   el.info.addEventListener('click', (e) => {
     if (e.target.closest('[data-k="probe"]')) { probeschuss(); return; }
@@ -740,6 +922,11 @@ export function createArmory({ arsenal, audio, modal, beimSpielen, beimAendern, 
       el.liste.querySelector(`[data-id="${CSS.escape(n)}"]`)?.scrollIntoView({ block: 'nearest' });
     }
     if (e.code === 'Space' && e.target === document.body) { e.preventDefault(); probeschuss(); }
+    // Ich-Sicht: R laedt nach, wie in der alten Waffenkammer 2
+    if (e.code === 'KeyR' && ichSicht() && arsenal2) {
+      e.preventDefault();
+      arsenal2.vorfuehren(arsenal2.activeSlot?.state.mag === 0 ? 'reloadEmpty' : 'reload');
+    }
   }
   addEventListener('keydown', taste, true);
   const beob = new ResizeObserver(() => groesse());
@@ -748,6 +935,7 @@ export function createArmory({ arsenal, audio, modal, beimSpielen, beimAendern, 
   /* ---------------- Oeffnen und Schliessen ---------------------------------------------- */
   async function oeffnen() {
     if (!arsenal.ready) { try { await arsenal.init(); } catch { /* ohne Waffen bleibt die Liste leer */ } }
+    if (arsenal2 && !arsenal2.ready) { try { await arsenal2.init(); } catch { /* dann fehlen die animierten */ } }
     if (!b && !ohne3d) {
       try {
         b = erstelleBuehne(el.canvas);
@@ -757,11 +945,15 @@ export function createArmory({ arsenal, audio, modal, beimSpielen, beimAendern, 
         el.buehne.insertAdjacentHTML('beforeend', '<div class="wk-tipp" style="bottom:50%">3D-Ansicht auf diesem Gerät nicht verfügbar</div>');
       }
     }
+    if (b && arsenal2 && !ichKamera) ichKamera = new THREE.PerspectiveCamera(60, 1.6, 0.01, 20);
     offen = true;
+    if (document.pointerLockElement) document.exitPointerLock?.();
     modal.style.display = 'flex';
     groesse();
     zeichneFilter();
-    const start = gewaehlt && arsenal.findWeapon(gewaehlt) ? gewaehlt : (arsenal.activeId || arsenal.loadout.primary);
+    const start = gewaehlt && findeWaffe(gewaehlt) ? gewaehlt : (arsenal.activeId || arsenal.loadout.primary);
+    // Probeschuesse der animierten Waffen treffen nichts in der Welt
+    if (arsenal2) { vorher2 = arsenal2.activeId; schussZiel = arsenal2.onShotFired; arsenal2.onShotFired = null; }
     if (!raf) { letzte = 0; raf = requestAnimationFrame(bild); }
     gewaehlt = null;
     await waehle(start);
@@ -773,6 +965,15 @@ export function createArmory({ arsenal, audio, modal, beimSpielen, beimAendern, 
     modal.style.display = 'none';
     if (raf) cancelAnimationFrame(raf);
     raf = 0;
+    if (arsenal2) {
+      arsenal2.setTrigger(false);
+      zielt = false;
+      schussBis = 0;
+      arsenal2.onShotFired = schussZiel;
+      // ohne Ausruesten wieder die Waffe in die Hand, die vorher drin war
+      if (vorher2 && arsenal2.activeId !== vorher2 && arsenal2.slots.has(vorher2)) arsenal2.equip(vorher2, true);
+      arsenal2.refill();
+    }
   }
 
   /** Gespeicherte Ausruestung beim Start wiederherstellen (Waffen laden, Primaerwaffe in die Hand). */

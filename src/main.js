@@ -6,16 +6,17 @@ import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 import { Net } from './net.js?v=6';
 import { AudioManager } from './audio.js?v=11';
 import { Music } from './music.js?v=4';
-import { Arsenal, buildGrenadeMesh, makeMuzzleFlash } from './arsenal.js?v=81';
-import { createArmory } from './armory.js?v=8';
-import { Arsenal2 } from './arsenal2.js?v=11';
+import { Arsenal, buildGrenadeMesh, makeMuzzleFlash } from './arsenal.js?v=82';
+import { createArmory } from './armory.js?v=9';
+import { Arsenal2 } from './arsenal2.js?v=12';
 import { createArmory2 } from './armory2.js?v=4';
 import { createBroom, BROOM_SPEED, BROOM_BOOST } from './broom.js?v=7';
 import { createAutopilot } from './autopilot.js?v=1';
 import { createGuide } from './guide.js?v=11';
 import { createWishlist } from './wishlist.js?v=3';
 import { createPinnwand } from './pinnwand.js?v=2';
-import { createChat } from './chat.js?v=2';
+import { createChat } from './chat.js?v=3';
+import { createAnsprechen } from './ansprechen.js?v=1';
 import { createEnergyBalls } from './energyball.js?v=1';
 import { createProjectiles } from './projectiles.js?v=1';
 import { loadFlyerTemplate, createFlyer, createMuzzleFlash, flickerFlash, CHARACTERS, CHAR_IDS, charId, FIDGETS, ONCE, SPIN_MAX, SPIN_UP, SPIN_DOWN } from './flyer.js?v=11';
@@ -1113,7 +1114,9 @@ const eventBoards = createEventBoardSystem({
 
 // Eigenes Zimmer mit Garage (src/zimmer.js): nur angemeldet, Startmenü → Spielen → Ab in dein Zimmer
 let vorhaben = null;   // auf dem weißen Brett gewählt: { art: 'rundflug' | 'rennen' | 'job' | 'deathmatch', id, mode, name }
-let armory2 = null;   // Waffenkammer 2, wird in setupArmoryUI gesetzt
+let armory2 = null;   // Waffenkammer 2 (alt, steht noch fuer Pruefseiten bereit)
+let armoryOffen = () => false;   // laeuft die Waffenkammer gerade? (sie treibt dann Waffen 2 selbst)
+let ansprechen = null;           // jemanden ansprechen, der vor mir steht (src/ansprechen.js)
 // Drohnenflug aus dem Geheimraum (Funktionen weiter unten bei drohnenStart)
 const DROHNE_AKKU = 300;
 const drohne = { aktiv: false, fpv: false, akku: 0, modell: null, hud: null, ton: null, camD: 0, neig: 0, roll: 0, blink: 0 };
@@ -3537,12 +3540,16 @@ function update(dt){
     flyUpdate(dt);
     eventBoards.update(dt, playerPos);
   }
+  // Steht ein Mitspieler vor mir? Dann kommt er zuerst ins Hinweisband (src/ansprechen.js)
+  ansprechen?.update(dt);
   if (!race.active && gameMode === 'explore' && !cars.driving && !dmActive) {
-    const eb = eventBoards.nearestBoard(playerPos);
-    const ent = eb ? null : shops.nearestEntrance(playerPos);
-    const seite = eb || ent || currentMapId !== 'much' ? null : angebotBei(playerPos, groundAt);   // echte Seite (angebote.js)
+    const wer = ansprechen?.prompt() ?? null;
+    const eb = wer ? null : eventBoards.nearestBoard(playerPos);
+    const ent = wer || eb ? null : shops.nearestEntrance(playerPos);
+    const seite = wer || eb || ent || currentMapId !== 'much' ? null : angebotBei(playerPos, groundAt);   // echte Seite (angebote.js)
     setPrompt(
-      eb ? { text: `[F] 📋 ${eb.name} öffnen`, action: () => eventBoards.open(eb.name) }
+      wer ? wer
+      : eb ? { text: `[F] 📋 ${eb.name} öffnen`, action: () => eventBoards.open(eb.name) }
         : ent ? { text: `[F] ${ent.icon} „${ent.shop.name}“ betreten`, action: () => shops.enter(ent, playerPos, yaw) }
           : seite ? { text: `[F] ${seite.icon} ${seite.name}: ${seite.was} ↗`, action: () => angebotZeigen(seite.url) }
             : null,
@@ -4105,7 +4112,10 @@ function frame(now){
     for (const e of enemies) {
       if (e.mixer) e.mixer.update(dt);
     }
-    if (!(armory2?.offen && arsenalAktiv === arsenal2)) arsenal.update(dt, { speed: 0, grounded: true, sprinting: false, moving: false, aiming: false });
+    // Steht die Waffenkammer offen und zeigt eine Waffe aus Arsenal 2, treibt sie deren
+    // Animation selbst - sonst liefe sie doppelt so schnell.
+    if (!(armory2?.offen && arsenalAktiv === arsenal2) && !armoryOffen()) arsenal.update(dt, { speed: 0, grounded: true, sprinting: false, moving: false, aiming: false });
+    else if (armoryOffen() && arsenalAktiv === arsenal1) arsenal1.update(dt, { speed: 0, grounded: true, sprinting: false, moving: false, aiming: false });
   }
   selfUpdate(state === 'playing' && !shops.active && !zimmer.active && !vehicles.active ? dt : 0);
   if (drohne.aktiv) drohneUpdate(state === 'playing' ? dt : 0);
@@ -4342,12 +4352,18 @@ function setupArmoryUI() {
   // #armoryModal selbst auf.
   const armory = createArmory({
     arsenal: arsenal1,
+    arsenal2,
     audio,
     modal: $('armoryModal'),
     beimSpielen: () => { if (state === 'ready') startClick(); else { audio.ensure(); lock(); } },
     beimAendern: () => { updateAmmo(); updateWeaponHud(); },
-    beimAusruesten: (id) => { if (arsenalAktiv !== arsenal1) { arsenalWechsel(arsenal1); arsenal1.equip(id, true); } },
+    beimAusruesten: (id, zweites) => {
+      // Die Waffe kommt aus dem Arsenal, in dem sie steht: Spiel auf dieses Arsenal umschalten
+      if (zweites) { arsenalWechsel(arsenal2, id).catch((err) => console.warn('Waffen 2:', err)); return; }
+      if (arsenalAktiv !== arsenal1) { arsenalWechsel(arsenal1); arsenal1.equip(id, true); }
+    },
   });
+  armoryOffen = () => armory.offen;
   // Waffenkammer 2: eigenes Fenster fuer die fertig animierten Waffen (src/armory2.js)
   const m2 = document.createElement('div');
   m2.id = 'armory2Modal';
@@ -4362,10 +4378,9 @@ function setupArmoryUI() {
     ausruesten: (id) => arsenalWechsel(arsenal2, id),
     beimSpielen: () => { if (state === 'ready') startClick(); else { audio.ensure(); lock(); } },
   });
-  $('pauseArmory2Btn')?.addEventListener('click', (ev) => {
-    ev.stopPropagation();
-    armory2.oeffnen().catch((err) => console.warn('[waffenkammer2]', err));
-  });
+  // Waffenkammer 2 hat kein eigenes Fenster mehr: ihre Waffen stehen in der Waffenkammer
+  // (Filter "Mit Haenden"). Der alte Knopf oeffnet dieselbe Waffenkammer.
+  $('pauseArmory2Btn')?.addEventListener('click', (ev) => { ev.stopPropagation(); openArmoryModal?.(); });
   const openArmory = (ev) => {
     if (ev) ev.stopPropagation();
     armory.oeffnen().catch((err) => console.warn('[waffenkammer]', err));
@@ -5241,7 +5256,7 @@ function zimmerAktion(id){
   else if (id === 'rolltor') leaveZimmer(profile.activeVehicle);
   else if (id === 'werkbank' || id === 'kaufen') openGarageModal?.();
   else if (id === 'drohne') drohnenStart();
-  else if (id === 'geheimwaffen') armory2?.oeffnen().catch((err) => console.warn('[waffenkammer2]', err));
+  else if (id === 'geheimwaffen') openArmoryModal?.();
   else if (id.startsWith('fz:')) {
     const v = id.slice(3), cat = VEHICLE_CATALOG.find((x) => x.id === v);
     if (profile.selectVehicle(v)) showToast(`${cat?.icon || ''} ${cat?.name || v} ausgewählt – durchs Rolltor geht es los`);
@@ -5465,6 +5480,13 @@ chat = createChat({
       }
     }, 600);
   },
+});
+
+// Jemanden ansprechen, der vor mir steht (src/ansprechen.js). Der Hinweis dazu kommt ueber dasselbe
+// Band wie Tueren und Laeden, F oeffnet das Zwiegespraech im Chat.
+ansprechen = createAnsprechen({
+  camera, net, remoteAvatars, chat,
+  aktiv: () => exploreTeam && state === 'playing' && !chat.isOpen,
 });
 
 $('mpBtn').addEventListener('click', async (ev)=>{

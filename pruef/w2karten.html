@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<base href="../" />
+<meta charset="utf-8" />
+<title>Kartenbilder der animierten Waffen</title>
+<style>body{margin:0;background:#0d1118;color:#d9e6f2;font:14px/1.6 system-ui,sans-serif;padding:16px}
+#log{font-family:"Courier New",monospace;font-size:12px;white-space:pre-wrap}</style>
+</head>
+<body>
+<!-- Nur lokal (srv.py): rendert fuer jede Waffe aus src/arsenal2.js ein Kartenbild
+     ui/armory/<id>.webp - von der Seite, ohne Arme, auf durchsichtigem Grund, im selben
+     Licht wie die Buehne der Waffenkammer. Danach zeigt die Liste in der Waffenkammer
+     Bilder statt der Anfangsbuchstaben. Dazu ein Vergleichsbogen pruef/w2karten.png.
+     ?nur=w2_ak,w2_mp5  nur diese.  Wird nicht hochgeladen. -->
+<div id="log">start…</div>
+<script type="importmap">
+{ "imports": { "three": "./vendor/three/three.module.js",
+               "three/examples/jsm/": "./vendor/three/examples/jsm/",
+               "three/addons/": "./vendor/three/examples/jsm/" } }
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { Arsenal2, WAFFEN2, istArm } from './src/arsenal2.js?v=12';
+
+const logEl = document.getElementById('log');
+const log = (t) => { logEl.textContent += '\n' + t; };
+addEventListener('error', (e) => log('FEHLER: ' + e.message));
+addEventListener('unhandledrejection', (e) => log('FEHLER: ' + (e.reason?.message || e.reason)));
+
+const BW = 960, BH = 320, FUELLT = 0.9;
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(1);
+renderer.setSize(BW, BH);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.3;
+renderer.setClearColor(0x000000, 0);
+
+const camera = new THREE.PerspectiveCamera(75, BW / BH, 0.05, 500);
+const a2 = new Arsenal2({ renderer, camera, audioManager: null });
+await a2.init();
+
+// Licht wie auf der Buehne der Waffenkammer (src/armory.js)
+const szene = a2.vmCtx.viewScene;
+const key = new THREE.DirectionalLight('#fff1e2', 2.4);
+key.position.set(-1.6, 3, 1.4);
+const rim = new THREE.DirectionalLight('#a9c8ff', 2.2);
+rim.position.set(1.8, 1.4, -2.6);
+const fill = new THREE.DirectionalLight('#ffffff', 0.9);
+szene.add(key, rim, fill, fill.target, new THREE.HemisphereLight('#b8c8ff', '#22180f', 0.45));
+
+const cam = new THREE.PerspectiveCamera(26, BW / BH, 0.005, 40);
+const _v = new THREE.Vector3();
+
+/** Kamera links und leicht ueber der Waffe, Abstand so, dass sie das Bild fuellt. */
+function rahmen(box) {
+  const mitte = box.getCenter(new THREE.Vector3());
+  const ecken = [];
+  for (const x of [box.min.x, box.max.x]) for (const y of [box.min.y, box.max.y]) for (const z of [box.min.z, box.max.z]) ecken.push(new THREE.Vector3(x, y, z));
+  const setze = (d) => {
+    cam.position.set(mitte.x - Math.cos(0.3) * d, mitte.y + Math.sin(0.3) * d, mitte.z);
+    cam.lookAt(mitte);
+    cam.updateMatrixWorld();
+    let m = 0;
+    for (const e of ecken) { _v.copy(e).project(cam); m = Math.max(m, Math.abs(_v.x), Math.abs(_v.y)); }
+    return m;
+  };
+  let lo = 0.05, hi = 12;
+  for (let i = 0; i < 40; i++) { const mid = (lo + hi) / 2; if (setze(mid) > FUELLT) lo = mid; else hi = mid; }
+  setze(hi);
+  fill.position.copy(cam.position);
+  fill.target.position.copy(mitte);
+}
+
+const q = new URLSearchParams(location.search);
+const ids = q.get('nur') ? q.get('nur').split(',') : WAFFEN2.map((w) => w.id);
+const bogen = document.createElement('canvas');
+bogen.width = BW / 2 * 2;
+bogen.height = (BH / 2 + 20) * Math.ceil(ids.length / 2);
+const g = bogen.getContext('2d');
+g.fillStyle = '#141b26';
+g.fillRect(0, 0, bogen.width, bogen.height);
+g.font = '13px system-ui';
+
+for (const [i, id] of ids.entries()) {
+  try {
+    const s = await a2.loadWeapon(id);
+    if (!s) throw new Error('laedt nicht');
+    a2.zeigeClip(id, 'idle', 0, 0);
+    // Arme weg: auf der Karte steht nur die Waffe, wie bei den anderen Bildern
+    const weg = [];
+    s.entry.root.traverse((o) => { if (o.isMesh && istArm(o, s.definition) && o.visible) { o.visible = false; weg.push(o); } });
+    s.entry.fuehrung.updateMatrixWorld(true);
+    const box = new THREE.Box3();
+    // Hilfsnetze mancher Pakete (Boden-Plane, Kreis) liegen weit ab und wuerden die Waffe
+    // winzig rahmen - arsenal2.js laesst sie beim Messen ebenso weg ('ohne')
+    const ohne = s.definition.ohne;
+    s.entry.root.traverse((o) => { if (o.isMesh && o.visible && !(ohne && ohne.test(o.name))) box.expandByObject(o); });
+    for (const m of s.aufsatzMeshes ?? []) box.expandByObject(m);
+    rahmen(box);
+    renderer.render(szene, cam);
+    const blob = await new Promise((res) => renderer.domElement.toBlob(res, 'image/webp', 0.9));
+    const antwort = await fetch('/__save?path=' + encodeURIComponent('ui/armory/' + id + '.webp'), { method: 'POST', body: blob });
+    if (!antwort.ok) throw new Error('speichern: HTTP ' + antwort.status);
+    const x = (i % 2) * (BW / 2), y = Math.floor(i / 2) * (BH / 2 + 20);
+    g.drawImage(renderer.domElement, x, y, BW / 2, BH / 2);
+    g.fillStyle = '#d9e6f2';
+    g.fillText(`${id} · ${s.definition.name}`, x + 6, y + BH / 2 + 14);
+    for (const o of weg) o.visible = true;
+    s.entry.fuehrung.visible = false;
+    log(`(${i + 1}/${ids.length}) ${id} ok, ${Math.round(blob.size / 1024)} KB`);
+  } catch (err) {
+    log(`(${i + 1}/${ids.length}) ${id} FEHLER: ${err.message}`);
+  }
+}
+const png = await new Promise((res) => bogen.toBlob(res, 'image/png'));
+await fetch('/__save?path=pruef/w2karten.png', { method: 'POST', body: png });
+log('fertig.');
+</script>
+</body>
+</html>

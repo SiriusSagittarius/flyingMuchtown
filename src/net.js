@@ -40,6 +40,7 @@ export class Net {
       this.room.onMessage('chatErr',   d => this._emit('chatErr', d));
       this.room.onMessage('chatInfo',  d => this._emit('chatInfo', d));
       this.room.onMessage('chatTyping', d => this._emit('chatTyping', d));   // „… schreibt gerade“
+      this.room.onMessage('direkt',    d => this._emit('direkt', d));        // jemanden direkt angesprochen
     }
 
     const players = this.room.state && this.room.state.players;
@@ -67,6 +68,8 @@ export class Net {
   /** Chat: anmelden (idToken leer = nur lesen), schreiben, melden. */
   sendChatHello(idToken){ this.room && this.room.send('chatHello', { idToken: idToken || '' }); }
   sendChat(text){ this.room && this.room.send('chat', { text }); }
+  /** Direktnachricht an einen Spieler in der Naehe (src/ansprechen.js). */
+  sendDirekt(to, text){ this.room && this.room.send('direkt', { to, text }); }
   sendChatReport(id){ this.room && this.room.send('chatReport', { id }); }
   /** Chat: „schreibt gerade“ an (alle ~2 s, solange getippt wird) oder aus. */
   sendChatTyping(on){ this.room && this.room.send('chatTyping', { on: !!on }); }

@@ -56,6 +56,11 @@ export function createChat({ net, auth, loginBox, touch = false, onOpen, onClose
   const typingEl = root.querySelector('.ch-typing');
 
   let active = false, open = false, canWrite = false, banned = false, others = false, hinted = false;
+  // Jemanden direkt ansprechen (src/ansprechen.js): solange ein Ziel gesetzt ist, geht jede Nachricht
+  // nur an diesen einen Spieler. Sven, 15.12.2026: "wenn man vor jemand steht das man sein name sieht
+  // und ihn anchatten kann".
+  let ziel = null;             // { id, name } oder null fuer den offenen Chat
+  let tippGezeigt = false;     // der Hinweis aufs Telefonieren kommt nur einmal je Flug
   let loginFor = null;         // Anmeldestand, für den der Anmelde-Baustein zuletzt gezeichnet wurde
   let muted = localStorage.getItem(MUTE_KEY) === 'aus';
   let msgs = [];               // { id, from, name, text, t, sys }
@@ -90,7 +95,9 @@ export function createChat({ net, auth, loginBox, touch = false, onOpen, onClose
     list.replaceChildren(...ls.map((m) => {
       const row = el('div', 'ch-line' + (m.sys ? ' sys' : '') + (m.from && m.from === net.sessionId ? ' me' : ''));
       if (m.sys) { row.textContent = m.text; return row; }
-      row.append(el('b', null, m.name + ': '), el('span', null, m.text));
+      if (m.an) row.classList.add('nur');
+      row.append(el('b', null, (m.an ? '🔒 ' : '') + m.name + (m.an && m.from === net.sessionId ? ` → ${m.anName}` : '') + ': '),
+        el('span', null, m.text));
       if (open && m.from !== net.sessionId) {
         const rep = el('button', 'ch-rep', '⚑');
         rep.type = 'button'; rep.title = 'Nachricht melden'; rep.dataset.id = m.id;
@@ -107,7 +114,9 @@ export function createChat({ net, auth, loginBox, touch = false, onOpen, onClose
     btn.style.display = active && touch && others && !open ? 'block' : 'none';
     muteEl.textContent = muted ? '🔔 Chat einblenden' : '🔕 Chat ausblenden';
     input.disabled = !canWrite;
-    input.placeholder = canWrite ? 'Nachricht … (Enter schickt ab)' : banned ? 'Du bist gesperrt.' : 'Zum Schreiben mit Google anmelden';
+    input.placeholder = !canWrite ? (banned ? 'Du bist gesperrt.' : 'Zum Schreiben mit Google anmelden')
+      : ziel ? `Nur an ${ziel.name} … (Enter schickt ab)` : 'Nachricht … (Enter schickt ab)';
+    root.classList.toggle('nur', Boolean(ziel));
     root.querySelector('.ch-send').disabled = !canWrite;
     if (open && !canWrite && !banned) {
       loginEl.style.display = 'flex';
@@ -131,6 +140,18 @@ export function createChat({ net, auth, loginBox, touch = false, onOpen, onClose
     msgs.push({ id: m.id, from: m.from, name: String(m.name || ''), text: m.text, t: Date.now() });
     if (msgs.length > KEEP) msgs.shift();
     typers.delete(m.from);                                 // die Nachricht ist da: tippt nicht mehr
+    if (m.from !== net.sessionId && !muted) {
+      const now = Date.now();
+      if (now - lastPip > PIP_PAUSE) { lastPip = now; pip?.(); }
+    }
+    render();
+  });
+  net.on('direkt', (m) => {
+    if (!active || !m || typeof m.text !== 'string') return;
+    msgs.push({ id: m.id, from: m.from, name: String(m.name || ''), text: m.text, t: Date.now(),
+      an: String(m.an || ''), anName: String(m.anName || '') });
+    if (msgs.length > KEEP) msgs.shift();
+    typers.delete(m.from);
     if (m.from !== net.sessionId && !muted) {
       const now = Date.now();
       if (now - lastPip > PIP_PAUSE) { lastPip = now; pip?.(); }
@@ -164,7 +185,10 @@ export function createChat({ net, auth, loginBox, touch = false, onOpen, onClose
   }
   function send() {
     const text = input.value.replace(/\s+/g, ' ').trim();
-    if (text && canWrite) { net.sendChat(text); stopTyping(false); }
+    if (text && canWrite) {
+      if (ziel) net.sendDirekt(ziel.id, text); else net.sendChat(text);
+      stopTyping(false);
+    }
     input.value = '';
     api.close();
   }
@@ -209,7 +233,7 @@ export function createChat({ net, auth, loginBox, touch = false, onOpen, onClose
     /** Im Erkundungsraum angekommen: Verlauf holen und, wenn angemeldet, Schreibrecht. */
     start() {
       active = true; open = false; canWrite = false; banned = false; others = false; hinted = false;
-      msgs = []; shownKey = ''; loginFor = null;
+      msgs = []; shownKey = ''; loginFor = null; ziel = null; tippGezeigt = false;
       typers.clear(); typingOn = false; typingSent = 0;
       net.sendChatHello(auth.token);
       clearInterval(timer);
@@ -232,6 +256,22 @@ export function createChat({ net, auth, loginBox, touch = false, onOpen, onClose
       if (!hinted) { hinted = true; sys(touch ? '💬 Tippe auf 💬 zum Schreiben' : '💬 Enter drücken zum Schreiben'); }
       sync();
     },
+    /** Jemanden direkt ansprechen: das Feld geht auf und schickt nur an ihn. z = null hebt das auf. */
+    ansprechen(z) {
+      if (!active) return;
+      ziel = z && z.id ? { id: String(z.id), name: String(z.name || 'Jemand').slice(0, 24) } : null;
+      if (ziel) {
+        sys(`🔒 Du sprichst ${ziel.name} an - das liest nur er.`);
+        if (!tippGezeigt) {
+          tippGezeigt = true;
+          sys('📞 Tipp: Wenn ihr euch länger unterhalten wollt, ruf deinen Kumpel einfach an und lass das Handy auf Freisprech laufen. Das ist viel schneller als tippen.');
+        }
+        api.open();
+      }
+      sync();
+    },
+    /** Der Angesprochene selbst, oder null. */
+    get ziel() { return ziel; },
     open() {
       if (!active || open) return;
       open = true;
@@ -244,6 +284,7 @@ export function createChat({ net, auth, loginBox, touch = false, onOpen, onClose
     close(silent = false) {
       if (!open) return;
       open = false;
+      ziel = null;                                         // naechstes Mal wieder offener Chat
       stopTyping();                                        // zu ohne Abschicken: bei den anderen verschwindet es
       input.blur();
       sync();

@@ -13,6 +13,8 @@
 // gleiche Neigung), in ihrer echten Laenge. Die Arme haengen am Modell und kommen mit.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { messeSitze, fitAttachment, ladeAufsatz, wirkungVon, PLAETZE, passendeAufsaetze } from './attachments.js?v=10';
+import { loadWeaponManifest } from './weapon-manifest.js?v=12';
 
 const PFAD = './assets/models/weapons2/';
 const GLB_V = 1;
@@ -312,13 +314,37 @@ export const WAFFEN2 = [
   },
 ];
 
+/**
+ * Bauart einer Waffe aus Waffenkammer 2, in derselben Sprache wie das Waffen-Manifest. Daraus
+ * entscheidet attachments.js (passendeAufsaetze), welche Aufsaetze an diese Waffe passen -
+ * genau wie bei den Waffen aus Waffenkammer 1.
+ */
+function bauart(w) {
+  const r = w.rolle || '';
+  const klasse = w.klasse === 'secondary' && /Pistole/.test(r) ? 'pistol'
+    : /MG/.test(r) ? 'lmg'
+      : /Granatwerfer/.test(r) ? 'launcher'
+        : /Schrotflinte/.test(r) ? 'shotgun'
+          : /Maschinenpistole/.test(r) ? 'smg' : 'assault_rifle';
+  return {
+    id: w.id, category: 'ballistic', class: klasse, hands: klasse === 'pistol' ? 1 : 2,
+    scope: Boolean(w.werte.scope),
+    // Minigun und Granatwerfer haben oben keine ebene Flaeche: ein Visier versaenke im Gehaeuse
+    visier: w.ohneVisier || klasse === 'launcher' ? false : undefined,
+  };
+}
+
 for (const w of WAFFEN2) {
   const v = w.werte;
+  w.bauart = bauart(w);
   Object.assign(w, {
     class: w.klasse ?? 'primary', role: w.rolle,
     magazineSize: v.magSize, reserveAmmo: v.reserve, roundsPerMinute: v.rpm, damage: v.damage,
     fireMode: v.fireMode ?? 'auto', sound: v.sound ?? 'rifle', camKick: v.camKick ?? 1,
     flashScale: v.flashScale ?? 1, melee: false, waffen2: true,
+    // Kartenbild fuer die Waffenkammer (pruef/w2karten.html rendert sie); fehlt es, zeigt die
+    // Liste die Anfangsbuchstaben
+    cardArt: `./ui/armory/${w.id}.webp`,
     scope: v.scope ? { zoomFov: 12, overlay: '' } : null,
     credit: `"${w.titel}" (${w.quelle}) von ${w.autor} (${w.profil}), Lizenz ${w.lizenz}`,
   });
@@ -695,17 +721,22 @@ function vermesse(root, cfg) {
   const muendungZiel = B0.clone().addScaledVector(D, cfg.laenge - (cfg.hinten ?? SCHAFT_HINTEN));
   huefte.pos.copy(muendungZiel).sub(muendung.clone().multiplyScalar(s).applyQuaternion(huefte.quat));
 
-  // Zielen: Seele genau nach vorne, Visierlinie durchs Auge
+  // Zielen: Seele genau nach vorne, Visierlinie durchs Auge.
+  // Als Funktion, weil ein aufgestecktes Visier die Visierlinie hoeher legt (siehe _montiere).
   const ads = cfg.ads ?? {};
-  const zielen = { quat: quelleInv.clone(), pos: new THREE.Vector3() };
-  const muendungAds = new THREE.Vector3(-visierX + (ads.x ?? 0), -visierH + (ads.y ?? 0),
-    -(cfg.laenge - AUGE_VOR_SCHAFT) + (ads.z ?? 0));
-  zielen.pos.copy(muendungAds).sub(muendung.clone().multiplyScalar(s).applyQuaternion(zielen.quat));
-  // Ohne Visier (Minigun): beim Zielen bleibt die Huefthaltung, nur etwas hoeher und mittiger
-  if (cfg.ohneVisier) {
-    zielen.quat.copy(huefte.quat);
-    zielen.pos.copy(huefte.pos).add(new THREE.Vector3(-0.035, 0.03, 0.01));
-  }
+  const zielBau = (hoehe, seitlich) => {
+    const z = { quat: quelleInv.clone(), pos: new THREE.Vector3() };
+    const muendungAds = new THREE.Vector3(-seitlich + (ads.x ?? 0), -hoehe + (ads.y ?? 0),
+      -(cfg.laenge - AUGE_VOR_SCHAFT) + (ads.z ?? 0));
+    z.pos.copy(muendungAds).sub(muendung.clone().multiplyScalar(s).applyQuaternion(z.quat));
+    // Ohne Visier (Minigun): beim Zielen bleibt die Huefthaltung, nur etwas hoeher und mittiger
+    if (cfg.ohneVisier) {
+      z.quat.copy(huefte.quat);
+      z.pos.copy(huefte.pos).add(new THREE.Vector3(-0.035, 0.03, 0.01));
+    }
+    return z;
+  };
+  const zielen = zielBau(visierH, visierX);
 
   // Knochen, der die Muendung traegt (fuers Muendungsfeuer)
   let best = Infinity, traeger = null;
@@ -727,9 +758,27 @@ function vermesse(root, cfg) {
   const feuerRichtung = vor.clone().transformDirection(inv);
   const knochenMass = knochen.getWorldScale(new THREE.Vector3()).x;
 
+  // Waffenrahmen fuer die Aufsaetze: dieselben Koordinaten wie bei den Waffen aus Waffenkammer 1
+  // (x nach rechts, y ueber der Seele, -z nach vorn, Ursprung am Laufende, in Metern). Die Punkte
+  // der Waffe werden in diesen Rahmen umgerechnet; messeSitze aus attachments.js findet darin
+  // Schiene, Handschutz und Seitenflanke wie gewohnt.
+  const rahmenPunkte = new Float32Array(N * 3);
+  for (let i = 0; i < N; i++) {
+    _w.subVectors(P(i, _v), muendung);
+    rahmenPunkte[i * 3] = _w.dot(rechts) * s;
+    rahmenPunkte[i * 3 + 1] = _w.dot(oben) * s;
+    rahmenPunkte[i * 3 + 2] = -_w.dot(vor) * s;
+  }
+  // Rahmen -> Modellraum: erst auf Modellmass zurueck, dann in die Waffenachsen, dann ans Laufende
+  const rahmen = new THREE.Matrix4()
+    .makeTranslation(muendung.x, muendung.y, muendung.z)
+    .multiply(_m.makeBasis(rechts, oben, vor.clone().negate()))
+    .multiply(new THREE.Matrix4().makeScale(1 / s, 1 / s, 1 / s));
+
   return {
-    s, Lb, achse: achse.toArray(), vor: vor.toArray(), muendung: muendung.toArray(), huefte, zielen, knochen, feuerLokal, feuerRichtung, feuerMass: 1 / (s * knochenMass),
-    visierH, mitteKamera: muendungZiel.clone().addScaledVector(D, -cfg.laenge * 0.6),
+    s, Lb, achse: achse.toArray(), vor: vor.toArray(), muendung: muendung.toArray(), huefte, zielen, zielBau,
+    knochen, knochenInv: inv.clone(), feuerLokal, feuerRichtung, feuerMass: 1 / (s * knochenMass),
+    rahmenPunkte, rahmen, visierH, visierX, mitteKamera: muendungZiel.clone().addScaledVector(D, -cfg.laenge * 0.6),
   };
 }
 
@@ -738,6 +787,11 @@ function vermesse(root, cfg) {
 /* ---------------------------------------------------------------------------------------------- */
 
 const IDLE_INSPECT_AFTER = 7;
+
+/** Gemerkte Aufsatzwahl der Waffen 2 (eigener Schluessel, damit Waffenkammer 1 nichts verliert). */
+function ladeAufsatzWahl() {
+  try { return JSON.parse(localStorage.getItem('fm.aufsaetze2') || '{}') || {}; } catch { return {}; }
+}
 const smooth = (x) => x * x * (3 - 2 * x);
 const nah = (a, b, k, dt) => a + (b - a) * (1 - Math.exp(-k * dt));
 
@@ -769,7 +823,7 @@ export class Arsenal2 {
     this.adsT = 0;
     this.sprintT = 0;
     this.idleT = 0;
-    this.aufsatzWahl = {};
+    this.aufsatzWahl = ladeAufsatzWahl();
     this._ladend = new Map();
     this._kick = { z: 0, p: 0, vz: 0, vp: 0 };
     this._sway = { x: 0, y: 0 };
@@ -785,11 +839,100 @@ export class Arsenal2 {
 
   weaponsOfClass(cls) { return WAFFEN2.filter((w) => w.class === cls && !w.unavailable); }
   findWeapon(id) { return WAFFEN2.find((w) => w.id === id) ?? null; }
-  aufsaetzeVon() { return {}; }
-  async setAufsaetze() { /* die Pakete haben keine Aufsatzplaetze */ }
+
+  /* ---------------- Aufsaetze ----------------
+   *
+   * Sven, 15.12.2026: "wir werden jetzt alle waffen aus waffenkammer 2 nach waffenkammer 1 machen
+   * und zwar so das die aufsaetze usw auch passen".
+   *
+   * Die Teile sind dieselben wie bei Waffenkammer 1 (attachments.js) und werden auch genauso
+   * ausgerichtet. Der Unterschied: diese Waffen haengen an einem Skelett und bewegen sich. Darum
+   * wird ein Aufsatz an den Knochen gehaengt, der die Muendung traegt - er macht jede Bewegung
+   * mit, vom Nachladen bis zum Anschauen.
+   */
+
+  /** Gewaehlte Aufsaetze einer Waffe als { platz: id }. */
+  aufsaetzeVon(id) {
+    return { ...(this.aufsatzWahl[id] || {}) };
+  }
+
+  async setAufsaetze(id, wahl) {
+    const passt = passendeAufsaetze(this.findWeapon(id)?.bauart);
+    const sauber = {};
+    for (const p of PLAETZE) if (wahl?.[p.id] && passt[p.id]?.includes(wahl[p.id])) sauber[p.id] = wahl[p.id];
+    if (Object.keys(sauber).length) this.aufsatzWahl[id] = sauber;
+    else delete this.aufsatzWahl[id];
+    try { localStorage.setItem('fm.aufsaetze2', JSON.stringify(this.aufsatzWahl)); } catch { /* privat */ }
+    const slot = this.slots.get(id) ?? await this.loadWeapon(id);
+    if (!slot) return false;
+    await this._montiere(slot, sauber);
+    return true;
+  }
+
+  async _montiere(slot, wahl) {
+    const w = slot.definition;
+    const entry = slot.entry;
+    const manifest = this.manifest ?? this.vorlage?.manifest;
+    if (!entry || !manifest) return;
+    const nr = (slot.montageNr = (slot.montageNr ?? 0) + 1);
+    slot.basis ??= { camKick: w.camKick ?? 1, feuer: slot.flash?.scale ?? 1, scope: w.scope ?? null };
+    // Erst alles laden, dann tauschen - sonst steht die Waffe kurz nackt da
+    const teile = [];
+    for (const p of PLAETZE) {
+      const aid = wahl[p.id];
+      if (!aid) continue;
+      const e = manifest.attachments.find((a) => a.id === aid);
+      if (e) teile.push([e, await ladeAufsatz(e, manifest)]);
+    }
+    if (nr !== slot.montageNr) return;   // inzwischen anders gewaehlt
+    for (const m of slot.aufsatzMeshes ?? []) m.parent?.remove(m);
+    slot.aufsatzMeshes = [];
+    w.scope = slot.basis.scope;
+    const mass = entry.mass;
+    let visierH = mass.visierH, visierX = mass.visierX;
+    // Rahmen -> Knochen: der Aufsatz sitzt im Waffenrahmen, haengt aber am Knochen
+    const zumKnochen = mass.knochenInv.clone().multiply(mass.rahmen);
+    for (const [e, teil] of teile) {
+      const { m4, nodes: eigen, box } = fitAttachment(e, teil.boxen, entry.nodes);
+      const m = zumKnochen.clone().multiply(m4);
+      for (const src of teil.meshes) {
+        const mesh = new THREE.Mesh(src.geometry, src.material);
+        mesh.matrixAutoUpdate = false;
+        mesh.matrix.copy(m);
+        mesh.name = `aufsatz-${e.id}`;
+        mesh.frustumCulled = false;
+        mass.knochen.add(mesh);
+        slot.aufsatzMeshes.push(mesh);
+      }
+      if (e.type === 'sight' && eigen.sight) {
+        // Visierlinie wandert nach oben: beim Zielen schaut das Auge durch den Aufsatz,
+        // nicht mehr ueber die Kimme der nackten Waffe
+        visierH = eigen.sight[1] + 0.004;
+        visierX = 0;
+        const zoom = e.zoom ?? 1;
+        if (zoom >= 3) w.scope = { zoomFov: 75 / zoom, overlay: this.vorlage?.scopeOverlayUrl ?? '' };
+      }
+      if (e.type === 'muzzle' && eigen.muzzle) {
+        // Muendungsfeuer wandert ans vordere Ende des Daempfers
+        const vorn = new THREE.Vector3().fromArray(eigen.muzzle).applyMatrix4(zumKnochen);
+        slot.flash?.group.position.copy(vorn);
+      }
+      void box;
+    }
+    if (!teile.some(([e]) => e.type === 'muzzle') && slot.flash) {
+      slot.flash.group.position.copy(mass.feuerLokal);
+    }
+    entry.mass.zielen = mass.zielBau(visierH, visierX);
+    const wk = wirkungVon(wahl);
+    w.camKick = slot.basis.camKick * wk.rueckstoss;
+    slot.mods = { rueckstoss: wk.rueckstoss, laut: wk.laut };
+    if (slot.flash) slot.flash.scale = slot.basis.feuer * wk.feuer;
+    slot.wahl = { ...wahl };
+  }
 
   async init() {
     if (this.ready) return;
+    this.manifest = await loadWeaponManifest();
     const viewScene = new THREE.Scene();
     const viewCamera = new THREE.PerspectiveCamera(VM_FOV, this.camera.aspect, 0.01, 20);
     viewScene.add(viewCamera);
@@ -867,7 +1010,18 @@ export class Arsenal2 {
     fuehrung.visible = false;
     this.vmCtx.viewCamera.add(fuehrung);
 
-    const entry = { group: null, root, halter, fuehrung, mixer, aktionen, mass, muzzle: mass.feuerLokal };
+    // Steckpunkte fuer Aufsaetze aus den Punkten im Waffenrahmen (Schiene, Handschutz, Flanke)
+    const nodes = { muzzle: [0, 0, 0] };
+    try {
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.BufferAttribute(mass.rahmenPunkte, 3));
+      geo.computeBoundingBox();
+      messeSitze({ nodes }, [{ geometry: geo }], { kimme: false, einhand: w.class === 'secondary' });
+    } catch (err) {
+      console.warn(`[waffen2] ${w.name}: Steckpunkte nicht gemessen:`, err?.message ?? err);
+    }
+
+    const entry = { group: null, root, halter, fuehrung, mixer, aktionen, mass, nodes, muzzle: mass.feuerLokal };
     let flash = null;
     if (this.feuerBauer) {
       flash = this.feuerBauer({ muzzle: mass.feuerLokal, group: mass.knochen }, w.flashScale ?? 1);
@@ -882,6 +1036,10 @@ export class Arsenal2 {
     const slot = { definition: w, def: w, entry, state, flash, anim: { name: null, rest: 0, t: 0, dauer: 0, folge: null } };
     this.slots.set(w.id, slot);
     this._spiele(slot, 'idle', 0);
+    if (this.aufsatzWahl[w.id]) {
+      await this._montiere(slot, this.aufsatzWahl[w.id])
+        .catch((err) => console.warn(`[waffen2] Aufsaetze fuer ${w.name}:`, err?.message ?? err));
+    }
     return slot;
   }
 

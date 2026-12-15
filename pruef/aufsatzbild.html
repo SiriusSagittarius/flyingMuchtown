@@ -24,7 +24,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
 import { loadWeaponManifest } from './src/weapon-manifest.js?v=12';
-import { fitAttachment } from './src/attachments.js?v=9';
+import { fitAttachment } from './src/attachments.js?v=10';
 
 const logEl = document.getElementById('log');
 const log = (t) => { logEl.textContent += '\n' + t; };
@@ -81,7 +81,7 @@ scene.add(pivot);
 
 // Steckpunkte einer gedachten Waffe; wo genau, ist egal - das Teil wird danach wieder mittig gestellt
 const NODES = { muzzle: [0, 0, -0.5], rail: [0, 0.03, -0.2], unterlauf: [0, -0.03, -0.3], seitenschiene: [0.03, 0, -0.3] };
-const YAW = 0.55, BLICK_VON_OBEN = 0.32, FUELLT = 0.84;
+const YAW = Number(new URLSearchParams(location.search).get('yaw') ?? 0.55), BLICK_VON_OBEN = 0.32, FUELLT = 0.84;
 const _v = new THREE.Vector3();
 
 function rahmen(box) {

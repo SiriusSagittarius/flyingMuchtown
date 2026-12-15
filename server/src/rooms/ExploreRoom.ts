@@ -71,6 +71,9 @@ export class ExploreRoom extends Room<ExploreState> {
   private chatBucket = new Map<string, { n: number; t: number }>();
   private reportCount = new Map<string, number>();
   private chatLog: ChatMsg[] = [];
+  /** Direktnachrichten (nur zwischen zweien). Stehen nie im Verlauf, den Neue bekommen, lassen sich
+   *  aber genauso melden. Höchstens 50, danach fällt die älteste heraus. */
+  private direktLog: ChatMsg[] = [];
   private chatNext = 1;
   /** „schreibt gerade“: wer gerade tippt, und wann zuletzt „an“ kam (bleibt nach „aus“ stehen, sonst liesse sich die
    *  Bremse mit an/aus/an umgehen). */
@@ -158,6 +161,38 @@ export class ExploreRoom extends Room<ExploreState> {
       this.broadcast('chat', pub(m));
     });
 
+    // Jemanden direkt ansprechen: Sven, 15.12.2026 - "wenn man vor jemand steht das man sein name
+    // sieht und ihn anchatten kann". Dieselben Regeln wie im offenen Chat (angemeldet, geprüfter
+    // Text, Bremse), dazu: der Angesprochene muss im Raum und in der Nähe sein (höchstens 40 m).
+    // Die Nachricht geht nur an ihn und als Spiegel zurück an den Absender.
+    this.onMessage('direkt', (client, d: { to?: string; text?: string }) => {
+      const p = this.state.players.get(client.sessionId), uid = this.uids.get(client.sessionId);
+      if (!p) return;
+      if (!uid) { client.send('chatErr', { error: 'Zum Schreiben im Menü unter „Pinnwand“ mit Google anmelden.' }); return; }
+      if (mod.isBanned(uid)) { client.send('chatErr', { error: 'Du bist gesperrt und kannst nicht mehr schreiben.' }); return; }
+      const to = String(d?.to ?? '').slice(0, 32);
+      const ziel = this.state.players.get(to);
+      const zielClient = this.clients.find((c) => c.sessionId === to);
+      if (!ziel || !zielClient || to === client.sessionId) { client.send('chatErr', { error: 'Der ist nicht mehr da.' }); return; }
+      if (Math.hypot(ziel.x - p.x, ziel.y - p.y, ziel.z - p.z) > 40) {
+        client.send('chatErr', { error: 'Zu weit weg - geh näher ran.' });
+        return;
+      }
+      const t = mod.checkText(d?.text, 160, 1);
+      if ('error' in t) { client.send('chatErr', { error: t.error }); return; }
+      const now = Date.now(), b = this.chatBucket.get(client.sessionId) || { n: 5, t: now };
+      b.n = Math.min(5, b.n + (now - b.t) / 2500); b.t = now;
+      if (b.n < 1) { client.send('chatErr', { error: 'Nicht so schnell.' }); return; }
+      b.n -= 1; this.chatBucket.set(client.sessionId, b);
+      const m: ChatMsg = { id: this.chatNext++, from: client.sessionId, name: p.name, text: t.text, t: now, uid };
+      this.direktLog.push(m);
+      if (this.direktLog.length > 50) this.direktLog.shift();
+      this.typing.delete(client.sessionId);
+      const raus = { ...pub(m), an: to, anName: ziel.name };
+      zielClient.send('direkt', raus);
+      client.send('direkt', raus);
+    });
+
     this.onMessage('chatTyping', (client, d: { on?: boolean }) => {
       const p = this.state.players.get(client.sessionId), uid = this.uids.get(client.sessionId);
       if (!p || !uid || mod.isBanned(uid)) return;
@@ -175,7 +210,8 @@ export class ExploreRoom extends Room<ExploreState> {
       if (!this.state.players.has(client.sessionId)) return;
       const n = this.reportCount.get(client.sessionId) || 0;
       if (n >= 10) return;
-      const m = this.chatLog.find((x) => x.id === Math.floor(Number(d?.id)));
+      const nr = Math.floor(Number(d?.id));
+      const m = this.chatLog.find((x) => x.id === nr) ?? this.direktLog.find((x) => x.id === nr);
       if (!m) { client.send('chatErr', { error: 'Die Nachricht ist schon zu alt zum Melden.' }); return; }
       const by = this.uids.get(client.sessionId) || `gast-${client.sessionId}`;
       if (m.uid === by) return;

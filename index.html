@@ -2,7 +2,10 @@
 <html lang="de">
 <head>
   <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+  <!-- Zoom bleibt erlaubt: "user-scalable=no" sperrt Leute mit schwachen Augen aus, und
+       das Spiel laeuft ohnehin im Vollbild mit Zeigersperre, wo es nichts zu zoomen gibt. -->
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="description" content="Flying Much: Flieg auf dem Besen durch Much im Bergischen Land – Rundflug, Rennen, Waffenkammer und Multiplayer, direkt im Browser." />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
@@ -233,6 +236,10 @@
     #chat .ch-line b { color: #9fd3ff; }
     #chat .ch-line.me b { color: #7ef0c0; }
     #chat .ch-line.sys { color: #ffe7a0; font-weight: 700; }
+    /* Direktnachricht: nur zwischen zweien, darum ein eigener Rand */
+    #chat .ch-line.nur { background: rgba(26,18,46,0.78); box-shadow: inset 2px 0 0 #c49bff; }
+    #chat .ch-line.nur b { color: #d7bcff; }
+    #chat.nur .ch-in { border-color: #c49bff; }
     #chat .ch-rep { margin-left: 8px; padding: 0 6px; border-radius: 6px; border: 1px solid rgba(255,255,255,0.25);
       background: rgba(255,255,255,0.06); color: #ffb4a0; font: 700 12px system-ui, sans-serif; cursor: pointer; }
     #chat .ch-typing { display: none; align-self: flex-start; padding: 2px 9px; border-radius: 8px; background: rgba(8,14,20,0.6);

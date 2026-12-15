@@ -52,6 +52,16 @@ export const WIRKUNG = {
   zf_klein: { ads: 0.08, zoom: 3, text: '3-fach Vergrößerung' },
   zf_taktisch: { ads: 0.1, zoom: 4, text: '4-fach Vergrößerung' },
   zf_scharf: { ads: 0.16, zoom: 6, text: '6-fach, für weite Schüsse' },
+  // Sights Free Kit v2.0 von LQC (CC-BY-4.0), 15.12.2026: sieben Visiere aus einem Baukasten,
+  // jedes als eigene Datei (tools/teil_glb.py). Alle ohne Vergrösserung - sie unterscheiden sich
+  // im Sichtfenster und darin, wie schnell man im Anschlag ist.
+  rp_rohr_kurz: { ads: -0.05, text: 'Kurzes Rohr, sehr schnell im Anschlag' },
+  rp_rohr: { ads: -0.02, text: 'Rotpunkt im Rohr, klare Sicht' },
+  rp_geschlossen: { ads: -0.03, text: 'Geschlossen, hält Regen und Dreck ab' },
+  reflex_offen: { ads: -0.04, text: 'Offenes Glas, weites Sichtfeld' },
+  kollimator: { ads: -0.01, text: 'Haube über dem Punkt, robust' },
+  holo_gross: { ads: 0.02, text: 'Großes Sichtfenster, beide Augen offen' },
+  kimme: { ads: -0.06, text: 'Nur Kimme und Korn, nichts verdeckt die Sicht' },
   schalldaempfer: { laut: 0.35, feuer: 0.2, text: 'Leise, fast kein Mündungsfeuer' },
   muendungsbremse: { rueckstoss: -0.15, feuer: 1.3, text: 'Weniger Rückstoß, mehr Feuer' },
   duese: { rueckstoss: -0.08, feuer: 0.65, text: 'Gebündeltes Mündungsfeuer' },
@@ -60,7 +70,10 @@ export const WIRKUNG = {
   taschenlampe: { text: 'Taktische Lampe (Lichtfunktion folgt)' },
 };
 
-const VISIERE_GEWEHR = ['red_dot', 'red_dot_kompakt', 'holo', 'holo_lupe', 'zf_klein', 'zf_taktisch', 'zf_scharf'];
+const VISIERE_GEWEHR = ['kimme', 'red_dot', 'red_dot_kompakt', 'rp_rohr_kurz', 'rp_rohr', 'rp_geschlossen',
+  'reflex_offen', 'kollimator', 'holo', 'holo_gross', 'holo_lupe', 'zf_klein', 'zf_taktisch', 'zf_scharf'];
+// Auf einer Pistole ist nur Platz fuer die kleinen Visiere.
+const VISIERE_PISTOLE = ['red_dot_kompakt', 'rp_geschlossen', 'rp_rohr_kurz'];
 
 /**
  * Welche Aufsaetze an eine Waffe passen, je Platz. Ein leerer Platz fehlt im Ergebnis.
@@ -81,7 +94,7 @@ export function passendeAufsaetze(e) {
   // davor verdecken sein Sichtfenster (gemessen mit pruef/visierhoehe.html, 04.12.2026).
   if (!e.scope && e.visier !== false) {
     if (zweihand) r.visier = VISIERE_GEWEHR.slice();
-    else if (ballistisch && e.class === 'pistol') r.visier = ['red_dot_kompakt'];
+    else if (ballistisch && e.class === 'pistol') r.visier = VISIERE_PISTOLE.slice();
   }
   if (ballistisch && e.class !== 'revolver') {
     r.muendung = zweihand ? ['schalldaempfer', 'muendungsbremse', 'duese'] : ['schalldaempfer'];
