@@ -717,97 +717,6 @@
    "_versteckt": "Aus der Auswahl genommen (04.12.2026): nur ein Ausschnitt ohne Griff und Schaft, ohne Textur (Meshy \"Close Up\", Stufe generate). Zum Einschalten \"versteckt\" loeschen."
   },
   {
-   "id": "battle_worn_m16",
-   "label": "Battle Worn M16",
-   "file": "Meshy_AI_Battle_Worn_M16_20260703_texture.glb",
-   "category": "ballistic",
-   "class": "assault_rifle",
-   "hands": 2,
-   "tier": 2,
-   "slot": "primary",
-   "role": "Sturmgewehr",
-   "sound": "m27",
-   "stats": {
-    "damage": 19,
-    "rpm": 600,
-    "magSize": 30,
-    "reserve": 180,
-    "projectileSpeed": 125,
-    "spread": 0.028
-   },
-   "fireMode": "auto",
-   "autoFit": true,
-   "ammo": "5,56 × 45 mm",
-   "magTeil": "Magazin",
-   "_magTeil": "Bringt sein Magazin als eigenes Teil mit (05.12.2026): Meshy hatte es neben die Waffe gelegt; in Blender in den Schacht gesetzt und als Knoten \"Magazin\" exportiert. Beim Nachladen kommt es ganz heraus, ohne Schnittkasten (\"fit\": { \"mag\" }). Es ist ein Doppelmagazin (zwei aneinander), deshalb breiter als das Gehaeuse.",
-   "_hinweis": "Wird 71 cm lang statt 86: das Magazin ragt unten heraus, und die Hoehengrenze fuer Gewehre (25 cm) greift vor der Laenge. Laenger nur mit \"fit\": { \"maxHoch\" }.",
-   "fit": {
-    "griffHinten": 0.81
-   },
-   "_fit": "Griff von Hand gesetzt (05.12.2026): Die Griffsuche findet ihn nicht. Hinter dem Pistolengriff steigt die Unterkante nur bis 63 mm unter die Laufachse (Schwelle 60 mm), Griff und Schaft werden ein Abschnitt bis ans Heck und fallen als Schaft weg; ohne Ausrichtung saesse die Waffe rund 8 cm zu tief in der Hand. Griff-Hinterkante 57,5 cm hinter der Muendung bei 71,2 cm Laenge. Aus dem Unterkanten-Profil in Blender nachgerechnet (scratchpad griff.py, gleiche Rechnung wie messeSitze), im Spiel noch nicht angesehen.",
-   "_offen": "Werte geraten (05.12.2026), im Spiel noch nicht abgenommen."
-  },
-  {
-   "id": "nebula_pulse_blaster",
-   "label": "Nebula Pulse Blaster",
-   "file": "Meshy_AI_Nebula_Pulse_Blaster_20261202_texture.glb",
-   "category": "energy",
-   "class": "blaster",
-   "hands": 1,
-   "tier": 3,
-   "slot": "secondary",
-   "role": "Blaster",
-   "sound": "plasma2",
-   "stats": {
-    "damage": 26,
-    "rpm": 300,
-    "magSize": 18,
-    "reserve": 108,
-    "projectileSpeed": 140,
-    "spread": 0.02
-   },
-   "fireMode": "semi",
-   "autoFit": true,
-   "len": 0.3,
-   "_hinweis": "Pistolenform mit Griff hinten: einhaendig auf 30 cm wie der Retro Plasma Blaster.",
-   "projectile": {
-    "type": "puls",
-    "color": "#8a6bff",
-    "speed": 150,
-    "size": 0.9
-   },
-   "ammo": "Nebula-Zelle",
-   "magTeil": "Magazin",
-   "_magTeil": "Bringt sein Magazin als eigenes Teil mit (05.12.2026): Meshy hatte es neben die Waffe gelegt; in Blender in den Schacht gesetzt und als Knoten \"Magazin\" exportiert. Beim Nachladen kommt es ganz heraus, ohne Schnittkasten (\"fit\": { \"mag\" }). Es steckt im Griff, der breite Boden ragt unten heraus.",
-   "_offen": "Werte geraten (05.12.2026), im Spiel noch nicht abgenommen."
-  },
-  {
-   "id": "modular_kolt",
-   "label": "Modular Kolt",
-   "file": "Meshy_AI_modular_Kolt_20251010_texture.glb",
-   "category": "ballistic",
-   "class": "pistol",
-   "hands": 1,
-   "tier": 2,
-   "slot": "secondary",
-   "role": "Pistole",
-   "sound": "pistol",
-   "stats": {
-    "damage": 15,
-    "rpm": 300,
-    "magSize": 15,
-    "reserve": 90,
-    "projectileSpeed": 95,
-    "spread": 0.018
-   },
-   "fireMode": "semi",
-   "autoFit": true,
-   "ammo": "9 × 19 mm",
-   "magTeil": "Magazin",
-   "_magTeil": "Meshy hat die Pistole zerlegt geliefert: Schlitten, Griffstueck und Magazin nebeneinander. In Blender zusammengesetzt (05.12.2026): Schlitten 0,16 Modell-Einheiten tiefer auf das Griffstueck, Magazin um 72 Grad gedreht in den Griff, der Boden ragt ein Stueck heraus. Das Magazin ist der Knoten \"Magazin\" und kommt beim Nachladen ganz heraus.",
-   "_offen": "Werte geraten (05.12.2026), im Spiel noch nicht abgenommen."
-  },
-  {
    "id": "double_barrel",
    "label": "Double Barrel 12 Gauge",
    "file": "Meshy_AI_Double_Barrel_12_gauge_20251130_texture.glb",
@@ -953,15 +862,6 @@
    "_offen": "Ausrichtung und Sitzpunkt noch nicht eingemessen."
   },
   {
-   "id": "red_dot_kompakt",
-   "label": "Rotpunktvisier (kompakt)",
-   "file": "Meshy_AI_glock_red_dot_sight_model_20261015_image-to-3d-texture.glb",
-   "optik": { "dx": 0.0, "dy": 0.0000 }, "type": "sight",
-   "slot": "rail",
-   "zoom": 1.0,
-   "_offen": "Ausrichtung und Sitzpunkt noch nicht eingemessen."
-  },
-  {
    "id": "holo",
    "label": "Holovisier",
    "file": "Meshy_AI_Holographic_Weapon_Sight_20261115_texture.glb",
@@ -1031,18 +931,6 @@
    "_offen": "Ausrichtung und Sitzpunkt noch nicht eingemessen."
   },
   {
-   "id": "frontgriff",
-   "label": "Frontgriff",
-   "file": "Meshy_AI_Titan_Grip_20261114_texture.glb",
-   "type": "grip",
-   "slot": "unterlauf",
-   "fit": {
-    "lang": "y",
-    "rotY": -1.5708
-   },
-   "_fit": "Ausrichtung (05.12.2026, nach Svens Bild aus der Waffenkammer): Im Modell ist oben schon richtig - Schienenklemme oben, der Griff haengt nach -y. Die Klemme laeuft aber entlang x, und die duenne Seite (Huelle 1.883 x 1.899 x 0.491) ist z. Also nur um die Hochachse drehen: rotY -90 Grad legt x laengs zum Lauf und z zur Seite. Die Fingerrillen sitzen bei -x und zeigen damit zur Muendung, unten neigt sich der Griff zum Schuetzen wie ein Pistolengriff. \"lang\": \"y\" statt Raten, weil x und y nur 0,8 % auseinanderliegen. Der Versuch davor (\"lang\": \"x\") kippte ihn um die Laengsachse: Klemme senkrecht, Griff seitlich weg. In Blender angesehen und nachgerechnet, im Spiel noch nicht."
-  },
-  {
    "id": "taschenlampe",
    "label": "Taschenlampe",
    "file": "Meshy_AI_Rail_Mount_Tactical_Flashlight_20261130_texture.glb",
@@ -1084,56 +972,6 @@
    "pathVon": "basePath"
   },
   {
-   "id": "rp_rohr_kurz",
-   "label": "Rotpunkt (Rohr, kurz)",
-   "file": "lqc_rp_rohr_kurz.glb",
-   "optik": { "dx": 0.0, "dy": 0.0133 }, "type": "sight",
-   "slot": "rail",
-   "zoom": 1.0,
-   "len": 0.07,
-   "_lizenz": "\"Sights Free Kit v2.0\" von LQC (https://sketchfab.com/LowestQualityContent), Lizenz CC-BY-4.0 - https://sketchfab.com/3d-models/sights-free-kit-v20-0326088dab924f92b85f7a193c53d497"
-  },
-  {
-   "id": "rp_rohr",
-   "label": "Rotpunkt (Rohr)",
-   "file": "lqc_rp_rohr.glb",
-   "optik": { "dx": 0.0, "dy": 0.0000 }, "type": "sight",
-   "slot": "rail",
-   "zoom": 1.0,
-   "len": 0.095,
-   "_lizenz": "\"Sights Free Kit v2.0\" von LQC (https://sketchfab.com/LowestQualityContent), Lizenz CC-BY-4.0 - https://sketchfab.com/3d-models/sights-free-kit-v20-0326088dab924f92b85f7a193c53d497"
-  },
-  {
-   "id": "rp_geschlossen",
-   "label": "Leuchtpunkt (geschlossen)",
-   "file": "lqc_rp_geschlossen.glb",
-   "optik": { "dx": 0.0, "dy": 0.0152 }, "type": "sight",
-   "slot": "rail",
-   "zoom": 1.0,
-   "len": 0.075,
-   "_lizenz": "\"Sights Free Kit v2.0\" von LQC (https://sketchfab.com/LowestQualityContent), Lizenz CC-BY-4.0 - https://sketchfab.com/3d-models/sights-free-kit-v20-0326088dab924f92b85f7a193c53d497"
-  },
-  {
-   "id": "reflex_offen",
-   "label": "Reflexvisier (offen)",
-   "file": "lqc_reflex_offen.glb",
-   "optik": { "dx": 0.0, "dy": 0.0000 }, "type": "sight",
-   "slot": "rail",
-   "zoom": 1.0,
-   "len": 0.105,
-   "_lizenz": "\"Sights Free Kit v2.0\" von LQC (https://sketchfab.com/LowestQualityContent), Lizenz CC-BY-4.0 - https://sketchfab.com/3d-models/sights-free-kit-v20-0326088dab924f92b85f7a193c53d497"
-  },
-  {
-   "id": "kollimator",
-   "label": "Kollimatorvisier",
-   "file": "lqc_kollimator.glb",
-   "optik": { "dx": 0.0, "dy": 0.0000 }, "type": "sight",
-   "slot": "rail",
-   "zoom": 1.0,
-   "len": 0.1,
-   "_lizenz": "\"Sights Free Kit v2.0\" von LQC (https://sketchfab.com/LowestQualityContent), Lizenz CC-BY-4.0 - https://sketchfab.com/3d-models/sights-free-kit-v20-0326088dab924f92b85f7a193c53d497"
-  },
-  {
    "id": "holo_gross",
    "label": "Holovisier (großes Fenster)",
    "file": "lqc_holo_gross.glb",
@@ -1148,6 +986,8 @@
    "label": "Klappkimme",
    "file": "lqc_kimme.glb",
    "optik": { "dx": 0.0, "dy": 0.0000 }, "type": "sight",
+   "fit": { "lang": "z" },
+   "_fit": "Modell ist hoeher (38,4) als lang (29,0): ohne lang z lag die Kimme um 90 Grad gekippt.",
    "slot": "rail",
    "zoom": 1.0,
    "len": 0.045,

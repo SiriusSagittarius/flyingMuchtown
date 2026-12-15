@@ -21,7 +21,7 @@ import { buildKnife } from './weapons/models/knife.js';
 import { buildGrenade } from './weapons/models/grenade.js';
 import { loadWeaponManifest, modelUrl, manifestWeapons } from './weapon-manifest.js?v=12';
 import { ARTEN as GESCHOSS_ARTEN } from './projectiles.js?v=1';
-import { messeSitze, obenImKorridor, untenBei, REFERENZ, fitAttachment, ladeAufsatz, wirkungVon, PLAETZE, passendeAufsaetze, teileMagazin, teileKlappe, teileKasten, MUEND_LUFT } from './attachments.js?v=16';
+import { messeSitze, obenImKorridor, untenBei, REFERENZ, fitAttachment, ladeAufsatz, wirkungVon, PLAETZE, passendeAufsaetze, teileMagazin, teileKlappe, teileKasten, MUEND_LUFT } from './attachments.js?v=18';
 
 /** Liest einen gespeicherten Wert aus dem Browser; kaputt oder gesperrt gibt den Ersatz. */
 function ladeGespeichert(key, ersatz) {
@@ -864,6 +864,8 @@ async function ladeHandWaffe(w) {
     sight: [0, schlitten.max.y, ref.kimmeZ],
     ironSight: [0, schlitten.max.y, ref.kimmeZ],
     sightAxis: [0, 0, -1],
+    // Schiene: Oberkante des Schlittens, Mitte laengs - damit sitzt ein Rotpunktvisier dort
+    rail: [0, schlitten.max.y, (schlitten.min.z + schlitten.max.z) / 2],
     slideRest: { pos: [0, 0, 0], rot: [0, 0, 0] },
     slideTravel: [0, 0, 0.03],           // 3 cm zurueck, wie in der Animation "Fire"
     triggerPivot: { pos: abzugAchse.toArray(), rot: [0, 0, 0] },
@@ -1100,8 +1102,6 @@ const GRIFF_FINGER = {
   crimson_pulse_rifle: { middle: [10, 0, -5], ring: [15, 0, -8], pinky: [15, 7, 0], index: [-18, 1, -1] },
   violet_requiem: { middle: [22, 13, 4], ring: [49, -17, -3], pinky: [49, 1, -13], index: [-20, -10, 5] },
   neon_requiem: { middle: [28, -5, -1], ring: [40, -13, -2], pinky: [49, -4, -13], index: [-15, 5, 16] },
-  nebula_pulse_blaster: { middle: [28, -10, -5], ring: [35, -7, -2], pinky: [44, -2, -6], index: [-15, 13, -1] },
-  modular_kolt: { middle: [25, -15, 0], ring: [30, -3, -5], pinky: [30, 0, 4] },
 };
 /** Kruemmung des Zeigefingers einer Waffe: HANDSCHUH_ZEIGE.krumm plus GRIFF_FINGER[...].index. */
 function zeigeKrumm(zusatz) {

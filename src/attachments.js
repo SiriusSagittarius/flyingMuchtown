@@ -46,34 +46,25 @@ export const GEPLANT = [
  */
 export const WIRKUNG = {
   red_dot: { ads: -0.03, text: 'Leuchtpunkt, freie Sicht' },
-  red_dot_kompakt: { ads: -0.05, text: 'Klein und leicht, schnell im Anschlag' },
   holo: { ads: 0, text: 'Großes Sichtfenster' },
   holo_lupe: { ads: 0.05, zoom: 2, text: 'Holovisier mit 2-fach Lupe' },
   zf_klein: { ads: 0.08, zoom: 3, text: '3-fach Vergrößerung' },
   zf_taktisch: { ads: 0.1, zoom: 4, text: '4-fach Vergrößerung' },
   zf_scharf: { ads: 0.16, zoom: 6, text: '6-fach, für weite Schüsse' },
-  // Sights Free Kit v2.0 von LQC (CC-BY-4.0), 15.12.2026: sieben Visiere aus einem Baukasten,
-  // jedes als eigene Datei (tools/teil_glb.py). Alle ohne Vergrösserung - sie unterscheiden sich
-  // im Sichtfenster und darin, wie schnell man im Anschlag ist.
-  rp_rohr_kurz: { ads: -0.05, text: 'Kurzes Rohr, sehr schnell im Anschlag' },
-  rp_rohr: { ads: -0.02, text: 'Rotpunkt im Rohr, klare Sicht' },
-  rp_geschlossen: { ads: -0.03, text: 'Geschlossen, hält Regen und Dreck ab' },
-  reflex_offen: { ads: -0.04, text: 'Offenes Glas, weites Sichtfeld' },
-  kollimator: { ads: -0.01, text: 'Haube über dem Punkt, robust' },
+  // Sights Free Kit v2.0 von LQC (CC-BY-4.0), 15.12.2026. Fuenf der sieben Visiere sind am selben Tag
+  // wieder rausgeflogen (Sven: "sind eh fast alle falsch"), dazu das kompakte Rotpunktvisier.
   holo_gross: { ads: 0.02, text: 'Großes Sichtfenster, beide Augen offen' },
   kimme: { ads: -0.06, text: 'Nur Kimme und Korn, nichts verdeckt die Sicht' },
   schalldaempfer: { laut: 0.35, feuer: 0.2, text: 'Leise, fast kein Mündungsfeuer' },
   muendungsbremse: { rueckstoss: -0.15, feuer: 1.3, text: 'Weniger Rückstoß, mehr Feuer' },
   duese: { rueckstoss: -0.08, feuer: 0.65, text: 'Gebündeltes Mündungsfeuer' },
   post_silencer: { laut: 0.4, feuer: 0.25, text: 'Leise, fast kein Mündungsfeuer' },
-  frontgriff: { rueckstoss: -0.2, ads: 0.03, text: 'Ruhiger im Dauerfeuer' },
   taschenlampe: { text: 'Taktische Lampe (Lichtfunktion folgt)' },
 };
 
-const VISIERE_GEWEHR = ['kimme', 'red_dot', 'red_dot_kompakt', 'rp_rohr_kurz', 'rp_rohr', 'rp_geschlossen',
-  'reflex_offen', 'kollimator', 'holo', 'holo_gross', 'holo_lupe', 'zf_klein', 'zf_taktisch', 'zf_scharf'];
-// Auf einer Pistole ist nur Platz fuer die kleinen Visiere.
-const VISIERE_PISTOLE = ['red_dot_kompakt', 'rp_geschlossen', 'rp_rohr_kurz'];
+const VISIERE_GEWEHR = ['kimme', 'red_dot', 'holo', 'holo_gross', 'holo_lupe', 'zf_klein', 'zf_taktisch', 'zf_scharf'];
+// Auf eine Pistole passten nur die kleinen Visiere - die sind alle raus, Pistolen bleiben ohne.
+const VISIERE_PISTOLE = [];
 
 /**
  * Welche Aufsaetze an eine Waffe passen, je Platz. Ein leerer Platz fehlt im Ergebnis.
@@ -103,10 +94,8 @@ export function passendeAufsaetze(e) {
   } else if (energie && zweihand) {
     r.muendung = ['duese'];
   }
-  // "unterlauf": false im Manifest - an Trommel-Granatwerfer, MG und kurzen Karabinern ist unter
-  // dem Lauf kein Platz: der Frontgriff stand dort in der Luft (Sven, 15.12.2026).
+  // Der Frontgriff ist raus (Sven, 15.12.2026) - der Unterlauf bleibt damit leer.
   if (zweihand && !armbrust && e.unterlauf !== false) {
-    r.unterlauf = ['frontgriff'];
     r.seite = ['taschenlampe'];
   }
   if (e.muendung === false) delete r.muendung;
@@ -360,12 +349,25 @@ export function fitAttachment(e, boxen, nodes) {
   for (const b of boxen) nach.union(b.clone().applyMatrix4(m4));
   const bohrung = nodes.muzzle ? nodes.muzzle[1] : 0;
   let ziel = [0, 0, 0];
+  let auflage = null;   // Hoehe, auf der ein Visier aufliegt
 
   if (e.type === 'sight' || e.type === 'light') {
     const r = nodes.rail || [0, bohrung + 0.03, nodes.muzzle[2] + 0.35];
-    // Unterkante auf die Schiene, Mitte ueber den Schienenpunkt
+    auflage = r[1];
+    // Ein Visier liegt auf dem hoechsten Punkt der Waffe unter seiner ganzen Laenge auf
+    // (Profil aus messeSitze): nicht hoeher, sonst schwebt es, nicht tiefer, sonst steckt es drin.
+    const p = nodes.railProfil;
+    if (e.type === 'sight' && p) {
+      const halb = (nach.max.z - nach.min.z) / 2;
+      const a = Math.max(0, Math.floor((r[2] - halb - p.z0) / p.bin));
+      const b = Math.min(p.oben.length - 1, Math.floor((r[2] + halb - p.z0) / p.bin));
+      let top = -Infinity;
+      for (let k = a; k <= b; k++) if (p.oben[k] > top) top = p.oben[k];
+      if (Number.isFinite(top)) auflage = Math.max(r[1], top);
+    }
+    // Unterkante auf die Auflage, Mitte ueber den Schienenpunkt
     ziel = [r[0] - (nach.min.x + nach.max.x) / 2,
-            r[1] - nach.min.y,
+            auflage - nach.min.y,
             r[2] - (nach.min.z + nach.max.z) / 2];
     if (e.type === 'light') {
       // Lampe sitzt seitlich am Handschutz, nicht oben auf dem Gehaeuse
@@ -417,7 +419,7 @@ export function fitAttachment(e, boxen, nodes) {
     const optik = e.optik || {};
     const achseX = (pruef.min.x + pruef.max.x) / 2 + (optik.dx ?? 0);
     const achseY = (pruef.min.y + pruef.max.y) / 2 + (optik.dy ?? 0);
-    const schiene = (nodes.rail ? nodes.rail[1] : bohrung + 0.03);
+    const schiene = auflage ?? (nodes.rail ? nodes.rail[1] : bohrung + 0.03);
     const ueber = achseY - schiene;
     const MAX = 0.038, MIN = 0.022;
     const hoch = ueber > MAX ? MAX - ueber : ueber < MIN ? MIN - ueber : 0;
@@ -493,6 +495,7 @@ export function messeSitze(w, meshes, { kimme = false, einhand = false } = {}) {
   const BIN = 0.005;
   const nb = Math.ceil(len / BIN) + 1;
   const unten = new Float32Array(nb).fill(Infinity);
+  const oben = new Float32Array(nb).fill(-Infinity);   // Oberkante je Scheibe, Mittelstreifen
   for (const m of meshes) {
     const pos = m.geometry.getAttribute('position');
     if (!pos) continue;
@@ -505,9 +508,10 @@ export function messeSitze(w, meshes, { kimme = false, einhand = false } = {}) {
       if (z >= gehA && z <= gehB && y > railY) railY = y;
       if (z >= hsA && z <= hsB && y < unterY) unterY = y;
       if (z >= maA && z <= maB && y < schachtY) schachtY = y;
+      const sb = Math.min(nb - 1, Math.max(0, Math.floor((z - zMin) / BIN)));
+      if (y > oben[sb]) oben[sb] = y;
       if (Math.abs(x) < 0.03) {
-        const b = Math.min(nb - 1, Math.max(0, Math.floor((z - zMin) / BIN)));
-        if (y < unten[b]) unten[b] = y;
+        if (y < unten[sb]) unten[sb] = y;
       }
       if (z >= hsA && z <= hsB) seiteX = Math.max(seiteX, Math.abs(x));
     }
@@ -516,6 +520,23 @@ export function messeSitze(w, meshes, { kimme = false, einhand = false } = {}) {
   const zHs = (hsA + hsB) / 2;
   if (Number.isFinite(railY)) {
     w.nodes.rail = [0, railY, zRail];
+    // Schiene fuer Aufsaetze: die EBENE Oberkante des Gehaeuses, nicht seine hoechste Spitze.
+    // railY ist der hoechste Punkt im Fenster - bei der AK die Kimme vorn auf dem Deckel, und
+    // jedes Visier stand um deren Hoehe ueber dem Deckel in der Luft (Sven, 15.12.2026). Der
+    // Median der Scheiben-Oberkanten ist der Deckel; die Scheiben auf dieser Hoehe geben die Mitte.
+    const g0 = Math.max(0, Math.floor((gehA - zMin) / BIN)), g1 = Math.min(nb - 1, Math.floor((gehB - zMin) / BIN));
+    const tops = [];
+    for (let b = g0; b <= g1; b++) if (Number.isFinite(oben[b])) tops.push(oben[b]);
+    if (tops.length) {
+      tops.sort((a, b) => a - b);
+      const eben = tops[Math.floor(tops.length / 2)];
+      let zs = 0, zn = 0;
+      for (let b = g0; b <= g1; b++) if (Math.abs(oben[b] - eben) < 0.006) { zs += zMin + (b + 0.5) * BIN; zn++; }
+      w.nodes.rail = [0, eben, zn ? zs / zn : zRail];
+    }
+    // Oberkante entlang der ganzen Waffe: fitAttachment setzt ein Visier auf den hoechsten Punkt
+    // unter seiner eigenen Laenge - kurz liegt es auf dem Deckel, lang ueber der Kimme.
+    w.nodes.railProfil = { z0: zMin, bin: BIN, oben: Array.from(oben) };
     // Die Kimme gehoert auf die Oberkante des Gehaeuses, nicht auf halbe Hoehe der Box:
     // nur dann deckt sich die Visierlinie beim Zielen mit der Schussrichtung.
     if (kimme) {

@@ -482,6 +482,8 @@ export function buildHoverModel({ renderer = null } = {}) {
     b.setFromObject(assembly);
     const ctr = new THREE.Vector3(); b.getCenter(ctr);
     modell.position.set(-ctr.x, -b.min.y, -ctr.z);
+    assembly.updateMatrixWorld(true);
+    out.sitz = sattelVon(assembly, new THREE.Box3().setFromObject(assembly));
     markVehicleMeshes(assembly);
     clearGroup(leanGroup);
     leanGroup.add(assembly);
@@ -493,6 +495,28 @@ export function buildHoverModel({ renderer = null } = {}) {
 }
 const HOVER_LAENGE = 3.2;      // m von Nase bis Heck
 const HOVER_DREH = Math.PI / 2; // die Nase zeigt im Modell nach +x, im Spiel nach -z
+
+/**
+ * Sattel des Hoverbikes (im eigenen Raum, Nase nach -z): von oben abgetastet zwischen 35 und 70 %
+ * der Laenge ab der Nase, die tiefste Oberkante dort ist die Sitzmulde. Daran setzt main.js den Fahrer.
+ */
+function sattelVon(obj, box) {
+  const ray = new THREE.Raycaster();
+  const ab = new THREE.Vector3(0, -1, 0), von = new THREE.Vector3();
+  const L = box.max.z - box.min.z, H = box.max.y - box.min.y;
+  let best = null;
+  for (let i = 0; i <= 14; i++) {
+    const z = box.min.z + L * (0.35 + 0.35 * i / 14);
+    von.set(0, box.max.y + 1, z);
+    ray.set(von, ab);
+    const hit = ray.intersectObject(obj, true)[0];
+    if (!hit) continue;
+    const y = hit.point.y;
+    if (y < box.min.y + 0.3 * H || y > box.min.y + 0.9 * H) continue;
+    if (!best || y < best.y) best = new THREE.Vector3(0, y, z);
+  }
+  return best ?? new THREE.Vector3(0, box.min.y + 0.6 * H, box.min.z + 0.55 * L);
+}
 
 /**
  * Fahrzeug-Steuerung im Spiel (Ferrari, Enduro, Carbon-Bike, Weihnachtsschlitten).
@@ -688,12 +712,16 @@ export function createVehicleController({ scene, groundAt, audio, onCrash, rende
       // Schwerkraft & Gelände-Folge
       const gy = groundAt(pos.x, pos.z);
       if (sp.hoverH) {
-        // Hoverbike: federt auf Schwebehöhe, über Kanten gleitet es (fällt langsamer als ein Rad)
+        // Hoverbike: freier Flug – Leertaste steigt, C/Strg sinkt (inp.climb / inp.descend)
         hoverT += dt;
-        const ziel = gy + sp.hoverH + Math.sin(hoverT * 2.3) * 0.045;
-        if (pos.y < ziel) { pos.y += (ziel - pos.y) * Math.min(1, 9 * dt); vy = Math.max(vy, 0); }
-        else { vy -= 9 * dt; pos.y = Math.max(ziel, pos.y + vy * dt); if (pos.y <= ziel) vy = 0; }
-        onGround = pos.y - ziel < 0.3;
+        const CLIMB_V = 12, DRAG = 2.5;
+        if (inp.climb) vy += (CLIMB_V - vy) * Math.min(1, 7 * dt);
+        else if (inp.descend) vy += (-CLIMB_V - vy) * Math.min(1, 7 * dt);
+        else vy *= Math.exp(-DRAG * dt);
+        pos.y += vy * dt;
+        const minY = gy + sp.hoverH * 0.5;
+        if (pos.y < minY) { pos.y = minY; if (vy < 0) vy = 0; }
+        onGround = false;
       } else if (pos.y > gy + 0.08 || vy > 0) {
         vy -= 22 * dt;
         pos.y += vy * dt;
@@ -723,14 +751,16 @@ export function createVehicleController({ scene, groundAt, audio, onCrash, rende
       m.root.position.copy(pos);
       m.root.rotation.order = 'YXZ';
       m.root.rotation.y = heading;
-      m.root.rotation.x = slopePitch;
+      m.root.rotation.x = active === 'hover' ? 0 : slopePitch;   // Hover folgt keinem Geländewinkel
       m.leanGroup.rotation.z = lean;
       if (active === 'hover') {
-        // Nase hebt sich beim Gasgeben, senkt sich beim Bremsen; der Schein bleibt am Boden
-        const ziel = throttle > 0 ? 0.07 : throttle < 0 && speed > 1 ? -0.08 : 0;
+        // Nase hebt sich beim Steigen/Gasgeben, senkt beim Sinken/Bremsen
+        const ziel = inp.climb ? -0.08 : inp.descend ? 0.07
+          : throttle > 0 ? 0.06 : throttle < 0 && speed > 1 ? -0.07 : 0;
         hoverPitch += (ziel - hoverPitch) * Math.min(1, 3 * dt);
         m.leanGroup.rotation.x = hoverPitch + Math.sin(hoverT * 1.7) * 0.012;
         if (m.glow) {
+          m.glow.visible = true;
           m.glow.position.y = gy - pos.y + 0.03;
           const nah = THREE.MathUtils.clamp(1 - (pos.y - gy - sp.hoverH) / 3, 0, 1);
           m.glow.material.opacity = nah * (0.75 + 0.25 * Math.sin(hoverT * 9));

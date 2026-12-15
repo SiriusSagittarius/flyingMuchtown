@@ -6,9 +6,9 @@ import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 import { Net } from './net.js?v=6';
 import { AudioManager } from './audio.js?v=11';
 import { Music } from './music.js?v=4';
-import { Arsenal, buildGrenadeMesh, makeMuzzleFlash } from './arsenal.js?v=83';
-import { createArmory } from './armory.js?v=16';
-import { Arsenal2 } from './arsenal2.js?v=19';
+import { Arsenal, buildGrenadeMesh, makeMuzzleFlash } from './arsenal.js?v=86';
+import { createArmory } from './armory.js?v=20';
+import { Arsenal2 } from './arsenal2.js?v=24';
 import { createArmory2 } from './armory2.js?v=4';
 import { createBroom, BROOM_SPEED, BROOM_BOOST } from './broom.js?v=7';
 import { createAutopilot } from './autopilot.js?v=1';
@@ -38,7 +38,7 @@ import { createProfile, VEHICLE_CATALOG, OUTFIT_CATALOG } from './profile.js?v=5
 import { createZimmer } from './zimmer.js?v=6';
 import { buildDrohne } from './drohne.js?v=1';
 import { applyOutfitToFlyer } from './outfit.js?v=5';
-import { createVehicleController } from './vehicles.js?v=4';
+import { createVehicleController, buildHoverModel } from './vehicles.js?v=6';
 import { createShopSystem } from './shops-interior.js?v=13';
 import { angebotBei, angeboteSetzen, angebotOeffnen } from './angebote.js?v=2';
 import { buildOverathTrackLevel } from './track-level.js?v=23';
@@ -915,7 +915,10 @@ function switchVehicle(id) {
   if (drohne.aktiv) { drohnenEnde(); return; }       // Drohnenflug: 0 bis 6 holen die Drohne zurück
   if (cars.driving) leaveCar();
   if (id === 'foot') {
-    if (vehicles.active) {
+    if (hoverFlug.active) {
+      player.vy = THREE.MathUtils.clamp(hoverFlugEnde() ?? broom.dismount(), -4, 4);
+      player.onGround = false;
+    } else if (vehicles.active) {
       const ex = vehicles.dismount();
       camera.position.set(ex.pos.x, groundAt(ex.pos.x, ex.pos.z) + player.height, ex.pos.z);
       yaw = ex.yaw; pitch = 0; player.vy = 0; player.onGround = true;
@@ -939,14 +942,19 @@ function switchVehicle(id) {
   const curYaw = vehicles.active ? vehicles.heading : yaw;
 
   if (id === 'broom') {
+    if (hoverFlug.active) hoverFlugEnde();
     if (vehicles.active) {
       const ex = vehicles.dismount();
       camera.position.set(ex.pos.x, groundAt(ex.pos.x, ex.pos.z) + player.height + 0.5, ex.pos.z);
       yaw = ex.yaw; pitch = 0;
     }
     if (!broom.active) broom.mount();
+  } else if (id === 'hover') {
+    if (vehicles.active && vehicles.active !== 'hover') vehicles.dismount();
+    if (!hoverFlug.active) hoverFlugStart();
   } else {
-    if (broom.active) broom.dismount();
+    if (hoverFlug.active) hoverFlugEnde();
+    else if (broom.active) broom.dismount();
     fly.mgFire = false;
     vehicles.mount(id, curPos, curYaw, camera);
   }
@@ -1037,6 +1045,25 @@ const broom = createBroom({
   // Manöver gestartet: die Mitflieger spielen dieselbe Kurve und Animation nach (flyer.js)
   onMove: (m) => { const a = MOVE_ANIM[m.move]; if (ONCE.includes(a)) me.f?.playOnce(a); sendFlyFx({ type: 'move', move: m.move, dir: m.dir, startTime: Date.now(), pitch: +m.pitch.toFixed(3) }); },
 });
+// Hoverbike im Flug: nutzt die Besen-Physik (Tricks, Looping, alles), das 3D-Modell folgt der Kamera.
+// active = ob der Hover gerade fliegt (dann ist auch broom.active true)
+const hoverFlug = { active: false, modell: null };
+function hoverFlugStart() {
+  if (!hoverFlug.modell) {
+    hoverFlug.modell = buildHoverModel({ renderer });
+    hoverFlug.modell.root.visible = false;
+    scene.add(hoverFlug.modell.root);
+  }
+  hoverFlug.modell.root.visible = true;
+  hoverFlug.active = true;
+  if (!broom.active) broom.mount();
+}
+function hoverFlugEnde() {
+  if (!hoverFlug.active) return 0;
+  hoverFlug.active = false;
+  if (hoverFlug.modell) hoverFlug.modell.root.visible = false;
+  return broom.dismount();
+}
 // Autos (src/cars.js): BMW M5 und Mercedes CLK parken am Straßenrand nahe dem Startpunkt. Zu Fuß F = einsteigen,
 // E = Tür/Haube/Kofferraum anschauen und öffnen. Im Auto: F oder B = aussteigen.
 // AUTOS_AN = false blendet beide aus: Die Modelle werden nicht geladen, nichts wird geparkt. true holt sie zurück.
@@ -1242,36 +1269,63 @@ function selfFlyer(){
 }
 /** Ein Bild, nach Flug und Kollision: Figur animieren und so hinstellen, dass Kamera_FP auf der Kamera sitzt. */
 function selfUpdate(dt){
-  const on = broom.active;
+  const on = broom.active;   // auch das Hoverbike fliegt mit der Besen-Physik
   document.body.classList.toggle('fliegt', on && MINIGUN_AN);   // Fadenkreuz nur im Flug (index.html)
   ui.crosshair.classList.toggle('feuer', on && fly.mgFire);     // Ring geht beim Feuern kurz auf
   const f = on ? selfFlyer() : me.f;
   if (!f) return;
   f.g.visible = on && !drohne.aktiv;               // Drohnenflug: statt der Figur fliegt die Drohne (drohneUpdate)
   if (!on) { me.tp = 0; me.off.set(0, 0, 0); if (me.head) me.head.scale.setScalar(1); return; }
+  besenZeigen(f, !hoverFlug.active);
   const tpWant = camThird || (broom.moving && MOVE_THIRD_PERSON.has(broom.move)) ? 1 : 0;
   me.tp += (tpWant - me.tp) * (1 - Math.exp(-6 * dt));
   if (Math.abs(me.tp - tpWant) < 0.002) me.tp = tpWant;
-  // Spucken und Fidgets laufen als Einmal-Animation (Manöver startet onMove)
   const anim = broom.moving ? broom.anim : (fly.spitT > 0 ? 'Spit' : (fly.fidget || broom.anim));
   if (anim !== me.anim && !broom.moving && ONCE.includes(anim) && f.rig.once !== anim) f.playOnce(anim);
   if (FIDGETS.includes(f.rig.once) && anim !== f.rig.once) f.rig.abortOnce();
   me.anim = anim;
   f.animate(dt, broom.moving ? MOVE_ANIM[broom.move] : '', anim,
     { lean: broom.lean, sh: me.tp > 0.5 && fly.shOn, she: fly.shE, mg: MINIGUN_AN && fly.mgFire, fs: 0.3 });
-  if (me.head) me.head.scale.setScalar(me.tp > 0.3 ? 1 : 0.001);   // nach mixer.update, sonst setzt die Animation ihn zurück
-  // Versatz der Manoever-Bahn merken: die Kamera zieht ihn ab und bleibt dadurch stehen, waehrend die Figur
-  // die Schleife fliegt. Nach dem Manoever klingt er aus (Rolle und Spirale enden versetzt, sonst ruckt es).
+  if (me.head) me.head.scale.setScalar(me.tp > 0.3 ? 1 : 0.001);
   const mo = broom.moveOff;
   if (mo) me.off.copy(mo); else me.off.multiplyScalar(Math.exp(-4 * dt));
-  if (me.off.lengthSq() > CAM3.offMax * CAM3.offMax) me.off.setLength(CAM3.offMax);  // sonst fliegt die Figur bei
-                                                                  // weiten Spiralen aus dem Bild
+  if (me.off.lengthSq() > CAM3.offMax * CAM3.offMax) me.off.setLength(CAM3.offMax);
   f.body.quaternion.copy(camera.quaternion);
   f.g.position.set(0, 0, 0);
   f.g.updateMatrixWorld(true);
   if (me.cam) me.cam.getWorldPosition(_sv); else _sv.set(0, f.head, 0);
   f.g.position.copy(camera.position).sub(_sv);
   f.g.updateMatrixWorld(true);
+  if (hoverFlug.active) hoverUnterSoldat(f, dt);
+}
+/** Teile, die nur auf den Besen gehoeren: auf dem Hoverbike weg, danach wieder wie vorher. */
+const BESEN_TEILE = ['Besen', 'Halterung', 'Minigun', 'Minigun_Laeufe'];
+function besenZeigen(f, an){
+  if (f.besenAn === an) return;
+  f.besenSicht ??= BESEN_TEILE.map((n) => f.model.getObjectByName(n)).filter(Boolean).map((o) => [o, o.visible]);
+  for (const [o, war] of f.besenSicht) o.visible = an ? war : false;
+  f.besenAn = an;
+}
+/**
+ * Hoverbike unter den fliegenden Soldaten: gleiche Lage wie seine Figur (Nase in Blickrichtung),
+ * der Sattel (vehicles.js, sattelVon) knapp unter der Huefte. So macht das Bike jede Bewegung mit.
+ */
+const _hSitz = new THREE.Vector3();
+function hoverUnterSoldat(f, dt){
+  const hm = hoverFlug.modell;
+  if (!hm) return;
+  hm.mixer?.update(dt * 1.5);
+  if (hm.glow) hm.glow.visible = false;
+  const huefte = f.model.getObjectByName('mixamorigHips') || f.model.getObjectByName('mixamorig:Hips')
+    || f.model.getObjectByName('Besen_Knochen');
+  if (!huefte) return;
+  huefte.getWorldPosition(_sv2);
+  f.body.getWorldQuaternion(hm.root.quaternion);
+  _hSitz.copy(hm.sitz ?? _sv3.set(0, 0.9, 0.2));
+  _hSitz.y += 0.06;                                  // Huefte liegt etwas ueber der Sitzflaeche
+  _hSitz.applyQuaternion(hm.root.quaternion);
+  hm.root.position.copy(_sv2).sub(_hSitz);
+  hm.root.updateMatrixWorld(true);
 }
 /**
  * Die laufende Figur anlegen, sobald sie zum ersten Mal gebraucht wird. Die Animationen kommen aus
@@ -3021,6 +3075,7 @@ function resetRun(){
     const bh = $('billiardHud'); if (bh) bh.style.display = 'none';
   }
   cars.reset();
+  if (hoverFlug.active) { hoverFlug.active = false; if (hoverFlug.modell) hoverFlug.modell.root.visible = false; }
   broom.reset(); vehicles.reset(); race.stop(); resetFly();
   explore.stop(); document.body.classList.remove('explore', 'cockpit-on');
   setPrompt(null);

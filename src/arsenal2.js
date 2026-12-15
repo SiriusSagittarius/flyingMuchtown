@@ -13,7 +13,7 @@
 // gleiche Neigung), in ihrer echten Laenge. Die Arme haengen am Modell und kommen mit.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { messeSitze, fitAttachment, ladeAufsatz, wirkungVon, PLAETZE, passendeAufsaetze } from './attachments.js?v=16';
+import { messeSitze, fitAttachment, ladeAufsatz, wirkungVon, PLAETZE, passendeAufsaetze } from './attachments.js?v=18';
 import { loadWeaponManifest } from './weapon-manifest.js?v=12';
 
 const PFAD = './assets/models/weapons2/';
@@ -61,12 +61,6 @@ const SF = 'https://sketchfab.com/3d-models/';
  * ereignisse: Anteile der Nachladezeit fuer die Geraeusche (Magazin raus, rein, Verschluss).
  */
 export const ALLE_WAFFEN2 = [
-  {
-    id: 'w2_ak', name: 'AK', rolle: 'Sturmgewehr', datei: 'w2_ak', laenge: 0.88,
-    titel: 'fps AK animated', ...DJ, lizenz: 'CC-BY-4.0', quelle: SF + 'fps-ak-animated-b0b1bae40337449189483f6187cf7af7',
-    clips: { idle: 0, fire: [0, 0.23], reloadEmpty: [0.27, 3.23], reload: [3.27, 5.07], inspect: [5.1, 6.6], draw: [7.4, 8.1] },
-    werte: { rpm: 600, magSize: 30, reserve: 180, damage: 38, sound: 'an94', camKick: 1.3 },
-  },
   {
     id: 'w2_karabiner', name: 'Karabiner', rolle: 'Karabiner', datei: 'w2_karabiner', laenge: 0.84,
     titel: 'fps animated carbine', ...DJ, lizenz: 'CC-BY-4.0', quelle: SF + 'fps-animated-carbine-62977bb4c53047a185b9f3a0cdf56b87',
@@ -121,20 +115,11 @@ export const ALLE_WAFFEN2 = [
     ohneUnterlauf: true, ohneMuendung: true, name: 'Minigun', rolle: 'Drehrohr-MG', datei: 'w2_minigun', laenge: 0.95,
     // wird an den Tragegriffen oben gehalten: tief an der Huefte, fast waagerecht
     lage: { y: -0.11, nick: -0.03, x: 0.03 }, hinten: -0.02, ohneVisier: true,
+    // fireSchleife: fire-Clip laeuft in der Schleife, wird bei jedem Schuss nicht zurueckgesetzt
+    fireSchleife: true,
     titel: 'Minigun animated', ...DJ, lizenz: 'CC-BY-4.0', quelle: SF + 'minigun-animated-e5dbbb2d2e594ebfac33d82d65a97380',
     clips: { idle: 0, fire: [0, 0.2], reload: [2.0, 6.0] },
     werte: { rpm: 1500, magSize: 200, reserve: 400, damage: 22, sound: 'mg', camKick: 0.6 },
-  },
-  {
-    id: 'w2_aks74u',
-    ohneUnterlauf: true, name: 'AKS-74U', rolle: 'Kurzes Sturmgewehr', datei: 'w2_aks74u', laenge: 0.73,
-    titel: 'Animated AKs-74u', autor: 'Vlasov Daniil', profil: 'https://sketchfab.com/dan741vlasov',
-    lizenz: 'CC-BY-4.0', quelle: SF + 'animated-aks-74u-34220aaa62e44b34b7d5ac30701f2b5f',
-    clips: {
-      idle: { clip: 'armature|Put_in', ende: true }, draw: 'armature|Put_in', fire: 'armature|Fire_single',
-      reload: 'armature|Reload_t', reloadEmpty: 'armature|Reload_f', inspect: 'armature|Fire_mode_select',
-    },
-    werte: { rpm: 700, magSize: 30, reserve: 180, damage: 34, sound: 'an94', camKick: 1.2 },
   },
   {
     id: 'w2_m16', name: 'Sturmgewehr', rolle: 'Sturmgewehr', datei: 'w2_m16', laenge: 0.99,
@@ -155,14 +140,6 @@ export const ALLE_WAFFEN2 = [
     clips: { idle: { clip: 'Fire', anfang: true }, draw: 'Draw', fire: 'Fire', reload: 'Reload', reloadEmpty: 'Reload_Empty' },
     ohne: /^(Mag2|Bullet)/,
     werte: { rpm: 800, magSize: 30, reserve: 210, damage: 33, sound: 'xm8' },
-  },
-  {
-    id: 'w2_vector', name: 'Vector', rolle: 'Maschinenpistole', klasse: 'secondary', datei: 'w2_vector', laenge: 0.62,
-    ads: { y: 0.007 },   // Bildlage beim Zielen (pruef/zielbild.html): Waffe stand zu tief
-    titel: 'Kriss Vector Animated( Free)', autor: 'BarcodeGame', profil: 'https://sketchfab.com/barcodegame',
-    lizenz: 'CC-BY-4.0', quelle: SF + 'kriss-vector-animated-free-54530c888cfd4ae7aab3c3852b229c7e',
-    clips: { idle: { clip: 'Shoot', anfang: true }, draw: 'Draw', fire: 'Shoot', reload: 'Reload' },
-    werte: { rpm: 1100, magSize: 25, reserve: 175, damage: 24, sound: 'kard', camKick: 0.7 },
   },
   {
     id: 'w2_mp', name: 'MP', rolle: 'Maschinenpistole', klasse: 'secondary', datei: 'w2_mp', laenge: 0.62,
@@ -222,7 +199,7 @@ export const ALLE_WAFFEN2 = [
   },
   {
     id: 'w2_mp5', name: 'MP5', rolle: 'Maschinenpistole', klasse: 'secondary', datei: 'w2_mp5', laenge: 0.68,
-    ads: { y: 0.008 },   // Bildlage beim Zielen (pruef/zielbild.html): Waffe stand zu tief
+    ads: { y: 0.008, z: 0.06 },   // y: Waffe stand zu tief; z: Auge steckte im Schaft
     // Paketfehler: MP rund 43.000-mal zu gross und auf dem Kopf
     waffeSkala: 0.0000231, waffeDrehX: Math.PI,
     titel: 'Animated MP5', ...JUST, lizenz: 'CC-BY-4.0', quelle: SF + 'animated-mp5-19278d5f4a334f4abf320bc303ff9be1',
@@ -233,7 +210,7 @@ export const ALLE_WAFFEN2 = [
   },
   {
     id: 'w2_pp19', name: 'PP-19-01', rolle: 'Maschinenpistole', klasse: 'secondary', datei: 'w2_pp19', laenge: 0.7,
-    ads: { y: 0.004 },   // Bildlage beim Zielen (pruef/zielbild.html): Waffe stand zu tief
+    ads: { y: 0.004, z: 0.05 },   // y: Waffe stand zu tief; z: Auge steckte im Schaft
     titel: 'Animated PP-19-01', ...JUST, lizenz: 'CC-BY-4.0', quelle: SF + 'animated-pp-19-01-15c8e4a315da4683976ad67b35f7e965',
     clips: { idle: 'Akito Rig|Idle', draw: 'Akito Rig|Take', fire: 'Akito Rig|Shoot', reload: 'Akito Rig|Reload' },
     werte: { rpm: 800, magSize: 30, reserve: 180, damage: 25, sound: 'kard', camKick: 0.7 },
@@ -247,6 +224,7 @@ export const ALLE_WAFFEN2 = [
   },
   {
     id: 'w2_scar', name: 'SCAR', rolle: 'Sturmgewehr', datei: 'w2_scar', laenge: 0.89,
+    ads: { z: 0.12 },   // Auge steckte im Schaft
     // Paketfehler: Gewehr achtmal zu gross und auf dem Kopf
     waffeSkala: 0.125, waffeDrehX: Math.PI,
     titel: 'Animated Scar', ...JUST, lizenz: 'CC-BY-4.0', quelle: SF + 'animated-scar-5e64d6245bba4a819b9fef578c34b3fe',
@@ -282,6 +260,7 @@ export const ALLE_WAFFEN2 = [
   },
   {
     id: 'w2_remington', name: 'Remington', rolle: 'Schrotflinte', datei: 'w2_remington', laenge: 1.0,
+    ads: { z: 0.13 },   // Schaft ~25 cm lang: ohne Versatz steckt das Auge im Kolben
     titel: 'FPS Arms remington (shotgun)', ...CRANSH, lizenz: 'CC-BY-4.0', quelle: SF + 'fps-arms-remington-shotgun-e68ef617fe8a48cca8610d016ffd5881',
     armMat: /^material$/i,   // das Armmaterial heisst in diesem Paket nur "material"
     // Der hoechste Punkt ist hier der Schaftruecken, nicht die Laufschiene: ohne Abzug sass das
@@ -345,6 +324,8 @@ export const RAUS2 = new Set([
   'w2_saiga',     // dritte Selbstlade-Flinte (w2_benelli bleibt), Schalldaempfer fest dran
   'w2_schrot',    // zweite Vorderschaft-Flinte (w2_remington bleibt), nur nicht-kommerziell
 ]);
+// Ganz entfernt (Sven, 16.12.2026): w2_ak, w2_aks74u, w2_vector - Eintraege geloescht, Modelle und
+// Kartenbilder liegen in flying_aussortiert.
 export const WAFFEN2 = ALLE_WAFFEN2.filter((w) => !RAUS2.has(w.id));
 
 
@@ -861,7 +842,7 @@ export class Arsenal2 {
     this.onShotFired = onShotFired;
     this.vorlage = vorlage;
     this.feuerBauer = feuerBauer;
-    this.loadout = { primary: 'w2_ak', secondary: 'w2_vector' };
+    this.loadout = { primary: 'w2_m4', secondary: 'w2_mp5' };
     this.slots = new Map();
     this.activeId = null;
     this.activeSlot = null;
@@ -949,7 +930,13 @@ export class Arsenal2 {
       // Handschutz) - sonst wandert er beim Nachladen oder Schiessen von der Waffe weg.
       const sitz = box.getCenter(new THREE.Vector3()).applyMatrix4(mass.rahmen);
       const { knochen: knBone, inv: knInv } = mass.knochenBei(sitz);
-      const zum = knInv.clone().multiply(mass.rahmen);
+      // knInv ist die aktuelle Weltmatrix-Inverse des Knochens, mass.rahmen fuehrt in den Messraum
+      // (Modell ohne Eltern). Dazwischen gehoert die Weltmatrix dessen, woran das Modell GERADE haengt:
+      // im Spiel der Halter an der Kamera, in der Waffenkammer der Halter auf dem Drehteller.
+      const eltern = slot.entry.root.parent;
+      const zum = knInv.clone();
+      if (eltern) zum.multiply(eltern.matrixWorld);
+      zum.multiply(mass.rahmen);
       const m = zum.clone().multiply(m4);
       for (const src of teil.meshes) {
         const mesh = new THREE.Mesh(src.geometry, src.material);
@@ -1139,8 +1126,10 @@ export class Arsenal2 {
     if (!neu) return 0;
     const an = slot.anim;
     const alt = an.name ? A[an.name] : null;
-    const schleife = name === 'idle' || name === 'walk' || name === 'run';
-    neu.reset();
+    const schleife = name === 'idle' || name === 'walk' || name === 'run'
+      || (name === 'fire' && slot.definition.fireSchleife);
+    // Schleifende Dauerfeuer-Animation (Minigun): nicht zuruecksetzen, wenn sie bereits laeuft
+    if (!(schleife && an.name === name && neu.isRunning())) neu.reset();
     neu.enabled = true;
     neu.setEffectiveTimeScale(neu.tempo ?? 1);
     neu.setEffectiveWeight(1);

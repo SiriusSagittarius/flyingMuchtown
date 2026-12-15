@@ -10,12 +10,11 @@
 // die Ausruestung. Das Modell auf der Buehne ist eine Kopie des Blickfeld-Modells aus arsenal.js,
 // mit genau den Aufsaetzen, die auch im Spiel dranhaengen.
 import * as THREE from 'three';
-import { PLAETZE, GEPLANT, WIRKUNG, passendeAufsaetze, wirkungVon } from './attachments.js?v=16';
+import { PLAETZE, GEPLANT, WIRKUNG, passendeAufsaetze, wirkungVon } from './attachments.js?v=18';
 import { createProjectiles, ARTEN } from './projectiles.js?v=1';
 
 const KATEGORIEN = [
   { id: 'alle', name: 'Alle' },
-  { id: 'gewaehlt', name: '✓ Ausgewählt' },
   { id: 'gewehr', name: 'Gewehre' },
   { id: 'mg', name: 'MG' },
   { id: 'energie', name: 'Energie' },
@@ -24,25 +23,11 @@ const KATEGORIEN = [
   { id: 'animiert', name: 'Mit Händen' },
 ];
 
-/* ------------------------------------------------------------------------------------------------
- * Auswahl: welche Waffen am Ende im Spiel bleiben sollen.
- *
- * Sven, 15.12.2026: "ich werde die waffen testen und auswaehlen welche wir fuer spiel am ende
- * behalten dafuer machst du mir am besten auswahl kaestchen hin". Das Kaestchen auf jeder Karte
- * haekelt eine Waffe an; die Liste steht im Browser unter fm.waffenwahl und laesst sich mit dem
- * Filter "Ausgewaehlt" allein ansehen. Aus dem Spiel nimmt das Haekchen noch nichts heraus -
- * ausgemistet wird erst, wenn die Auswahl steht.
+/*
+ * Sven, 16.12.2026: "entferne die 6 angekreuzten waffen ... die sollen weg die haeckchen und auch
+ * die waffen". Die Auswahl-Kaestchen auf den Karten sind wieder weg, ebenso ihre gemerkte Liste.
  */
-const WAHL_KEY = 'fm.waffenwahl';
-function ladeWahl() {
-  try {
-    const x = JSON.parse(localStorage.getItem(WAHL_KEY) || '[]');
-    return new Set(Array.isArray(x) ? x : []);
-  } catch { return new Set(); }
-}
-function merkeWahl(set) {
-  try { localStorage.setItem(WAHL_KEY, JSON.stringify([...set])); } catch { /* privater Modus */ }
-}
+try { localStorage.removeItem('fm.waffenwahl'); localStorage.removeItem('fm.waffenwahl2'); } catch { /* privater Modus */ }
 
 const GESCHOSS_NAME = {
   kugel: 'Projektil mit Leuchtspur', bolzen: 'Bolzen', puls: 'Pulsbolzen',
@@ -116,13 +101,6 @@ const STIL = `
 .wk-karte .marke { position: absolute; top: 7px; right: 8px; font-size: .62rem; font-weight: 900; letter-spacing: .1em;
   padding: 3px 6px; border-radius: 5px; background: var(--mint); color: #062018; }
 .wk-leer { color: var(--muted); padding: 20px; text-align: center; font-size: .85rem; }
-/* Auswahlkaestchen: oben links auf der Karte, gross genug zum Treffen */
-.wk-karte .haken { position: absolute; top: 6px; left: 6px; width: 22px; height: 22px; border-radius: 6px;
-  border: 1px solid rgba(255,255,255,.3); background: rgba(8,11,16,.75); display: grid; place-items: center;
-  font-size: .8rem; font-weight: 900; color: transparent; cursor: pointer; z-index: 2; }
-.wk-karte .haken:hover { border-color: var(--accent); }
-.wk-karte .haken.an { background: var(--mint); border-color: transparent; color: #062018; }
-.wk-karte .bild, .wk-karte .n { padding-left: 24px; }
 /* Marke fuer die fertig animierten Waffen (Waffenkammer 2) */
 .wk-karte .w2 { display: inline-block; margin-left: 6px; padding: 1px 5px; border-radius: 5px; font-size: .58rem;
   font-weight: 900; letter-spacing: .08em; background: rgba(126,214,255,.22); color: #9fe4ff; vertical-align: 2px; }
@@ -406,7 +384,6 @@ export function createArmory({ arsenal, arsenal2 = null, audio, modal, beimSpiel
   let raf = 0;
   let letzte = 0;
   const blick = { yaw: 0.35, pitch: 0.2, zoom: 1, zielYaw: 0.35, basisYaw: 0.35, ruhe: 0, kick: 0, blitzT: 0, abstand: 1.4 };
-  const behalten = ladeWahl();   // angehaekelte Waffen (bleiben am Ende im Spiel)
   // Ich-Sicht fuer die animierten Waffen
   let ichKamera = null;       // eigene Kamera auf die Blickfeld-Szene von Arsenal 2
   let zielt = false;          // Knopf "Zielen" gedrueckt
@@ -434,38 +411,30 @@ export function createArmory({ arsenal, arsenal2 = null, audio, modal, beimSpiel
   ];
   const slotVon = (id) => arsenal.slots.get(id) ?? arsenal2?.slots.get(id) ?? null;
   const passtZuFilter = (w, f) => (f === 'alle' ? true
-    : f === 'gewaehlt' ? behalten.has(w.id)
-      : f === 'animiert' ? istW2(w)
-        : kategorieVon(w) === f);
+    : f === 'animiert' ? istW2(w)
+      : kategorieVon(w) === f);
 
   /* ---------------- Liste ---------------------------------------------------------------- */
   function zeichneFilter() {
     const alle = katalog();
     el.filter.innerHTML = KATEGORIEN.map((k) => {
       const n = k.id === 'alle' ? alle.length : alle.filter((w) => passtZuFilter(w, k.id)).length;
-      if (!n && k.id !== 'gewaehlt') return '';
+      if (!n) return '';
       return `<button data-f="${k.id}" class="${filter === k.id ? 'an' : ''}">${k.name}<span>${n}</span></button>`;
     }).join('');
     const waffen = alle.filter((w) => !w.melee).length;
-    el.zahl.textContent = `${waffen} Waffen · ${behalten.size} angehäkelt`;
+    el.zahl.textContent = `${waffen} Waffen`;
   }
 
   function zeichneListe() {
     const liste = katalog().filter((w) => passtZuFilter(w, filter));
-    if (!liste.length) {
-      el.liste.innerHTML = `<div class="wk-leer">${filter === 'gewaehlt'
-        ? 'Noch keine Waffe angehäkelt. Das Kästchen oben links auf einer Karte wählt sie aus.'
-        : 'Keine Waffen in dieser Gruppe.'}</div>`;
-      return;
-    }
+    if (!liste.length) { el.liste.innerHTML = '<div class="wk-leer">Keine Waffen in dieser Gruppe.</div>'; return; }
     el.liste.innerHTML = liste.map((w) => {
       const lo = arsVon(w).loadout;
       const farbe = w.projectile?.color;
       const marke = lo.primary === w.id ? 'PRIMÄR' : lo.secondary === w.id ? 'ZWEIT' : '';
       const nc = String(w.lizenz || '').includes('NC');
       return `<div class="wk-karte${w.id === gewaehlt ? ' an' : ''}" data-id="${esc(w.id)}">
-        <span class="haken${behalten.has(w.id) ? ' an' : ''}" data-haken="${esc(w.id)}" role="checkbox"
-          aria-checked="${behalten.has(w.id)}" title="Behalten: diese Waffe bleibt am Ende im Spiel">✓</span>
         ${marke ? `<span class="marke">${marke}</span>` : ''}
         <div class="bild">${w.cardArt ? `<img src="${esc(w.cardArt)}" alt="" loading="lazy" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'ph',textContent:'${esc(w.name.slice(0, 2).toUpperCase())}'}))">` : `<span class="ph">${esc(w.name.slice(0, 2).toUpperCase())}</span>`}</div>
         <div class="n">${esc(w.name)}${istW2(w) ? '<span class="w2" title="Fertig animiert, mit eigenen Händen">ANIM</span>' : ''}${nc ? '<span class="nc" title="Lizenz CC-BY-NC: nur solange das Spiel kein Geld verdient">NC</span>' : ''}</div>
@@ -999,19 +968,6 @@ export function createArmory({ arsenal, arsenal2 = null, audio, modal, beimSpiel
     zeichneListe();
   });
   el.liste.addEventListener('click', (e) => {
-    // Kaestchen: Waffe anhaekeln, ohne sie auszuwaehlen
-    const h = e.target.closest('[data-haken]');
-    if (h) {
-      e.stopPropagation();
-      const id = h.dataset.haken;
-      if (behalten.has(id)) behalten.delete(id); else behalten.add(id);
-      merkeWahl(behalten);
-      h.classList.toggle('an', behalten.has(id));
-      h.setAttribute('aria-checked', String(behalten.has(id)));
-      zeichneFilter();
-      if (filter === 'gewaehlt') zeichneListe();
-      return;
-    }
     const id = e.target.closest('[data-id]')?.dataset.id;
     if (id && id !== gewaehlt) waehle(id);
   });

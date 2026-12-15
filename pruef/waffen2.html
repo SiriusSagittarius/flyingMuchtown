@@ -52,7 +52,7 @@ if (SEITE) {
   linie(new THREE.Vector3(0, 0, 0.3), new THREE.Vector3(0, 0, -1.4), 0xff2020);
   linie(new THREE.Vector3(0, -0.4, 0), new THREE.Vector3(0, 0.2, 0), 0xffff00);
 }
-const ids = q.get('nur') === 'alle' ? WAFFEN2.map((w) => w.id) : (q.get('nur') ?? 'w2_ak').split(',');
+const ids = q.get('nur') === 'alle' ? WAFFEN2.map((w) => w.id) : (q.get('nur') ?? 'w2_m4').split(',');
 const zeilen = Math.ceil(N / SP);
 const blatt = document.getElementById('blatt');
 blatt.width = PW * SP; blatt.height = PH * zeilen * ids.length;
