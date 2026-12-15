@@ -179,6 +179,11 @@ export class AudioManager {
   shot(weaponIdOrType = 'rifle', opts = {}) {
     const laut = opts.laut ?? 1;
     const daempfer = laut < 1 ? { tiefpass: 1500, pitch: 1.08 } : {};
+    // Granatwerfer (Waffen 2): dumpfes "Plopp" statt Knall - der Schrotschuss tiefer und gedaempft
+    if (weaponIdOrType === 'granatwerfer') {
+      this.play('shot_schrot', { volume: 0.95 * laut, pitch: 0.55, pitchJitter: 0.04, tiefpass: 700 });
+      return;
+    }
     const key = 'shot_' + weaponIdOrType;
     if (this.buffers.has(key)) {
       this.play(key, { volume: 1.0 * laut, pitch: 1.0, pitchJitter: 0.03, ...daempfer });

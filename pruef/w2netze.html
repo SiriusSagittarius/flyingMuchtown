@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<base href="../" />
+<meta charset="utf-8" />
+<title>Waffen 2: Netze einer Waffe</title>
+<style>body{margin:0;background:#0d1117;color:#cfd8e3;font:12px monospace;white-space:pre}</style>
+</head>
+<body>
+<!-- Nur lokal: listet die Netze einer Waffe 2 mit Begrenzung (Ruhehaltung, Modellraum). ?id=w2_granatwerfer -->
+<div id="log">start…</div>
+<script type="importmap">
+{ "imports": { "three": "./vendor/three/three.module.js",
+               "three/examples/jsm/": "./vendor/three/examples/jsm/",
+               "three/addons/": "./vendor/three/examples/jsm/" } }
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { Arsenal2, istArm } from './src/arsenal2.js?v=11';
+const logEl = document.getElementById('log');
+const log = (t) => { logEl.textContent += '\n' + t; };
+addEventListener('error', (e) => log('FEHLER: ' + e.message));
+const q = new URLSearchParams(location.search);
+const renderer = new THREE.WebGLRenderer();
+const camera = new THREE.PerspectiveCamera(75, 16 / 9, 0.05, 500);
+const a2 = new Arsenal2({ renderer, camera, audioManager: null });
+await a2.init();
+const s = await a2.loadWeapon(q.get('id') ?? 'w2_granatwerfer');
+const root = s.entry.root;
+root.updateMatrixWorld(true);
+const inv = new THREE.Matrix4().copy(root.matrixWorld).invert();
+const v = new THREE.Vector3();
+const f = (x) => x.toFixed(2).padStart(8);
+root.traverse((o) => {
+  if (!o.isMesh) return;
+  const b = new THREE.Box3();
+  const n = o.geometry.attributes.position.count;
+  for (let i = 0; i < n; i++) { o.getVertexPosition(i, v).applyMatrix4(o.matrixWorld).applyMatrix4(inv); b.expandByPoint(v); }
+  const mats = (Array.isArray(o.material) ? o.material : [o.material]).map((m) => m.name).join('|');
+  log(`${istArm(o) ? 'ARM ' : '    '}${o.name.padEnd(34)} n${String(n).padStart(6)}  x${f(b.min.x)}${f(b.max.x)}  y${f(b.min.y)}${f(b.max.y)}  z${f(b.min.z)}${f(b.max.z)}  ${o.visible ? '' : 'UNSICHTBAR '}${mats}`);
+});
+// Querschnitte der ganzen Waffe ohne Arme: Schwerpunkt und Hoehe je Scheibe entlang z
+const schnitte = q.get('schnitte');
+if (schnitte) {
+  const pts = [];
+  root.traverse((o) => {
+    if (!o.isMesh || istArm(o)) return;
+    const n = o.geometry.attributes.position.count;
+    for (let i = 0; i < n; i++) { o.getVertexPosition(i, v).applyMatrix4(o.matrixWorld).applyMatrix4(inv); pts.push(v.clone()); }
+  });
+  const ach = schnitte === 'x' ? 'x' : 'z';
+  const zs = pts.map((p) => p[ach]); const lo = Math.min(...zs), hi = Math.max(...zs);
+  for (let k = 0; k < 20; k++) {
+    const a = lo + (hi - lo) * k / 20, b = lo + (hi - lo) * (k + 1) / 20;
+    const sel = pts.filter((p) => p[ach] >= a && p[ach] < b);
+    if (!sel.length) continue;
+    const ys = sel.map((p) => p.y), xs = sel.map((p) => (ach === 'z' ? p.x : p.z));
+    const my = ys.reduce((s, y) => s + y, 0) / ys.length;
+    log(`${ach} ${f(a)}..${f(b)}  n${String(sel.length).padStart(6)}  y ${f(Math.min(...ys))}${f(Math.max(...ys))} mitte${f(my)}  quer ${f(Math.min(...xs))}${f(Math.max(...xs))}`);
+  }
+}
+log('fertig.');
+</script>
+</body>
+</html>

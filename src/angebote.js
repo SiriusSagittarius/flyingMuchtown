@@ -22,6 +22,8 @@ export const ORTE = [
   { name: 'Rathaus Much', was: 'Bürgerservice', icon: '🏛️', x: 1.7, z: -103, r: 18, url: 'https://www.much.de/rathaus/buergerservice' },
   { name: 'Kreissparkasse', was: 'Filiale Much', icon: '🏦', x: 343.1, z: -70.6, r: 12,
     url: 'https://www.sparkasse.de/standorte/filialen/kreissparkasse-koeln-filiale-much-160560' },
+  // Dr.-Wirtz-Straße 6–10: das lange Haus Nr. 6 und Nr. 10 dahinter (ALKIS), Punkt in der Mitte von beiden
+  { name: 'Landfuxx Much', was: 'Baumarkt, Garten & Tier', icon: '🛠️', x: 328, z: -150, r: 32, url: 'https://landfuxx-much.de/' },
 ];
 
 const LAEDEN = [

@@ -20,21 +20,33 @@ const GLB_V = 1;
 // RK-4 in Ruhe (defs.js hipPos/hipRot, gemessen mit pruef/refmass.html): die Seelenachse geht in der
 // Augenebene durch SEELE_PUNKT und zeigt nach SEELE_DREH (Euler XYZ wie hipRot).
 const SEELE_PUNKT = [0.097, -0.137, 0];
-const SEELE_DREH = [0.17, 0.07, -0.1];
+const SEELE_DREH = [0.03, 0.04, -0.1];
 const SCHAFT_HINTEN = 0.06;     // so weit ragt der Schaft hinter die Augenebene (m)
 const AUGE_VOR_SCHAFT = 0.14;   // beim Zielen: Auge so weit vor dem Schaftende (m)
 const VM_FOV = 60;              // wie viewmodel.js
 
-const ARM_MAT = /arm|hand|glove|sleeve|knuckle/i;
-// Knotennamen nach three.js (Punkte fallen weg: "arm.L_02" -> "armL_02")
-const SCHULTER_L = /^(L_arm_\d+|upperarm_l_\d+|upperarm_LL_\d+|LeftShoulder1_\d+|UpArm_L_\d+|LeftArm_\d+|armL_\d+)$/;
-const SCHULTER_R = /^(R_arm_\d+|upperarm_r_\d+|upperarm_LR_\d+|RightShoulder1_\d+|UpArm_R_\d+|RightArm_\d+|armR_\d+)$/;
+// Material der Arme (je Waffe ueberschreibbar mit armMat, z. B. Remington: "material")
+// "hand(?!le)": der Tragegriff des LMG heisst handle_LMG und ist kein Arm
+const ARM_MAT = /arm|hand(?!le)|glove|sleeve|knuckle|shirt|soldier_gear|tp5003/i;
+// Knotennamen nach three.js (Punkte fallen weg: "arm.L_02" -> "armL_02", "Upperarm.L_040" -> "UpperarmL_040")
+const SCHULTER_L = /^(L_arm|upperarm_l|upperarm_L|upperarm_LL|LeftShoulder1|UpArm_L|LeftArm|armL|UpperarmL|UpperArmL)_\d+$/;
+const SCHULTER_R = /^(R_arm|upperarm_r|upperarm_R|upperarm_LR|RightShoulder1|UpArm_R|RightArm|armR|UpperarmR|UpperArmR)_\d+$/;
+
+/** Gehoert das Netz zu den Armen des Pakets (nicht zur Waffe)? w: Eintrag aus WAFFEN2 (armMat). */
+export function istArm(o, w = null) {
+  if (o.userData.arm !== undefined) return o.userData.arm;
+  const re = w?.armMat ?? ARM_MAT;
+  const mats = Array.isArray(o.material) ? o.material : [o.material];
+  return mats.some((m) => re.test(m?.name || '')) || ARM_MAT.test(o.name || '');
+}
 
 /* ---------------------------------------------------------------------------------------------- */
 /*  Katalog                                                                                       */
 /* ---------------------------------------------------------------------------------------------- */
 
 const DJ = { autor: 'DJMaesen', profil: 'https://sketchfab.com/bumstrum' };
+const JUST = { autor: 'JUST', profil: 'https://sketchfab.com/teenjust500' };
+const CRANSH = { autor: 'Cransh', profil: 'https://sketchfab.com/ccransh' };
 const SF = 'https://sketchfab.com/3d-models/';
 
 /*
@@ -78,12 +90,16 @@ export const WAFFEN2 = [
   },
   {
     id: 'w2_granatwerfer', name: 'Granatwerfer', rolle: 'Granatwerfer', datei: 'w2_granatwerfer', laenge: 0.7,
-    // kurz und dick (Trommel, Leuchtpunkt oben): tiefer und weiter vorne als die Gewehre
-    lage: { x: 0.08, y: -0.16, nick: 0.02 }, hinten: -0.25, visierAbzug: 0.03,
+    // kurz und dick (Trommel, Leuchtpunkt oben): etwas weiter rechts und tiefer als die Gewehre
+    // Lauf liegt im Modell genau laengs z (der Griff unter dem Lauf verzieht die Messung)
+    seele: [0, 0, 1], lage: { x: 0.035, y: -0.03 }, hinten: 0, visierAbzug: 0.013,
     titel: 'Grenadelauncher animated', ...DJ, lizenz: 'CC-BY-4.0', quelle: SF + 'grenadelauncher-animated-f05bbd6934c84c1eac6053e0513e3b16',
     clips: { idle: 0, fire: [0, 0.47], reload: [0.47, 7.1], inspect: [7.13, 8.83], draw: [9.53, 10.07] },
-    ereignisse: { magout: 0.1, magin: 0.8, bolt: 0.93 },
-    werte: { rpm: 90, magSize: 6, reserve: 24, damage: 120, sound: 'schrot', camKick: 2.2, fireMode: 'semi' },
+    // Aus der Datei vermessen (Anteile der 6,63 s): Lauf klappt auf (0,50 s), Auswerfer (0,9 s), die sechs
+    // Granaten rasten bei 1,83 / 2,70 / 3,57 / 4,43 / 5,30 / 6,17 s ein, der Lauf schlaegt bei 6,95 s zu
+    ereignisse: [['magout', 0.01], ['auswurf', 0.065], ['granate', 0.205], ['granate', 0.336], ['granate', 0.468],
+      ['granate', 0.597], ['granate', 0.729], ['granate', 0.86], ['zu', 0.977]],
+    werte: { rpm: 90, magSize: 6, reserve: 24, damage: 120, sound: 'granatwerfer', camKick: 2.2, fireMode: 'semi' },
   },
   {
     id: 'w2_lmg', name: 'LMG', rolle: 'Leichtes MG', datei: 'w2_lmg', laenge: 1.05,
@@ -94,7 +110,7 @@ export const WAFFEN2 = [
   {
     id: 'w2_minigun', name: 'Minigun', rolle: 'Drehrohr-MG', datei: 'w2_minigun', laenge: 0.95,
     // wird an den Tragegriffen oben gehalten: tief an der Huefte, fast waagerecht
-    lage: { y: -0.11, nick: -0.1, x: 0.03 }, hinten: -0.02, visierAbzug: 0.06,
+    lage: { y: -0.11, nick: -0.03, x: 0.03 }, hinten: -0.02, ohneVisier: true,
     titel: 'Minigun animated', ...DJ, lizenz: 'CC-BY-4.0', quelle: SF + 'minigun-animated-e5dbbb2d2e594ebfac33d82d65a97380',
     clips: { idle: 0, fire: [0, 0.2], reload: [2.0, 6.0] },
     werte: { rpm: 1500, magSize: 200, reserve: 400, damage: 22, sound: 'mg', camKick: 0.6 },
@@ -111,6 +127,7 @@ export const WAFFEN2 = [
   },
   {
     id: 'w2_m16', name: 'Sturmgewehr', rolle: 'Sturmgewehr', datei: 'w2_m16', laenge: 0.99,
+    seele: [0, 0, 1],   // liegt im Modell gerade; die Messung laesst sich vom Kornfuss nach oben ziehen
     titel: 'Animated Rifle', autor: 'JUST', profil: 'https://sketchfab.com/teenjust500',
     lizenz: 'CC-BY-4.0', quelle: SF + 'animated-rifle-fabbdb28933b4209a49405a6d7842490',
     clips: {
@@ -136,6 +153,8 @@ export const WAFFEN2 = [
   },
   {
     id: 'w2_mp', name: 'MP', rolle: 'Maschinenpistole', klasse: 'secondary', datei: 'w2_mp', laenge: 0.62,
+    // Sven, 15.12.: beim Zielen sah man nur die Rueckseite der Kimme -> Auge hoeher und weiter zurueck
+    ads: { y: -0.014, z: -0.06 },
     titel: 'SMG FPS Animations', autor: 'Cransh', profil: 'https://sketchfab.com/ccransh',
     lizenz: 'CC-BY-4.0', quelle: SF + 'smg-fps-animations-ca37ea9148dc4fcc9cc632175d311b23',
     clips: {
@@ -161,10 +180,11 @@ export const WAFFEN2 = [
   },
   {
     id: 'w2_schrot', name: 'Schrotflinte', rolle: 'Schrotflinte', datei: 'w2_schrot', laenge: 1.0,
-    // Paketfehler: Flinte 10.000-mal zu gross und verkehrt herum (der Vorderschaft-Knochen liegt vorne,
-    // die Punkte des Vorderschafts hinten)
-    waffeSkala: 0.0001, waffeDrehY: Math.PI,
-    lage: { y: -0.015, nick: -0.06 },   // etwas tiefer, sonst liegt die Hand am Vorderschaft auf dem Fadenkreuz
+    // Paketfehler: Flinte 10.000-mal zu gross, verkehrt herum (der Vorderschaft-Knochen liegt vorne,
+    // die Punkte des Vorderschafts hinten) und auf dem Kopf (Abzugsbuegel oben): einmal um die Querachse drehen
+    waffeSkala: 0.0001, waffeDrehY: Math.PI, waffeDrehZ: Math.PI,
+    lage: { y: -0.015 },   // etwas tiefer, sonst liegt die Hand am Vorderschaft auf dem Fadenkreuz
+    ads: { y: -0.02 },     // Auge ueber der Laufschiene, nicht hinter dem Gehaeuse
     titel: 'Shotgun Animated', ...DJ, lizenz: 'CC-BY-NC-4.0', quelle: SF + 'shotgun-animated-963e540358b84ca9b72a5e4d59acd57c',
     clips: {
       idle: { clip: 'Armature|Weild', ende: true }, draw: 'Armature|Weild', fire: 'Armature|Fire',
@@ -173,6 +193,122 @@ export const WAFFEN2 = [
     patronenweise: true,
     projectile: { type: 'kugel', pellets: 8, spread: 0.06 },   // sichtbares Schrot wie bei den Flinten aus Waffenkammer 1
     werte: { rpm: 70, magSize: 7, reserve: 42, damage: 110, sound: 'schrot', camKick: 2.4, fireMode: 'semi' },
+  },
+
+  // Sven, 15.12.2026: zwoelf neue Pakete (alle CC-BY-4.0). Arme und Haende bekommen wie alle anderen
+  // das einheitliche Aussehen (einheitsArme).
+  {
+    id: 'w2_m4a4', name: 'M4A4', rolle: 'Sturmgewehr', datei: 'w2_m4a4', laenge: 0.84,
+    // Paketfehler: Gewehr 10.000-mal zu gross und auf dem Kopf (um die Querachse gedreht)
+    waffeSkala: 0.0001, waffeDrehX: Math.PI,
+    titel: 'Animated FPS M4A4', ...JUST, lizenz: 'CC-BY-4.0', quelle: SF + 'animated-fps-m4a4-a82fbbb731724390bc88d38940b8b01c',
+    clips: {
+      idle: { clip: 'Armature|Take', ende: true }, draw: 'Armature|Take', fire: 'Armature|Shoot', reload: 'Armature|Reload',
+    },
+    werte: { rpm: 750, magSize: 30, reserve: 210, damage: 33, sound: 'xm8' },
+  },
+  {
+    id: 'w2_mp5', name: 'MP5', rolle: 'Maschinenpistole', klasse: 'secondary', datei: 'w2_mp5', laenge: 0.68,
+    // Paketfehler: MP rund 43.000-mal zu gross und auf dem Kopf
+    waffeSkala: 0.0000231, waffeDrehX: Math.PI,
+    titel: 'Animated MP5', ...JUST, lizenz: 'CC-BY-4.0', quelle: SF + 'animated-mp5-19278d5f4a334f4abf320bc303ff9be1',
+    clips: {
+      idle: { clip: 'Armature|Take', ende: true }, draw: 'Armature|Take', fire: 'Armature|Shoot', reload: 'Armature|Reload',
+    },
+    werte: { rpm: 800, magSize: 30, reserve: 180, damage: 25, sound: 'kard', camKick: 0.7 },
+  },
+  {
+    id: 'w2_pp19', name: 'PP-19-01', rolle: 'Maschinenpistole', klasse: 'secondary', datei: 'w2_pp19', laenge: 0.7,
+    titel: 'Animated PP-19-01', ...JUST, lizenz: 'CC-BY-4.0', quelle: SF + 'animated-pp-19-01-15c8e4a315da4683976ad67b35f7e965',
+    clips: { idle: 'Akito Rig|Idle', draw: 'Akito Rig|Take', fire: 'Akito Rig|Shoot', reload: 'Akito Rig|Reload' },
+    ohne: /^(Plane|Circle)/,
+    werte: { rpm: 800, magSize: 30, reserve: 180, damage: 25, sound: 'kard', camKick: 0.7 },
+  },
+  {
+    id: 'w2_gewehr3', name: 'Gewehr', rolle: 'Sturmgewehr', datei: 'w2_gewehr3', laenge: 0.9,
+    titel: 'Animated Rifle', ...JUST, lizenz: 'CC-BY-4.0', quelle: SF + 'animated-rifle-1cfaabe4c0bd4db189d4768ead272e8a',
+    clips: { idle: 'Akito Rig|Idle', draw: 'Akito Rig|Take', fire: 'Akito Rig|Shoot', reload: 'Akito Rig|Reload' },
+    ohne: /^(Plane|Circle)/,
+    werte: { rpm: 700, magSize: 30, reserve: 210, damage: 34, sound: 'm27' },
+  },
+  {
+    id: 'w2_scar', name: 'SCAR', rolle: 'Sturmgewehr', datei: 'w2_scar', laenge: 0.89,
+    // Paketfehler: Gewehr achtmal zu gross und auf dem Kopf
+    waffeSkala: 0.125, waffeDrehX: Math.PI,
+    titel: 'Animated Scar', ...JUST, lizenz: 'CC-BY-4.0', quelle: SF + 'animated-scar-5e64d6245bba4a819b9fef578c34b3fe',
+    clips: { idle: 'Akito Rig|Idle', draw: 'Akito Rig|Take', fire: 'Akito Rig|Shoot', reload: 'Akito Rig|Reload' },
+    ohne: /^(Plane|Circle)/,
+    werte: { rpm: 600, magSize: 20, reserve: 140, damage: 42, sound: 'scar', camKick: 1.3 },
+  },
+  {
+    id: 'w2_scar2', name: 'SCAR II', rolle: 'Sturmgewehr', datei: 'w2_scar2', laenge: 0.89,
+    titel: 'SCAR', ...JUST, lizenz: 'CC-BY-4.0', quelle: SF + 'scar-afd0c02ccc1847e2a787917dad5ba260',
+    clips: {
+      idle: { clip: 'Armature|Take', ende: true }, draw: 'Armature|Take', fire: 'Armature|Shoot', reload: 'Armature|Reload',
+      walk: 'Armature|Walk', run: 'Armature|Run',
+    },
+    werte: { rpm: 600, magSize: 20, reserve: 140, damage: 42, sound: 'scar', camKick: 1.3 },
+  },
+  {
+    id: 'w2_ak74m', name: 'AK-74M', rolle: 'Sturmgewehr', datei: 'w2_ak74m', laenge: 0.94,
+    titel: 'FPS AK-74m animations', ...CRANSH, lizenz: 'CC-BY-4.0', quelle: SF + 'fps-ak-74m-animations-94be8385c402474cacd39bc096c6ca14',
+    clips: {
+      idle: 'Rig|AK_Idle', draw: 'Rig|AK_Draw', fire: 'Rig|AK_Shot', reload: 'Rig|AK_Reload', reloadEmpty: 'Rig|AK_Reload_full',
+      walk: 'Rig|AK_Walk', run: 'Rig|AK_Run',
+    },
+    werte: { rpm: 650, magSize: 30, reserve: 180, damage: 36, sound: 'an94', camKick: 1.2 },
+  },
+  {
+    id: 'w2_sniper3', name: 'Scharfschütze III', rolle: 'Scharfschützengewehr', datei: 'w2_sniper3', laenge: 1.15,
+    titel: 'FPS animations sniper rifle', ...CRANSH, lizenz: 'CC-BY-4.0', quelle: SF + 'fps-animations-sniper-rifle-c15ae8393d824f5b929e3f69691cdd31',
+    clips: {
+      idle: 'Rig|SRifle_Idle', fire: 'Rig|SRifle_Shot_nosight', reload: 'Rig|SRifle_Reload', reloadEmpty: 'Rig|SRifle_Reload_Full',
+      walk: 'Rig|SRifle_Walk',
+    },
+    werte: { rpm: 40, magSize: 5, reserve: 30, damage: 150, sound: 'sa58', camKick: 3, fireMode: 'semi', scope: true },
+  },
+  {
+    id: 'w2_remington', name: 'Remington', rolle: 'Schrotflinte', datei: 'w2_remington', laenge: 1.0,
+    titel: 'FPS Arms remington (shotgun)', ...CRANSH, lizenz: 'CC-BY-4.0', quelle: SF + 'fps-arms-remington-shotgun-e68ef617fe8a48cca8610d016ffd5881',
+    armMat: /^material$/i,   // das Armmaterial heisst in diesem Paket nur "material"
+    clips: { idle: 'Armature|SG_FPS_Idle', fire: 'Armature|SG_FPS_Shot', reload: 'Armature|SG_FPS_Reload', walk: 'Armature|SG_FPS_Walk' },
+    // Aus der Datei: vier Patronen rutschen bei 1,33 / 2,70 / 4,02 / 5,33 s ins Rohr (von 6,82 s)
+    ereignisse: [['magout', 0.05], ['magin', 0.195], ['magin', 0.396], ['magin', 0.589], ['magin', 0.781], ['bolt', 0.92]],
+    projectile: { type: 'kugel', pellets: 8, spread: 0.06 },
+    werte: { rpm: 65, magSize: 4, reserve: 32, damage: 110, sound: 'schrot', camKick: 2.4, fireMode: 'semi' },
+  },
+  {
+    id: 'w2_saiga', name: 'Saiga-12', rolle: 'Selbstlade-Schrotflinte', datei: 'w2_saiga', laenge: 1.0,
+    titel: 'FPS Arms saiga animations remake', ...CRANSH, lizenz: 'CC-BY-4.0', quelle: SF + 'fps-arms-saiga-animations-remake-74e30b71e4a049b2a82b9d18f58e623c',
+    clips: {
+      idle: 'Rig|Saiga_Idle', fire: 'Rig|Saiga_Fire', reload: 'Rig|Saiga_Reload_Fast', reloadEmpty: 'Rig|Saiga_Reload_Full',
+      walk: 'Rig|Saiga_Walk', run: 'Rig|Saiga_Run',
+    },
+    projectile: { type: 'kugel', pellets: 8, spread: 0.07 },
+    werte: { rpm: 180, magSize: 8, reserve: 40, damage: 90, sound: 'schrot', camKick: 2.1, fireMode: 'semi' },
+  },
+  {
+    id: 'w2_benelli', name: 'Benelli M4', rolle: 'Selbstlade-Schrotflinte', datei: 'w2_benelli', laenge: 1.01,
+    titel: 'FPS Benelli M4 Animations', ...CRANSH, lizenz: 'CC-BY-4.0', quelle: SF + 'fps-benelli-m4-animations-225a62190f6043ca975eaa2798ab7e2c',
+    clips: {
+      idle: 'Rig|M4_Idle', fire: 'Rig|M4_Fire', reload: 'Rig|M4_ReloadFull_type1', walk: 'Rig|M4_Walk', run: 'Rig|M4_Run',
+    },
+    // Aus der Datei: sieben Patronen sitzen bei 0,72 / 1,55 / 2,38 / 3,2 / 4,03 / 4,87 / 5,68 s (von 7,07 s)
+    ereignisse: [['magin', 0.102], ['magin', 0.219], ['magin', 0.337], ['magin', 0.453], ['magin', 0.57], ['magin', 0.689],
+      ['magin', 0.803], ['bolt', 0.9]],
+    projectile: { type: 'kugel', pellets: 8, spread: 0.06 },
+    werte: { rpm: 150, magSize: 7, reserve: 42, damage: 100, sound: 'schrot', camKick: 2.2, fireMode: 'semi' },
+  },
+  {
+    id: 'w2_pistole', name: 'Pistole', rolle: 'Pistole', klasse: 'secondary', datei: 'w2_pistole', laenge: 0.2,
+    // kurz: weit vor dem Gesicht gehalten, beim Zielen gut einen Unterarm weit weg
+    hinten: -0.3, lage: { x: -0.01, y: 0.02 }, ads: { z: -0.42 },
+    titel: 'FPS pistol animations', ...CRANSH, lizenz: 'CC-BY-4.0', quelle: SF + 'fps-pistol-animations-0d7a343dcb6f401197a73c91aee93f6d',
+    clips: {
+      idle: 'Armature|FPS_Pistol_Idle', fire: 'Armature|FPS_Pistol_Fire', reload: 'Armature|FPS_Pistol_Reload_easy',
+      reloadEmpty: 'Armature|FPS_Pistol_Reload_full', walk: 'Armature|FPS_Pistol_Walk',
+    },
+    werte: { rpm: 400, magSize: 15, reserve: 90, damage: 30, sound: 'pistol', camKick: 0.9, fireMode: 'semi' },
   },
 ];
 
@@ -211,6 +347,23 @@ function schnitt(clip, name, t0, t1, fps = 30) {
   return new THREE.AnimationClip(name, -1, tracks);
 }
 
+/**
+ * Eine stehende Haltung: das Bild des Clips zur Zeit t, ohne jede Bewegung (zwei gleiche Schluessel,
+ * eine Sekunde lang). Sven, 15.12.2026: "die waffen wackeln alle ganz schnell vor und zurueck" -
+ * vorher war die Ruhehaltung ein Ausschnitt von 1/30 s, der in Schleife lief. Bei den Paketen, deren
+ * Schuss bei 0 beginnt, zuckte die Waffe so 30-mal je Sekunde zwischen Ruhe und Rueckstoss hin und her.
+ */
+function haltung(clip, name, t) {
+  const tracks = clip.tracks.map((tr) => {
+    const v = tr.createInterpolant().evaluate(t);
+    const values = new Float32Array(v.length * 2);
+    values.set(v, 0);
+    values.set(v, v.length);
+    return new tr.constructor(tr.name, [0, 1], values);
+  });
+  return new THREE.AnimationClip(name, 1, tracks);
+}
+
 /** Zeitspanne, in der sich in einem Clip ueberhaupt etwas bewegt. */
 function bewegteSpanne(clip) {
   let von = Infinity, bis = -Infinity;
@@ -246,7 +399,7 @@ function bauClips(gltf, cfg) {
   const out = {};
   for (const [name, q] of Object.entries(cfg.clips)) {
     let clip = null, tempo = 1;
-    if (typeof q === 'number') clip = schnitt(lang, name, q, q + 1 / 30);
+    if (typeof q === 'number') clip = haltung(lang, name, q);
     else if (Array.isArray(q) && name === 'draw') {
       // Der Abschnitt beginnt in Ruhehaltung, faellt kurz weg und kommt hoch: erst ab dem tiefsten Punkt
       const ruhe = typeof cfg.clips.idle === 'number' ? cfg.clips.idle : 0;
@@ -262,8 +415,8 @@ function bauClips(gltf, cfg) {
       const src = quellen.find((c) => c.name === o.clip);
       if (!src) { console.warn(`[waffen2] ${cfg.id}: Clip ${o.clip} fehlt`); continue; }
       const [von, bis] = bewegteSpanne(src);
-      if (o.ende) clip = schnitt(src, name, bis, bis + 1 / 30);
-      else if (o.anfang) clip = schnitt(src, name, von, von + 1 / 30);
+      if (o.ende) clip = haltung(src, name, bis);
+      else if (o.anfang) clip = haltung(src, name, von);
       else clip = schnitt(src, name, Math.max(0, von - 1 / 30), bis);
       tempo = o.tempo ?? 1;
     }
@@ -271,6 +424,94 @@ function bauClips(gltf, cfg) {
   }
   if (!out.reloadEmpty && out.reload) out.reloadEmpty = out.reload;
   return out;
+}
+
+/* ---------------------------------------------------------------------------------------------- */
+/*  Einheitliche Arme                                                                             */
+/* ---------------------------------------------------------------------------------------------- */
+
+// Sven, 15.12.2026: "die waffen von 2 sind realer ... nur muessen die arme und haende gleich ausschauen". Jedes
+// Paket bringt eigene Arme mit (nackt, Jacke, Handschuhe in allen Farben). Form und Bewegung bleiben, die Farben
+// kommen vom Soldaten auf dem Besen wie beim Arm der Waffenkammer 1 (tools/arm_soldat.py): schwarzer Handschuh,
+// sandfarbene Unterarmschiene, Oberarm im dunklen Oliv der Jacke. Welche Farbe ein Punkt bekommt, sagt der
+// Knochen, an dem er haengt (gewichtet, also weiche Uebergaenge). Falten und Naehte des Pakets bleiben als
+// Helligkeit erhalten (Bild geteilt durch seinen weichgezeichneten Mittelwert), damit kein Arm wie Plastik aussieht.
+const ARM_FARBEN = ['#1f1e1e', '#a88666', '#3b3a2e'].map((c) => new THREE.Color(c));   // Hand, Unterarm, Oberarm
+const ARM_GELENK = /wrist/i;          // Hand, wenn Finger daran haengen; sonst Drehknochen im Unterarm (M4A4, MP5)
+const ARM_FINGER = /finger|thumb|index|middle|ring|pink|point|metacarp/i;
+const ARM_HAND = /hand|palm|finger|thumb|index|middle|ring|pink|point|knuckle|metacarp/i;
+const ARM_UNTER = /fore|lower|elbow/i;
+const ARM_DREH = /twist|(^|_)ik(_|$)|control|cntrl|pole/i;   // Dreh- und Steuerknochen: der Elternknochen entscheidet
+const ARM_OBER = /arm|shoulder|clav|upper/i;
+
+/** 0 Hand, 1 Unterarm, 2 Oberarm: am Knochen selbst oder am naechsten Elternknochen mit sprechendem Namen. */
+function armZone(b) {
+  for (let k = b; k && k.isBone; k = k.parent) {
+    const n = k.name;
+    if (ARM_GELENK.test(n)) { if (k.children.some((c) => ARM_FINGER.test(c.name))) return 0; continue; }
+    if (ARM_HAND.test(n)) return 0;
+    if (ARM_UNTER.test(n)) return 1;
+    if (ARM_DREH.test(n)) continue;
+    if (ARM_OBER.test(n)) return 2;
+  }
+  return 2;
+}
+
+const _armMats = new Map();
+function armMaterial(m) {
+  let neu = _armMats.get(m);
+  if (neu) return neu;
+  neu = new THREE.MeshStandardMaterial({
+    name: m.name, vertexColors: true, color: 0xffffff, map: m.map ?? null,
+    normalMap: m.normalMap ?? null, aoMap: m.aoMap ?? null, roughnessMap: m.roughnessMap ?? null,
+    roughness: 0.85, metalness: 0, side: m.side,
+  });
+  if (m.normalScale) neu.normalScale.copy(m.normalScale);
+  if (neu.map) {
+    neu.onBeforeCompile = (sh) => {
+      sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', `
+        #ifdef USE_MAP
+          float armL = dot( texture2D( map, vMapUv ).rgb, vec3( 0.2126, 0.7152, 0.0722 ) );
+          float armW = dot( texture( map, vMapUv, 6.0 ).rgb, vec3( 0.2126, 0.7152, 0.0722 ) );
+          diffuseColor.rgb *= clamp( armL / max( armW, 0.02 ), 0.55, 1.5 );
+        #endif`);
+    };
+    neu.customProgramCacheKey = () => 'waffen2-arm';
+  }
+  _armMats.set(m, neu);
+  return neu;
+}
+
+/** Arme eines Pakets markieren (userData.arm) und in den Farben des Soldaten einfaerben. */
+function einheitsArme(root, w) {
+  const zonen = new Map();
+  root.traverse((o) => {
+    if (!o.isMesh) return;
+    o.userData.arm = istArm(o, w);
+    if (!o.userData.arm || !o.isSkinnedMesh) return;
+    const g = o.geometry, si = g.attributes.skinIndex, sw = g.attributes.skinWeight;
+    if (!si || !sw) return;
+    const bones = o.skeleton.bones;
+    const farben = new Float32Array(si.count * 3);
+    for (let i = 0; i < si.count; i++) {
+      let r = 0, gr = 0, bl = 0, summe = 0;
+      for (let c = 0; c < 4; c++) {
+        const gew = sw.getComponent(i, c);
+        if (gew <= 0) continue;
+        const bone = bones[si.getComponent(i, c)];
+        let z = zonen.get(bone);
+        if (z === undefined) { z = bone ? armZone(bone) : 2; zonen.set(bone, z); }
+        const f = ARM_FARBEN[z];
+        r += f.r * gew; gr += f.g * gew; bl += f.b * gew; summe += gew;
+      }
+      const f = ARM_FARBEN[2];
+      farben[i * 3] = summe ? r / summe : f.r;
+      farben[i * 3 + 1] = summe ? gr / summe : f.g;
+      farben[i * 3 + 2] = summe ? bl / summe : f.b;
+    }
+    g.setAttribute('color', new THREE.BufferAttribute(farben, 3));
+    o.material = Array.isArray(o.material) ? o.material.map(armMaterial) : armMaterial(o.material);
+  });
 }
 
 /* ---------------------------------------------------------------------------------------------- */
@@ -285,8 +526,7 @@ function vermesse(root, cfg) {
   const waffe = [];
   root.traverse((o) => {
     if (!o.isMesh || !o.visible) return;
-    const mats = Array.isArray(o.material) ? o.material : [o.material];
-    if (mats.some((m) => ARM_MAT.test(m.name || '')) || ARM_MAT.test(o.name)) return;
+    if (istArm(o, cfg)) return;
     if (cfg.ohne && cfg.ohne.test(o.name)) return;
     waffe.push(o);
   });
@@ -347,10 +587,72 @@ function vermesse(root, cfg) {
     for (let i = 0; i < N; i++) { const t = (P(i, _v).dot(achse) - tmin) / L; if (t >= a && t <= b) { s.add(_v); k++; } }
     return k ? s.multiplyScalar(1 / k) : null;
   };
-  const muendung = schwerpunkt(0.985, 1.0);
+  // Muendung: Mitte der Begrenzung der vordersten 1,5 % (quer zur Achse), nicht der Schwerpunkt -
+  // Muendungsbremsen haben oben Schlitze, unten volle Flaechen, der Schwerpunkt liegt dann daneben
+  const quer = (richtung) => {
+    const e1 = new THREE.Vector3().crossVectors(richtung, Math.abs(richtung.y) < 0.9 ? _w.set(0, 1, 0) : _w.set(1, 0, 0)).normalize();
+    return [e1, new THREE.Vector3().crossVectors(e1, richtung)];
+  };
+  const scheibenMitte = (a, b, richtung, punkt, R) => {
+    const [e1, e2] = quer(richtung);
+    let lo1 = Infinity, hi1 = -Infinity, lo2 = Infinity, hi2 = -Infinity, k = 0;
+    const s = new THREE.Vector3();
+    for (let i = 0; i < N; i++) {
+      const t = (P(i, _v).dot(achse) - tmin) / L;
+      if (t < a || t > b) continue;
+      _w.subVectors(_v, punkt);
+      const x = _w.dot(e1), y = _w.dot(e2);
+      if (R && Math.hypot(x, y) > R) continue;
+      lo1 = Math.min(lo1, x); hi1 = Math.max(hi1, x); lo2 = Math.min(lo2, y); hi2 = Math.max(hi2, y);
+      s.add(_v); k++;
+    }
+    if (k < 3) return null;
+    s.multiplyScalar(1 / k);
+    // laengs: Schwerpunkt, quer: Mitte der Begrenzung
+    const laengs = _w.subVectors(s, punkt).dot(richtung);
+    return { k, r: Math.max(hi1 - lo1, hi2 - lo2) / 2,
+      p: punkt.clone().addScaledVector(richtung, laengs).addScaledVector(e1, (lo1 + hi1) / 2).addScaledVector(e2, (lo2 + hi2) / 2) };
+  };
+  const vorn = schwerpunkt(0.985, 1.0);
+  const mz = scheibenMitte(0.985, 1.0, achse, vorn, 0);
+  const muendung = mz ? mz.p : vorn;
   const lauf = schwerpunkt(0.7, 0.8) ?? schwerpunkt(0.5, 0.9);
   const vor = muendung.clone().sub(lauf).normalize();
   if (!(vor.dot(achse) > 0.8)) vor.copy(achse);   // verbogene Schwerpunkte: Achse nehmen
+  // Seele nachmessen: Hauptachse (groesste Streuung) des vorderen Drittels. Lauf, Gasrohr, Magazinrohr,
+  // Schienen und Handschutz liegen dort alle parallel zur Seele, darum stimmt die Richtung, auch wenn
+  // einzelne Teile ueber oder unter dem Lauf liegen. Frueher folgte die Richtung Gasrohr, Schiene oder
+  // Oberkante (AK, SCAR, Saiga zielten zu hoch, Schrotflinte: Auge im Gehaeuse, Granatwerfer 20 Grad schief).
+  {
+    const vorne = [];
+    for (let i = 0; i < N; i++) if ((P(i, _v).dot(achse) - tmin) / L >= 0.67) vorne.push(_v.clone());
+    if (vorne.length >= 30) {
+      const d = achse.clone();
+      let dabei = vorne;
+      // dreimal: Hauptachse rechnen, dann die Ausreisser weglassen (Riemen, Zweibein, haengende Teile)
+      for (let runde = 0; runde < 3; runde++) {
+        const m = new THREE.Vector3();
+        for (const p of dabei) m.add(p);
+        m.multiplyScalar(1 / dabei.length);
+        const c = [0, 0, 0, 0, 0, 0];   // xx xy xz yy yz zz
+        for (const p of dabei) {
+          _v.subVectors(p, m);
+          c[0] += _v.x * _v.x; c[1] += _v.x * _v.y; c[2] += _v.x * _v.z; c[3] += _v.y * _v.y; c[4] += _v.y * _v.z; c[5] += _v.z * _v.z;
+        }
+        for (let it = 0; it < 40; it++) {
+          d.set(c[0] * d.x + c[1] * d.y + c[2] * d.z, c[1] * d.x + c[3] * d.y + c[4] * d.z, c[2] * d.x + c[4] * d.y + c[5] * d.z).normalize();
+        }
+        if (d.dot(achse) < 0) d.negate();
+        if (runde === 2) break;
+        const ab = vorne.map((p) => { _v.subVectors(p, m); return _v.addScaledVector(d, -_v.dot(d)).length(); });
+        const mitte = [...ab].sort((x, y) => x - y)[ab.length >> 1];
+        dabei = vorne.filter((p, i) => ab[i] <= mitte * 1.6);
+        if (dabei.length < 30) { dabei = vorne; break; }
+      }
+      if (d.dot(achse) > 0.9) vor.copy(d);
+    }
+  }
+  if (cfg.seele) vor.fromArray(cfg.seele).normalize();   // von Hand: Laufrichtung im Modell
   const oben = new THREE.Vector3(0, 1, 0).addScaledVector(vor, -vor.y).normalize();
   const rechts = new THREE.Vector3().crossVectors(vor, oben);
 
@@ -362,13 +664,21 @@ function vermesse(root, cfg) {
     hinterst = Math.min(hinterst, t);
   }
   const Lb = -hinterst;
+  // Visier: der hoechste Punkt der Waffe zwischen Schaft und Muendung. Darueber schaut man hinweg
+  // (Kimme, Korn, Leuchtpunkt, Zielfernrohr liegen oben). Seitlich zaehlt die Mitte der obersten Punkte,
+  // nicht der Schwerpunkt: sonst zog ein Magazin oder ein Griff an der Seite das Auge zur Seite.
   for (let i = 0; i < N; i++) {
     _w.subVectors(P(i, _v), muendung);
     const u = (_w.dot(vor) + Lb) / Lb;   // 0 hinten, 1 vorne
-    if (u > 0.3 && u < 0.65) { visier = Math.max(visier, _w.dot(oben)); seite += _w.dot(rechts); seiteN++; }
+    if (u > 0.2 && u < 0.95) visier = Math.max(visier, _w.dot(oben));
+  }
+  for (let i = 0; i < N; i++) {
+    _w.subVectors(P(i, _v), muendung);
+    const u = (_w.dot(vor) + Lb) / Lb;
+    if (u > 0.2 && u < 0.95 && _w.dot(oben) > visier - Lb * 0.02) { seite += _w.dot(rechts); seiteN++; }
   }
   const s = cfg.laenge / Lb;
-  const visierH = Math.max(0.02, visier * s - (cfg.visierAbzug ?? 0.012));
+  const visierH = Math.max(0.02, visier * s + (cfg.visierZu ?? 0.01) - (cfg.visierAbzug ?? 0));
   const visierX = seiteN ? (seite / seiteN) * s : 0;
 
   // Drehung Modell -> Kamera: Waffenrahmen (rechts, oben, hinten) auf die Ziellage
@@ -391,6 +701,11 @@ function vermesse(root, cfg) {
   const muendungAds = new THREE.Vector3(-visierX + (ads.x ?? 0), -visierH + (ads.y ?? 0),
     -(cfg.laenge - AUGE_VOR_SCHAFT) + (ads.z ?? 0));
   zielen.pos.copy(muendungAds).sub(muendung.clone().multiplyScalar(s).applyQuaternion(zielen.quat));
+  // Ohne Visier (Minigun): beim Zielen bleibt die Huefthaltung, nur etwas hoeher und mittiger
+  if (cfg.ohneVisier) {
+    zielen.quat.copy(huefte.quat);
+    zielen.pos.copy(huefte.pos).add(new THREE.Vector3(-0.035, 0.03, 0.01));
+  }
 
   // Knochen, der die Muendung traegt (fuers Muendungsfeuer)
   let best = Infinity, traeger = null;
@@ -413,7 +728,7 @@ function vermesse(root, cfg) {
   const knochenMass = knochen.getWorldScale(new THREE.Vector3()).x;
 
   return {
-    s, Lb, achse: achse.toArray(), huefte, zielen, knochen, feuerLokal, feuerRichtung, feuerMass: 1 / (s * knochenMass),
+    s, Lb, achse: achse.toArray(), vor: vor.toArray(), muendung: muendung.toArray(), huefte, zielen, knochen, feuerLokal, feuerRichtung, feuerMass: 1 / (s * knochenMass),
     visierH, mitteKamera: muendungZiel.clone().addScaledVector(D, -cfg.laenge * 0.6),
   };
 }
@@ -518,14 +833,15 @@ export class Arsenal2 {
     const gltf = await loader().loadAsync(`${PFAD}${w.datei}.glb?v=${GLB_V}`);
     const root = gltf.scene;
     root.traverse((o) => { if (o.isMesh) { o.frustumCulled = false; o.castShadow = false; } });
+    einheitsArme(root, w);
     // Manche Pakete haben die Waffe 100-mal zu gross exportiert (die Arme stimmen): dann hier verkleinern
     if (w.waffeSkala) {
       root.traverse((o) => {
-        if (!o.isMesh) return;
-        const mats = Array.isArray(o.material) ? o.material : [o.material];
-        if (mats.some((m) => ARM_MAT.test(m.name || ''))) return;
+        if (!o.isMesh || o.userData.arm) return;
         o.geometry.scale(w.waffeSkala, w.waffeSkala, w.waffeSkala);
+        if (w.waffeDrehX) o.geometry.rotateX(w.waffeDrehX);
         if (w.waffeDrehY) o.geometry.rotateY(w.waffeDrehY);
+        if (w.waffeDrehZ) o.geometry.rotateZ(w.waffeDrehZ);
         if (w.waffeVersatz) o.geometry.translate(...w.waffeVersatz);
       });
     }
@@ -696,6 +1012,17 @@ export class Arsenal2 {
     st.reloading = false;
   }
 
+  /** Ein Geraeusch beim Nachladen (Namen wie in WAFFEN2 ereignisse). */
+  _ladeGeraeusch(n) {
+    const a = this.audio;
+    if (n === 'magout') a?.reloadStart?.();
+    else if (n === 'magin') a?.reloadMid?.();
+    else if (n === 'bolt') a?.reloadBolt?.();
+    else if (n === 'auswurf') a?.play?.('bolt', { volume: 0.45, pitch: 1.3 });   // Auswerfer: leises Klicken
+    else if (n === 'granate') a?.play?.('bolt', { volume: 0.8, pitch: 0.75 });   // Granate rastet ein
+    else if (n === 'zu') a?.play?.('bolt', { volume: 1, pitch: 0.6 });          // Lauf schlaegt zu
+  }
+
   melee() {
     if (!this.activeSlot || this.meleeT > 0) return false;
     this.meleeT = this.meleeDur;
@@ -755,14 +1082,14 @@ export class Arsenal2 {
     if (st.reloading) {
       st.reloadT += dt;
       const u = st.reloadT / Math.max(0.01, st.reloadDauer);
-      const e = w.ereignisse ?? { magout: 0.22, magin: 0.6, bolt: 0.85 };
-      const plan = [['magout', e.magout], ['magin', e.magin]];
-      if (st.mag === 0 && !w.patronenweise) plan.push(['bolt', e.bolt]);
+      let plan = w.ereignisse;                // Liste [Name, Anteil] oder { magout, magin, bolt }
+      if (!Array.isArray(plan)) {
+        const e = plan ?? { magout: 0.22, magin: 0.6, bolt: 0.85 };
+        plan = [['magout', e.magout], ['magin', e.magin]];
+        if (st.mag === 0 && !w.patronenweise) plan.push(['bolt', e.bolt]);
+      }
       while (st.ereignis < plan.length && u >= plan[st.ereignis][1]) {
-        const n = plan[st.ereignis][0];
-        if (n === 'magout') this.audio?.reloadStart?.();
-        else if (n === 'magin') this.audio?.reloadMid?.();
-        else this.audio?.reloadBolt?.();
+        this._ladeGeraeusch(plan[st.ereignis][0]);
         st.ereignis++;
       }
     }

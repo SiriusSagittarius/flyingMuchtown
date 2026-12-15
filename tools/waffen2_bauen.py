@@ -15,7 +15,7 @@ import io, json, os, struct, sys
 from PIL import Image
 
 HILFSTEIL = ('shape_pose', 'crosshair')
-ARM_WORTE = ('arm', 'hand', 'glove', 'sleeve', 'knuckle')
+ARM_WORTE = ('arm', 'hand', 'glove', 'sleeve', 'knuckle', 'shirt', 'soldier_gear', 'tp5003')
 
 
 def main():

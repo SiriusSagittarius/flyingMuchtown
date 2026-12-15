@@ -20,7 +20,7 @@ import { applyOutfitToFlyer } from './outfit.js?v=5';
 import { buildMotoModel, buildCarModel, buildBikeModel, buildSleighModel } from './vehicles.js?v=4';
 import { createBilliardTable, GROUP_NAME } from './billiard.js?v=2';
 import { createScoreBoard, recordDuo, recordSolo, cleanName } from './billiard-board.js?v=1';
-import { ladenAngebot } from './angebote.js?v=1';
+import { ladenAngebot } from './angebote.js?v=2';
 
 const DANCER_URL = new URL('../assets/models/gallery/characters/Michelle.glb', import.meta.url).href;
 let dancerTemplatePromise = null;
