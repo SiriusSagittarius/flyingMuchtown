@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<base href="../" />
+<meta charset="utf-8" />
+<title>Ladehaltung vergleichen</title>
+<style>body{margin:0;background:#0d1117;color:#cfd8e3;font:12px monospace}</style>
+</head>
+<body>
+<!-- Nur lokal: zeigt eine Waffe in mehreren Ladehaltungen nebeneinander, aus Spielersicht.
+     Jede Haltung: Drehung r (rad, zur Hueftlage) und ein Bildpunkt + Tiefe, auf den der
+     Magazinschacht (Gewehr) bzw. der Griffboden (Pistole) gelegt wird - wie clips.js, loeseLage.
+     Die linke Hand steht an der Greiflage und haelt das Magazin, `?zug=0.06` zieht es heraus.
+     ?nur=rifle  ?lagen=[[rx,ry,rz,sx,sy,tiefe],...]  ?hand=fang (Hand am Verschlussfang) -->
+<div id="log">start…</div>
+<canvas id="blatt"></canvas>
+<script type="importmap">
+{ "imports": { "three": "./vendor/three/three.module.js",
+               "three/examples/jsm/": "./vendor/three/examples/jsm/",
+               "three/addons/": "./vendor/three/examples/jsm/" } }
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { Arsenal } from './src/arsenal.js?v=81';
+import { Clip, magGriff } from './src/weapons/clips.js?v=9';
+const logEl = document.getElementById('log');
+const log = (t) => { logEl.textContent += '\n' + t; };
+addEventListener('error', (e) => log('FEHLER: ' + e.message));
+addEventListener('unhandledrejection', (e) => log('FEHLER: ' + (e.reason?.message || e.reason)));
+const q = new URLSearchParams(location.search);
+const id = q.get('nur') ?? 'rifle';
+const zug = +(q.get('zug') ?? 0);
+const lagen = JSON.parse(q.get('lagen') ?? '[[0,0,0,660,440,0.31]]');
+const GROSS = q.has("gross"); const PW = GROSS ? 960 : 480, PH = GROSS ? 540 : 270, SP = GROSS ? 2 : 4;
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setSize(PW, PH);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.autoClear = false;
+const camera = new THREE.PerspectiveCamera(75, PW / PH, 0.05, 500);
+const arsenal = new Arsenal({ renderer, camera, audioManager: null });
+await arsenal.init();
+arsenal.setSize?.(PW, PH);
+const schritte = (n) => { for (let i = 0; i < n; i++) arsenal.update(1 / 60, {}); };
+await arsenal.loadWeapon(id);
+arsenal.equip(id, true);
+schritte(100);
+const e = arsenal.vmCtx.entries[id], nd = e.model.nodes, def = e.def;
+const T = Math.tan(Math.PI / 6), A = 16 / 9;
+const kam = (sx, sy, z) => new THREE.Vector3(((sx / 1280) * 2 - 1) * T * A * z, (1 - (sy / 720) * 2) * T * z, -z);
+const lq = (r) => new THREE.Quaternion().setFromEuler(new THREE.Euler(...def.hipRot, 'XYZ')).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(...r, 'XYZ')));
+const seat = nd.magSeat.pos, sr = nd.magSeat.rot ?? [0, 0, 0];
+const magLen = nd.magLen ?? def.magLen ?? 0.2;
+const ax = new THREE.Vector3(0, -1, 0).applyEuler(new THREE.Euler(...sr, 'XYZ'));
+const boden = [seat[0] + ax.x * magLen, seat[1] + ax.y * magLen, seat[2] + ax.z * magLen];
+const ziel = def.einhand ? boden : seat;
+const mg = e.clips.magGrab;
+const handP = q.get('hand') === 'fang' ? JSON.parse(q.get('fangp') ?? '[0,0,0]').map((v, i) => seat[i] + v) : [mg.p[0] + ax.x * zug, mg.p[1] + ax.y * zug, mg.p[2] + ax.z * zug];
+const blatt = document.getElementById('blatt');
+blatt.width = PW * SP; blatt.height = PH * Math.ceil(lagen.length / SP);
+const g = blatt.getContext('2d');
+for (const [k, L] of lagen.entries()) {
+  const r = L.slice(0, 3);
+  const v = new THREE.Vector3(...ziel).applyQuaternion(lq(r));
+  const t = kam(L[3], L[4], L[5]);
+  const p = [t.x - v.x - def.hipPos[0], t.y - v.y - def.hipPos[1], t.z - v.z - def.hipPos[2]];
+  const key = { p, r };
+  const hand = { p: handP, finger: mg.finger, back: mg.back, pose: 'pinch' };
+  const c = new Clip('probe', 10, {
+    weapon: [{ t: 0, ...key }, { t: 10, ...key }],
+    lhand: [{ t: 0, ...hand }, { t: 10, ...hand }],
+    parts: [{ t: 0, mag: q.get('hand') === 'fang' ? 0 : 1, magVisible: 1 }, { t: 10, mag: q.get('hand') === 'fang' ? 0 : 1, magVisible: 1 }],
+    events: [],
+  });
+  e.clips.probe = c;
+  arsenal.vm.play('probe');
+  schritte(30);
+  renderer.setClearColor(0x8aa4bf, 1);
+  renderer.clear(true, true, true);
+  renderer.render(arsenal.vmCtx.viewScene, arsenal.vmCtx.viewCamera);
+  const x = (k % SP) * PW, y = Math.floor(k / SP) * PH;
+  g.drawImage(renderer.domElement, x, y);
+  g.fillStyle = 'rgba(0,0,0,.6)'; g.fillRect(x + 2, y + PH - 18, PW - 4, 16);
+  g.fillStyle = '#ffcc40'; g.font = '11px monospace';
+  g.fillText(`${k}: r ${r.join(',')}  ziel ${L[3]},${L[4]} z${L[5]}  p ${p.map((v) => v.toFixed(3)).join(',')}`, x + 6, y + PH - 6);
+  g.strokeStyle = 'rgba(0,0,0,.6)'; g.strokeRect(x + 0.5, y + 0.5, PW - 1, PH - 1);
+}
+log('fertig.');
+</script>
+</body>
+</html>

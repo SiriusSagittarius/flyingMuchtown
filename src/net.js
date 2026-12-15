@@ -39,6 +39,7 @@ export class Net {
       this.room.onMessage('chatState', d => this._emit('chatState', d));
       this.room.onMessage('chatErr',   d => this._emit('chatErr', d));
       this.room.onMessage('chatInfo',  d => this._emit('chatInfo', d));
+      this.room.onMessage('chatTyping', d => this._emit('chatTyping', d));   // „… schreibt gerade“
     }
 
     const players = this.room.state && this.room.state.players;
@@ -67,6 +68,8 @@ export class Net {
   sendChatHello(idToken){ this.room && this.room.send('chatHello', { idToken: idToken || '' }); }
   sendChat(text){ this.room && this.room.send('chat', { text }); }
   sendChatReport(id){ this.room && this.room.send('chatReport', { id }); }
+  /** Chat: „schreibt gerade“ an (alle ~2 s, solange getippt wird) oder aus. */
+  sendChatTyping(on){ this.room && this.room.send('chatTyping', { on: !!on }); }
 
   disconnect(){ this.room && this.room.leave(); this.room = null; this.connected = false; this.sessionId = ''; }
 }

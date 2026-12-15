@@ -57,6 +57,23 @@ export async function loadShopPhotos() {
 /** Name des Wandfotos dieses Eintrags, wenn es geladen ist, sonst null. */
 export const shopPhotoOf = (spec) => (spec.photo && PHOTOS.has(spec.photo) ? spec.photo : null);
 
+/** Bildgröße eines geladenen Fotos ('BxH'), fürs Erkennen, ob ein gespeicherter Atlas noch passt. */
+export const fotoMass = (name) => { const i = PHOTOS.get(name); return i ? `${i.naturalWidth}x${i.naturalHeight}` : '-'; };
+
+/**
+ * Stand der Zeichen-Quellen für das gespeicherte Ladenfronten-Bild (assets/nrw/much/ladenfronten.webp, gebacken mit
+ * tools/ladenfronten_backen.mjs): Prüfsumme über den Quelltext dieser Datei und von much-houses.js. Ändert sich eine
+ * Front im Code, passt das gespeicherte Bild nicht mehr, und die Fronten werden wieder beim Start gemalt, bis neu
+ * gebacken ist. Die Dateien liegen schon im Browser-Speicher (gerade als Module geladen), das Nachfragen ist billig.
+ */
+export async function ladenfrontenStand() {
+  const urls = [import.meta.url, new URL('./much-houses.js', import.meta.url).href];
+  const texte = await Promise.all(urls.map((u) => fetch(u).then((r) => (r.ok ? r.text() : Promise.reject(new Error(u))))));
+  let h = 0x811c9dc5;                                  // FNV-1a, 32 Bit
+  for (const s of texte) for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193); }
+  return (h >>> 0).toString(16).padStart(8, '0');
+}
+
 const SANS = '"Segoe UI", Arial, Helvetica, sans-serif';
 const SERIF = 'Georgia, "Times New Roman", serif';
 const SCRIPT = '"Segoe Script", "Brush Script MT", "Lucida Handwriting", cursive';

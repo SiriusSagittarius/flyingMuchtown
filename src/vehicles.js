@@ -9,6 +9,8 @@ const FERRARI_URL = new URL('../assets/models/gallery/vehicles/ferrari.glb', imp
 const FERRARI_AO_URL = new URL('../assets/models/gallery/vehicles/ferrari_ao.png', import.meta.url).href;
 const BIKE_URL = new URL('../assets/models/gallery/vehicles/CarbonFrameBike.glb', import.meta.url).href;
 const SLEIGH_URL = new URL('../assets/models/gallery/vehicles/santa_sleigh.glb', import.meta.url).href;
+// Hoverbike "The Rocket" von TuppsM (Sketchfab, CC-BY-4.0), mit tools/waffen2_bauen.py verkleinert
+const HOVER_URL = new URL('../assets/models/gallery/vehicles/hoverbike.glb', import.meta.url).href;
 
 const glbCache = new Map();
 let aoTexCache = null;
@@ -71,6 +73,22 @@ const SPECS = {
     camHeight: 1.65,
     leanMax: 0.36,
     wheelR: 0.36,
+  },
+  hover: {
+    id: 'hover',
+    name: 'Hoverbike',
+    maxSpeed: 45,       // ~162 km/h normal, ~200 km/h mit Boost
+    boostMul: 1.24,
+    accel: 24,
+    brake: 30,
+    reverseMax: 8,
+    turnRate: 2.3,
+    radius: 0.8,
+    camDist: 4.6,
+    camHeight: 1.95,
+    leanMax: 0.5,
+    wheelR: 0.35,
+    hoverH: 0.55,       // schwebt so hoch über dem Boden
   },
   sleigh: {
     id: 'sleigh',
@@ -409,21 +427,98 @@ export function buildSleighModel({ renderer = null } = {}) {
 }
 
 /**
+ * Hoverbike "The Rocket" (lädt `hoverbike.glb` mit eigener Leerlauf-Animation: Flügel, Klappen, Düsen).
+ * Schwebt: die Höhe über dem Boden regelt der Controller, hier nur Modell, Animation und Leuchten.
+ */
+let hoverGltf = null;
+export function buildHoverModel({ renderer = null } = {}) {
+  const root = new THREE.Group();
+  const leanGroup = new THREE.Group();
+  root.add(leanGroup);
+  const out = { root, leanGroup, wheels: [], frontSteers: [], mixer: null, geladen: false, glow: null };
+  // Schwebestrahl: weicher, türkiser Schein auf dem Boden unter dem Bike (der Controller hält ihn am Boden)
+  const glowTex = (() => {
+    const c = document.createElement('canvas'); c.width = c.height = 128;
+    const g = c.getContext('2d');
+    const gr = g.createRadialGradient(64, 64, 4, 64, 64, 64);
+    gr.addColorStop(0, 'rgba(120,240,255,0.85)'); gr.addColorStop(0.45, 'rgba(60,170,255,0.35)'); gr.addColorStop(1, 'rgba(40,120,255,0)');
+    g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+  })();
+  out.glow = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 3.0), new THREE.MeshBasicMaterial({
+    map: glowTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false,
+    polygonOffset: true, polygonOffsetFactor: -2,
+  }));
+  out.glow.rotation.x = -Math.PI / 2;
+  out.glow.position.y = 0.03;
+  out.glow.renderOrder = 3;
+  out.glow.raycast = () => {};
+  out.glow.visible = false;            // nur im Flug (in der Garage steht es auf dem Boden)
+  root.add(out.glow);
+
+  const ph = new THREE.Mesh(
+    new THREE.BoxGeometry(0.7, 0.5, 2.3),
+    new THREE.MeshStandardMaterial({ color: '#2b3442', roughness: 0.4, metalness: 0.6 }),
+  );
+  ph.position.set(0, 0.45, 0);
+  leanGroup.add(ph);
+
+  if (!hoverGltf) hoverGltf = getSharedGLTFLoader(renderer).loadAsync(HOVER_URL);
+  hoverGltf.then((g) => {
+    const modell = g.scene.clone(true);
+    const assembly = new THREE.Group();
+    assembly.add(modell);
+    out.mixer = new THREE.AnimationMixer(modell);
+    const idle = g.animations[0];
+    if (idle) out.mixer.clipAction(idle).play();
+    out.mixer.update(0);
+    assembly.updateMatrixWorld(true);
+    const b = new THREE.Box3().setFromObject(assembly);
+    const sz = new THREE.Vector3(); b.getSize(sz);
+    const scale = HOVER_LAENGE / Math.max(sz.x, 0.001);   // Länge liegt auf x (z ist die Spannweite der Flügel)
+    modell.scale.multiplyScalar(scale);
+    modell.rotation.y = HOVER_DREH;
+    assembly.updateMatrixWorld(true);
+    b.setFromObject(assembly);
+    const ctr = new THREE.Vector3(); b.getCenter(ctr);
+    modell.position.set(-ctr.x, -b.min.y, -ctr.z);
+    markVehicleMeshes(assembly);
+    clearGroup(leanGroup);
+    leanGroup.add(assembly);
+    out.geladen = true;
+  }).catch((err) => {
+    console.warn('Hoverbike glTF Ladefehler:', err);
+  });
+  return out;
+}
+const HOVER_LAENGE = 3.2;      // m von Nase bis Heck
+const HOVER_DREH = Math.PI / 2; // die Nase zeigt im Modell nach +x, im Spiel nach -z
+
+/**
  * Fahrzeug-Steuerung im Spiel (Ferrari, Enduro, Carbon-Bike, Weihnachtsschlitten).
  */
 export function createVehicleController({ scene, groundAt, audio, onCrash, renderer = null }) {
-  const models = {
-    moto: buildMotoModel('#e64227'),
-    car: buildCarModel('#d81e18', { renderer }),
-    bike: buildBikeModel({ renderer }),
-    sleigh: buildSleighModel({ renderer }),
+  // Modelle erst beim ersten Aufsteigen bauen: die GLBs laden dann nicht schon beim Spielstart.
+  const bauer = {
+    moto: () => buildMotoModel('#e64227'),
+    car: () => buildCarModel('#d81e18', { renderer }),
+    bike: () => buildBikeModel({ renderer }),
+    sleigh: () => buildSleighModel({ renderer }),
+    hover: () => buildHoverModel({ renderer }),
   };
-  for (const m of Object.values(models)) {
-    m.root.visible = false;
-    scene.add(m.root);
-  }
+  const models = {};
+  const modell = (k) => {
+    if (!models[k]) {
+      const m = bauer[k]();
+      m.root.visible = false;
+      scene.add(m.root);
+      models[k] = m;
+    }
+    return models[k];
+  };
 
-  let active = null; // null | 'moto' | 'car' | 'bike' | 'sleigh'
+  let active = null; // null | 'moto' | 'car' | 'bike' | 'sleigh' | 'hover'
+  let hoverT = 0, hoverPitch = 0;        // Hoverbike: Wippen und Nase hoch beim Gasgeben
   const pos = new THREE.Vector3();
   let heading = Math.PI;
   let speed = 0; // Vorwärts m/s (negativ = rückwärts)
@@ -453,9 +548,9 @@ export function createVehicleController({ scene, groundAt, audio, onCrash, rende
       const o = c.createOscillator();
       const f = c.createBiquadFilter();
       const g = c.createGain();
-      o.type = active === 'moto' || active === 'car' ? 'sawtooth' : 'sine';
+      o.type = active === 'moto' || active === 'car' ? 'sawtooth' : active === 'hover' ? 'triangle' : 'sine';
       f.type = 'lowpass';
-      f.frequency.value = active === 'car' ? 780 : active === 'moto' ? 620 : 480;
+      f.frequency.value = active === 'car' ? 780 : active === 'moto' ? 620 : active === 'hover' ? 1500 : 480;
       g.gain.value = 0;
       o.connect(f).connect(g).connect(c.destination);
       o.start();
@@ -463,9 +558,9 @@ export function createVehicleController({ scene, groundAt, audio, onCrash, rende
     }
     const t = c.currentTime;
     const isQuiet = active === 'bike' || active === 'sleigh';
-    const baseF = active === 'moto' ? 68 : active === 'car' ? 74 : active === 'sleigh' ? 190 : 120;
-    const spanF = active === 'moto' ? 175 : active === 'car' ? 215 : active === 'sleigh' ? 140 : 90;
-    const gainScale = isQuiet ? 0.25 : 1.0;
+    const baseF = active === 'moto' ? 68 : active === 'car' ? 74 : active === 'sleigh' ? 190 : active === 'hover' ? 150 : 120;
+    const spanF = active === 'moto' ? 175 : active === 'car' ? 215 : active === 'sleigh' ? 140 : active === 'hover' ? 420 : 90;
+    const gainScale = isQuiet ? 0.25 : active === 'hover' ? 0.6 : 1.0;   // Turbine: hoher, weicher Heulton
     eng.o.frequency.setTargetAtTime(baseF + spanF * Math.min(1.25, frac + (rev ? 0.15 : 0)), t, 0.05);
     eng.g.gain.setTargetAtTime((0.028 + 0.042 * frac) * gainScale * (audio.volume ?? 0.85), t, 0.06);
   }
@@ -485,10 +580,13 @@ export function createVehicleController({ scene, groundAt, audio, onCrash, rende
     mount(type, startPos, startYaw, cam = null) {
       if (!SPECS[type]) return;
       const sp = SPECS[type];
+      modell(type);
       for (const [k, m] of Object.entries(models)) m.root.visible = k === type;
       if (active !== type) stopEngine();
       active = type;
-      pos.set(startPos.x, groundAt(startPos.x, startPos.z), startPos.z);
+      pos.set(startPos.x, groundAt(startPos.x, startPos.z) + (sp.hoverH ?? 0), startPos.z);
+      hoverT = 0; hoverPitch = 0;
+      if (models[type].glow) models[type].glow.visible = true;
       heading = startYaw;
       speed = 0;
       vy = 0;
@@ -519,6 +617,7 @@ export function createVehicleController({ scene, groundAt, audio, onCrash, rende
       const exitPos = pos.clone();
       const exitYaw = heading;
       models[active].root.visible = false;
+      if (active === 'hover') exitPos.y -= SPECS.hover.hoverH;   // absteigen auf dem Boden, nicht in der Luft
       active = null;
       speed = 0;
       stopEngine();
@@ -588,7 +687,14 @@ export function createVehicleController({ scene, groundAt, audio, onCrash, rende
 
       // Schwerkraft & Gelände-Folge
       const gy = groundAt(pos.x, pos.z);
-      if (pos.y > gy + 0.08 || vy > 0) {
+      if (sp.hoverH) {
+        // Hoverbike: federt auf Schwebehöhe, über Kanten gleitet es (fällt langsamer als ein Rad)
+        hoverT += dt;
+        const ziel = gy + sp.hoverH + Math.sin(hoverT * 2.3) * 0.045;
+        if (pos.y < ziel) { pos.y += (ziel - pos.y) * Math.min(1, 9 * dt); vy = Math.max(vy, 0); }
+        else { vy -= 9 * dt; pos.y = Math.max(ziel, pos.y + vy * dt); if (pos.y <= ziel) vy = 0; }
+        onGround = pos.y - ziel < 0.3;
+      } else if (pos.y > gy + 0.08 || vy > 0) {
         vy -= 22 * dt;
         pos.y += vy * dt;
         if (pos.y <= gy) {
@@ -605,7 +711,7 @@ export function createVehicleController({ scene, groundAt, audio, onCrash, rende
       }
 
       // Steigung & Querneigung aus dem Gelände abtasten
-      const sampleD = active === 'car' || active === 'sleigh' ? 1.35 : 0.75;
+      const sampleD = active === 'car' || active === 'sleigh' || active === 'hover' ? 1.35 : 0.75;
       const yf = groundAt(pos.x + _fwd.x * sampleD, pos.z + _fwd.z * sampleD);
       const yb = groundAt(pos.x - _fwd.x * sampleD, pos.z - _fwd.z * sampleD);
       const slopePitch = Math.atan2(yf - yb, sampleD * 2);
@@ -619,6 +725,18 @@ export function createVehicleController({ scene, groundAt, audio, onCrash, rende
       m.root.rotation.y = heading;
       m.root.rotation.x = slopePitch;
       m.leanGroup.rotation.z = lean;
+      if (active === 'hover') {
+        // Nase hebt sich beim Gasgeben, senkt sich beim Bremsen; der Schein bleibt am Boden
+        const ziel = throttle > 0 ? 0.07 : throttle < 0 && speed > 1 ? -0.08 : 0;
+        hoverPitch += (ziel - hoverPitch) * Math.min(1, 3 * dt);
+        m.leanGroup.rotation.x = hoverPitch + Math.sin(hoverT * 1.7) * 0.012;
+        if (m.glow) {
+          m.glow.position.y = gy - pos.y + 0.03;
+          const nah = THREE.MathUtils.clamp(1 - (pos.y - gy - sp.hoverH) / 3, 0, 1);
+          m.glow.material.opacity = nah * (0.75 + 0.25 * Math.sin(hoverT * 9));
+        }
+        m.mixer?.update(dt * (1 + Math.abs(speed) / sp.maxSpeed));
+      }
       if (active === 'sleigh') {
         const trot = Math.min(1, Math.abs(speed) / 9);
         const phase = performance.now() * 0.011;

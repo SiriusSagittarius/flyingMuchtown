@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { pointInPoly, closestOnPoly } from './poly2d.js';
-import { buildNrwLevel } from './nrw-level.js?v=52';
+import { buildNrwLevel } from './nrw-level.js?v=53';
 import { makeLocalFrame } from './geo.js';
 
 /**
@@ -34,6 +34,7 @@ export const OSM_LOCATIONS = {
     spawnLook: [50.9054101, 7.407452],  // Blickziel x 330, z -41: Ostende der Ladenzeile
     style: 'village',
     nrw: './assets/nrw/much/',          // echtes Gelände + LoD2-Gebäude + Luftbild (tools/nrw_fetch.py)
+    fronten: 'ladenfronten',            // gespeichertes Bild aller Ladenfronten (tools/ladenfronten_backen.mjs)
   },
 };
 

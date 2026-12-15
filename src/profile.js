@@ -39,6 +39,14 @@ export const VEHICLE_CATALOG = [
     desc: 'Hochdetailliertes Carbon-Rad (CarbonFrameBike) mit Federgabel und Kurvenlage.',
   },
   {
+    id: 'hover',
+    name: 'Hoverbike',
+    icon: '🚀',
+    price: 0,
+    topSpeedKmh: 200,
+    desc: 'Schwebt über Straßen, Wiesen und Wasser – jeder hat eins in der Garage. Modell: TuppsM (CC-BY-4.0).',
+  },
+  {
     id: 'sleigh',
     name: 'Weihnachtsschlitten',
     icon: '🛷',
@@ -108,7 +116,7 @@ function defaultData() {
     maxHp: 100,
     armor: 50,
     maxArmor: 100,
-    ownedVehicles: ['broom'],
+    ownedVehicles: ['broom', 'hover'],   // Besen und Hoverbike hat jeder
     activeVehicle: 'broom',
     ownedItems: ['suit_default', 'visor_cyan', 'none'],
     outfit: {
@@ -148,6 +156,7 @@ function loadRaw() {
     if (!Array.isArray(merged.ownedVehicles) || !merged.ownedVehicles.includes('broom')) {
       merged.ownedVehicles = ['broom', ...(Array.isArray(merged.ownedVehicles) ? merged.ownedVehicles : [])];
     }
+    if (!merged.ownedVehicles.includes('hover')) merged.ownedVehicles.push('hover');   // auch alte Profile
     if (!Array.isArray(merged.ownedItems)) merged.ownedItems = def.ownedItems.slice();
     for (const baseId of ['suit_default', 'visor_cyan', 'none']) {
       if (!merged.ownedItems.includes(baseId)) merged.ownedItems.push(baseId);

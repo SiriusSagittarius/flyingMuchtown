@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { box, blob, latheZ, rodZ, dome, extrude, roundRect, ring, mergeAll } from './geometry.js';
-import { JACKE_KACHEL } from './stoff.js?v=1';
+import { JACKE_KACHEL, SCHIENE_F_MAX } from './stoff.js?v=2';
 
 /**
  * First-person arms.
@@ -135,7 +135,9 @@ function buildFinger(materials, spec) {
       j.add(new THREE.Mesh(seams, materials.seam ?? materials.glove));
     }
     if (i < 2) {
-      const pad = new THREE.Mesh(segmentPad(lengths[i], radii[i]), materials.pad);
+      // Platte auf dem Fingerruecken (+Y). Seit 14.12.2026 sandfarben wie die Fingerplatten am
+      // Handschuh des Soldaten auf dem Besen (materials.platte, lite.js).
+      const pad = new THREE.Mesh(segmentPad(lengths[i], radii[i]), materials.platte ?? materials.pad);
       j.add(pad);
     } else {
       // fingertip grip patch on the palm side
@@ -238,11 +240,13 @@ function buildGlove(materials, opts = {}) {
   const backPanel = blob(w * 0.44, h * 0.17, palmLen * 0.22, 0.005 * scale, 3);
   backPanel.translate(0, h * 0.44, -palmLen * 0.4);
   if (!glatt) pads.push(backPanel);
+  // Knoechelkappen und Rueckenplatte: seit 14.12.2026 sandfarben wie die Platte auf dem
+  // Handruecken des Soldaten auf dem Besen (materials.platte). Die Handflaeche bleibt schwarz.
+  if (pads.length) root.add(new THREE.Mesh(mergeAll(pads), materials.platte ?? materials.pad));
   // Palm grip patch.
   const patch = blob(w * 0.82, h * 0.18, palmLen * 0.66, 0.006 * scale, 3);
   patch.translate(0, -h * 0.52, -palmLen * 0.48);
-  pads.push(patch);
-  root.add(new THREE.Mesh(mergeAll(pads), materials.pad));
+  root.add(new THREE.Mesh(patch, materials.pad));
 
   // Seams down the sides of the hand.
   const seams = [];
@@ -335,7 +339,7 @@ function buildThumb(materials, scale = 1, spec = THUMB) {
   root.add(j1);
   const s1 = new THREE.Mesh(segment(spec.l0 * scale, spec.r0 * scale, spec.r1 * scale), materials.glove);
   j1.add(s1);
-  j1.add(new THREE.Mesh(segmentPad(spec.l0 * scale, spec.r0 * scale), materials.pad));
+  j1.add(new THREE.Mesh(segmentPad(spec.l0 * scale, spec.r0 * scale), materials.platte ?? materials.pad));
   // Seams down both flanks, as on the fingers — the thumb is the widest single
   // digit on screen in the support grip and a bare capsule reads as a sausage.
   j1.add(
@@ -452,6 +456,69 @@ function stoffUV(geo) {
   if (flach !== geo) flach.dispose();
   if (g !== flach) geo.dispose();
   return g;
+}
+
+/**
+ * UV fuer die Unterarmschiene des Soldaten (stoff.js, schieneTextur). u einmal um den Arm:
+ * 0,25 Handruecken (+Y, so rollt solve() den Unterarm mit der Hand), 0,5 Daumenseite, 0,75
+ * Handflaeche, 0 und 1 Kleinfingerseite - dort liegt die Naht. Der Daumen sitzt am linken Arm
+ * auf +X der Hand, am rechten (gespiegelt) auf -X; vor dem Drehen um Y (buildSchiene) ist x
+ * umgekehrt, daher seite * x. v vom Handgelenk (z = len) zum Ellbogen (z = 0), in
+ * SCHIENE_F_MAX Unterarmlaengen. Wie stoffUV: Dreiecke ueber der Naht bekommen eigene
+ * Eckpunkte, danach wird wieder zusammengeschweisst.
+ */
+function schieneUV(geo, len, seite) {
+  const flach = geo.getIndex() ? geo.toNonIndexed() : geo;
+  const pos = flach.getAttribute('position');
+  const uv = new Float32Array(pos.count * 2);
+  const u = [0, 0, 0];
+  for (let i = 0; i < pos.count; i += 3) {
+    for (let k = 0; k < 3; k++) {
+      const a = 0.25 + Math.atan2(seite * pos.getX(i + k), pos.getY(i + k)) / (2 * Math.PI);
+      u[k] = a < 0 ? a + 1 : a;
+    }
+    const springt = Math.max(u[0], u[1], u[2]) - Math.min(u[0], u[1], u[2]) > 0.5;
+    for (let k = 0; k < 3; k++) {
+      uv[(i + k) * 2] = springt && u[k] < 0.5 ? u[k] + 1 : u[k];
+      uv[(i + k) * 2 + 1] = (len - pos.getZ(i + k)) / len / SCHIENE_F_MAX;
+    }
+  }
+  flach.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  const g = mergeVertices(flach, 1e-6);
+  if (flach !== geo) flach.dispose();
+  if (g !== flach) geo.dispose();
+  return g;
+}
+
+/**
+ * Unterarm als Schiene des Soldaten auf dem Besen (Sven, 14.12.2026: "ich will das optische von
+ * soldat auf dem besen"). Glatt und hart statt Stoff mit Falten: ein sich verjuengendes Rohr mit
+ * einem schmalen Wulst am Handgelenk, Farbe und Kratzer aus seinem Bild (schieneUV). Radien wie
+ * der Aermel bisher, damit Bündchen und Haltung passen.
+ */
+function buildSchiene(material, len, r0, r1, seite) {
+  const r = (t) => r0 + (r1 - r0) * t;
+  const shell = latheZ(
+    [
+      [0, 0],
+      [0, r0 * 0.55],
+      [-0.004, r0 * 0.82],
+      [-0.006, r0 * 0.98],
+      [0.004, r0],
+      [len * 0.3, r(0.3) * 1.03],
+      [len * 0.7, r(0.7) * 1.01],
+      [len - 0.016, r1],
+      [len - 0.013, r1 * 1.06],
+      [len - 0.004, r1 * 1.06],
+      [len, r1 * 0.98],
+      [len + 0.003, r1 * 0.8],
+      [len + 0.004, 0],
+    ],
+    32
+  );
+  const g = schieneUV(shell, len, seite);
+  g.rotateY(Math.PI); // entlang -Z, wie die Knochen
+  return new THREE.Mesh(g, material);
 }
 
 /**
@@ -704,10 +771,13 @@ export class Arm {
     this.fore = materials.haut
       // Nackter Unterarm (Vorlage): 45 mm Radius am Ellbogen, 29 mm am Handgelenk.
       ? buildSleeve(materials.haut, this.l2, 0.045 * this.scale, 0.029 * this.scale, { glatt: true })
-      : buildSleeve(materials.sleeve, this.l2, 0.034 * sw, Math.max(0.024 * sw, 0.044 * this.scale), {
-        folds: 7,
-        cuff: true,
-      });
+      // Seit 14.12.2026 die Schiene des Soldaten auf dem Besen (buildSchiene), gleich breit.
+      : materials.schiene
+        ? buildSchiene(materials.schiene, this.l2, 0.034 * sw, Math.max(0.024 * sw, 0.044 * this.scale), side)
+        : buildSleeve(materials.sleeve, this.l2, 0.034 * sw, Math.max(0.024 * sw, 0.044 * this.scale), {
+          folds: 7,
+          cuff: true,
+        });
     this.upperPivot = new THREE.Object3D();
     this.forePivot = new THREE.Object3D();
     this.upperPivot.add(this.upper);
@@ -1063,10 +1133,12 @@ export class Arm {
     this.root.traverse((o) => {
       if (!o.isMesh || done.has(o.geometry)) return;
       done.add(o.geometry);
+      // Schiene und Platten (14.12.2026) sind hart wie die Kappen: Abrieb an den Kanten,
+      // Schmutz in den Fugen.
       const prof =
         o.material === m.sleeve ? SLEEVE
           : o.material === m.haut ? HAUT
-          : o.material === m.pad ? PAD
+          : o.material === m.pad || o.material === m.platte || o.material === m.schiene ? PAD
             : o.material === m.seam ? SEAM
               : CLOTH;
       // A lower edge threshold than the weapon's 0.16: the limb is all lathes and

@@ -26,10 +26,16 @@ export class Flyer extends Schema {
   /** Minigun: Abzug gedrückt (die anderen lassen die Läufe drehen und sehen das Mündungsfeuer), Blick auf/ab. */
   @type('boolean') mg = false;
   @type('number') pt = 0;
+  /** Zu Fuß statt auf dem Besen: Haltung (walker.js GAENGE), Tempo in m/s und Waffe in der Hand (Kennung). */
+  @type('boolean') fuss = false;
+  @type('string') gang = '';
+  @type('number') gs = 0;
+  @type('string') wf = '';
 }
 
 const ANIMS = new Set(['Ride', 'Hover', 'LeanLeft', 'LeanRight', 'HoldTight', 'Roll', 'Boost', 'Trick', 'Spit',
   'FidgetStretch', 'FidgetYawn', 'FidgetTap', 'Wave', 'Handstand', 'LieDown', 'Dance']);
+const GAENGE = new Set(['stehen', 'ducken', 'liegen', 'gehen', 'rennen', 'rueck', 'schleich', 'kriechen']);
 const MOVES: Record<string, string[]> = { looping: ['fwd', 'back'], roll: ['left', 'right'], spiral: ['left', 'right', 'fwd', 'back'], trick: [''],
   wave: [''], handstand: [''], liedown: [''], dance: [''] };
 const num = (v: unknown, lim = 1e6) => (typeof v === 'number' && Number.isFinite(v) ? Math.max(-lim, Math.min(lim, v)) : 0);
@@ -53,6 +59,8 @@ export class ExploreState extends Schema {
  * 'chatHello'). Texte prüft moderation.ts, gesperrte Konten schreiben nicht. Gespeichert wird nichts, nur die letzten
  * 50 Nachrichten bleiben im Speicher, damit Neue den Verlauf sehen und man melden kann. Gemeldete Nachrichten landen
  * bei den Chat-Meldungen der Pinnwand (Verwalter-Ansicht).
+ * „schreibt gerade“ ('chatTyping'): nur wer schreiben darf, „an“ höchstens alle 1,5 s, „aus“ nur nach „an“; geht mit
+ * dem Spielnamen an die anderen, gespeichert wird nichts.
  */
 export class ExploreRoom extends Room<ExploreState> {
   maxClients = 8;
@@ -64,6 +72,10 @@ export class ExploreRoom extends Room<ExploreState> {
   private reportCount = new Map<string, number>();
   private chatLog: ChatMsg[] = [];
   private chatNext = 1;
+  /** „schreibt gerade“: wer gerade tippt, und wann zuletzt „an“ kam (bleibt nach „aus“ stehen, sonst liesse sich die
+   *  Bremse mit an/aus/an umgehen). */
+  private typing = new Set<string>();
+  private typingAt = new Map<string, number>();
 
   onCreate(options?: { map?: string }): void {
     this.setState(new ExploreState());
@@ -82,6 +94,10 @@ export class ExploreRoom extends Room<ExploreState> {
       if (typeof d?.she === 'number' && Number.isFinite(d.she)) p.she = Math.max(0, Math.min(1, d.she));
       if (typeof d?.mg === 'boolean') p.mg = d.mg;
       if (typeof d?.pt === 'number' && Number.isFinite(d.pt)) p.pt = Math.max(-1.6, Math.min(1.6, d.pt));
+      if (typeof d?.fuss === 'boolean') p.fuss = d.fuss;
+      if (typeof d?.gang === 'string' && (d.gang === '' || GAENGE.has(d.gang))) p.gang = d.gang;
+      if (typeof d?.gs === 'number' && Number.isFinite(d.gs)) p.gs = Math.max(0, Math.min(12, d.gs));
+      if (typeof d?.wf === 'string' && /^[a-z0-9_]{0,40}$/.test(d.wf)) p.wf = d.wf;
     });
 
     // Ereignisse an die anderen weiterreichen (nur bekannte Felder, Zahlen begrenzt)
@@ -138,7 +154,20 @@ export class ExploreRoom extends Room<ExploreState> {
       const m: ChatMsg = { id: this.chatNext++, from: client.sessionId, name: p.name, text: t.text, t: now, uid };
       this.chatLog.push(m);
       if (this.chatLog.length > 50) this.chatLog.shift();
+      this.typing.delete(client.sessionId);                             // die anderen löschen „tippt“ bei der Nachricht selbst
       this.broadcast('chat', pub(m));
+    });
+
+    this.onMessage('chatTyping', (client, d: { on?: boolean }) => {
+      const p = this.state.players.get(client.sessionId), uid = this.uids.get(client.sessionId);
+      if (!p || !uid || mod.isBanned(uid)) return;
+      const id = client.sessionId, on = d?.on === true, now = Date.now();
+      if (on) {
+        if (now - (this.typingAt.get(id) ?? 0) < 1500) return;
+        this.typingAt.set(id, now);
+        this.typing.add(id);
+      } else if (!this.typing.delete(id)) return;
+      this.broadcast('chatTyping', { from: client.sessionId, name: p.name, on }, { except: client });
     });
 
     // Melden geht auch ohne Anmeldung (Kinder lesen oft nur mit). Höchstens 10 Meldungen je Sitzung.
@@ -179,6 +208,8 @@ export class ExploreRoom extends Room<ExploreState> {
     this.uids.delete(client.sessionId);
     this.chatBucket.delete(client.sessionId);
     this.reportCount.delete(client.sessionId);
+    this.typingAt.delete(client.sessionId);
+    if (this.typing.delete(client.sessionId)) this.broadcast('chatTyping', { from: client.sessionId, on: false });
     console.log(`[explore -] ${client.sessionId} – Spieler: ${this.state.players.size}`);
   }
 }

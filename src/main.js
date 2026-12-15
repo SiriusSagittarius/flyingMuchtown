@@ -3,40 +3,43 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
-import { Net } from './net.js?v=5';
-import { AudioManager } from './audio.js?v=7';
-import { Music } from './music.js?v=3';
-import { Arsenal, buildGrenadeMesh } from './arsenal.js?v=77';
-import { createArmory } from './armory.js?v=7';
+import { Net } from './net.js?v=6';
+import { AudioManager } from './audio.js?v=10';
+import { Music } from './music.js?v=4';
+import { Arsenal, buildGrenadeMesh, makeMuzzleFlash } from './arsenal.js?v=81';
+import { createArmory } from './armory.js?v=8';
+import { Arsenal2 } from './arsenal2.js?v=9';
+import { createArmory2 } from './armory2.js?v=4';
 import { createBroom, BROOM_SPEED, BROOM_BOOST } from './broom.js?v=7';
 import { createAutopilot } from './autopilot.js?v=1';
 import { createGuide } from './guide.js?v=11';
 import { createWishlist } from './wishlist.js?v=3';
 import { createPinnwand } from './pinnwand.js?v=2';
-import { createChat } from './chat.js?v=1';
+import { createChat } from './chat.js?v=2';
 import { createEnergyBalls } from './energyball.js?v=1';
 import { createProjectiles } from './projectiles.js?v=1';
 import { loadFlyerTemplate, createFlyer, createMuzzleFlash, flickerFlash, CHARACTERS, CHAR_IDS, charId, FIDGETS, ONCE, SPIN_MAX, SPIN_UP, SPIN_DOWN } from './flyer.js?v=11';
-import { loadWalker, createWalker, WAFFE_IN_HAND } from './walker.js?v=3';
+import { loadWalker, createWalker, backeFigur, haltungAus, zustandAus } from './walker.js?v=4';
 import { MOVE_ANIM, MOVE_THIRD_PERSON } from './flight-moves.js?v=2';
 import { createExplore } from './explore.js?v=6';
 import { createTouch, isTouchDevice } from './touch.js?v=9';
 import { buildAtriumLevel } from './atrium-level.js?v=3';
-import { buildOsmLevel, showOsmCredit } from './osm-level.js?v=53';
+import { buildOsmLevel, showOsmCredit } from './osm-level.js?v=54';
 import { buildKistenfeldLevel, KISTENFELD_HALB, KISTENFELD_SONNE } from './kistenfeld-level.js?v=1';
 import { pointInPoly, closestOnPoly, segHitsPoly } from './poly2d.js';
-import { NavMap } from './navmap.js?v=5';
+import { NavMap } from './navmap.js?v=6';
 import { loadPak } from './zombie-pak.js?v=1';
 import { createPickups } from './pickups.js?v=1';
 import { fetchTop, submitScore, renderTop } from './highscore.js?v=3';
 import { auth } from './auth.js?v=1';
 import { createPresence } from './presence.js?v=1';
-import { createProfile, VEHICLE_CATALOG, OUTFIT_CATALOG } from './profile.js?v=4';
-import { createZimmer } from './zimmer.js?v=2';
-import { applyOutfitToFlyer } from './outfit.js?v=4';
-import { createVehicleController } from './vehicles.js?v=3';
-import { createShopSystem } from './shops-interior.js?v=10';
-import { buildOverathTrackLevel } from './track-level.js?v=22';
+import { createProfile, VEHICLE_CATALOG, OUTFIT_CATALOG } from './profile.js?v=5';
+import { createZimmer } from './zimmer.js?v=6';
+import { buildDrohne } from './drohne.js?v=1';
+import { applyOutfitToFlyer } from './outfit.js?v=5';
+import { createVehicleController } from './vehicles.js?v=4';
+import { createShopSystem } from './shops-interior.js?v=11';
+import { buildOverathTrackLevel } from './track-level.js?v=23';
 import { createRaceManager, RACE_TRACKS } from './race.js?v=2';
 import { createEventBoardSystem, DELIVERY_JOBS } from './events-boards.js?v=4';
 import { createCars } from './cars.js?v=3';
@@ -74,7 +77,8 @@ const ui = {
 const audio = new AudioManager();
 const music = new Music();   // Menü-Track + Hauptspiel-Schleife (src/music.js)
 // Browser erlauben Ton erst nach einer Nutzer-Geste → beim ersten Klick/Tastendruck freischalten
-for (const ev of ['pointerdown', 'keydown']) addEventListener(ev, () => { audio.ensure(); music.unlock(audio.ctx); }, true);
+// (auf dem Handy zählt erst das Loslassen des Fingers als Geste: pointerup/touchend)
+for (const ev of ['pointerdown', 'pointerup', 'touchend', 'keydown']) addEventListener(ev, () => { audio.ensure(); music.unlock(audio.ctx); }, true);
 
 // ----------------------------------------------------------------------------
 // Renderer / Szene / Kamera  (leicht: kein Deferred, kein teures Post)
@@ -464,6 +468,7 @@ function loadMap(mapId = 'much') {
   showOsmCredit(null);
   terrainAt = null;
   ground.visible = true;
+  mapGroup.visible = true;                              // NRW-Karten blenden sich beim stückweisen Bau aus (nrw-level.js)
   skyRig.visible = true;                                // das Kistenfeld hat einen eigenen Himmel
   kistenfeld = null;
   const loadToken = ++mapLoadToken;
@@ -533,7 +538,7 @@ function loadMap(mapId = 'much') {
         if (e.dead || (!big && !pointBlocked(e.g.position.x, e.g.position.z, 1.2))) continue;
         const p = freeSpotNear(mapSpawn.x, mapSpawn.z); e.g.position.set(p.x, groundAt(p.x, p.z), p.z);
       }
-      warmUpGpu(true);                                    // inkl. Geometrie aller Kacheln (große Karten)
+      warmUpGpu(true).then(zimmerVorladen);               // inkl. Geometrie aller Kacheln (große Karten), danach das Zimmer
     });
 
   } else if (mapId === 'kistenfeld') {
@@ -899,10 +904,12 @@ function toggleShopMarkers() {
 
 function applyMyOutfit() {
   if (me.f) applyOutfitToFlyer(me.f.model, profile.outfit);
+  if (fuss.f && fuss.tmpl?.gebacken) applyOutfitToFlyer(fuss.f.model, profile.outfit);   // zu Fuss dieselbe Figur
 }
 
 function switchVehicle(id) {
   if (shops.active || zimmer.active) return;
+  if (drohne.aktiv) { drohnenEnde(); return; }       // Drohnenflug: 0 bis 6 holen die Drohne zurück
   if (cars.driving) leaveCar();
   if (id === 'foot') {
     if (vehicles.active) {
@@ -1017,7 +1024,7 @@ const explore = createExplore({ scene, groundAt, banner: showBanner, chime: () =
 let exploreTeam = false;                     // im Erkundungsraum des Servers (statt Deathmatch-Arena)
 let chat = null;                             // Chat im Teamflug (src/chat.js), angelegt bei den Netz-Ereignissen
 const BROOM_HELP = $('broomHelp')?.textContent || '';
-const BROOM_HELP_EXPLORE = 'W/Rechte Maus: Schub · Shift: Boost · Maus lenkt · S: bremsen · Leertaste/C: hoch/runter · 0–5: Zu Fuß / Fahrzeuge · U: Läden · T: Event-Tafel · F: Interagieren · Enter: Chat im Team';
+const BROOM_HELP_EXPLORE = 'W/Rechte Maus: Schub · Shift: Boost · Maus lenkt · S: bremsen · Leertaste/C: hoch/runter · 0–6: Zu Fuß / Fahrzeuge (6: Hoverbike) · U: Läden · T: Event-Tafel · F: Interagieren · Enter: Chat im Team';
 // Vor dem ersten loadMap() anlegen: loadMap, resetRun und gameOver räumen den Besen auf.
 // Flugbesen (Taste B, siehe broom.js). In der Ich-Ansicht sieht man die eigene 3D-Figur (selfUpdate).
 const broom = createBroom({
@@ -1104,12 +1111,17 @@ const eventBoards = createEventBoardSystem({
 
 // Eigenes Zimmer mit Garage (src/zimmer.js): nur angemeldet, Startmenü → Spielen → Ab in dein Zimmer
 let vorhaben = null;   // auf dem weißen Brett gewählt: { art: 'rundflug' | 'rennen' | 'job' | 'deathmatch', id, mode, name }
+let armory2 = null;   // Waffenkammer 2, wird in setupArmoryUI gesetzt
+// Drohnenflug aus dem Geheimraum (Funktionen weiter unten bei drohnenStart)
+const DROHNE_AKKU = 300;
+const drohne = { aktiv: false, fpv: false, akku: 0, modell: null, hud: null, ton: null, camD: 0, neig: 0, roll: 0, blink: 0 };
 let openArmoryModal = null, openGarageModal = null;   // werden in setupArmoryUI / setupGarageAndRaceUI gesetzt
 const zimmer = createZimmer({
-  profile, canvas, renderer, touch: TOUCH,
+  profile, canvas, renderer, audio, touch: TOUCH,
   isBlocked: () => state !== 'playing' || menuOffen(),
   onAction: zimmerAktion,
-  onWhere: (w) => { $('zimmerTitle').textContent = w === 'garage' ? '🚗 Deine Garage' : '🏠 Dein Zimmer'; },
+  onHinweis: (t) => showToast(t),
+  onWhere: (w) => { $('zimmerTitle').textContent = w === 'garage' ? '🚗 Deine Garage' : w === 'geheim' ? '🕵️ Geheimraum' : '🏠 Dein Zimmer'; },
   getBoard: () => ({
     rundfluege: explore.routesForMap('much').map((r) => r.name),
     rennen: RACE_TRACKS.filter((t) => t.mapId === 'much').map((t) => t.name),
@@ -1120,6 +1132,7 @@ const zimmer = createZimmer({
 if (TOUCH) $('zimmerHint').textContent = 'Wischen: umsehen · Antippen: benutzen';
 function toggleBroom() {
   if (state !== 'playing' || shops.active) return;
+  if (drohne.aktiv) { drohnenEnde(); return; }       // Drohnenflug: B holt die Drohne zurück
   if (cars.driving) { leaveCar(); return; }           // im Auto: B steigt aus
   if (gameMode === 'explore') {
     // Im Erkundungs-/Rennmodus wechselt B zwischen aktivem Fahrzeug und Zu Fuß (um z. B. Läden zu betreten)
@@ -1195,8 +1208,8 @@ const CAM3 = { dist: 4.4, up: 0.95, min: 1.3, pad: 0.45,
 // gemerkt wird das nicht mehr: vorher stand die 3. Person aus dem letzten Spiel im Browser und kam beim
 // naechsten Start wieder.
 let camThird = false;
-// Zu Fuss in der 3. Person: eigene Figur (walker.js, US-Soldat), eigener Schalter. Auf dem Besen
-// bleibt alles wie es war - die Besenfigur hat den Besen fest an der Huefte und kann nicht laufen.
+// Zu Fuss in der 3. Person: eigene Figur (walker.js), eigener Schalter. Seit 14.12.2026 ist das der
+// Besen-Soldat selbst - ohne Besen, mit den Bewegungen des US-Soldaten (walker.js, backeFigur).
 // Naeher dran als auf dem Besen: 4,4 m hinter einem Fussgaenger zeigt mehr Strasse als Figur.
 const CAM3F = { dist: 2.8, up: 0.45 };
 let camThirdFoot = false;
@@ -1229,7 +1242,7 @@ function selfUpdate(dt){
   ui.crosshair.classList.toggle('feuer', on && fly.mgFire);     // Ring geht beim Feuern kurz auf
   const f = on ? selfFlyer() : me.f;
   if (!f) return;
-  f.g.visible = on;
+  f.g.visible = on && !drohne.aktiv;               // Drohnenflug: statt der Figur fliegt die Drohne (drohneUpdate)
   if (!on) { me.tp = 0; me.off.set(0, 0, 0); if (me.head) me.head.scale.setScalar(1); return; }
   const tpWant = camThird || (broom.moving && MOVE_THIRD_PERSON.has(broom.move)) ? 1 : 0;
   me.tp += (tpWant - me.tp) * (1 - Math.exp(-6 * dt));
@@ -1256,24 +1269,37 @@ function selfUpdate(dt){
   f.g.updateMatrixWorld(true);
 }
 /**
- * Die laufende Figur anlegen, sobald sie zum ersten Mal gebraucht wird. Das Modell ist 4,7 MB -
- * es soll nicht beim Spielstart mitgeladen werden, sondern erst beim ersten Druck auf O.
+ * Die laufende Figur anlegen, sobald sie zum ersten Mal gebraucht wird. Die Animationen kommen aus
+ * dem US-Soldaten (3,9 MB) - der soll nicht beim Spielstart mitgeladen werden, sondern erst beim
+ * ersten Druck auf O. Danach werden sie einmal auf den Besen-Soldaten umgerechnet (rund 0,2 s).
+ * Geht das schief, laeuft wie frueher der US-Soldat selbst.
  */
 function fussFigur(){
   if (fuss.f) return fuss.f;
-  if (!fuss.tmpl) {
-    if (!fuss.laden) {
-      fuss.laden = loadWalker(new GLTFLoader())
-        .then((t) => { fuss.tmpl = t; console.log('\u2705 US-Soldat zu Fu\u00df geladen,', t.animations.length, 'Animationen'); })
-        .catch((e) => { console.warn('US-Soldat nicht ladbar:', e); });
-    }
-    return null;
-  }
+  if (!fussVorlage()) return null;
   const f = createWalker(fuss.tmpl);
+  if (fuss.tmpl.gebacken) applyOutfitToFlyer(f.model, profile.outfit);   // Anzugfarbe, Hut, Brille wie auf dem Besen
   f.g.visible = false;
   scene.add(f.g);
   fuss.f = f;
   return f;
+}
+/** Vorlage der Figur zu Fuss (eigene und die der Mitspieler); startet beim ersten Aufruf das Laden. */
+function fussVorlage(){
+  if (!fuss.tmpl) {
+    if (!fuss.laden) {
+      fuss.laden = loadWalker(new GLTFLoader())
+        .then((q) => {
+          const ziel = flyerTemplates.soldat;
+          try { fuss.tmpl = ziel ? backeFigur(q, ziel) : q; }
+          catch (e) { console.warn('Umrechnen auf den Besen-Soldaten ging nicht, US-Soldat bleibt:', e); fuss.tmpl = q; }
+          console.log('\u2705 Figur zu Fu\u00df geladen:', fuss.tmpl.gebacken ? 'Besen-Soldat mit' : 'US-Soldat mit', fuss.tmpl.animations.length, 'Animationen');
+        })
+        .catch((e) => { console.warn('Animationen zu Fu\u00df nicht ladbar:', e); });
+    }
+    return null;
+  }
+  return fuss.tmpl;
 }
 /**
  * Die aktuelle Waffe als Weltkopie in die rechte Hand haengen. Die Waffe der Ich-Ansicht bleibt,
@@ -1285,15 +1311,57 @@ function fussWaffe(f){
   if (id === fuss.waffeId) return;
   if (fuss.waffe) { fuss.waffe.parent?.remove(fuss.waffe); fuss.waffe = null; }
   fuss.waffeId = id;
-  const grp = arsenal.activeSlot?.entry?.group;
-  if (!grp || !f.hand) return;
+  fuss.waffe = waffeInDieHand(f, arsenal.activeSlot?.entry?.group);
+}
+/** Kopie einer Waffe (Gruppe aus dem Arsenal) in die rechte Hand einer Figur zu Fuss haengen. */
+function waffeInDieHand(f, grp){
+  if (!grp || !f.hand) return null;
   const k = grp.clone();
   k.visible = true;
   k.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; } });
-  k.position.fromArray(WAFFE_IN_HAND.pos);
-  k.rotation.fromArray(WAFFE_IN_HAND.rot);
+  // Lage in der Hand je Modell (walker.js): der Besen-Soldat rechnet in Zentimetern, daher der Massstab
+  k.position.fromArray(f.waffe.pos);
+  k.rotation.fromArray(f.waffe.rot);
+  k.scale.multiplyScalar(f.waffe.scale ?? 1);
   f.hand.add(k);
-  fuss.waffe = k;
+  return k;
+}
+/**
+ * Mitspieler zu Fuss (Sven, 14.12.2026: "meine mitspieler sehen nonstop wie ich auf dem besen sitze"):
+ * statt der Besenfigur laeuft derselbe Besen-Soldat wie bei einem selbst, in der Haltung, die er
+ * meldet (gang), mit seiner Waffe, wenn sie hier geladen ist. Die Figur haengt in a.g, das auf
+ * (Augenhoehe - Kopfhoehe der Besenfigur) steht - die Fuesse liegen also fest darunter, je Haltung.
+ */
+const FUSS_AUGE = { stehen: STAND_HEIGHT, gehen: STAND_HEIGHT, rennen: STAND_HEIGHT, rueck: STAND_HEIGHT,
+  ducken: CROUCH_HEIGHT, schleich: CROUCH_HEIGHT, liegen: PRONE_HEIGHT, kriechen: PRONE_HEIGHT };
+function fussBeiMitspieler(a, p, dt){
+  const zuFuss = !!p.fuss && !!fussVorlage();
+  a.flyer.body.visible = !zuFuss;
+  if (!zuFuss) { if (a.walker) a.walker.g.visible = false; return; }
+  if (!a.walker) {
+    a.walker = createWalker(fuss.tmpl);
+    a.walkerWaffe = null;
+    if (a.tint) a.walker.model.traverse((o) => {                 // derselbe Farbton wie auf dem Besen
+      if (!o.isMesh) return;
+      const src = o.material, list = Array.isArray(src) ? src : [src];
+      const cl = list.map((m) => { const c = m.clone(); if (c.color) c.color.multiply(a.tint); a.ownMats.push(c); return c; });
+      o.material = Array.isArray(src) ? cl : cl[0];
+    });
+    a.g.add(a.walker.g);
+  }
+  const w = a.walker, gang = FUSS_AUGE[p.gang] ? p.gang : 'stehen';
+  w.g.visible = true;
+  const ziel = a.head - FUSS_AUGE[gang];
+  a.fussY = a.fussY === undefined ? ziel : a.fussY + (ziel - a.fussY) * Math.min(1, dt * 10);   // Ducken/Aufstehen weich
+  w.stelle(0, a.fussY, 0, p.ry);
+  w.update(dt, zustandAus(gang, p.gs || 0));
+  const wf = p.wf || '';
+  if (wf !== a.walkerWaffe) {
+    const grp = wf ? arsenal.slots?.get(wf)?.entry?.group : null;
+    if (a.walkerWaffeObj) { a.walkerWaffeObj.parent?.remove(a.walkerWaffeObj); a.walkerWaffeObj = null; }
+    a.walkerWaffeObj = waffeInDieHand(w, grp);
+    a.walkerWaffe = wf;
+  }
 }
 /**
  * Ein Bild der eigenen Figur zu Fuss. Nur in der 3. Person gebraucht: in der Ich-Ansicht steckt
@@ -1388,6 +1456,11 @@ function setCamView(third){
 }
 /** Taste O / F5: zwischen Ich-Ansicht und Schulterkamera umschalten (nur auf dem Besen; Fahrzeuge sind immer 3rd). */
 function toggleCamView(){
+  if (drohne.aktiv) {                             // Drohne: Verfolger-Kamera oder Bild der Drohnenkamera
+    drohne.fpv = !drohne.fpv;
+    showToast(drohne.fpv ? '🎥 Drohnenkamera' : '🛸 Kamera hinter der Drohne');
+    return;
+  }
   if (!broom.active && !vehicles.active) {        // zu Fuss: eigene Ansicht mit eigener Figur (walker.js)
     camThirdFoot = !camThirdFoot;
     fuss.camD = 0;
@@ -1695,7 +1768,7 @@ renderer.autoClear = false;
 const fill = new THREE.PointLight('#ffd2a0', 2.8, 58, 1.4);
 fill.position.set(0, 0.4, -3); camera.add(fill);
 
-const arsenal = new Arsenal({
+const arsenal1 = new Arsenal({
   renderer,
   camera,
   audioManager: audio,
@@ -1720,6 +1793,41 @@ const arsenal = new Arsenal({
     updateAmmo();
   }
 });
+
+// Waffen 2 (Sven, 14.12.2026): fertig animierte Waffen aus Sketchfab-Paketen, eigenes Arsenal und
+// eigene Waffenkammer (src/arsenal2.js, src/armory2.js). "arsenal" ist eine Weiche: alles im Spiel
+// spricht mit dem Arsenal, das gerade in der Hand ist. Taste K und die Waffenkammern schalten um.
+const arsenal2 = new Arsenal2({
+  renderer, camera, audioManager: audio, onShotFired: arsenal1.onShotFired,
+  vorlage: arsenal1, feuerBauer: makeMuzzleFlash,
+});
+let arsenalAktiv = arsenal1;
+const arsenal = new Proxy({}, {
+  get(_, k) { const a = arsenalAktiv, v = a[k]; return typeof v === 'function' ? v.bind(a) : v; },
+  set(_, k, v) { arsenalAktiv[k] = v; return true; },
+});
+/** Auf Waffen 1 oder Waffen 2 umschalten. id: diese Waffe von Waffen 2 in die Hand. */
+async function arsenalWechsel(ziel, id = null) {
+  if (ziel === arsenal2) {
+    await arsenal1.init();                 // Waffen 2 übernimmt Umgebungslicht und Zielfernrohr-Bild von Waffen 1
+    await arsenal2.init();
+    const wahl = id ?? arsenal2.activeId ?? arsenal2.loadout.primary;
+    if (!await arsenal2.loadWeapon(wahl)) return false;
+    if (arsenal2.activeId !== wahl) arsenal2.equip(wahl, true);
+  }
+  if (arsenalAktiv !== ziel) {
+    arsenalAktiv.setTrigger(false);
+    arsenalAktiv = ziel;
+    firing = false;
+    testWaffeIdx = -1;                     // Test-Blaettern faengt in der neuen Liste neu an
+    ziel.setSize?.(innerWidth, innerHeight);
+    if (ziel.activeId) ziel.equip(ziel.activeId);
+  }
+  try { localStorage.setItem('fm.arsenal', ziel === arsenal2 ? '2' : '1'); } catch { /* privat */ }
+  updateAmmo();
+  updateWeaponHud();
+  return true;
+}
 
 const GESCHOSS_STANDARD = { type: 'kugel' };
 const _muendung = new THREE.Vector3(), _mzA = new THREE.Vector3(), _mzB = new THREE.Vector3();
@@ -2529,6 +2637,7 @@ addEventListener('keydown', e=>{
     if (e.code === 'Digit3') { switchVehicle('car'); return; }
     if (e.code === 'Digit4') { switchVehicle('bike'); return; }
     if (e.code === 'Digit5') { switchVehicle('sleigh'); return; }
+    if (e.code === 'Digit6') { switchVehicle('hover'); return; }
     if (!broom.active && e.code === 'KeyU') { toggleShopMarkers(); return; }
     if (!broom.active && e.code === 'KeyT') { eventBoards.open('Event-Tafel Much'); return; }
   }
@@ -2544,8 +2653,14 @@ addEventListener('keydown', e=>{
   // Auf dem Besen: keine Waffen- und Haltungstasten (C und Strg heißen dort sinken)
   if (broom.active && /^(KeyR|Digit[12]|KeyE|KeyV|KeyC|KeyX|KeyY|KeyZ|ControlLeft|ControlRight)$/.test(e.code)) return;
   // Waffenverbot zu Fuss in Much City - im Waffen-Testmodus aufgehoben, sonst sieht man nichts
-  if (!WAFFEN_TEST && !dmActive && (gameMode === 'explore' || !KAMPF_SICHTBAR || inMuchCityWeaponBan()) && /^(KeyR|Digit[12]|KeyG|KeyE|KeyV|KeyX|KeyY|KeyZ)$/.test(e.code)) return;
+  if (!WAFFEN_TEST && !dmActive && (gameMode === 'explore' || !KAMPF_SICHTBAR || inMuchCityWeaponBan()) && /^(KeyR|KeyK|Digit[12]|KeyG|KeyE|KeyV|KeyX|KeyY|KeyZ)$/.test(e.code)) return;
   if(e.code==='KeyR') arsenal.reload();
+  if(e.code==='KeyK' && !e.repeat && WAFFEN_AN) {          // zwischen Waffenkammer 1 und 2 wechseln
+    const ziel = arsenalAktiv === arsenal1 ? arsenal2 : arsenal1;
+    arsenalWechsel(ziel).then((ok) => showToast(ok
+      ? `${ziel === arsenal2 ? 'Waffenkammer 2' : 'Waffenkammer 1'}: ${arsenal.currentWeapon?.name ?? ''}`
+      : 'Waffenkammer 2 lädt nicht', ok ? undefined : 'bad'));
+  }
   if(e.code==='Digit1') { arsenal.switchSlot('primary'); updateAmmo(); updateWeaponHud(); }
   if(e.code==='Digit2') { arsenal.switchSlot('secondary'); updateAmmo(); updateWeaponHud(); }
   if(e.code==='KeyG') throwGrenade();
@@ -2840,7 +2955,8 @@ document.addEventListener('pointerlockchange', ()=>{
       onPlayStart();
     }
   } else {
-    if(state==='playing' && !shops.active && !chat?.isOpen){   // Chat offen: Maus ist absichtlich frei, keine Pause
+    // Chat offen: Maus ist absichtlich frei, keine Pause. Im Zimmer ist die Maus immer frei (z. B. nach dem Drohnenflug)
+    if(state==='playing' && !shops.active && !chat?.isOpen && !zimmer.active){
       state='paused';
       setOverlay();
       showPauseButtons();
@@ -2887,6 +3003,7 @@ function quit(){
 function restart(){ resetRun(); state='ready'; showStartView('main'); setOverlay(); }
 function resetRun(){
   zimmer.exit();
+  drohneAus();
   if (shops.active) {
     // Panel ausblenden ohne neu zu sperren
     const sp = $('shopPanel'); if (sp) sp.style.display = 'none';
@@ -3968,7 +4085,7 @@ document.addEventListener('pointerlockerror', () => { if (state === 'map') { sta
 // ----------------------------------------------------------------------------
 // Loop
 // ----------------------------------------------------------------------------
-let last = performance.now();
+let last = performance.now(), lastMenuBild = 0;
 function frame(now){
   requestAnimationFrame(frame);
   const dt = Math.min(0.05, (now-last)/1000); last=now;
@@ -3978,9 +4095,10 @@ function frame(now){
     for (const e of enemies) {
       if (e.mixer) e.mixer.update(dt);
     }
-    arsenal.update(dt, { speed: 0, grounded: true, sprinting: false, moving: false, aiming: false });
+    if (!(armory2?.offen && arsenalAktiv === arsenal2)) arsenal.update(dt, { speed: 0, grounded: true, sprinting: false, moving: false, aiming: false });
   }
   selfUpdate(state === 'playing' && !shops.active && !zimmer.active && !vehicles.active ? dt : 0);
+  if (drohne.aktiv) drohneUpdate(state === 'playing' ? dt : 0);
   fussUpdate(state === 'playing' && !shops.active && !zimmer.active ? dt : 0);
   updateRadar(dt);
   const currentWpn = arsenal.currentWeapon;
@@ -3999,6 +4117,10 @@ function frame(now){
   document.body.classList.toggle('zimmer-on', zimmer.active);
   document.body.classList.toggle('billiard-on', shops.billiardPlaying);
   document.body.classList.toggle('veh-on', !!vehicles.active);
+  // Start- und Pausemenü: die Kamera steht still, hinter dem Menü reichen 15 Bilder je Sekunde (spart Rechenzeit
+  // beim Laden und Akku)
+  if ((state === 'ready' || state === 'paused') && now - lastMenuBild < 66) return;
+  lastMenuBild = now;
   renderFrame();
 }
 function renderFrame(){
@@ -4010,7 +4132,7 @@ function renderFrame(){
     } else if (shops.active && shops.interiorScene) {
       renderer.render(shops.interiorScene, shops.interiorCamera);
     } else {
-      const tp = selfCamPush() || fussCamPush();   // Besen: Handstand/Hinlegen/Tanzen. Zu Fuss: die 3. Person
+      const tp = drohneCamPush() || selfCamPush() || fussCamPush();   // Drohne, Besen (Handstand …), zu Fuß: 3. Person
       renderer.render(scene, camera);
       if (tp) selfCamRestore();
       // Die Waffe ist ein Ich-Ansicht-Modell (Haende vor der Kamera). In der 3. Person steckt
@@ -4105,42 +4227,78 @@ const warmBits = (() => {           // typische Effekt-Materialien, die erst sp�
   g.add(new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, depthWrite: false, fog: false })));
   return g;
 })();
-function warmUpGpu(withGeometry = false){
+// Stückweise: die Shader übersetzt die Grafikkarte im Hintergrund (compileAsync), Texturen und Kartengeometrie
+// gehen in kleinen Portionen hoch, dazwischen zeichnet der Browser weiter und reagiert auf Klicks. Am Stück hat
+// das beim Laden von Much mehrere Sekunden lang alles blockiert. Ein neuer Aufruf löst einen laufenden ab.
+let warmLauf = 0;
+const warmPause = () => (globalThis.scheduler?.yield ? globalThis.scheduler.yield() : new Promise((r) => setTimeout(r, 0)));
+async function warmUpGpu(withGeometry = false){
   lastMapLoadT = performance.now();
+  const lauf = ++warmLauf;
   try {
-    renderer.compile(warmBits, camera, scene);          // mit Licht/Nebel der Spielszene
-    renderer.compile(scene, camera);                    // auch unsichtbare Pools (Funken, Leuchtspuren)
+    await renderer.compileAsync(warmBits, camera, scene);   // mit Licht/Nebel der Spielszene
+    if (lauf !== warmLauf) return;
+    await renderer.compileAsync(scene, camera);             // auch unsichtbare Pools (Funken, Leuchtspuren)
+    if (lauf !== warmLauf) return;
+    const vc = arsenal.vmCtx;                               // Waffe in der Hand (eigene Szene)
+    if (vc?.viewScene) await renderer.compileAsync(vc.viewScene, vc.viewCamera);
     const texs = new Set();
-    const grab = (root) => root.traverse(o => {
+    scene.traverse(o => {
       for (const m of [].concat(o.material || [])) for (const v of Object.values(m)) if (v && v.isTexture) texs.add(v);
     });
-    grab(scene);
-    arsenal.compile?.(renderer);
-    for (const t of texs) renderer.initTexture(t);
-    if (withGeometry) uploadMapGeometry();
+    let t0 = performance.now();
+    for (const t of texs) {
+      if (lauf !== warmLauf) return;
+      renderer.initTexture(t);
+      if (performance.now() - t0 > 25) { await warmPause(); t0 = performance.now(); }
+    }
+    if (withGeometry) await uploadMapGeometry(lauf);
   } catch (err) { console.warn('GPU-Vorwärmen:', err); }
+  if (lauf === warmLauf) lastMapLoadT = performance.now();
 }
 // Karten-Geometrie vorab hochladen: alles einmal (auch außerhalb des Blickfelds, alle Detailstufen) in ein
 // 1×1-Ziel zeichnen. Sonst lädt die Grafikkarte große Häuser-Kacheln erst beim ersten Sichtkontakt → Ruckler.
+// Je Portion nur einige Meshes (so viele, wie in ~25 ms passen), ohne Schattenkarte und ohne den Rest der Szene.
 const warmTarget = new THREE.WebGLRenderTarget(1, 1);
-function uploadMapGeometry(){
+async function uploadMapGeometry(lauf){
   const items = [];
   mapGroup.traverse(o => { if (o.isMesh) items.push(o); });
-  const saved = items.map(o => [o, o.frustumCulled, o.geometry, o.visible]);
-  const prevTarget = renderer.getRenderTarget();
-  renderer.setRenderTarget(warmTarget);
   const passes = Math.max(1, ...items.map(o => o.userData.lodGeos?.length || 1));
+  // Lichter bleiben (sonst entstehen Shader für eine andere Lichtzahl), alles andere außerhalb der Karte ruht
+  const mitLicht = (o) => { let ja = false; o.traverse((c) => { if (c.isLight) ja = true; }); return ja; };
+  const ohneLicht = scene.children.filter(c => c !== mapGroup && !mitLicht(c));
+  let n = 16;
   for (let p = 0; p < passes; p++) {
-    for (const o of items) {
-      const g = o.userData.lodGeos;
-      o.frustumCulled = false;
-      o.visible = p === 0 || (g && p < g.length);
-      if (g) o.geometry = g[Math.min(p, g.length - 1)];
+    for (let i = 0; i < items.length; ) {
+      if (lauf !== warmLauf) return;
+      const t0 = performance.now();
+      const saved = items.map(o => [o, o.frustumCulled, o.geometry, o.visible]);
+      const andere = ohneLicht.filter(c => c.visible && c.parent === scene);
+      const ende = Math.min(items.length, i + n);
+      for (const o of items) o.visible = false;
+      for (let k = i; k < ende; k++) {
+        const o = items[k], g = o.userData.lodGeos;
+        if (p > 0 && !(g && p < g.length)) continue;
+        o.frustumCulled = false;
+        o.visible = true;
+        if (g) o.geometry = g[Math.min(p, g.length - 1)];
+      }
+      for (const c of andere) c.visible = false;
+      const prevTarget = renderer.getRenderTarget(), schatten = renderer.shadowMap.autoUpdate;
+      renderer.shadowMap.autoUpdate = false;
+      renderer.setRenderTarget(warmTarget);
+      try { renderer.render(scene, camera); }
+      finally {
+        renderer.setRenderTarget(prevTarget);
+        renderer.shadowMap.autoUpdate = schatten;
+        for (const c of andere) c.visible = true;
+        for (const [o, fc, g, vis] of saved) { o.frustumCulled = fc; o.geometry = g; o.visible = vis; }
+      }
+      i = ende;
+      n = Math.max(1, Math.min(400, Math.round(n * 25 / Math.max(1, performance.now() - t0))));
+      await warmPause();
     }
-    renderer.render(scene, camera);
   }
-  renderer.setRenderTarget(prevTarget);
-  for (const [o, fc, g, vis] of saved) { o.frustumCulled = fc; o.geometry = g; o.visible = vis; }
 }
 
 /**
@@ -4173,11 +4331,30 @@ function setupArmoryUI() {
   // 3D-Modell, Munition, Werte, Probeschuss und Aufsatz-Plaetze. Sie baut ihr Fenster in
   // #armoryModal selbst auf.
   const armory = createArmory({
-    arsenal,
+    arsenal: arsenal1,
     audio,
     modal: $('armoryModal'),
     beimSpielen: () => { if (state === 'ready') startClick(); else { audio.ensure(); lock(); } },
     beimAendern: () => { updateAmmo(); updateWeaponHud(); },
+    beimAusruesten: (id) => { if (arsenalAktiv !== arsenal1) { arsenalWechsel(arsenal1); arsenal1.equip(id, true); } },
+  });
+  // Waffenkammer 2: eigenes Fenster fuer die fertig animierten Waffen (src/armory2.js)
+  const m2 = document.createElement('div');
+  m2.id = 'armory2Modal';
+  m2.className = 'overlay';
+  m2.style.cssText = 'display:none;z-index:60';
+  document.body.appendChild(m2);
+  armory2 = createArmory2({
+    arsenal: arsenal2,
+    audio,
+    modal: m2,
+    imSpiel: () => arsenalAktiv === arsenal2,
+    ausruesten: (id) => arsenalWechsel(arsenal2, id),
+    beimSpielen: () => { if (state === 'ready') startClick(); else { audio.ensure(); lock(); } },
+  });
+  $('pauseArmory2Btn')?.addEventListener('click', (ev) => {
+    ev.stopPropagation();
+    armory2.oeffnen().catch((err) => console.warn('[waffenkammer2]', err));
   });
   const openArmory = (ev) => {
     if (ev) ev.stopPropagation();
@@ -4437,6 +4614,31 @@ function setupGarageAndRaceUI() {
 }
 
 // ----------------------------------------------------------------------------
+// Waffen (Waffen-Testmodus und Kampfmodi): erst nach der ersten Eingabe bauen (Klick, Taste, Berührung), dann
+// stückweise im Hintergrund. Beim Laden hat das Bauen die Seite sonst mehrere Sekunden blockiert. Waffenkammer
+// und Taste K bauen bei Bedarf sofort (arsenal1.init wartet auf einen laufenden Aufbau).
+// ----------------------------------------------------------------------------
+const WAFFEN_ANSTOSS = ['pointerdown', 'keydown', 'touchstart'];
+let waffenGestartet = false;
+function waffenBauen(){
+  if (waffenGestartet || !WAFFEN_AN) return;
+  waffenGestartet = true;
+  for (const ev of WAFFEN_ANSTOSS) removeEventListener(ev, waffenAnstoss, true);
+  arsenal1.init().then(() => {
+    updateAmmo(); updateWeaponHud();
+    const vc = arsenal.vmCtx;                       // Shader der Waffe in der Hand im Hintergrund übersetzen
+    if (vc?.viewScene) renderer.compileAsync(vc.viewScene, vc.viewCamera).catch(() => {});
+  }).catch((e) => console.warn('Arsenal init:', e));
+  try {
+    const lo2 = JSON.parse(localStorage.getItem('fm.loadout2') || 'null');
+    for (const platz of ['primary', 'secondary']) if (lo2?.[platz] && arsenal2.findWeapon(lo2[platz])) arsenal2.loadout[platz] = lo2[platz];
+    if (localStorage.getItem('fm.arsenal') === '2') arsenalWechsel(arsenal2).catch((e) => console.warn('Waffen 2:', e));
+  } catch { /* privat oder kaputt */ }
+}
+function waffenAnstoss(){ setTimeout(waffenBauen, 400); }   // erst nach dem Bild, das auf die Eingabe antwortet
+if (WAFFEN_AN) for (const ev of WAFFEN_ANSTOSS) addEventListener(ev, waffenAnstoss, true);
+
+// ----------------------------------------------------------------------------
 // Ladesequenz (Stufen-Balken) → Start
 // ----------------------------------------------------------------------------
 async function bootUp(){
@@ -4451,15 +4653,7 @@ async function bootUp(){
     loadMap(currentMapId);
     await new Promise(r=>setTimeout(r, 80));
 
-    // Waffen-Modelle nur laden, wenn es Kampfmodi gibt: ohne sie hält niemand eine Waffe (spart ~3 MB vor dem Menü)
-    if (WAFFEN_AN) {
-      boot.say('Arsenal initialisieren…'); boot.prog(0.4);
-      try {
-        await arsenal.init();
-      } catch (e) {
-        console.warn('Arsenal init:', e);
-      }
-    }
+    // Waffen baut das Spiel erst nach der ersten Eingabe (waffenBauen), nicht beim Laden
 
     boot.say(KAMPF_SICHTBAR ? 'Soldaten-Gegner laden…' : 'Mitflieger laden…'); boot.prog(0.7);
     const gltfLoader = new GLTFLoader();
@@ -4609,6 +4803,7 @@ function makeFlyerAvatar(char, id){
   const f = createFlyer(tmplOf(char), char);
   const ownMats = f.ownMats.slice();
   const tint = tintOf(id);
+  const farbton = tint !== TINTS[0] ? new THREE.Color(tint[0], tint[1], tint[2]) : null;   // auch für die Figur zu Fuß
   if (tint !== TINTS[0]) f.model.traverse((o) => {       // eigene Materialkopien, damit die Vorlage unverändert bleibt
     if (!o.isMesh || o.name === 'Schild') return;
     const src = o.material, list = Array.isArray(src) ? src : [src];
@@ -4616,7 +4811,7 @@ function makeFlyerAvatar(char, id){
     o.material = Array.isArray(src) ? cl : cl[0];
   });
   scene.add(f.g);
-  return { g: f.g, hitbox: new THREE.Object3D(), flyer: f, char: f.char, head: f.head, mixer: null, ownMats };   // hitbox nur der Form halber
+  return { g: f.g, hitbox: new THREE.Object3D(), flyer: f, char: f.char, head: f.head, mixer: null, ownMats, tint: farbton };   // hitbox nur der Form halber
 }
 function clearRemotes(){
   for(const [,a] of remoteAvatars) {
@@ -4651,6 +4846,7 @@ function syncRemote(dt){
     if (a.flyer) {                                         // Besen-Flieger: Drehung, Animationen, Schild, Minigun (flyer.js)
       a.flyer.update(dt, p);
       if (a.flyer.firing) { a.mgT = (a.mgT || 0) - dt; if (a.mgT <= 0) { a.mgT += 1 / 12; remoteMgShot(a, p); } } else a.mgT = 0;
+      fussBeiMitspieler(a, p, dt);                         // zu Fuß: laufender Soldat statt Besen
       return;
     }
     a.g.rotation.y = p.ry;
@@ -4702,6 +4898,8 @@ function drawTag(a, text){
   tex.needsUpdate = true; a.tag.last = text;
 }
 let exLastSend = 0, exTagT = 0;
+/** Zu Fuß unterwegs (nicht auf dem Besen, nicht im Fahrzeug, nicht im Auto)? */
+const exZuFuss = () => !broom.active && !vehicles.active && !cars.driving;
 /** Erkundungsflug im Team: eigene Lage senden, Mitflieger nachziehen, Namensschilder mit Abstand. */
 function exploreNetUpdate(dt){
   const now = performance.now();
@@ -4710,7 +4908,10 @@ function exploreNetUpdate(dt){
     net.sendMove(p.x, p.y, p.z, cars.driving ? cars.heading + Math.PI : yaw, false, {                // dazu, was die Figur bei den anderen zeigen soll
       anim: broom.moving ? broom.anim : (fly.fidget || broom.anim), lean: Math.round(broom.lean * 20) / 20,
       sh: fly.shOn, she: Math.round(fly.shE * 100) / 100,
-      mg: MINIGUN_AN && fly.mgFire && broom.active, pt: Math.round(pitch * 100) / 100 });
+      mg: MINIGUN_AN && fly.mgFire && broom.active, pt: Math.round(pitch * 100) / 100,
+      // zu Fuß: die anderen sehen den laufenden Soldaten (fussBeiMitspieler), mit Haltung, Tempo und Waffe
+      fuss: exZuFuss(), gang: exZuFuss() ? haltungAus(fuss.st) : '', gs: Math.round((fuss.st.speed || 0) * 10) / 10,
+      wf: exZuFuss() && WAFFEN_AN ? (arsenal.currentWeapon?.id || '') : '' });
   }
   syncRemote(dt);
   for (const a of remoteAvatars.values()) {                   // Fahrt der Mitflieger (für den Begleitflug des Autopiloten)
@@ -4958,6 +5159,9 @@ function paintPlayAccount(){
   box.replaceChildren(btn, note, priv);
 }
 auth.onChange(() => { if (!$('smPlay').hidden) paintPlayAccount(); });
+/** Angemeldet (nur dann gibt es ein eigenes Zimmer): Zimmer im Hintergrund laden, beim Betreten ist es sofort da. */
+function zimmerVorladen(){ if (auth.signedIn) zimmer.vorladen(); }
+auth.onChange((an) => { if (an) setTimeout(zimmerVorladen, 300); });
 /** Losfliegen als 'konto' (gespeichertes Profil) oder 'gast' (frisches Profil, das nicht gespeichert wird). */
 function playAs(mode){
   const name = cleanName($('smName').value);
@@ -5026,11 +5230,142 @@ function zimmerAktion(id){
   else if (id === 'besen') leaveZimmer('broom');
   else if (id === 'rolltor') leaveZimmer(profile.activeVehicle);
   else if (id === 'werkbank' || id === 'kaufen') openGarageModal?.();
+  else if (id === 'drohne') drohnenStart();
+  else if (id === 'geheimwaffen') armory2?.oeffnen().catch((err) => console.warn('[waffenkammer2]', err));
   else if (id.startsWith('fz:')) {
     const v = id.slice(3), cat = VEHICLE_CATALOG.find((x) => x.id === v);
     if (profile.selectVehicle(v)) showToast(`${cat?.icon || ''} ${cat?.name || v} ausgewählt – durchs Rolltor geht es los`);
     syncProfileUi();
   }
+}
+// ---------- Drohnenflug (aus dem Geheimraum) ----------
+// Die Drohne fliegt mit der Flugsteuerung des Besens (broom.js, Kollision wie im Flug), nur sieht man statt der
+// Figur eine Drohne (src/drohne.js): Kamera dahinter, Taste O schaltet auf das Bild der Drohnenkamera. Der Akku
+// reicht DROHNE_AKKU Sekunden. Leer, mit B oder 0 bis 6 kommt die Drohne zurück, man steht wieder im Geheimraum.
+function drohneHud(){
+  if (drohne.hud) return drohne.hud;
+  const el = document.createElement('div');
+  el.id = 'drohneHud';
+  el.innerHTML = `<div class="dh-ecke dh-lo"></div><div class="dh-ecke dh-ro"></div><div class="dh-ecke dh-lu"></div><div class="dh-ecke dh-ru"></div>
+    <div class="dh-oben"><span class="dh-rec">● REC</span><span>DROHNE</span><span class="dh-akku"><i></i></span><b class="dh-prozent">100 %</b></div>
+    <div class="dh-werte"><span class="dh-hoehe">H 0 m</span> · <span class="dh-tempo">0 km/h</span></div>
+    <div class="dh-hilfe">O: Kamera · B oder 0: Drohne zurückholen</div>`;
+  const st = document.createElement('style');
+  st.textContent = `#drohneHud{position:fixed;inset:0;pointer-events:none;z-index:6;display:none;font:700 15px system-ui,sans-serif;color:#d8f6ff;text-shadow:0 1px 3px #000}
+#drohneHud .dh-ecke{position:absolute;width:44px;height:44px;border:3px solid rgba(216,246,255,.75)}
+#drohneHud .dh-lo{left:4%;top:20%;border-right:0;border-bottom:0}#drohneHud .dh-ro{right:4%;top:28%;border-left:0;border-bottom:0}
+#drohneHud .dh-lu{left:4%;bottom:14%;border-right:0;border-top:0}#drohneHud .dh-ru{right:4%;bottom:14%;border-left:0;border-top:0}
+#drohneHud .dh-oben{position:absolute;left:50%;top:21%;transform:translateX(-50%);display:flex;gap:10px;align-items:center;letter-spacing:.06em}
+#drohneHud .dh-rec{color:#ff4a3a}
+#drohneHud .dh-akku{display:inline-block;width:64px;height:14px;border:2px solid #d8f6ff;border-radius:3px;position:relative}
+#drohneHud .dh-akku i{position:absolute;left:1px;top:1px;bottom:1px;width:100%;background:#7dff9a;border-radius:1px}
+#drohneHud .dh-werte{position:absolute;left:50%;bottom:19%;transform:translateX(-50%);font-size:17px}
+#drohneHud .dh-hilfe{position:absolute;left:50%;bottom:15%;transform:translateX(-50%);font-size:13px;opacity:.8;font-weight:600}
+body.drohne-on #drohneHud{display:block}`;
+  document.head.append(st);
+  document.body.append(el);
+  drohne.hud = el;
+  return el;
+}
+/** Surren der Rotoren: zwei leicht verstimmte Sägezähne, höher je schneller. */
+function drohneTon(an, tempo = 0){
+  const ctx = audio.ctx;
+  if (!ctx) return;
+  if (an && !drohne.ton && !audio.muted) {
+    const g = ctx.createGain(), f = ctx.createBiquadFilter();
+    f.type = 'lowpass'; f.frequency.value = 2200; g.gain.value = 0;
+    const o1 = ctx.createOscillator(), o2 = ctx.createOscillator();
+    o1.type = 'sawtooth'; o2.type = 'sawtooth'; o1.frequency.value = 190; o2.frequency.value = 197;
+    o1.connect(f); o2.connect(f); f.connect(g).connect(ctx.destination);
+    o1.start(); o2.start();
+    drohne.ton = { g, o1, o2 };
+  }
+  const t = drohne.ton;
+  if (!t) return;
+  if (!an || audio.muted) {
+    t.g.gain.setTargetAtTime(0, ctx.currentTime, 0.05);
+    t.o1.stop(ctx.currentTime + 0.3); t.o2.stop(ctx.currentTime + 0.3);
+    drohne.ton = null;
+    return;
+  }
+  const f = 190 + 130 * tempo;
+  t.o1.frequency.setTargetAtTime(f, ctx.currentTime, 0.08);
+  t.o2.frequency.setTargetAtTime(f * 1.037, ctx.currentTime, 0.08);
+  t.g.gain.setTargetAtTime(0.03 * (audio.volume ?? 0.85), ctx.currentTime, 0.1);
+}
+/** Im Geheimraum: Drohne starten. Sie hebt am Startpunkt in Much ab, wie der Besen. */
+function drohnenStart(){
+  vorhaben = null;
+  leaveZimmer('broom');
+  if (!broom.active) return;                     // z. B. noch kein Name: dann bleibt es beim Dialog
+  drohne.aktiv = true; drohne.fpv = false; drohne.akku = DROHNE_AKKU; drohne.camD = 0;
+  if (!drohne.modell) {
+    drohne.modell = buildDrohne();
+    drohne.modell.root.scale.setScalar(2.2);      // 1,1 m über die Rotoren: hinter ihr gut zu sehen
+    drohne.modell.root.traverse((o) => { o.frustumCulled = false; });
+  }
+  scene.add(drohne.modell.root);
+  drohneHud();
+  document.body.classList.add('drohne-on');
+  if ($('speedVeh')) $('speedVeh').textContent = '🛸 Drohne';
+  showToast('🛸 Drohne gestartet! Fliegen wie mit dem Besen · O: Kamera · B: zurückholen');
+}
+/** Drohne abbauen, ohne den Raum zu wechseln (beim Verlassen der Welt). */
+function drohneAus(){
+  if (!drohne.aktiv) return;
+  drohne.aktiv = false;
+  drohne.modell?.root.removeFromParent();
+  document.body.classList.remove('drohne-on');
+  drohneTon(false);
+}
+/** Akku leer oder B: Drohne kommt zurück, man steht wieder im Geheimraum. */
+function drohnenEnde(grund = ''){
+  drohneAus();
+  enterZimmer('geheim');
+  showToast(grund || '🛸 Drohne gelandet – zurück im Geheimraum');
+}
+function drohneUpdate(dt){
+  const d = drohne;
+  if (!d.modell) return;
+  if (dt > 0) {
+    d.akku -= dt;
+    if (d.akku <= 0) { drohnenEnde('🔋 Akku leer – die Drohne ist zurück im Geheimraum'); return; }
+  }
+  const tempo = Math.min(1, (broom.speed || 0) / 40);
+  // Lage: Nase nach unten beim Fliegen, Schräglage in Kurven
+  const k = 1 - Math.exp(-4 * Math.max(dt, 1 / 120));
+  d.neig += ((-0.1 - 0.25 * tempo) - d.neig) * k;
+  d.roll += ((broom.lean || 0) * -0.8 - d.roll) * k;
+  const m = d.modell.root;
+  m.position.copy(camera.position);
+  m.position.y -= 0.35;
+  m.rotation.set(d.neig + pitch * 0.35, yaw, d.roll, 'YXZ');
+  m.visible = !d.fpv;
+  d.modell.update(dt, tempo);
+  drohneTon(dt > 0, tempo);
+  const el = d.hud;
+  if (el) {
+    const p = Math.max(0, d.akku / DROHNE_AKKU);
+    const balken = el.querySelector('.dh-akku i');
+    balken.style.width = `${Math.round(p * 100)}%`;
+    balken.style.background = p < 0.2 ? '#ff5a4a' : p < 0.45 ? '#ffd24a' : '#7dff9a';
+    el.querySelector('.dh-prozent').textContent = `${Math.ceil(p * 100)} %`;
+    el.querySelector('.dh-hoehe').textContent = `H ${Math.max(0, Math.round(camera.position.y - groundAt(camera.position.x, camera.position.z)))} m`;
+    el.querySelector('.dh-tempo').textContent = `${Math.round((broom.speed || 0) * 3.6)} km/h`;
+    d.blink += dt;
+    el.querySelector('.dh-rec').style.opacity = Math.sin(d.blink * 5) > 0 ? '1' : '0.25';
+  }
+}
+/** Vor dem Rendern: Kamera hinter und über die Drohne (nicht in der Ansicht der Drohnenkamera). */
+function drohneCamPush(){
+  if (!drohne.aktiv || drohne.fpv || !drohne.modell) return false;
+  _camSave.p.copy(camera.position); _camSave.q.copy(camera.quaternion);
+  _sv2.copy(drohne.modell.root.position);
+  schulterKamera(_sv2, 3.2, 0.7, drohne);
+  camera.position.copy(_sv);
+  camera.quaternion.copy(_sq);
+  camera.updateMatrixWorld();
+  return true;
 }
 /** Kiste im Zimmer: Geld, Fahrzeuge, gekaufte Kleidung, Bestzeiten und was man in Much gesammelt hat. */
 function openKiste(){
@@ -5104,6 +5439,7 @@ net.on('shot', s=>{ const m=new THREE.Vector3(s.x,s.y,s.z).addScaledVector(new T
 // wieder eingefangen. Klappt das nicht (z. B. nach Esc, das zählt im Browser nicht als Klick), geht es in die Pause.
 chat = createChat({
   net, auth, loginBox, touch: TOUCH,
+  pip: () => audio.pip(),                                 // neue Nachricht der anderen: kurzer Pip-Ton
   onOpen: () => {
     for (const k in keys) keys[k] = false;                // nichts bleibt gedrückt, während man tippt
     firing = false; ads = false; arsenal.setTrigger(false);
@@ -5230,6 +5566,7 @@ window.__ROD__ = {
   camera, scene, renderer, arsenal, audio, music, player, damageFeedback, meleeAttack,
   crates, gameOver, broom, explore, touch, net,
   toast: showToast,
+  zimmer, enterZimmer, zimmerAktion, get drohne(){return drohne;},
   profile, vehicles, cars, shops, race, startRaceTrack, switchVehicle, applyMyOutfit,
   balls, fly, remoteAvatars, spit, shieldOn, get flyerTemplate(){return tmplOf('soldat');},
   ap, pilot, autopilotOn, autopilotOff, friendList, ceilingAt,

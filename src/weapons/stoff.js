@@ -11,9 +11,54 @@ import * as THREE from 'three';
  * sind die UV aller Aermel. Darin 4 x 4 Karos aus verstaerkten Faeden (5 mm), dazwischen
  * schraeger Koeper und etwas Unruhe. Farbe und Normalen werden einmal in zwei Leinwaende
  * gemalt, keine Bilddatei.
+ *
+ * Seit 14.12.2026 traegt der Arm das Aussehen des Soldaten auf dem Besen (unten, schieneTextur
+ * und handschuhTextur). Der Stoff bleibt nur am Oberarm der gebauten Arme, in dessen Oliv.
  */
 export const JACKE_KACHEL = 0.02;            // Meter je Kachel, wie JACKE_KACHEL in tools/handschuh_glb.py
-export const JACKE_FARBE = [85, 85, 58];     // sRGB, oliv
+// sRGB. Bis 14.12.2026 [85, 85, 58]; jetzt das Oliv vom Anzug des Soldaten auf dem Besen
+// (sein Bild an Ober- und Unterarm: [54..59, 55..61, 43..48]).
+export const JACKE_FARBE = [60, 62, 47];
+
+/*
+ * Aussehen des Soldaten auf dem Besen fuer den Arm in der Ich-Sicht. Sven, 14.12.2026: der Arm,
+ * mit dem er die Waffe haelt, gefaellt ihm am besten, aber "ich will das optische von soldat auf
+ * dem besen". Beide Bilder macht tools/arm_soldat.py aus dem Bild des Soldaten (SoldierBesen.glb):
+ *   schiene_soldat.jpg    Unterarmschiene. u einmal um den Arm herum: 0 Kleinfingerseite,
+ *                         0,25 Handruecken, 0,5 Daumenseite, 0,75 Handflaeche. v vom Handgelenk
+ *                         (0) bis SCHIENE_F_MAX Unterarmlaengen zum Ellbogen hin (1). Sand mit
+ *                         Kratzern bis gut 0,7 Unterarmlaengen, dahinter sein oliv Anzug.
+ *   handschuh_soldat.jpg  Handschuh in den UV der Handschuh-Hand (handschuh.glb und
+ *                         hand_pistole.glb haben dieselben): schwarz, Sandplatten auf Handruecken
+ *                         und Fingergliedern.
+ * Benutzt von arsenal.js (Handschuh-Hand und H-9) und lite.js (gebaute Arme, hands.js schieneUV).
+ * ?v= hochzaehlen, wenn tools/arm_soldat.py die Bilder neu schreibt.
+ */
+export const SCHIENE_F_MAX = 1.25;           // wie SCHIENE_F_MAX in tools/arm_soldat.py
+const SCHIENE_URL = './assets/models/weapons/schiene_soldat.jpg?v=1';
+const HANDSCHUH_URL = './assets/models/weapons/handschuh_soldat.jpg?v=1';
+
+function bildTextur(url, rundum) {
+  const t = new THREE.TextureLoader().load(url, undefined, undefined, (err) => {
+    console.warn('[stoff] Bild nicht geladen:', url, err?.message ?? err);
+  });
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.flipY = false;   // UV wie in glTF: v = 0 ist die obere Bildzeile
+  t.wrapS = rundum ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping;
+  t.wrapT = THREE.ClampToEdgeWrapping;
+  t.anisotropy = 4;
+  return t;
+}
+let _schiene = null;
+let _handschuh = null;
+/** Unterarmschiene des Soldaten, einmal geladen und danach geteilt. */
+export function schieneTextur() {
+  return (_schiene ??= bildTextur(SCHIENE_URL, true));
+}
+/** Handschuh des Soldaten in den UV der Handschuh-Hand, einmal geladen und danach geteilt. */
+export function handschuhTextur() {
+  return (_handschuh ??= bildTextur(HANDSCHUH_URL, false));
+}
 
 let _texturen = null;
 /** { map, normalMap }, einmal gemalt und danach geteilt. */

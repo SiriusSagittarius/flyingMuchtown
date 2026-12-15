@@ -1,7 +1,7 @@
 import * as THREE from 'three';
-import { Arm, HAND_POSES } from './hands.js?v=16';
-import { ArmModell } from './hands-modell.js?v=17';
-import { buildClips, makeSampleResult, magGriff } from './clips.js?v=8';
+import { Arm, HAND_POSES } from './hands.js?v=17';
+import { ArmModell } from './hands-modell.js?v=18';
+import { buildClips, makeSampleResult, magGriff } from './clips.js?v=9';
 import { triCount, mergeAll } from './geometry.js';
 import {
   Spring,
@@ -197,6 +197,10 @@ export class Viewmodel {
       pad: mats.get('glove_pad'),
       seam: mats.get('glove_seam'),
       sleeve: mats.get('sleeve'),
+      // Sven, 14.12.2026: Aussehen des Soldaten auf dem Besen. Unterarm als Schiene aus seinem
+      // Bild, Sandplatten auf Handruecken und Fingern (hands.js, buildSchiene, materials.platte).
+      schiene: mats.get('schiene'),
+      platte: mats.get('platte'),
       // Fingerlose Handschuhe: nackte Kuppen. Siehe hands.js, buildFinger.
       skin: mats.get('skin'),
       // Nackter Unterarm zwischen Handschuh und Ärmel, wie in Svens Vorlagen (06.12.2026).
@@ -369,6 +373,14 @@ export class Viewmodel {
     this.jumpSpring = new Spring(5.5, 0.5);
     this.landSpring = new Spring(7.5, 0.55);
     this.settle = new Spring3(2.2, 0.7);
+    // Stoesse beim Nachladen (Magazin raus/rein, Verschluss): eigene Federn, damit sie nicht
+    // von den Rueckstosswerten der Waffe abhaengen (clips.js, kick an den Ereignissen).
+    this.ladeStoss = new Spring3(5.5, 0.42);
+    this.ladeDreh = new Spring3(5.5, 0.42);
+    // Herausgefallene Magazine, die noch durchs Bild fallen (_magFallenLassen)
+    this._fallend = [];
+    // Weicher Wechsel der Fingerhaltung der linken Hand (_poseWechsel)
+    this._poseMix = null;
 
     this.noise = [];
     for (let i = 0; i < 6; i++) this.noise.push(new Noise1(this.rng, 512));
@@ -581,6 +593,8 @@ export class Viewmodel {
       magLen: model.nodes.magLen ?? def.magLen ?? 0.2,
       // Greifpunkt wie in clips.js - beide muessen uebereinstimmen, sonst greift die Hand daneben.
       magGriff: magGriff(model.nodes.magLen ?? def.magLen ?? 0.2),
+      // Lage des Magazins relativ zur Hand, die es greift (clips.js, magGrab): wird unten gesetzt.
+      magHand: null,
       // Einhandwaffe: die linke Hand haelt NICHT mit, sie kommt nur zum Nachladen ins Bild.
       einhand: Boolean(def.einhand),
       // Das Modell bringt die Schusshand selbst mit (H-9) oder hat die Handschuh-Hand der H-9
@@ -601,6 +615,17 @@ export class Viewmodel {
       shell: model.shell,
       lhandPose: model.lhandPose ?? (model.id === 'pistol' ? 'cup' : 'clamp'),
     };
+    // Magazin in der Hand = Hand * magHand. Aus der Greiflage gerechnet: dort deckt sich die
+    // Lage in der Hand genau mit dem Sitz im Schacht.
+    const mg = entry.clips.magGrab;
+    if (mg) {
+      const hq = handBasis(new THREE.Quaternion(), mg.finger, mg.back);
+      const hqi = hq.clone().invert();
+      entry.magHand = {
+        pos: entry.magSeatPos.clone().sub(new THREE.Vector3().fromArray(mg.p)).applyQuaternion(hqi),
+        quat: hqi.multiply(entry.magSeatQuat),
+      };
+    }
     this._fitSupportHand(entry);
     this.weapons.set(model.id, entry);
     return entry;
@@ -800,6 +825,108 @@ export class Viewmodel {
     this.landSpring.kick(clamp(speed * 0.45, 0.4, 3.4));
   }
 
+  /**
+   * Ereignis eines Clips mit Stoss (clips.js: kick {p, r}) oder fallendem Magazin (fall).
+   * Ein Geschwindigkeitsstoss v0 auf eine Feder mit der Kreisfrequenz w schwingt etwa v0/w
+   * weit aus - so sind die Werte im Clip echte Meter und Radiant.
+   */
+  _clipStoss(w, ev) {
+    if (ev.kick) {
+      const wp = TAU * this.ladeStoss.f;
+      const wr = TAU * this.ladeDreh.f;
+      const p = ev.kick.p ?? [0, 0, 0];
+      const r = ev.kick.r ?? [0, 0, 0];
+      this.ladeStoss.kick(p[0] * wp, p[1] * wp, p[2] * wp);
+      this.ladeDreh.kick(r[0] * wr, r[1] * wr, r[2] * wr);
+    }
+    if (ev.fall) this._magFallenLassen(w);
+  }
+
+  /**
+   * Das leere Magazin faellt aus dem Schacht: eine Kopie, die im Kameraraum fallt und sich
+   * dabei dreht, bis sie unter dem Bildrand ist. Das Magazin der Waffe selbst ist so lange
+   * ausgeblendet (magVisible im Clip), bis die Hand das neue bringt.
+   */
+  _magFallenLassen(w) {
+    const mag = w.parts?.magazine;
+    if (!mag) return;
+    this.rig.updateMatrixWorld(true);
+    mag.updateMatrixWorld(true);
+    const kopie = mag.clone(true);
+    kopie.visible = true;
+    kopie.traverse((o) => { o.visible = true; o.frustumCulled = false; });
+    // Lage im Raum des Ankers (= Kamera): anchor^-1 * mag.matrixWorld
+    _m.copy(this.anchor.matrixWorld).invert().multiply(mag.matrixWorld);
+    _m.decompose(kopie.position, kopie.quaternion, kopie.scale);
+    this.anchor.add(kopie);
+    // Es gleitet erst entlang seiner Achse aus dem Schacht, dann zieht die Schwerkraft.
+    const raus = _v.set(0, -1, 0).applyQuaternion(kopie.quaternion);
+    this._fallend.push({
+      obj: kopie,
+      v: new THREE.Vector3(raus.x * 0.55 - 0.05, raus.y * 0.55 - 0.1, raus.z * 0.55),
+      dreh: new THREE.Vector3(-1.5 - this.rng.float() * 1.5, this.rng.signed() * 1.2, 1.2 + this.rng.float()),
+      t: 0,
+    });
+  }
+
+  _fallendeMagazine(dt) {
+    if (!this._fallend.length) return;
+    for (let i = this._fallend.length - 1; i >= 0; i--) {
+      const f = this._fallend[i];
+      f.t += dt;
+      f.v.y -= 7.5 * dt;
+      f.obj.position.addScaledVector(f.v, dt);
+      _e.set(f.dreh.x * dt, f.dreh.y * dt, f.dreh.z * dt, 'XYZ');
+      f.obj.quaternion.multiply(_q.setFromEuler(_e));
+      if (f.t > 0.9 || f.obj.position.y < -0.9) {
+        f.obj.removeFromParent();
+        this._fallend.splice(i, 1);
+      }
+    }
+  }
+
+  /**
+   * Fingerhaltung der linken Hand weich wechseln: setPose springt sonst in einem Bild von
+   * offen auf gegriffen. Waehrend eines Clips wird ueber 0,1 s ueberblendet.
+   */
+  _poseWechsel(arm, name, weich) {
+    const finger = arm.fingers;
+    const daumen = arm.thumb?.joints;
+    if (!weich || !(arm instanceof Arm) || !finger?.[0]?.joints || !daumen) {
+      arm.setPose(name);
+      this._poseMix = null;
+      return;
+    }
+    const lies = () => {
+      const a = [];
+      for (const f of finger) for (const j of f.joints) a.push(j.rotation.x);
+      a.push(daumen[0].rotation.x, daumen[1].rotation.x);
+      return a;
+    };
+    const vorher = lies();
+    arm.setPose(name);
+    this._poseMix = { arm, vorher, nachher: lies(), t: 0 };
+    this._poseSchreib(this._poseMix, 0);
+  }
+
+  _poseSchreib(m, k) {
+    let i = 0;
+    for (const f of m.arm.fingers) {
+      for (const j of f.joints) { j.rotation.x = lerp(m.vorher[i], m.nachher[i], k); i++; }
+    }
+    const daumen = m.arm.thumb.joints;
+    daumen[0].rotation.x = lerp(m.vorher[i], m.nachher[i], k);
+    daumen[1].rotation.x = lerp(m.vorher[i + 1], m.nachher[i + 1], k);
+  }
+
+  _poseMischen(dt) {
+    const m = this._poseMix;
+    if (!m) return;
+    m.t = Math.min(1, m.t + dt / 0.1);
+    this._poseSchreib(m, smootherstep(0, 1, m.t));
+    if (m.t >= 1) this._poseMix = null;
+  }
+
   /* ====================================================================== */
   /*  frame update                                                          */
   /* ====================================================================== */
@@ -980,6 +1107,16 @@ export class Viewmodel {
     py -= this.landSpring.x * 0.014 + this.jumpSpring.x * 0.006;
     rx -= this.landSpring.x * 0.05;
 
+    /* -------- reload impulses ----------------------------------------- */
+    this.ladeStoss.step(dt, 0, 0, 0);
+    this.ladeDreh.step(dt, 0, 0, 0);
+    px += this.ladeStoss.x;
+    py += this.ladeStoss.y;
+    pz += this.ladeStoss.z;
+    rx += this.ladeDreh.x;
+    ry += this.ladeDreh.y;
+    rz += this.ladeDreh.z;
+
     /* -------- clip (reload / inspect / draw) -------------------------- */
     const res = this.clipResult;
     if (this.clip) {
@@ -988,7 +1125,10 @@ export class Viewmodel {
       const tt = clamp(this.clipT, 0, c.duration);
       c.sample(tt, res);
       for (const ev of c.events) {
-        if (ev.t > this.clipPrevT && ev.t <= tt) this.onClipEvent?.(ev.name, c.name);
+        if (ev.t > this.clipPrevT && ev.t <= tt) {
+          this._clipStoss(w, ev);
+          this.onClipEvent?.(ev.name, c.name);
+        }
       }
       this.clipPrevT = tt;
       if (this.clipAus > 0) {
@@ -1030,6 +1170,8 @@ export class Viewmodel {
 
     /* -------- moving parts -------------------------------------------- */
     this._updateParts(w, dt, s, res);
+    this._poseMischen(dt);
+    this._fallendeMagazine(dt);
 
     /* -------- reticle -------------------------------------------------- */
     this._updateReticle(w, ads);
@@ -1056,7 +1198,9 @@ export class Viewmodel {
     // 1 -> 0 over the cycle: out fast, back with a small bounce.
     const stroke = cyc > 0.55 ? (1 - cyc) / 0.45 : cyc / 0.55;
     const clipBolt = res.active ? res.parts.bolt : 0;
-    const boltOff = Math.max(stroke, this.boltHold, clipBolt * this.boltHold);
+    // Waehrend eines Clips bestimmt der Clip, ob der offen gehaltene Verschluss vorschnellt.
+    const halt = res.active && this.clip?.name === 'reloadEmpty' ? clipBolt * this.boltHold : this.boltHold;
+    const boltOff = Math.max(stroke, halt);
 
     if (p.bolt) {
       p.bolt.position.set(
@@ -1173,6 +1317,16 @@ export class Viewmodel {
   }
 
   _magFromHand(w, magGroup, weight) {
+    // Neu (clips.js, magazinNachladen): das Magazin haengt starr in der Hand, mit genau der
+    // Lage, die es beim Greifen im Schacht hatte. Kein Sprung beim Greifen, und beim
+    // Einsetzen steht es genau im Schacht, wenn die Hand wieder an der Greiflage ist.
+    if (w.magHand) {
+      _v.copy(w.magHand.pos).applyQuaternion(this._handQuatL).add(this._handPosL);
+      magGroup.position.lerpVectors(w.magSeatPos, _v, weight);
+      _q2.copy(this._handQuatL).multiply(w.magHand.quat);
+      magGroup.quaternion.copy(w.magSeatQuat).slerp(_q2, weight);
+      return;
+    }
     // The hand target is a WRIST in weapon space, so the magazine has to be
     // offset into the palm (about 62 mm along the hand's -Z, the metacarpal
     // axis) before the along-the-magazine offset — otherwise the mag is gripped
@@ -1224,7 +1378,7 @@ export class Viewmodel {
     }
     this._handPosL.set(pos[0], pos[1], pos[2]);
     handBasis(this._handQuatL, finger, back);
-    if (pose !== this.armL.pose) this.armL.setPose(pose);
+    if (pose !== this.armL.pose) this._poseWechsel(this.armL, pose, res.active);
     this.armL.solve(this._handPosL, this._handQuatL);
     // Einhandwaffen (Pistole, Revolver, kleiner Blaster) werden mit einer Hand gehalten:
     // die Stuetzhand ist nur zu sehen, wenn ein Clip sie braucht - beim Nachladen holt sie

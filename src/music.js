@@ -1,14 +1,17 @@
 // Spielmusik
 //  - Menü (Start, Kartenauswahl, Game Over): Electro-Trap-Track, gestreamt (4 min, kein großer Decode)
-//  - Hauptspiel: hauptspiel.wav als lückenlose Web-Audio-Schleife (48 s)
+//  - Hauptspiel: hauptspiel.mp3 als lückenlose Web-Audio-Schleife (48 s)
 //  - Pause: Spielmusik leise weiter
 // Weiche Überblendung zwischen den Modi; M schaltet die Musik an/aus (wird gespeichert).
 const TRACKS = {
   menu: './audio/astronaut12-energy-gaming-electro-trap-with-heavy-drums-and-futuristic-bass-drops-301131.mp3',
-  game: './audio/hauptspiel.wav',
+  game: './audio/hauptspiel.mp3',
 };
 const FADE_S = 1.2;                 // Überblendzeit
-const MIX = { menu: 0.55, game: 0.42, pause: 0.16 };   // Pegel relativ zur Musiklautstärke (WAV ist laut gemastert)
+const MIX = { menu: 0.55, game: 0.42, pause: 0.16 };   // Pegel relativ zur Musiklautstärke (Spielmusik ist laut gemastert)
+// Länge der Spielschleife in Samples (44,1 kHz). Chrome und Firefox schneiden den MP3-Vorlauf selbst ab;
+// liefert ein Browser die Datei länger, liegt der Vorlauf des Encoders (1105 Samples) davor.
+const GAME_SAMPLES = 2104533, MP3_VORLAUF = 1105;
 
 export class Music {
   constructor() {
@@ -67,8 +70,11 @@ export class Music {
     const src = this.ctx.createBufferSource();
     src.buffer = this.gameBuf;
     src.loop = true;
+    const sr = this.gameBuf.sampleRate, n = Math.round(GAME_SAMPLES * sr / 44100), vor = Math.round(MP3_VORLAUF * sr / 44100);
+    let ab = 0;
+    if (this.gameBuf.length >= n + vor) { ab = vor / sr; src.loopStart = ab; src.loopEnd = (vor + n) / sr; }
     src.connect(this.gameGain);
-    src.start();
+    src.start(0, ab);
     this.gameSrc = src;
   }
 

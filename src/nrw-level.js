@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { pointInPoly, closestOnPoly } from './poly2d.js';
-import { MUCH_SHOPS, SHOP_TOP, drawShopAtlas, loadShopPhotos, shopPhotoOf } from './much-shops.js?v=21';
+import { MUCH_SHOPS, SHOP_TOP, drawShopAtlas, loadShopPhotos, shopPhotoOf, fotoMass, ladenfrontenStand } from './much-shops.js?v=22';
 import { buildMuchLandmarks, muchWallTextures } from './much-landmarks.js?v=2';
 import { loadCTreePack, buildCTreeInstances } from './tree-pack.js?v=1';
 
@@ -23,6 +23,9 @@ import { loadCTreePack, buildCTreeInstances } from './tree-pack.js?v=1';
  * Hilfsfunktionen kommen per Parameter aus osm-level.js (kein Zirkel-Import).
  */
 const _cp = { x: 0, z: 0, d2: 0 };
+const LOKAL = ['localhost', '127.0.0.1', '::1', ''].includes(location.hostname);
+// ?backen=1 (nur lokal): Ladenfronten frisch malen und das Bild für tools/ladenfronten_backen.mjs bereitlegen
+const BACKEN = LOKAL && new URLSearchParams(location.search).get('backen') === '1';
 const CACHE = new Map();          // pro Datenordner: Rohdaten, Texturen, Materialien
 
 const CHUNK = 64;                         // Geländekachel (m)
@@ -70,18 +73,50 @@ const ROOF_TINT = new THREE.Color('#d2d2d2');   // Luftbild leicht abdunkeln (wi
 
 export { WALL_LAYERS, styleFor, wallArrayTexture, buildingMaterial, TBuf, addWall, addBuildingWalls, addRoof, facesOut, seedOf, frontHeights };
 
-function loadTex(url, aniso) {
-  return new Promise((resolve, reject) => new THREE.TextureLoader().load(url, (t) => {
-    t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = aniso;
-    t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
-    resolve(t);
-  }, undefined, reject));
+/**
+ * Bilder als ImageBitmap laden: der Browser entpackt sie neben dem Hauptfaden. Ein <img> entpackt er für WebGL
+ * beim Hochladen noch einmal, mitten im Bild (beim 4096er-Luftbild und dem Ladenfronten-Bild spürbar). Wie in
+ * three.js' GLTFLoader: Safari vor 17 und Firefox vor 98 nehmen weiter <img>.
+ * flipY wirkt bei ImageBitmap nicht: die Bitmap wird schon kopfüber entpackt (kopfueber = true).
+ */
+const BITMAP = (() => {
+  if (typeof createImageBitmap === 'undefined') return false;
+  const ua = navigator.userAgent || '';
+  const safari = /^((?!chrome|android).)*safari/i.test(ua), sv = +(ua.match(/Version\/(\d+)/)?.[1] ?? -1);
+  const ff = ua.indexOf('Firefox') > -1, fv = +(ua.match(/Firefox\/([0-9]+)\./)?.[1] ?? -1);
+  return !(safari && sv < 17) && !(ff && fv < 98);
+})();
+async function bildTextur(url) {
+  if (BITMAP) {
+    const blob = await fetch(url).then((r) => { if (!r.ok) throw new Error(`${url}: HTTP ${r.status}`); return r.blob(); });
+    const bmp = await createImageBitmap(blob, { imageOrientation: 'flipY', premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
+    const tex = new THREE.Texture(bmp);
+    tex.flipY = false;
+    tex.needsUpdate = true;
+    return { tex, blob, kopfueber: true };
+  }
+  const img = new Image();
+  img.src = url;
+  await img.decode();
+  const tex = new THREE.Texture(img);
+  tex.needsUpdate = true;
+  return { tex, blob: null, kopfueber: false };
 }
-/** Kleiner Farb-Sampler über ein Luftbild (für Baumkronen). */
-function samplerFrom(tex, size = 512) {
+async function loadTex(url, aniso) {
+  const b = await bildTextur(url);
+  const t = b.tex;
+  t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = aniso;
+  t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
+  return b;
+}
+/** Kleiner Farb-Sampler über ein Luftbild (für Baumkronen). b: Ergebnis von loadTex. */
+async function samplerFrom(b, size = 512) {
   const c = document.createElement('canvas'); c.width = c.height = size;
   const g = c.getContext('2d', { willReadFrequently: true });
-  g.drawImage(tex.image, 0, 0, size, size);
+  // aufrecht und schon verkleinert entpacken lassen (neben dem Hauptfaden), sonst das Bild selbst
+  const klein = b.blob ? await createImageBitmap(b.blob, { resizeWidth: size, resizeHeight: size, resizeQuality: 'medium' }) : b.tex.image;
+  g.drawImage(klein, 0, 0, size, size);
+  if (b.blob) klein.close();
   const d = g.getImageData(0, 0, size, size).data;
   return (u, v, out) => {
     const x = Math.min(size - 1, Math.max(0, (u * size) | 0)), y = Math.min(size - 1, Math.max(0, (v * size) | 0));
@@ -98,12 +133,14 @@ async function loadData(dir) {
     fetch(dir + 'terrain.bin').then(ok).then(r => r.arrayBuffer()),
     fetch(dir + 'buildings.json').then(ok).then(r => r.json()),
   ]);
-  const [near, far] = await Promise.all([loadTex(dir + meta.dop.near.file, 8), loadTex(dir + meta.dop.far.file, 4)]);
+  const [nearB, farB] = await Promise.all([loadTex(dir + meta.dop.near.file, 8), loadTex(dir + meta.dop.far.file, 4)]);
+  const [sNear, sFar] = await Promise.all([samplerFrom(nearB), samplerFrom(farB)]);
+  const near = nearB.tex, far = farB.tex;
   const photo = { color: '#d2d2d2' };
   const data = {
     meta, q: new Uint16Array(terrain), buildings: bj.b,
-    tex: { near, far },
-    sample: { near: samplerFrom(near), far: samplerFrom(far) },
+    tex: { near, far }, kopfueber: nearB.kopfueber,    // kopfueber: Luftbilder kopfüber entpackt (für die Karte)
+    sample: { near: sNear, far: sFar },
     mat: {
       groundNear: new THREE.MeshLambertMaterial({ map: near, ...photo }),
       groundFar: new THREE.MeshLambertMaterial({ map: far, ...photo }),
@@ -1312,7 +1349,7 @@ async function loadPhotoMesh(dir) {
 }
 
 /** Alle Ladenfronten (Much) als ein Mesh, Bilder in einem Atlas → ein Draw-Call. Atlas und Material bleiben im Cache. */
-function shopFrontMesh(D, fronts) {
+function shopFrontMesh(D, fronts, gebacken = null) {
   const list = fronts.filter(f => f.top >= 2.6 && f.width >= 2);
   if (!list.length) return null;
   // Wandumriss je Front in Bildkoordinaten (x ab linkem Rand, h über Straßenniveau) – fürs Zeichnen des Giebels
@@ -1320,8 +1357,22 @@ function shopFrontMesh(D, fronts) {
   const key = list.map(f => `${f.shop.name}:${f.width.toFixed(2)}:${f.top.toFixed(2)}:${f.plinth.toFixed(2)}${f.full ? ':G' + f.eave.toFixed(2) : ''}${f.photo ? ':P' + f.photo : ''}`).join('|');
   if (D.shopAtlas?.key !== key) {
     D.shopAtlas?.tex.dispose();
-    const { canvas, rects } = drawShopAtlas(list);
-    const tex = new THREE.CanvasTexture(canvas);
+    // Das Malen aller Fronten dauert beim Start Sekunden. Passt das gespeicherte Bild (gleiche Fronten, gleicher
+    // Zeichen-Code, gleiche Fotos), wird es genommen; sonst wie früher frisch gemalt.
+    const schluessel = gebacken?.stand ? `${key}#${gebacken.stand}#${list.map(f => (f.photo ? fotoMass(f.photo) : '')).join(',')}` : '';
+    const v = gebacken?.vorrat;
+    let tex, rects;
+    if (v && schluessel && v.schluessel === schluessel && v.rects?.length === list.length) {
+      tex = v.tex;
+      rects = v.rects;
+    } else {
+      v?.tex.image?.close?.();                     // passt nicht: entpacktes Bild gleich freigeben
+      const atlas = drawShopAtlas(list);
+      tex = new THREE.CanvasTexture(atlas.canvas);
+      rects = atlas.rects;
+      if (BACKEN) gebackenAblegen(atlas, schluessel);
+      else if (v && LOKAL) console.info('Ladenfronten: das gespeicherte Bild passt nicht mehr zum Code, sie werden frisch gemalt. Neu backen: tools/ladenfronten_backen.mjs');
+    }
     tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
     tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
     D.shopAtlas = { key, tex, rects };
@@ -1437,15 +1488,52 @@ function chunkIndex(s) {
 /**
  * @returns {Promise<null | {spawn, isFree, terrainAt, tick}>}  null = Daten fehlen → Aufrufer baut flach weiter
  */
+/**
+ * Gespeichertes Bild aller Ladenfronten (tools/ladenfronten_backen.mjs) samt Stand der Zeichen-Quellen:
+ * { vorrat: { schluessel, rects, bild } | null, stand }. Ob es passt, entscheidet shopFrontMesh.
+ */
+async function ladeGebackeneFronten(dir, name) {
+  if (!name) return { vorrat: null, stand: '' };
+  const stand = ladenfrontenStand().catch(() => '');
+  let vorrat = null;
+  if (!BACKEN) try {                                // beim Backen immer frisch malen
+    const info = await fetch(dir + name + '.json').then((r) => (r.ok ? r.json() : null));
+    if (info) vorrat = { schluessel: info.schluessel, rects: info.rects, tex: (await bildTextur(dir + info.bild)).tex };
+  } catch { vorrat = null; }
+  return { vorrat, stand: await stand };
+}
+
+/** ?backen=1: frisch gemaltes Atlasbild im DOM ablegen (das Werkzeug liest es dort und speichert es). */
+function gebackenAblegen({ canvas, rects }, schluessel) {
+  const el = document.createElement('script');
+  el.type = 'application/json';
+  el.id = 'ladenfronten-back';
+  el.textContent = JSON.stringify({ schluessel, rects, breite: canvas.width, hoehe: canvas.height, daten: canvas.toDataURL('image/webp', 0.9) });
+  document.body.appendChild(el);
+}
+
 export async function buildNrwLevel(ctx, loc, osm, U) {
   const { mapGroup, obstacles, worldColliders, ground, ARENA, isActive = () => true, setTerrain, setTick } = ctx;
   const cTreePromise = loadCTreePack();
+  const frontenPromise = ladeGebackeneFronten(loc.nrw, loc.fronten);
   let D;
   try { D = await loadData(loc.nrw); }
   catch (err) { console.warn('NRW-Daten nicht ladbar – flache OSM-Kulisse wird gebaut:', err); return null; }
   if (D.meta.name === 'much') await loadShopPhotos();     // eigene Fassadenfotos (fehlende → gezeichnete Front)
   const cTreePack = await cTreePromise;
+  const fronten = await frontenPromise;
   if (!isActive()) return null;
+  // Stückweise bauen: nach ~30 ms Rechnen bekommt der Browser kurz frei (zeichnen, Klicks). Am Stück hing die Seite
+  // beim Laden von Much sonst rund zwei Sekunden. Die Karte bleibt bis zum Schluss unsichtbar (kein halber Ort im
+  // Bild); wurde inzwischen eine andere Karte gewählt, bricht der Bau ab.
+  let scheibe = performance.now();
+  const luft = async () => {
+    if (performance.now() - scheibe < 30) return true;
+    await (globalThis.scheduler?.yield ? globalThis.scheduler.yield() : new Promise((r) => setTimeout(r, 0)));
+    scheibe = performance.now();
+    return isActive();
+  };
+  mapGroup.visible = false;
 
   const M = U.getMats(), G = U.shared();
   const bMinX = ctx.bounds?.minX ?? -(ctx.bounds?.x ?? ARENA);
@@ -1470,16 +1558,18 @@ export async function buildNrwLevel(ctx, loc, osm, U) {
   const disposables = [];            // Geometrien, die nicht direkt an einem Mesh in mapGroup hängen
 
   // ---------- Gelände: fein gekachelte Mitte (deckt die Spielfläche) + grober Außenring ----------
-  ground.visible = false;
   const gi = worldColliders.indexOf(ground); if (gi >= 0) worldColliders.splice(gi, 1);
   const FINE = Math.min(Math.floor((half - 8) / CHUNK) * CHUNK,
     Math.max(Math.ceil((bound + 6) / CHUNK) * CHUNK, Math.floor(nearDH / CHUNK) * CHUNK));
   const NF = 2 * FINE + 1;
   const nrmF = new Float32Array(NF * NF * 3);        // Normalen fürs ganze feine Raster (alle Stufen nutzen dieselben → kein Licht-Springen)
-  for (let j = 0; j < NF; j++) for (let i = 0; i < NF; i++) {
-    const x = i - FINE, z = j - FINE, k = (j * NF + i) * 3;
-    const hx = H(x - 1, z) - H(x + 1, z), hz = H(x, z - 1) - H(x, z + 1), l = Math.hypot(hx, 2, hz);
-    nrmF[k] = hx / l; nrmF[k + 1] = 2 / l; nrmF[k + 2] = hz / l;
+  for (let j = 0; j < NF; j++) {
+    for (let i = 0; i < NF; i++) {
+      const x = i - FINE, z = j - FINE, k = (j * NF + i) * 3;
+      const hx = H(x - 1, z) - H(x + 1, z), hz = H(x, z - 1) - H(x, z + 1), l = Math.hypot(hx, 2, hz);
+      nrmF[k] = hx / l; nrmF[k + 1] = 2 / l; nrmF[k + 2] = hz / l;
+    }
+    if (!(await luft())) return null;
   }
   const TILE = FINE / Math.max(2, Math.round(FINE / 120));     // ~110–130 m, Kachelgrenzen fallen auf den Rand des scharfen Luftbilds
   const lodIndex = LOD_STEP.map(st => chunkIndex(CHUNK / st));
@@ -1516,6 +1606,7 @@ export async function buildNrwLevel(ctx, loc, osm, U) {
     m.userData.lodGeos = geos;                       // alle Detailstufen beim Laden vorab hochladen (main.js)
     mapGroup.add(m);
     chunks.push({ m, geos, cx: x0 + CHUNK / 2, cz: z0 + CHUNK / 2, lod: 3 });
+    if (!(await luft())) return null;
   }
   mapGroup.add(terrainMesh(H, half, 8, FINE, farDH, D.mat.groundOuter, -0.15));
   {   // Boden hinter dem Geländeraster (im Nebel)
@@ -1646,6 +1737,7 @@ export async function buildNrwLevel(ctx, loc, osm, U) {
     const h = b.y1 - b.y0;
     if (within(bb, -6, -6) && h > 9) tallBuildings.push({ h, c: [(bb.minX + bb.maxX) / 2, (bb.minZ + bb.maxZ) / 2] });
     count++;
+    if (!(await luft())) return null;
   }
 
   // ---------- Hilfstests ----------
@@ -1667,7 +1759,11 @@ export async function buildNrwLevel(ctx, loc, osm, U) {
     trunk: new THREE.CylinderGeometry(0.14, 0.22, 1, 5, 1, true).translate(0, 0.5, 0),
     trunkHit: new THREE.CylinderGeometry(0.2, 0.25, 1, 5).translate(0, 0.5, 0),
   };
-  const trees = (meta.trees || []).filter(t => !insideBuilding(t[0], t[1], 0.3));
+  const trees = [];
+  for (const t of meta.trees || []) {
+    if (!insideBuilding(t[0], t[1], 0.3)) trees.push(t);
+    if (!(await luft())) return null;
+  }
   for (const t of trees) { const tl = tileAt(t[0], t[1]); (t[3] < 0.24 * t[2] ? tl.conif : tl.leafy).push(t); }
   {
     const qt = new THREE.Quaternion(), v = new THREE.Vector3(), s = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
@@ -1762,6 +1858,7 @@ export async function buildNrwLevel(ctx, loc, osm, U) {
         im.computeBoundingSphere(); im.name = 'trunks';
         worldColliders.push(im);
       }
+      if (!(await luft())) return null;
     }
     for (const t of trees) {
       const [x, z, h] = t;
@@ -1776,9 +1873,10 @@ export async function buildNrwLevel(ctx, loc, osm, U) {
     const m = tl.buf.mesh(tl.near ? D.mat.bNear : D.mat.bFar);
     if (m) mapGroup.add(m);
     tl.buf = null;                                    // Rohdaten freigeben
+    if (!(await luft())) return null;
   }
   // ---------- Ladenfronten (Much): ein zusätzlicher Draw-Call ----------
-  const shopMesh = shopFrontMesh(D, shopFronts);
+  const shopMesh = shopFrontMesh(D, shopFronts, fronten);
   if (shopMesh) mapGroup.add(shopMesh);
   // ---------- Wahrzeichen in Much (Kirchturm, Kugelbrunnen): ein Draw-Call ----------
   let landmarks = null;
@@ -1904,12 +2002,14 @@ export async function buildNrwLevel(ctx, loc, osm, U) {
     mapGroup.add(holder);
   }
 
+  ground.visible = false;                             // erst jetzt: bis hierher war die fertige Karte unsichtbar
+  mapGroup.visible = true;
   if (setTerrain) setTerrain(H);
   if (setTick) setTick(tick);
   console.log(`🏔️ NRW-Kulisse "${loc.label}": ${count} LoD2-Gebäude, ${(meta.trees || []).length} Bäume, ${tiles.size} Kacheln, ` +
     `Gelände ±${half} m (fein ±${FINE} m), Spielfläche ${2 * bx} × ${2 * bz} m.`);
   return { spawn, isFree: (x, z, r = 1) => !blocked(x, z, r), terrainAt: H, tick,
-    mapLayers: [{ image: D.tex.far.image, half: farDH }, { image: D.tex.near.image, half: nearDH }],   // Luftbild für die Karte (N)
+    mapLayers: [{ image: D.tex.far.image, half: farDH, kopfueber: D.kopfueber }, { image: D.tex.near.image, half: nearDH, kopfueber: D.kopfueber }],   // Luftbild für die Karte (N)
     roads: osm.roadLines,
     shops: shopMesh ? shopMesh.userData.shops : [] };
 }

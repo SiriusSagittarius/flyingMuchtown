@@ -6,9 +6,9 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
 import { clone as klonMitKnochen } from 'three/examples/jsm/utils/SkeletonUtils.js';
-import { createViewmodel } from './weapons/lite.js?v=44';
-import { stoffTexturen } from './weapons/stoff.js?v=1';
-import { armbrustSitz } from './weapons/clips.js?v=8';
+import { createViewmodelStueckweise } from './weapons/lite.js?v=47';
+import { schieneTextur, handschuhTextur, SCHIENE_F_MAX } from './weapons/stoff.js?v=2';
+import { armbrustSitz } from './weapons/clips.js?v=9';
 import { WEAPON_DEFS, buildRecoilPattern } from './weapons/defs.js?v=4';
 import { Rng } from './weapons/rng.js';
 import { buildRifle } from './weapons/models/rifle.js?v=2';
@@ -915,23 +915,69 @@ function ladeGlbWaffe(w) {
 // die alte aus dem Zwischenspeicher).
 const HANDSCHUH_URL = './assets/models/weapons/handschuh.glb?v=8';
 /*
- * Stoff des Jackenaermels (tools/handschuh_glb.py, Schritt 4). Gemalt wird er in
- * weapons/stoff.js, dort holen ihn auch die Aermel der gebauten Arme (lite.js).
+ * Aussehen des Soldaten auf dem Besen. Sven, 14.12.2026: der Arm, mit dem er die Waffe haelt,
+ * gefaellt ihm am besten, aber "ich will das optische von soldat auf dem besen". Form, Finger und
+ * Griff bleiben; der Jackenaermel (tools/handschuh_glb.py, Schritt 4) wird zur sandfarbenen
+ * Schiene mit Kratzern, der Handschuh bekommt die Sandplatten des Soldaten auf Handruecken und
+ * Fingern. Beide Bilder macht tools/arm_soldat.py aus seinem Bild, geladen in weapons/stoff.js;
+ * die gebauten Arme (lite.js, hands.js) tragen dieselbe Schiene. Bis dahin: oliv Rip-Stop
+ * (stoff.js, stoffTexturen), Rauheit 0.93, mit Normalenkarte.
  */
-let _jackenStoff = null;
-function jackenStoff() {
-  if (_jackenStoff) return _jackenStoff;
-  const { map, normalMap } = stoffTexturen();
-  _jackenStoff = new THREE.MeshStandardMaterial({
-    map,
-    normalMap,
-    normalScale: new THREE.Vector2(0.7, 0.7),
-    roughness: 0.93,
+let _armSchiene = null;
+function armSchiene() {
+  if (_armSchiene) return _armSchiene;
+  _armSchiene = new THREE.MeshStandardMaterial({
+    map: schieneTextur(),
+    roughness: 0.6,           // Lack auf Kunststoff
     metalness: 0,
     side: THREE.DoubleSide,   // am Saum sieht man ins Rohr hinein
   });
-  _jackenStoff.name = 'Jacke';   // daran finden handschuhVorlage und jackeAnziehen den Aermel
-  return _jackenStoff;
+  _armSchiene.name = 'Jacke';   // daran finden handschuhVorlage und jackeAnziehen den Aermel
+  return _armSchiene;
+}
+/** Handschuh mit dem Bild des Soldaten: Kopie des Materials Glove aus der Datei, weiss mit Bild. */
+let _handschuhStoff = null;
+function handschuhStoff(vorlage) {
+  if (_handschuhStoff) return _handschuhStoff;
+  _handschuhStoff = vorlage.clone();
+  _handschuhStoff.color.set(0xffffff);
+  _handschuhStoff.map = handschuhTextur();
+  _handschuhStoff.name = 'Glove';
+  return _handschuhStoff;
+}
+/**
+ * UV des Aermels fuer die Schiene (stoff.js: u einmal um den Arm, v vom Handgelenk in
+ * SCHIENE_F_MAX Unterarmlaengen). Der Aermel ist ein Rohr aus Ringen; in jedem Ring waechst das
+ * alte u von 0 bis zur Naht (th * Umfang / Kachel), alle Punkte eines Rings haben dasselbe alte v.
+ * Neues u = altes u / groesstes u des Rings: so bleibt die Naht, wo sie ist. v aus der Lage im
+ * Bindungsraum entlang der Achse Handgelenk (hand_R) -> Ellbogen (forearm_R). Genauso rechnet
+ * tools/arm_soldat.py, darauf ist das Bild gemalt.
+ */
+function schienenUV(aermel) {
+  const geo = aermel.geometry;
+  const uv = geo.getAttribute('uv');
+  const pos = geo.getAttribute('position');
+  const skelett = aermel.skeleton;
+  const kopf = (name) => {
+    const i = skelett.bones.findIndex((b) => b.name === name);
+    if (i < 0) throw new Error(`Knochen ${name} fehlt am Aermel`);
+    return new THREE.Vector3().setFromMatrixPosition(skelett.boneInverses[i].clone().invert());
+  };
+  const handgelenk = kopf('hand_R');
+  const achse = kopf('forearm_R').sub(handgelenk);
+  const laenge = achse.length();
+  achse.divideScalar(laenge);
+  const ring = (i) => Math.round(uv.getY(i) * 1e6);
+  const groesst = new Map();
+  for (let i = 0; i < uv.count; i++) groesst.set(ring(i), Math.max(groesst.get(ring(i)) ?? 0, uv.getX(i)));
+  const neu = new Float32Array(uv.count * 2);
+  const p = new THREE.Vector3();
+  for (let i = 0; i < uv.count; i++) {
+    const g = groesst.get(ring(i));
+    neu[2 * i] = g > 0 ? uv.getX(i) / g : 0;
+    neu[2 * i + 1] = p.fromBufferAttribute(pos, i).sub(handgelenk).dot(achse) / laenge / SCHIENE_F_MAX;
+  }
+  geo.setAttribute('uv', new THREE.BufferAttribute(neu, 2));
 }
 
 /**
@@ -944,7 +990,10 @@ async function jackeAnziehen(szene) {
     const { aermel } = await handschuhVorlage();
     if (!aermel) return;
     szene.traverse((o) => {
-      if (!o.isSkinnedMesh || o.material?.name !== 'Skin') return;
+      if (!o.isSkinnedMesh) return;
+      // Handschuh wie an der Handschuh-Hand: beide Dateien haben dieselben UV (14.12.2026)
+      if (o.material?.name === 'Glove') o.material = handschuhStoff(o.material);
+      if (o.material?.name !== 'Skin') return;
       o.geometry = aermel.geometry;
       o.material = aermel.material;
     });
@@ -958,11 +1007,20 @@ function handschuhVorlage() {
   _handschuh ??= ladeEinmal(HANDSCHUH_URL).then((gltf) => {
     const ref = REFERENZ.pistole;
     const szene = gltf.scene;            // nur lesen: jede Waffe bekommt eine Kopie
-    // Der Aermel bekommt seinen Stoff, bevor kopiert wird: die Kopien teilen sich das Material.
+    // Aermel und Handschuh bekommen das Aussehen des Soldaten, bevor kopiert wird: die Kopien
+    // teilen sich Geometrie und Material.
     let aermel = null;
     szene.traverse((o) => {
-      if (!o.isSkinnedMesh || o.material?.name !== 'Jacke') return;
-      o.material = jackenStoff();
+      if (!o.isSkinnedMesh) return;
+      if (o.material?.name === 'Glove') o.material = handschuhStoff(o.material);
+      if (o.material?.name !== 'Jacke') return;
+      try {
+        schienenUV(o);
+        o.material = armSchiene();
+      } catch (err) {
+        // Ohne passende UV bliebe das Bild verzerrt: dann der Aermel in seiner Farbe aus der Datei
+        console.warn('[arsenal] Schiene am Aermel nicht moeglich:', err?.message ?? err);
+      }
       aermel = o;
     });
     const lage = h9Lage(szene);
@@ -1342,7 +1400,7 @@ function energieTextur() {
  * Mündungsfeuer: Stern von hinten gesehen plus zwei Flammenflächen entlang des Laufs.
  * farbe: Energiewaffe - weisses Leuchten in dieser Farbe statt des Pulverblitzes.
  */
-function makeMuzzleFlash(entry, scale, farbe = null) {
+export function makeMuzzleFlash(entry, scale, farbe = null) {
   const mat = new THREE.MeshBasicMaterial({
     map: farbe ? energieTextur() : flashTexture(), color: farbe ?? '#ffffff',
     transparent: true, blending: THREE.AdditiveBlending,
@@ -1525,9 +1583,18 @@ export class Arsenal {
     return CATALOG.find((w) => w.id === id) ?? null;
   }
 
-  /** Baut alle Waffen einmal (Geometrie, Abnutzungs-Masken, Hände) und rüstet die Primärwaffe aus. */
-  async init() {
-    if (this.ready || this.loading) return;
+  /**
+   * Baut alle Waffen einmal (Geometrie, Abnutzungs-Masken, Hände) und rüstet die Primärwaffe aus.
+   * Wer aufruft, während schon gebaut wird, wartet auf denselben Aufbau. Nach jeder Waffe bekommt der Browser
+   * kurz frei (zeichnen, Klicks), am Stück würde die Seite sonst sekundenlang hängen.
+   */
+  init() {
+    if (this.ready) return Promise.resolve();
+    return (this._initP ??= this._baue().finally(() => { this._initP = null; }));
+  }
+
+  async _baue() {
+    const pause = () => (globalThis.scheduler?.yield ? globalThis.scheduler.yield() : new Promise((r) => setTimeout(r, 0)));
     this.loading = true;
     try {
       // Manifest zuerst: es liefert die Modellpfade der eingemessenen Waffen und
@@ -1574,8 +1641,9 @@ export class Arsenal {
         w.prepare?.(model, ref);
         await handschuhDran(w, model);
         list.push([model, w.def]);
+        await pause();
       }
-      this.vmCtx = createViewmodel(this.renderer, this.camera, list);
+      this.vmCtx = await createViewmodelStueckweise(this.renderer, this.camera, list, pause);
       this.vm = this.vmCtx.vm;
       this.vm.onClipEvent = (name, clip) => this._onClipEvent(name, clip);
       for (const w of CATALOG) {
@@ -1908,7 +1976,9 @@ export class Arsenal {
     }
     if (!this.triggerHeld) st.shots = 0;
 
-    vm.boltHold = w.boltHold && st.mag === 0 && !st.reloading ? 1 : 0;
+    // Leer nachladen: der Verschluss bleibt offen, bis der Clip ihn vorschnellen laesst
+    // (clips.js: bolt/slide 1 -> 0 am Verschlussfang). Vorher sprang er beim ersten Bild zu.
+    vm.boltHold = w.boltHold && st.mag === 0 && (!st.reloading || vm.clipName === 'reloadEmpty') ? 1 : 0;
     vm.update(dt, {
       ads: aiming && !w.melee && !meleeing && !st.reloading,
       sprint: sprinting && !meleeing,

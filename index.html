@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
+  <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
   <title>Flying Much</title>
   <style>
     :root {
@@ -234,6 +235,10 @@
     #chat .ch-line.sys { color: #ffe7a0; font-weight: 700; }
     #chat .ch-rep { margin-left: 8px; padding: 0 6px; border-radius: 6px; border: 1px solid rgba(255,255,255,0.25);
       background: rgba(255,255,255,0.06); color: #ffb4a0; font: 700 12px system-ui, sans-serif; cursor: pointer; }
+    #chat .ch-typing { display: none; align-self: flex-start; padding: 2px 9px; border-radius: 8px; background: rgba(8,14,20,0.6);
+      color: #b9c8d4; font-size: 13px; font-style: italic; text-shadow: 0 1px 2px rgba(0,0,0,0.8); animation: chTippt 1.4s ease-in-out infinite; }
+    @keyframes chTippt { 50% { opacity: 0.55; } }
+    @media (prefers-reduced-motion: reduce) { #chat .ch-typing { animation: none; } }
     #chat .ch-panel { display: none; flex-direction: column; gap: 6px; }
     #chat.open { pointer-events: auto; z-index: 41; padding: 10px; border-radius: 12px; background: rgba(8,12,18,0.9);
       border: 1px solid rgba(255,204,64,0.45); }
@@ -648,7 +653,7 @@
       letter-spacing: .08em; text-transform: uppercase; }
     .armory-art .ph b { font-size: 20px; font-weight: 800; letter-spacing: 0; }
     body.touch .overlay { overflow-y: auto; justify-content: safe center; padding: 10px 0; }
-    body.touch #pauseArmoryBtn, body.touch #gameOverArmoryBtn { display: none !important; }
+    body.touch #pauseArmoryBtn, body.touch #pauseArmory2Btn, body.touch #gameOverArmoryBtn { display: none !important; }
     @media (max-height: 520px) {
       body.touch #pauseButtons { flex-direction: row !important; flex-wrap: wrap; justify-content: center; max-width: 94vw; gap: 8px !important; }
       body.touch #pause .title { display: none; }
@@ -746,6 +751,7 @@
         <button type="button" class="veh-pill locked" data-veh="car">🏎️ Ferrari</button>
         <button type="button" class="veh-pill locked" data-veh="bike">🚲 Fahrrad</button>
         <button type="button" class="veh-pill locked" data-veh="sleigh">🛷 Schlitten</button>
+        <button type="button" class="veh-pill" data-veh="hover">🚀 Hoverbike</button>
       </div>
       <div style="display:flex;gap:5px;pointer-events:auto;flex-wrap:wrap" id="cityActionBar">
         <button type="button" class="veh-pill" id="shopToggleBtn" title="Läden in Much anzeigen / ausblenden [U]">🛍️ Läden: AUS [U]</button>
@@ -994,6 +1000,7 @@
       <button class="btn" id="pauseEventsBtn" style="min-width:0">📋 Aufträge &amp; Events</button>
       <button class="btn" id="pauseGarageBtn" style="min-width:0">🚗 Fahrzeuge &amp; Garage</button>
       <button class="btn" id="pauseArmoryBtn" style="min-width:0">⚔️ Waffen-Inventar</button>
+      <button class="btn" id="pauseArmory2Btn" style="min-width:0">🎯 Waffenkammer 2 (Test)</button>
       <button class="btn" data-act="options" style="min-width:0">⚙️ Optionen</button>
       <button class="btn" data-act="quit" style="min-width:0">✖ Zum Hauptmenü</button>
     </div>
@@ -1094,6 +1101,6 @@
     }
   }
   </script>
-  <script type="module" src="./src/main.js?v=195"></script>
+  <script type="module" src="./src/main.js?v=211"></script>
 </body>
 </html>

@@ -9,8 +9,8 @@
 import * as THREE from 'three';
 import { bakeMasks } from './masks.js';
 import { WeaponMaterials } from './materials.js';
-import { Viewmodel } from './viewmodel.js?v=41';
-import { stoffTexturen } from './stoff.js?v=1';
+import { Viewmodel } from './viewmodel.js?v=43';
+import { stoffTexturen, schieneTextur } from './stoff.js?v=2';
 import { WEAPON_DEFS } from './defs.js?v=4';
 import { buildRifle } from './models/rifle.js?v=2';
 import { buildSmg } from './models/smg.js';
@@ -58,7 +58,17 @@ const LOOK = {
   // 09.12.2026: derselbe oliv Rip-Stop wie am Jackenaermel der Handschuh-Hand (stoff.js). Die
   // Farbe bringt die Stoffkarte mit, darum hier weiss; an den Faltenkuppen scheuert er heller.
   // Vorher #2a2b24, ein dunkles Oliv-Grau ohne Muster.
-  sleeve:       { color: '#ffffff', rough: 0.93, metal: 0.0,  wear: '#7c7c5e', wearRough: 0.95, wearMetal: 0.0,  grain: [220, 0.12], stoff: true },
+  // Seit 14.12.2026 nur noch am Oberarm (der Unterarm ist die Schiene unten), im Oliv vom Anzug
+  // des Soldaten auf dem Besen (stoff.js, JACKE_FARBE). Abrieb dazu passend dunkler: #5e604a.
+  sleeve:       { color: '#ffffff', rough: 0.93, metal: 0.0,  wear: '#5e604a', wearRough: 0.95, wearMetal: 0.0,  grain: [220, 0.12], stoff: true },
+  // Sven, 14.12.2026: "ich will das optische von soldat auf dem besen". Unterarmschiene aus
+  // seinem Bild (stoff.js, schieneTextur; UV aus hands.js, schieneUV): die Farbe bringt das Bild
+  // mit, darum hier weiss. Lack auf Kunststoff: glatter als Stoff, Abrieb heller Sand.
+  schiene:      { color: '#ffffff', rough: 0.6,  metal: 0.0,  wear: '#e2cdb0', wearRough: 0.45, wearMetal: 0.0,  grain: [260, 0.08], schiene: true },
+  // Platten auf Handruecken, Knoecheln und Fingergliedern der gebauten Haende (hands.js,
+  // materials.platte): das Sand vom Handschuh des Soldaten, in seinem Bild [187..194, 146..154,
+  // 109..118].
+  platte:       { color: '#bd9771', rough: 0.6,  metal: 0.0,  wear: '#e2cdb0', wearRough: 0.45, wearMetal: 0.0,  grain: [380, 0.3] },
 };
 
 const GRIME = new THREE.Color('#0b0a08');
@@ -130,6 +140,7 @@ class LiteWeaponMaterials extends WeaponMaterials {
       m.normalMap = normalMap;
       m.normalScale.set(0.7, 0.7);
     }
+    if (look.schiene) m.map = schieneTextur();   // Bild des Soldaten, siehe LOOK.schiene
     m.name = `rod-${key}`;
     patchShader(m, look);
     this.cache.set(key, m);
@@ -183,6 +194,45 @@ function makeEnvironment(renderer) {
  * Original (Key oben-links, kühles Fill, warmer Rim von hinten, Boden-Bounce).
  */
 export function createViewmodel(renderer, camera, entries = null) {
+  const b = viewmodelBuehne(renderer, camera);
+  // entries: [[model, def], …]; ohne Angabe die drei Grundwaffen
+  const list = entries ?? [
+    [buildRifle(), WEAPON_DEFS.rifle],
+    [buildSmg(), WEAPON_DEFS.smg],
+    [buildPistol(), WEAPON_DEFS.pistol],
+  ];
+  for (const [model, base] of list) waffeDazu(b, model, base);
+  return viewmodelFertig(b, list);
+}
+
+/**
+ * Wie createViewmodel, gibt aber nach jeder Waffe den Browser frei (pause: async Funktion). Das Bauen aller
+ * Waffen dauert sonst am Stück so lange, dass die Seite in der Zeit auf nichts reagiert.
+ */
+export async function createViewmodelStueckweise(renderer, camera, entries, pause) {
+  const b = viewmodelBuehne(renderer, camera);
+  for (const [model, base] of entries) {
+    waffeDazu(b, model, base);
+    await pause();
+  }
+  return viewmodelFertig(b, entries);
+}
+
+function waffeDazu(b, model, base) {
+  const def = { ...base };
+  def.cycleTime = 60 / def.rpm;
+  b.entries[model.id] = b.vm.addWeapon(model, def);
+  b.defs[model.id] = def;
+}
+
+function viewmodelFertig(b, list) {
+  const firstId = list[0][0].id;
+  b.vm.setActive(firstId);
+  return { vm: b.vm, viewScene: b.viewScene, viewCamera: b.viewCamera, mats: b.mats, defs: b.defs, entries: b.entries, def: b.defs[firstId] };
+}
+
+/** Szene, Kamera, Lichter und Viewmodel, noch ohne Waffen. */
+function viewmodelBuehne(renderer, camera) {
   const viewScene = new THREE.Scene();
   const viewCamera = new THREE.PerspectiveCamera(60, camera.aspect, 0.005, 12);
   viewScene.add(viewCamera);
@@ -211,22 +261,5 @@ export function createViewmodel(renderer, camera, entries = null) {
   const mats = new LiteWeaponMaterials(ctx);
   const vm = new Viewmodel(ctx, mats);
   vm.trackCamera = true;
-
-  // entries: [[model, def], …]; ohne Angabe die drei Grundwaffen
-  const list = entries ?? [
-    [buildRifle(), WEAPON_DEFS.rifle],
-    [buildSmg(), WEAPON_DEFS.smg],
-    [buildPistol(), WEAPON_DEFS.pistol],
-  ];
-  const defs = {};
-  const entriesById = {};
-  for (const [model, base] of list) {
-    const def = { ...base };
-    def.cycleTime = 60 / def.rpm;
-    entriesById[model.id] = vm.addWeapon(model, def);
-    defs[model.id] = def;
-  }
-  const firstId = list[0][0].id;
-  vm.setActive(firstId);
-  return { vm, viewScene, viewCamera, mats, defs, entries: entriesById, def: defs[firstId] };
+  return { vm, viewScene, viewCamera, mats, defs: {}, entries: {} };
 }

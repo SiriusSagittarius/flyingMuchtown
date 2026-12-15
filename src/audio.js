@@ -13,11 +13,14 @@ export class AudioManager {
   }
 
   ensure() {
-    if (!this.ctx) {
+    // Vor dem ersten Klick oder Tastendruck verbietet der Browser Ton und meldet jeden Versuch als Warnung in
+    // der Konsole. Bis dahin nur die Klänge laden (dekodieren geht ohne Ton), den Ton-Kontext erst danach anlegen.
+    const darf = navigator.userActivation ? navigator.userActivation.hasBeenActive : true;
+    if (!this.ctx && darf) {
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
       if (AudioCtx) this.ctx = new AudioCtx();
     }
-    if (this.ctx && this.ctx.state === 'suspended') {
+    if (this.ctx && this.ctx.state === 'suspended' && darf) {
       this.ctx.resume();
     }
     if (!this.loaded && !this.loading) {
@@ -26,12 +29,15 @@ export class AudioManager {
   }
 
   async loadSound(name, url) {
-    if (!this.ctx) return null;
+    // Dekodieren: mit dem Ton-Kontext, vor dem ersten Klick mit einem stummen (Puffer passen in jeden Kontext)
+    const OfflineCtx = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+    const dekoder = this.ctx || (OfflineCtx && (this._dekoder ??= new OfflineCtx(1, 1, 48000)));
+    if (!dekoder) return null;
     try {
       const res = await fetch(url);
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const arrayBuffer = await res.arrayBuffer();
-      const audioBuffer = await this.ctx.decodeAudioData(arrayBuffer);
+      const audioBuffer = await dekoder.decodeAudioData(arrayBuffer);
       this.buffers.set(name, audioBuffer);
       return audioBuffer;
     } catch (err) {
@@ -43,19 +49,19 @@ export class AudioManager {
   async preloadAll() {
     this.loading = true;
     const manifest = [
-      ['shot_rifle', './audio/sfx/schuss_sturmgewehr_1.wav'],
-      ['shot_pistol', './audio/sfx/schuss_pistole_1.wav'],
-      ['shot_m27', './audio/sfx/schuss_sturmgewehr_1.wav'],
-      ['shot_an94', './audio/sfx/schuss_sturmgewehr_2.wav'],
-      ['shot_scar', './audio/sfx/schuss_sturmgewehr_schwer_2.wav'],
-      ['shot_fiveseven', './audio/sfx/schuss_pistole_1.wav'],
-      ['shot_sa58', './audio/sfx/schuss_sturmgewehr_schwer_1.wav'],
-      ['shot_saritch', './audio/sfx/schuss_sturmgewehr_3.wav'],
-      ['shot_sig556', './audio/sfx/schuss_sturmgewehr_3.wav'],
-      ['shot_type95', './audio/sfx/schuss_sturmgewehr_hell_2.wav'],
-      ['shot_xm8', './audio/sfx/schuss_sturmgewehr_hell_1.wav'],
-      ['shot_tar21', './audio/sfx/schuss_sturmgewehr_hell_1.wav'],
-      ['shot_kard', './audio/sfx/schuss_pistole_3.wav'],
+      ['shot_rifle', './audio/sfx/schuss_sturmgewehr_1.mp3'],
+      ['shot_pistol', './audio/sfx/schuss_pistole_1.mp3'],
+      ['shot_m27', './audio/sfx/schuss_sturmgewehr_1.mp3'],
+      ['shot_an94', './audio/sfx/schuss_sturmgewehr_2.mp3'],
+      ['shot_scar', './audio/sfx/schuss_sturmgewehr_schwer_2.mp3'],
+      ['shot_fiveseven', './audio/sfx/schuss_pistole_1.mp3'],
+      ['shot_sa58', './audio/sfx/schuss_sturmgewehr_schwer_1.mp3'],
+      ['shot_saritch', './audio/sfx/schuss_sturmgewehr_3.mp3'],
+      ['shot_sig556', './audio/sfx/schuss_sturmgewehr_3.mp3'],
+      ['shot_type95', './audio/sfx/schuss_sturmgewehr_hell_2.mp3'],
+      ['shot_xm8', './audio/sfx/schuss_sturmgewehr_hell_1.mp3'],
+      ['shot_tar21', './audio/sfx/schuss_sturmgewehr_hell_1.mp3'],
+      ['shot_kard', './audio/sfx/schuss_pistole_3.mp3'],
       // Neu am 03.12.2026 von Sven besorgt - vorher klangen alle Energiewaffen wie ein Sturmgewehr.
       ['shot_plasma', './audio/sfx/schuss_plasma_1.mp3'],
       ['shot_plasma2', './audio/sfx/schuss_plasma_2.mp3'],
@@ -65,55 +71,55 @@ export class AudioManager {
       ['shot_magnum', './audio/sfx/schuss_pistole_schwer_1.mp3'],
       ['shot_schrot', './audio/sfx/schuss_schrot_1.mp3'],
       ['shot_mg', './audio/sfx/schuss_mg_1.mp3'],
-      ['mag_out', './audio/sfx/magazin_raus.wav'],
+      ['mag_out', './audio/sfx/magazin_raus.mp3'],
       ['mag_in', './audio/reload.mp3'],             // Magazin rein (Pixabay, vom User; vorher sfx/magazin_rein.wav)
-      ['bolt', './audio/sfx/verschluss_vor.wav'],
+      ['bolt', './audio/sfx/verschluss_vor.mp3'],
       ['dry_fire', './audio/empty1.mp3'],           // leer geschossen (Pixabay, vom User; vorher sfx/leer_klick.wav)
-      ['knife', './audio/sfx/messer_ziehen.wav'],
-      ['knife_slash', './audio/sfx/messer_schwung_1.wav'],
-      ['knife_stab', './audio/sfx/messer_stich_1.wav'],
-      ['knife_stab2', './audio/sfx/messer_stich_2.wav'],
-      ['step_c_run_0', './audio/sfx/schritte_stein_1.wav'],
-      ['step_c_run_1', './audio/sfx/schritte_stein_2.wav'],
-      ['step_c_run_2', './audio/sfx/schritte_stein_3.wav'],
-      ['step_c_run_3', './audio/sfx/schritte_stein_4.wav'],
-      ['step_c_run_4', './audio/sfx/schritte_stein_5.wav'],
-      ['step_c_run_5', './audio/sfx/schritte_stein_6.wav'],
-      ['step_c_sprint_0', './audio/sfx/schritte_beton_1.wav'],
-      ['step_c_sprint_1', './audio/sfx/schritte_beton_2.wav'],
-      ['step_c_sprint_2', './audio/sfx/schritte_beton_3.wav'],
-      ['step_c_sprint_3', './audio/sfx/schritte_beton_4.wav'],
-      ['step_c_sprint_4', './audio/sfx/schritte_beton_5.wav'],
-      ['step_s_run_0', './audio/sfx/schritte_kies_1.wav'],
-      ['step_s_run_1', './audio/sfx/schritte_kies_2.wav'],
-      ['step_s_run_2', './audio/sfx/schritte_kies_3.wav'],
-      ['step_s_sprint_0', './audio/sfx/schritte_kies_1.wav'],
-      ['step_s_sprint_1', './audio/sfx/schritte_kies_2.wav'],
-      ['step_s_sprint_2', './audio/sfx/schritte_kies_3.wav'],
-      ['step_s_sprint_3', './audio/sfx/schritte_kies_4.wav'],
-      ['step_s_sprint_4', './audio/sfx/schritte_kies_5.wav'],
-      ['step_s_sprint_5', './audio/sfx/schritte_kies_6.wav'],
-      ['antigrav_hum', './audio/sfx/maschine_loop.wav'],
-      ['jump', './audio/sfx/sprung.wav'],
-      ['vox_0', './audio/sfx/soldat_tod_1.wav'],
-      ['vox_1', './audio/sfx/soldat_tod_2.wav'],
-      ['vox_2', './audio/sfx/soldat_tod_3.wav'],
-      ['vox_3', './audio/sfx/soldat_tod_4.wav'],
-      ['vox_4', './audio/sfx/soldat_tod_5.wav'],
-      ['vox_5', './audio/sfx/soldat_tod_6.wav'],
-      ['hit_flesh_swing', './audio/sfx/messer_schwung_2.wav'],
-      ['flesh_02', './audio/sfx/treffer_koerper_1.wav'],
-      ['flesh_03', './audio/sfx/treffer_koerper_2.wav'],
-      ['scope_zoom', './audio/sfx/zielfernrohr.wav'],
+      ['knife', './audio/sfx/messer_ziehen.mp3'],
+      ['knife_slash', './audio/sfx/messer_schwung_1.mp3'],
+      ['knife_stab', './audio/sfx/messer_stich_1.mp3'],
+      ['knife_stab2', './audio/sfx/messer_stich_2.mp3'],
+      ['step_c_run_0', './audio/sfx/schritte_stein_1.mp3'],
+      ['step_c_run_1', './audio/sfx/schritte_stein_2.mp3'],
+      ['step_c_run_2', './audio/sfx/schritte_stein_3.mp3'],
+      ['step_c_run_3', './audio/sfx/schritte_stein_4.mp3'],
+      ['step_c_run_4', './audio/sfx/schritte_stein_5.mp3'],
+      ['step_c_run_5', './audio/sfx/schritte_stein_6.mp3'],
+      ['step_c_sprint_0', './audio/sfx/schritte_beton_1.mp3'],
+      ['step_c_sprint_1', './audio/sfx/schritte_beton_2.mp3'],
+      ['step_c_sprint_2', './audio/sfx/schritte_beton_3.mp3'],
+      ['step_c_sprint_3', './audio/sfx/schritte_beton_4.mp3'],
+      ['step_c_sprint_4', './audio/sfx/schritte_beton_5.mp3'],
+      ['step_s_run_0', './audio/sfx/schritte_kies_1.mp3'],
+      ['step_s_run_1', './audio/sfx/schritte_kies_2.mp3'],
+      ['step_s_run_2', './audio/sfx/schritte_kies_3.mp3'],
+      ['step_s_sprint_0', './audio/sfx/schritte_kies_1.mp3'],
+      ['step_s_sprint_1', './audio/sfx/schritte_kies_2.mp3'],
+      ['step_s_sprint_2', './audio/sfx/schritte_kies_3.mp3'],
+      ['step_s_sprint_3', './audio/sfx/schritte_kies_4.mp3'],
+      ['step_s_sprint_4', './audio/sfx/schritte_kies_5.mp3'],
+      ['step_s_sprint_5', './audio/sfx/schritte_kies_6.mp3'],
+      ['antigrav_hum', './audio/sfx/maschine_loop.mp3'],
+      ['jump', './audio/sfx/sprung.mp3'],
+      ['vox_0', './audio/sfx/soldat_tod_1.mp3'],
+      ['vox_1', './audio/sfx/soldat_tod_2.mp3'],
+      ['vox_2', './audio/sfx/soldat_tod_3.mp3'],
+      ['vox_3', './audio/sfx/soldat_tod_4.mp3'],
+      ['vox_4', './audio/sfx/soldat_tod_5.mp3'],
+      ['vox_5', './audio/sfx/soldat_tod_6.mp3'],
+      ['hit_flesh_swing', './audio/sfx/messer_schwung_2.mp3'],
+      ['flesh_02', './audio/sfx/treffer_koerper_1.mp3'],
+      ['flesh_03', './audio/sfx/treffer_koerper_2.mp3'],
+      ['scope_zoom', './audio/sfx/zielfernrohr.mp3'],
       // Zombie-Stimmen (aus freien Aufnahmen tiefer gelegt + Knurren, siehe tools/sfx_build.py)
-      ['zombie_groan_0', './audio/sfx/zombie_stoehnen_1.wav'],
-      ['zombie_groan_1', './audio/sfx/zombie_stoehnen_2.wav'],
-      ['zombie_groan_2', './audio/sfx/zombie_stoehnen_3.wav'],
-      ['zombie_groan_3', './audio/sfx/zombie_stoehnen_4.wav'],
-      ['zombie_attack_0', './audio/sfx/zombie_angriff_1.wav'],
-      ['zombie_attack_1', './audio/sfx/zombie_angriff_2.wav'],
-      ['zombie_death_0', './audio/sfx/zombie_tod_1.wav'],
-      ['zombie_death_1', './audio/sfx/zombie_tod_2.wav'],
+      ['zombie_groan_0', './audio/sfx/zombie_stoehnen_1.mp3'],
+      ['zombie_groan_1', './audio/sfx/zombie_stoehnen_2.mp3'],
+      ['zombie_groan_2', './audio/sfx/zombie_stoehnen_3.mp3'],
+      ['zombie_groan_3', './audio/sfx/zombie_stoehnen_4.mp3'],
+      ['zombie_attack_0', './audio/sfx/zombie_angriff_1.mp3'],
+      ['zombie_attack_1', './audio/sfx/zombie_angriff_2.mp3'],
+      ['zombie_death_0', './audio/sfx/zombie_tod_1.mp3'],
+      ['zombie_death_1', './audio/sfx/zombie_tod_2.mp3'],
     ];
 
     await Promise.allSettled(
@@ -285,6 +291,32 @@ export class AudioManager {
 
   scopeZoom(inZoom = true) {
     this.play('scope_zoom', { volume: 0.65, pitch: inZoom ? 1.05 : 0.95 });
+  }
+
+  /**
+   * Chat: kurzer, leiser Zwei-Ton-Pip bei einer neuen Nachricht (C6, dann G6), ohne Sounddatei.
+   * Folgt Ton aus und Lautstaerke wie alle anderen Geraeusche (Sven, 14.12.2026: "pip ton bei nachricht").
+   */
+  pip() {
+    if (this.muted) return;
+    this.ensure();
+    const ctx = this.ctx;
+    if (!ctx) return;
+    const laut = Math.max(0.0002, 0.14 * this.volume);   // exponentielle Rampen brauchen einen Wert > 0
+    const t0 = ctx.currentTime + 0.01;
+    for (const [freq, ab] of [[1046.5, 0], [1568, 0.085]]) {
+      const o = ctx.createOscillator();
+      const g = ctx.createGain();
+      const t = t0 + ab;
+      o.type = 'sine';
+      o.frequency.setValueAtTime(freq, t);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(laut, t + 0.008);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.11);
+      o.connect(g).connect(ctx.destination);
+      o.start(t);
+      o.stop(t + 0.12);
+    }
   }
 
   /** Synthese-Fallback für den Fall, dass kein AudioBuffer geladen ist */

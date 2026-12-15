@@ -1,5 +1,13 @@
-// Eigene Figur zu Fuss - die 3.-Person-Ansicht (Taste O). Modell: der US-Soldat,
-// assets/models/soldier/USSoldat.glb, 10 219 Dreiecke, 66 Mixamo-Knochen.
+// Eigene Figur zu Fuss - die 3.-Person-Ansicht (Taste O).
+//
+// SEIT 14.12.2026 IST DAS DER BESEN-SOLDAT (SoldierBesen.glb ohne Besen, Minigun und Schild) mit
+// den Bewegungen des US-Soldaten - Sven: "ich will das optische von soldat auf dem besen", vom
+// US-Soldaten nur "die anzahl an animationen". Wie die Bewegungen umgerechnet werden, steht bei
+// backeFigur weiter unten. Alles Folgende beschreibt die Animationen des US-Soldaten; sie gelten
+// unveraendert, denn genau sie werden auf den Besen-Soldaten uebertragen.
+//
+// Bis dahin: Modell der US-Soldat, assets/models/soldier/USSoldat.glb, 10 219 Dreiecke,
+// 66 Mixamo-Knochen.
 //
 // Warum ein eigenes Modell: die Figur auf dem Besen (flyer.js, SoldierBesen.glb) hat den
 // Besen fest an der Huefte und eine Minigun darunter. Die kann nicht laufen - sie wuerde mit
@@ -142,6 +150,210 @@ export async function loadWalker(loader, url = WALKER_URL) {
   return { scene: gltf.scene, animations: gltf.animations || [] };
 }
 
+/* --------------------------------------------------------------------------------------------
+ * DER BESEN-SOLDAT ZU FUSS
+ *
+ * Gezeigt wird die Figur aus SoldierBesen.glb, bewegt wird sie mit den Animationen des
+ * US-Soldaten. Die werden beim Laden EINMAL umgerechnet ("gebacken"): danach spielt der
+ * Besen-Soldat ganz normale eigene Clips, im Spiel kostet das nichts extra.
+ *
+ * Beide sind Mixamo-Rigs mit gleichen Knochennamen, aber mit verschiedener Ruhehaltung
+ * (US-Soldat: Arme vorn, Besen-Soldat: T-Haltung) und verschiedenen Knochenachsen (gemessen in
+ * reiter-us.js, Punkt 1: bis 179 Grad Drall). Oertliche Drehungen zu kopieren verdreht darum
+ * jedes Glied. Stattdessen:
+ *   1. Den US-Soldaten in die T-Haltung des Besen-Soldaten bringen: jeden Knochen, Eltern zuerst,
+ *      so schwenken, dass er zum selben Kind zeigt wie beim Besen-Soldaten. Huefte, Brust und
+ *      Haende zusaetzlich um die eigene Achse drehen, bis auch die Querrichtung stimmt (linkes
+ *      zu rechtem Bein, linke zu rechter Schulter, Zeige- zu kleinem Finger).
+ *   2. Je Knochen den festen Rest merken: C = (US-Soldat in T-Haltung)^-1 * (Besen-Soldat in Ruhe).
+ *   3. Je Bild: Besen-Soldat (Welt) = US-Soldat (Welt) * C. Jeder Knochen zeigt dann genau dorthin,
+ *      wohin er beim US-Soldaten zeigt, behaelt aber die eigenen Achsen.
+ * Die Huefte wandert mit, gestreckt um das Verhaeltnis der Hueftmhoehen (Besen-Soldat 1,061 m,
+ * US-Soldat 0,976 m), damit die laengeren Beine nicht in den Boden sinken.
+ * Der US-Soldat schaut +Z, der Besen-Soldat -Z: der US-Soldat wird vorher halb gedreht.
+ */
+const RESERVIERT = /[[\].:/]/g;            // so kuerzt three.js Knotennamen (mixamorig:Hips -> mixamorigHips)
+const ohneDoppel = (n) => n.replace(RESERVIERT, '');
+/** Teile des Besen-Soldaten, die zu Fuss nicht gebraucht werden (alle haengen an Besen_Knochen). */
+export const OHNE_BESEN = ['Besen', 'Halterung', 'Minigun', 'Minigun_Laeufe', 'Schild'];
+/** Ausgerichtet wird auf dieses Kind, wenn ein Knochen mehrere hat. */
+const HAUPTKIND = { Hips: 'Spine', Spine2: 'Neck', LeftHand: 'LeftHandMiddle1', RightHand: 'RightHandMiddle1' };
+/** Querrichtung (von, nach): legt die Drehung um die eigene Achse fest. */
+const QUER = {
+  Hips: ['LeftUpLeg', 'RightUpLeg'], Spine2: ['LeftShoulder', 'RightShoulder'],
+  LeftHand: ['LeftHandIndex1', 'LeftHandPinky1'], RightHand: ['RightHandIndex1', 'RightHandPinky1'],
+};
+const MR = 'mixamorig';
+
+function knochenVon(root) {
+  const m = new Map();
+  root.traverse((o) => { if (o.isBone) m.set(ohneDoppel(o.name), o); });
+  return m;
+}
+/** Halb gedreht in eine Gruppe haengen: der US-Soldat schaut dann wie der Besen-Soldat nach -Z. */
+function halbGedreht(s) {
+  const h = new THREE.Group();
+  h.rotation.y = Math.PI;
+  h.add(s);
+  h.updateMatrixWorld(true);
+  return h;
+}
+
+/**
+ * Die Animationen des US-Soldaten (quelle: { scene, animations } aus loadWalker) auf den
+ * Besen-Soldaten (ziel: Vorlage aus flyer.js, loadFlyerTemplate) umrechnen.
+ * Gibt eine Vorlage fuer createWalker zurueck: Szene des Besen-Soldaten, je Haltung ein Clip,
+ * dazu die Lage der Waffe in seiner rechten Hand und die Hoehe des Kameraankers.
+ */
+export function backeFigur(quelle, ziel) {
+  const V = () => new THREE.Vector3(), Q = () => new THREE.Quaternion();
+  // Ziel in Ruhehaltung (eigene Kopie: die Vorlage der Mitflieger bleibt unberuehrt)
+  const zielS = cloneSkinned(ziel.scene);
+  zielS.updateMatrixWorld(true);
+  const zk = knochenVon(zielS);
+  // Quelle zum Ausrichten (wird verbogen) und zum Abspielen (bleibt sauber)
+  const ausS = cloneSkinned(quelle.scene);
+  halbGedreht(ausS);
+  const ak = knochenVon(ausS);
+  const namen = [];                        // gemeinsame Knochen, Eltern vor Kindern
+  ausS.traverse((o) => {
+    const n = o.isBone ? ohneDoppel(o.name) : '';
+    if (n && zk.has(n) && n !== 'Besen_Knochen') namen.push(n);
+  });
+  const Tq = new Map(), Tp = new Map();
+  for (const n of namen) {
+    Tq.set(n, zk.get(n).getWorldQuaternion(Q()));
+    Tp.set(n, zk.get(n).getWorldPosition(V()));
+  }
+
+  // 1. US-Soldat in die T-Haltung des Besen-Soldaten
+  const a = V(), b = V(), q = Q();
+  for (const n of namen) {
+    const k = ak.get(n), kurz = n.slice(MR.length);
+    let kind = HAUPTKIND[kurz] ? MR + HAUPTKIND[kurz] : '';
+    if (!kind || !ak.has(kind) || !Tp.has(kind)) {
+      kind = '';
+      for (const c of k.children) { const cn = ohneDoppel(c.name); if (c.isBone && Tp.has(cn)) { kind = cn; break; } }
+    }
+    if (!kind) continue;
+    k.getWorldPosition(a);
+    ak.get(kind).getWorldPosition(b);
+    const d1 = b.sub(a).normalize();
+    const d2 = Tp.get(kind).clone().sub(Tp.get(n)).normalize();
+    if (d1.lengthSq() < 0.5 || d2.lengthSq() < 0.5) continue;
+    q.setFromUnitVectors(d1, d2);
+    const quer = QUER[kurz];
+    if (quer && ak.has(MR + quer[0]) && ak.has(MR + quer[1]) && Tp.has(MR + quer[0]) && Tp.has(MR + quer[1])) {
+      const s1 = ak.get(MR + quer[1]).getWorldPosition(V()).sub(ak.get(MR + quer[0]).getWorldPosition(V())).applyQuaternion(q);
+      const s2 = Tp.get(MR + quer[1]).clone().sub(Tp.get(MR + quer[0]));
+      s1.addScaledVector(d2, -s1.dot(d2)).normalize();
+      s2.addScaledVector(d2, -s2.dot(d2)).normalize();
+      const w = Math.atan2(V().crossVectors(s1, s2).dot(d2), s1.dot(s2));
+      q.premultiply(Q().setFromAxisAngle(d2, w));
+    }
+    const W = k.getWorldQuaternion(Q()).premultiply(q);
+    k.quaternion.copy(k.parent.getWorldQuaternion(Q()).invert().multiply(W));
+    k.updateMatrixWorld(true);
+  }
+  // 2. fester Rest je Knochen
+  const C = new Map();
+  for (const n of namen) C.set(n, ak.get(n).getWorldQuaternion(Q()).invert().multiply(Tq.get(n)));
+
+  // Eltern im Ziel: gemeinsamer Knochen (Drehung kommt aus demselben Bild) oder fester Knoten
+  const elter = new Map(), elterRuhe = new Map();
+  for (const n of namen) {
+    const p = zk.get(n).parent, pn = p && p.isBone ? ohneDoppel(p.name) : '';
+    if (pn && C.has(pn)) elter.set(n, pn);
+    else elterRuhe.set(n, p ? p.getWorldQuaternion(Q()) : Q());
+  }
+  const HUEFTE = MR + 'Hips';
+  const zH = zk.get(HUEFTE);
+  const hueftZiel = Tp.get(HUEFTE).y, hueftQuelle = ak.get(HUEFTE).getWorldPosition(V()).y;
+  const hueftFaktor = hueftZiel / Math.max(0.1, hueftQuelle);
+  const zurHuefte = zH.parent.matrixWorld.clone().invert();
+
+  // 3. jede Haltung Bild fuer Bild umrechnen
+  const spielS = cloneSkinned(quelle.scene);
+  const halter = halbGedreht(spielS);
+  const sk = knochenVon(spielS);
+  const ruhe = [...sk.values()].map((k) => [k, k.position.clone(), k.quaternion.clone(), k.scale.clone()]);
+  const welt = new Map(namen.map((n) => [n, Q()]));
+  const w = Q(), lok = Q(), p = V();
+  const clips = [];
+  for (const [name, s] of Object.entries(SATZ)) {
+    let src = null;
+    for (const c of s.clip) { src = THREE.AnimationClip.findByName(quelle.animations, c); if (src) break; }
+    if (!src) { console.warn('walker: keine der Animationen vorhanden:', s.clip.join(', ')); continue; }
+    const clip = s.ab !== undefined
+      ? THREE.AnimationUtils.subclip(src, name, Math.round(s.ab * FPS), Math.round(s.bis * FPS), FPS)
+      : src;
+    for (const [k, pos, quat, sc] of ruhe) { k.position.copy(pos); k.quaternion.copy(quat); k.scale.copy(sc); }
+    const mixer = new THREE.AnimationMixer(spielS);
+    const act = mixer.clipAction(clip);
+    act.setLoop(THREE.LoopOnce, 1);
+    act.clampWhenFinished = true;
+    act.play();
+    const dauer = Math.max(clip.duration, 1 / FPS);
+    const bilder = Math.max(2, Math.round(dauer * FPS) + 1);
+    const zeiten = new Float32Array(bilder);
+    const quats = new Map(namen.map((n) => [n, new Float32Array(bilder * 4)]));
+    const wege = new Float32Array(bilder * 3);
+    for (let i = 0; i < bilder; i++) {
+      const t = (dauer * i) / (bilder - 1);
+      zeiten[i] = t;
+      mixer.setTime(t);
+      halter.updateMatrixWorld(true);
+      for (const n of namen) {
+        sk.get(n).getWorldQuaternion(w).multiply(C.get(n));
+        welt.get(n).copy(w);
+        const pn = elter.get(n);
+        lok.copy(pn ? welt.get(pn) : elterRuhe.get(n)).invert().multiply(w);
+        lok.toArray(quats.get(n), i * 4);
+      }
+      sk.get(HUEFTE).getWorldPosition(p).multiplyScalar(hueftFaktor).applyMatrix4(zurHuefte);
+      p.toArray(wege, i * 3);
+    }
+    mixer.stopAllAction();
+    mixer.uncacheRoot(spielS);
+    const spuren = namen.map((n) => new THREE.QuaternionKeyframeTrack(zk.get(n).name + '.quaternion', zeiten, quats.get(n)));
+    spuren.push(new THREE.VectorKeyframeTrack(zH.name + '.position', zeiten, wege));
+    clips.push(new THREE.AnimationClip(name, dauer, spuren));
+  }
+
+  // Waffe: beim US-Soldaten sitzt sie mit WAFFE_IN_HAND in der Hand. Dieselbe Lage in der Welt
+  // ist in der Hand des Besen-Soldaten C^-1 * WAFFE_IN_HAND - und weil dessen Knochen in
+  // Zentimetern rechnen (Character hat Massstab 0,01), wird die Waffe wieder auf 1 gebracht.
+  const hand = MR + 'RightHand';
+  const cInv = C.get(hand).clone().invert();
+  const rw = Q().setFromEuler(new THREE.Euler().fromArray(WAFFE_IN_HAND.rot));
+  const e = new THREE.Euler().setFromQuaternion(cInv.clone().multiply(rw));
+  const m = zk.get(hand).getWorldScale(V()).x || 1;
+  const waffe = {
+    pos: V().fromArray(WAFFE_IN_HAND.pos).applyQuaternion(cInv).divideScalar(m).toArray(),
+    rot: [e.x, e.y, e.z],
+    scale: 1 / m,
+  };
+  // Kameraanker: bisher Huefte + 0,30 m beim US-Soldaten. Dieselbe Hoehe ueber dem Boden behalten,
+  // sonst wandert die Schulterkamera mit der hoeheren Huefte 8,5 cm nach oben.
+  const anker = 0.30 + hueftQuelle - hueftZiel;
+  return { scene: ziel.scene, animations: clips, gebacken: true, versteckt: OHNE_BESEN, waffe, anker,
+           blick: 0, hueftFaktor };
+}
+
+/** Alle Haltungen. Ueber das Netz geht nur der Name (Mitspieler zu Fuss, ExploreRoom 'gang'). */
+export const GAENGE = Object.keys(SATZ);
+/** Haltung fuer einen Bewegungszustand, so wie sie bei den anderen ankommen soll. */
+export const haltungAus = (st) => waehle(st, (n) => n);
+/** Umgekehrt: ein Bewegungszustand, aus dem update() genau diese Haltung waehlt. */
+export function zustandAus(gang, speed = 0) {
+  const g = GAENGE.includes(gang) ? gang : 'stehen';
+  return {
+    moving: !['stehen', 'ducken', 'liegen'].includes(g), sprint: g === 'rennen',
+    stance: g === 'ducken' || g === 'schleich' ? 'crouch' : g === 'liegen' || g === 'kriechen' ? 'prone' : 'stand',
+    speed, vor: g === 'rueck' ? -1 : 1, quer: 0,
+  };
+}
+
 /** Welche Haltung gehoert zu diesem Bewegungszustand? */
 function waehle(st, da) {
   if (st.stance === 'prone') return da(st.moving ? 'kriechen' : 'liegen') || da('liegen') || 'stehen';
@@ -159,7 +371,11 @@ function waehle(st, da) {
 export function createWalker(tmpl) {
   const g = new THREE.Group();
   const model = cloneSkinned(tmpl.scene);
+  for (const n of tmpl.versteckt || []) { const o = model.getObjectByName(n); if (o) o.visible = false; }
   g.add(model);
+  // Besen-Soldat schaut -Z wie das Spiel, der US-Soldat +Z (dann eine halbe Drehung dazu)
+  const blick = tmpl.blick ?? Math.PI;
+  const anker = tmpl.anker ?? 0.30;
   const mixer = new THREE.AnimationMixer(model);
   const knoten = (n) => model.getObjectByName('mixamorig:' + n) || model.getObjectByName('mixamorig' + n);
   const hand = knoten('RightHand');
@@ -167,17 +383,24 @@ export function createWalker(tmpl) {
 
   const akt = {};
   for (const [name, s] of Object.entries(SATZ)) {
-    // ersten Clipnamen nehmen, den dieses Modell wirklich hat
-    let quelle = null;
-    for (const n of s.clip) {
-      quelle = THREE.AnimationClip.findByName(tmpl.animations, n);
-      if (quelle) break;
+    let clip;
+    if (tmpl.gebacken) {
+      // backeFigur hat schon je Haltung einen fertigen Clip gemacht
+      clip = THREE.AnimationClip.findByName(tmpl.animations, name);
+      if (!clip) continue;
+    } else {
+      // ersten Clipnamen nehmen, den dieses Modell wirklich hat
+      let quelle = null;
+      for (const n of s.clip) {
+        quelle = THREE.AnimationClip.findByName(tmpl.animations, n);
+        if (quelle) break;
+      }
+      if (!quelle) { console.warn('walker: keine der Animationen vorhanden:', s.clip.join(', ')); continue; }
+      clip = s.ab !== undefined
+        ? THREE.AnimationUtils.subclip(quelle, name, Math.round(s.ab * FPS), Math.round(s.bis * FPS), FPS)
+        : quelle.clone();
+      clip.name = name;
     }
-    if (!quelle) { console.warn('walker: keine der Animationen vorhanden:', s.clip.join(', ')); continue; }
-    const clip = s.ab !== undefined
-      ? THREE.AnimationUtils.subclip(quelle, name, Math.round(s.ab * FPS), Math.round(s.bis * FPS), FPS)
-      : quelle.clone();
-    clip.name = name;
     const a = mixer.clipAction(clip);
     a.setLoop(s.hin_her ? THREE.LoopPingPong : THREE.LoopRepeat, Infinity);
     a.setEffectiveWeight(0);
@@ -192,16 +415,18 @@ export function createWalker(tmpl) {
 
   return {
     g, model, mixer, hand, hueften,
+    /** Lage der Waffe in der rechten Hand ({ pos, rot, scale }), passend zu diesem Modell. */
+    waffe: tmpl.waffe || { ...WAFFE_IN_HAND, scale: 1 },
     /** Fuesse auf (x, fussY, z) stellen und in Blickrichtung drehen. */
     stelle(x, fussY, z, yaw) {
       g.position.set(x, fussY, z);
-      g.rotation.set(0, yaw + Math.PI, 0);          // Modell schaut +Z, das Spiel nach -Z
+      g.rotation.set(0, yaw + blick, 0);
       g.updateMatrixWorld(true);
     },
     /** Ankerpunkt der Schulterkamera: Brusthoehe der Figur, damit die Kamera nicht am Boden klebt. */
     mitte(out) {
       hueften.getWorldPosition(out);
-      out.y += 0.30;
+      out.y += anker;
       return out;
     },
     /**

@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<base href="../" />
+<meta charset="utf-8" />
+<title>Waffen 2 aus Spielersicht</title>
+<style>body{margin:0;background:#0d1117;color:#cfd8e3;font:12px monospace}</style>
+</head>
+<body>
+<!-- Nur lokal: Waffen aus src/arsenal2.js wie im Spiel, Bilder ueber einen Clip.
+     ?nur=w2_ak,w2_m4  ?clip=reload (idle, draw, fire, reload, reloadEmpty, inspect, ...)  ?n=8
+     ?ads=1 (beim Zielen)  ?von=0&bis=1 (Teil des Clips)  ?gross=1 -->
+<div id="log">start…</div>
+<canvas id="blatt"></canvas>
+<script type="importmap">
+{ "imports": { "three": "./vendor/three/three.module.js",
+               "three/examples/jsm/": "./vendor/three/examples/jsm/",
+               "three/addons/": "./vendor/three/examples/jsm/" } }
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { Arsenal2, WAFFEN2 } from './src/arsenal2.js?v=9';
+const logEl = document.getElementById('log');
+const log = (t) => { logEl.textContent += '\n' + t; };
+addEventListener('error', (e) => log('FEHLER: ' + e.message));
+addEventListener('unhandledrejection', (e) => log('FEHLER: ' + (e.reason?.message || e.reason)));
+const q = new URLSearchParams(location.search);
+const N = +(q.get('n') ?? 8);
+const GROSS = q.has('gross');
+const SP = GROSS ? 2 : 4;
+const PW = GROSS ? 960 : 400, PH = GROSS ? 540 : 225;
+const VON = +(q.get('von') ?? 0), BIS = +(q.get('bis') ?? 1);
+const ADS = +(q.get('ads') ?? 0);
+const CLIP = q.get('clip') ?? 'reload';
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setSize(PW, PH);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.05;
+const camera = new THREE.PerspectiveCamera(75, PW / PH, 0.05, 500);
+const a2 = new Arsenal2({ renderer, camera, audioManager: null });
+await a2.init();
+// ?seite=1: von aussen ansehen, roter Punkt = Auge, Linien = Blickachse und Augenebene
+const SEITE = q.has('seite');
+const seitCam = new THREE.PerspectiveCamera(35, PW / PH, 0.01, 50);
+seitCam.position.set(1.6, 0.35, -0.35); seitCam.lookAt(0.05, -0.1, -0.4);
+if (SEITE) {
+  const auge = new THREE.Mesh(new THREE.SphereGeometry(0.012), new THREE.MeshBasicMaterial({ color: 0xff2020 }));
+  a2.vmCtx.viewScene.add(auge);
+  const linie = (a, b, c) => a2.vmCtx.viewScene.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints([a, b]),
+    new THREE.LineBasicMaterial({ color: c })));
+  linie(new THREE.Vector3(0, 0, 0.3), new THREE.Vector3(0, 0, -1.4), 0xff2020);
+  linie(new THREE.Vector3(0, -0.4, 0), new THREE.Vector3(0, 0.2, 0), 0xffff00);
+}
+const ids = q.get('nur') === 'alle' ? WAFFEN2.map((w) => w.id) : (q.get('nur') ?? 'w2_ak').split(',');
+const zeilen = Math.ceil(N / SP);
+const blatt = document.getElementById('blatt');
+blatt.width = PW * SP; blatt.height = PH * zeilen * ids.length;
+const g = blatt.getContext('2d');
+g.fillStyle = '#0d1117'; g.fillRect(0, 0, blatt.width, blatt.height);
+g.font = '14px monospace';
+let zeile = 0;
+for (const id of ids) {
+  const t0 = performance.now();
+  const s = await a2.loadWeapon(id);
+  if (!s) { log('FEHLT ' + id); zeile += zeilen; continue; }
+  const m = s.entry.mass;
+  log(`${id} geladen ${(performance.now() - t0).toFixed(0)} ms  achse ${m.achse} s ${m.s.toFixed(4)} Lb ${m.Lb.toFixed(2)} visierH ${m.visierH.toFixed(3)} clips ${Object.keys(s.entry.aktionen).join(',')}`);
+  const name = s.entry.aktionen[CLIP] ? CLIP : 'idle';
+  for (let i = 0; i < N; i++) {
+    const dauer = a2.zeigeClip(id, name, 0, ADS);
+    const t = dauer * (VON + (BIS - VON) * i / Math.max(1, N - 1));
+    a2.zeigeClip(id, name, t, ADS);
+    renderer.setClearColor(0x8aa4bf, 1);
+    renderer.clear();
+    renderer.render(a2.vmCtx.viewScene, SEITE ? seitCam : a2.vmCtx.viewCamera);
+    const x = (i % SP) * PW, y = (zeile + Math.floor(i / SP)) * PH;
+    g.drawImage(renderer.domElement, x, y);
+    g.strokeStyle = 'rgba(255,255,255,.6)';
+    g.beginPath(); g.moveTo(x + PW / 2 - 6, y + PH / 2); g.lineTo(x + PW / 2 + 6, y + PH / 2);
+    g.moveTo(x + PW / 2, y + PH / 2 - 6); g.lineTo(x + PW / 2, y + PH / 2 + 6); g.stroke();
+    g.fillStyle = 'rgba(0,0,0,.55)'; g.fillRect(x, y + PH - 20, 260, 20);
+    g.fillStyle = '#fff'; g.fillText(`${id} ${name} ${t.toFixed(2)}s`, x + 5, y + PH - 5);
+  }
+  zeile += zeilen;
+}
+log('fertig.');
+</script>
+</body>
+</html>

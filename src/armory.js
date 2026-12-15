@@ -294,8 +294,9 @@ function erstelleBuehne(canvas) {
  *   modal       das Element #armoryModal
  *   beimSpielen wird beim Knopf "Spielen" aufgerufen (nach dem Schliessen)
  *   beimAendern nach jeder Aenderung an Ausruestung oder Aufsaetzen (HUD auffrischen)
+ *   beimAusruesten(id) nach "Ausruesten" (main.js schaltet dann auf Waffenkammer 1 zurueck)
  */
-export function createArmory({ arsenal, audio, modal, beimSpielen, beimAendern }) {
+export function createArmory({ arsenal, audio, modal, beimSpielen, beimAendern, beimAusruesten }) {
   if (!document.getElementById('wk-stil')) {
     const st = document.createElement('style');
     st.id = 'wk-stil';
@@ -667,6 +668,7 @@ export function createArmory({ arsenal, audio, modal, beimSpielen, beimAendern }
     arsenal.loadout[platz] = w.id;
     try { localStorage.setItem('fm.loadout', JSON.stringify(arsenal.loadout)); } catch { /* privat */ }
     if (warAktiv || !arsenal.activeId) arsenal.equip(w.id, true);
+    beimAusruesten?.(w.id);
     audio?.play?.('bolt', { volume: 0.7 });
     zeichneListe();
     zeichneAusruestung();

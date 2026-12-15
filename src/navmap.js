@@ -599,7 +599,12 @@ export class NavMap {
     const X = (x) => (x - v.x) * s + W / 2, Y = (z) => (z - v.z) * s + H / 2;
     // Luftbild-Ebenen (grob → fein)
     g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
-    for (const l of this.layers) g.drawImage(l.image, X(-l.half), Y(-l.half), 2 * l.half * s, 2 * l.half * s);
+    for (const l of this.layers) {
+      const x = X(-l.half), y = Y(-l.half), w = 2 * l.half * s;
+      if (l.kopfueber) {          // für die Grafikkarte kopfüber entpackt (nrw-level.js): beim Zeichnen zurückdrehen
+        g.save(); g.translate(x, y + w); g.scale(1, -1); g.drawImage(l.image, 0, 0, w, w); g.restore();
+      } else g.drawImage(l.image, x, y, w, w);
+    }
     const B = this.getBounds(), photo = this.layers.length > 0;
     // Hindernisse: ohne Luftbild als Grundriss-Karte, mit Luftbild nur dezente Umrisse
     g.lineWidth = 1;
