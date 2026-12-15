@@ -930,7 +930,8 @@ export class Arsenal2 {
       if (e.type === 'sight' && eigen.sight) {
         // Visierlinie wandert nach oben: beim Zielen schaut das Auge durch den Aufsatz,
         // nicht mehr ueber die Kimme der nackten Waffe
-        visierH = eigen.sight[1] + 0.004;
+        // eigen.sight ist die Mitte des Visierfensters (attachments.js, fitAttachment)
+        visierH = eigen.sight[1];
         visierX = 0;
         const zoom = e.zoom ?? 1;
         if (zoom >= 3) w.scope = { zoomFov: 75 / zoom, overlay: this.vorlage?.scopeOverlayUrl ?? '' };

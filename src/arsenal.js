@@ -1220,37 +1220,10 @@ function weapon(id, name, cls, role, build, def, extra = {}) {
 }
 
 const CATALOG = [
-  weapon('rifle', 'RK-4 Karabiner', 'primary', 'Sturmgewehr', buildRifle, { ...R, label: 'RK-4' }, {
-    sound: 'm27', boltHold: true,
-  }),
-  weapon('assault2', 'Kavkaz-47', 'primary', 'Sturmgewehr', buildAssault2, {
-    ...R, id: 'assault2', label: 'Kavkaz-47', rpm: 600, magSize: 30, reserve: 180, damage: 38,
-    recoil: { ...R.recoil, pitch: 0.0105, yaw: 0.003, kickBack: 0.022, patternSeed: 0x5a17c3 },
-    eyeRelief: 0.34, adsTime: 0.26, viewFov: 0.9, magLen: 0.21,
-  }, {
-    sound: 'an94', camKick: 1.3,
-    prepare: (m, ref) => fitGrips(m, ref, { gripTop: [0, 0.026, -0.002], handZ: -0.235 }),
-  }),
-  weapon('bullpup', 'Kala-BP55', 'primary', 'Bullpup-Sturmgewehr', buildBullpup, {
-    ...R, id: 'bullpup', label: 'Kala-BP55', rpm: 750, magSize: 30, reserve: 210, damage: 32,
-    recoil: { ...R.recoil, pitch: 0.0078, patternSeed: 0x2b44e1 },
-    eyeRelief: 0.104, viewFov: 0.88, magLen: 0.185,
-  }, {
-    sound: 'tar21', boltHold: true,
-    prepare: (m, ref) => fitGrips(m, ref, { gripTop: [0, 0.010, -0.006], handZ: -0.235 }),
-  }),
-  weapon('sniper', 'M98 Recon', 'primary', 'Scharfschützengewehr', buildSniper, {
-    ...R, id: 'sniper', label: 'M98 Recon', rpm: 50, magSize: 10, reserve: 40, damage: 140,
-    recoil: { ...R.recoil, pitch: 0.03, yaw: 0.004, kickBack: 0.04, kickUp: 0.012, patternLength: 10, climbShape: [1] },
-    eyeRelief: 0.09, adsTime: 0.32, viewFov: 0.9, reloadTac: 2.6, reloadEmpty: 3.2, magLen: 0.075,
-  }, {
-    sound: 'sa58', fireMode: 'bolt', boltTime: 1.15, camKick: 3, flashScale: 1.5,
-    scope: { zoomFov: 12, overlay: '' },
-    prepare: (m, ref) => { fitGrips(m, ref, { gripTop: [0, 0.033, 0.002], handZ: -0.22 }); attachGlass(m); },
-  }),
-  weapon('smg', 'MK-9', 'primary', 'Maschinenpistole', buildSmg, { ...S, label: 'MK-9' }, {
-    sound: 'kard', camKick: 0.75, boltHold: true, flashScale: 0.8,
-  }),
+  // Sven, 15.12.2026: die sieben im Code gebauten Waffen (RK-4, Kavkaz-47, Kala-BP55, M98, MK-9,
+  // P-19, Stalker-17) sind aus der Auswahl heraus. Sie nahmen keine Aufsaetze an und liessen sich
+  // nicht wie die Modell-Waffen ausrichten. Ihr Bauteil-Code bleibt liegen: buildRifle() ist
+  // weiterhin die Referenz, an der alle Haende und Animationen eingemessen sind (ref in _baue).
   // Tripo-Modell (Pro-Konto), verkleinert von 2 Mio. auf 40.000 Dreiecke; Teil 3 ist das Magazin
   weapon('ak_tripo', 'Taiga-47', 'primary', 'Sturmgewehr (Tripo-Modell)', null, {
     ...R, id: 'ak_tripo', label: 'Taiga-47', rpm: 600, magSize: 30, reserve: 180, damage: 38,
@@ -1258,6 +1231,9 @@ const CATALOG = [
     eyeRelief: 0.34, adsTime: 0.26, viewFov: 0.9, magLen: 0.19,
   }, {
     sound: 'an94', camKick: 1.3,
+    // Bauart wie bei den Manifest-Waffen, damit die Waffenkammer Aufsatz-Plaetze anbietet
+    // (attachments.js, passendeAufsaetze). Ohne das stand hier "hat feste Teile".
+    quelle: { id: 'ak_tripo', category: 'ballistic', class: 'assault_rifle', hands: 2 },
     glb: { url: './assets/models/weapons/ak_tripo.glb', rotY: Math.PI / 2, scale: 0.89, offset: [0, -0.12085, -0.14885], magPart: 'tripo_part_3' },
     nodes: {
       muzzle: [0, 0.0977, -0.588], chamber: [0, 0.0977, -0.16], eject: [0.0178, 0.106, -0.122], ejectDir: [0.85, 0.45, 0.25],
@@ -1267,22 +1243,12 @@ const CATALOG = [
     },
     prepare: (m, ref) => fitGrips(m, ref, { gripTop: [0, 0.026, -0.002], handZ: -0.255 }),
   }),
-  weapon('pistol', 'P-19', 'secondary', 'Pistole', buildPistol, { ...P, einhand: true }, {
-    sound: 'fiveseven', fireMode: 'semi', camKick: 1.1, boltHold: true, flashScale: 0.7,
-    // Gleicher Griffwinkel wie die Vintage 9. Damit die Hand so sitzt wie bei ihr, wird die P-19
-    // an ihre Stelle geschoben (P19_MASS) und die Finger am duenneren Griff staerker gebeugt
-    // (GRIFF_FINGER).
-    prepare: (m) => {
-      schiebeGebauteWaffe(m, [0, REFERENZ.pistole.bohrung - P19_MASS.bohrung,
-        REFERENZ.pistole.griffHinten - P19_MASS.griffHinten]);
-      m.nodes.gripR = PISTOL_GRIP_R;
-    },
-  }),
   // Meshy-Modell, verkleinert von 876.000 auf 15.800 Dreiecke; Pistolen-Handhaltung der P-19
   weapon('pistol_meshy', 'Vintage 9', 'secondary', 'Pistole (Meshy-Modell)', null, {
     ...P, id: 'pistol_meshy', label: 'Vintage 9', rpm: 380, magSize: 8, reserve: 48, damage: 34, einhand: true,
   }, {
     sound: 'kard', fireMode: 'semi', camKick: 1.2, flashScale: 0.7, fxClass: 'pistol', lhandPose: 'cup',
+    quelle: { id: 'pistol_meshy', category: 'ballistic', class: 'pistol', hands: 1 },
     glb: { url: './assets/models/weapons/pistol_meshy.glb', rotY: -Math.PI / 2, scale: 1, offset: [0, -0.088, -0.09] },
     nodes: {
       muzzle: [0, 0.03, -0.204], chamber: [0, 0.03, -0.03], eject: [0.012, 0.045, -0.03], ejectDir: [0.85, 0.45, 0.25],
@@ -1298,25 +1264,14 @@ const CATALOG = [
   }, {
     sound: 'kard', fireMode: 'semi', camKick: 1.2, flashScale: 0.7, fxClass: 'pistol', lhandPose: 'cup',
     boltHold: true,
+    quelle: { id: 'hand_pistole', category: 'ballistic', class: 'pistol', hands: 1 },
     glb: { url: H9_URL, eigeneHand: true },
-  }),
-  weapon('knife', 'Stalker-17', 'secondary', 'Kampfmesser', buildKnife, {
-    ...P, id: 'knife', label: 'Stalker-17', rpm: 90, magSize: 0, reserve: 0, damage: 180, einhand: true,
-    hipPos: [0.14, -0.15, -0.38], hipRot: [-0.45, 0.25, -0.3],
-    sprintPos: [0.12, -0.22, -0.32], sprintRot: [-0.9, 0.45, -0.25],
-    lowReadyPos: [0.12, -0.23, -0.34], lowReadyRot: [-0.85, 0.25, -0.25],
-    swayScale: 0.9, bobScale: 1.0, magLen: 0.05,
-  }, {
-    melee: true, fireMode: 'melee',
-    prepare: (m) => prepareKnife(m),
   }),
 ];
 
 // Munition der Grundwaffen (Waffenkammer). Die Manifest-Waffen bringen ihre aus weapons.json mit.
 const MUNITION_GRUNDWAFFEN = {
-  rifle: '5,56 × 45 mm', assault2: '7,62 × 39 mm', bullpup: '5,56 × 45 mm', sniper: '7,62 × 51 mm',
-  smg: '9 × 19 mm', ak_tripo: '7,62 × 39 mm', pistol: '5,7 × 28 mm', pistol_meshy: '9 × 19 mm',
-  hand_pistole: '9 × 19 mm',
+  ak_tripo: '7,62 × 39 mm', pistol_meshy: '9 × 19 mm', hand_pistole: '9 × 19 mm',
 };
 for (const w of CATALOG) w.ammo ??= MUNITION_GRUNDWAFFEN[w.id] ?? null;
 
@@ -1557,7 +1512,7 @@ export class Arsenal {
     this.audio = audioManager;
     this.onShotFired = onShotFired;
     // Zweitwaffe: die H-9 aus Blender (Hand und Pistole aus einem Stueck), Taste 2
-    this.loadout = { primary: 'rifle', secondary: 'hand_pistole' };
+    this.loadout = { primary: 'ak_tripo', secondary: 'hand_pistole' };
     this.slots = new Map();
     this.activeId = null;
     this.activeSlot = null;
@@ -1635,8 +1590,10 @@ export class Arsenal {
             w.unavailable = true;
             continue;
           }
+        } else if (w.build) {
+          model = w.build();
         } else {
-          model = w.id === 'rifle' ? ref : w.build();
+          continue;       // weder Modelldatei noch Bauteil-Code
         }
         w.prepare?.(model, ref);
         await handschuhDran(w, model);

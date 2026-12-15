@@ -92,9 +92,11 @@ export function passendeAufsaetze(e) {
   // Ein angegossenes Zielfernrohr laesst keinen Platz fuer ein zweites Visier. "visier": false im
   // Manifest: die Waffe hat keine ebene Oberseite - ein Visier versinkt im Gehaeuse, oder Aufbauten
   // davor verdecken sein Sichtfenster (gemessen mit pruef/visierhoehe.html, 04.12.2026).
+  // Sven, 15.12.2026: "wenn alle visiere ueberall funktionieren sollen". Jede Waffe ohne
+  // angegossenes Zielfernrohr nimmt also ein Visier an - zweihaendig die ganze Auswahl,
+  // einhaendig die kleinen. Vorher gingen Blaster und Revolver leer aus.
   if (!e.scope && e.visier !== false) {
-    if (zweihand) r.visier = VISIERE_GEWEHR.slice();
-    else if (ballistisch && e.class === 'pistol') r.visier = VISIERE_PISTOLE.slice();
+    r.visier = zweihand ? VISIERE_GEWEHR.slice() : VISIERE_PISTOLE.slice();
   }
   if (ballistisch && e.class !== 'revolver') {
     r.muendung = zweihand ? ['schalldaempfer', 'muendungsbremse', 'duese'] : ['schalldaempfer'];
@@ -323,19 +325,33 @@ export function fitAttachment(e, boxen, nodes) {
   const off = f.offset || [0, 0, 0];
   m4.premultiply(new THREE.Matrix4().makeTranslation(ziel[0] + off[0], ziel[1] + off[1], ziel[2] + off[2]));
 
-  // 3b. Ein Visier darf nicht beliebig hoch bauen. Auf einer AK sitzt ein Rotpunkt rund
-  // 50-60 mm ueber der Laufachse, auf einem Flattop-Gewehr 38 mm. Modelle mit riesigem
-  // Montagefuss kaemen auf ueber 100 mm - die werden heruntergezogen, lieber ein wenig im
-  // Gehaeuse als schwebend darueber. Baut das Gehaeuse selbst hoeher (Blaster, Tragebuegel),
-  // versinkt das Visier ganz: solche Waffen tragen im Manifest "visier": false.
+  // 3b. Ein Visier wird an seiner Sichtlinie ausgerichtet, nicht an der Mitte seiner Huelle.
+  //
+  // Sven, 15.12.2026, zu zwei Bildern aus dem Spiel: "die waffen liegen beim zielen noch falsch".
+  // Grund: das Auge zielte auf die Mitte des ganzen Aufsatzes. Bei einem Holovisier sitzt das
+  // Fenster aber 16 mm ueber dieser Mitte (der Fuss zieht sie herunter) - der Spieler schaute
+  // also unter dem Fenster durch. Wo das Fenster wirklich liegt, steht je Visier im Manifest
+  // ("optik": { "dx", "dy" }, gemessen mit pruef/visiermitte.html und am Bild nachgeprueft).
+  //
+  // Dazu kommt die Hoehe, gemessen ab der Schiene (dort steht das Visier): ein Rotpunkt zeigt
+  // sein Fenster 25-40 mm ueber der Schiene. Modelle mit riesigem Montagefuss kaemen auf 60 mm
+  // und mehr - die werden heruntergezogen, lieber ein wenig im Gehaeuse als schwebend darueber.
+  // Baut das Gehaeuse selbst hoeher (Blaster, Tragebuegel), versinkt das Visier ganz: solche
+  // Waffen tragen im Manifest "visier": false.
+  let sichtY = 0;
   if (e.type === 'sight') {
     const pruef = new THREE.Box3();
     for (const b of boxen) pruef.union(b.clone().applyMatrix4(m4));
-    const achseY = (pruef.min.y + pruef.max.y) / 2;
-    const ueber = achseY - bohrung;
-    const MAX = 0.070, MIN = 0.030;
-    if (ueber > MAX) m4.premultiply(new THREE.Matrix4().makeTranslation(0, MAX - ueber, 0));
-    else if (ueber < MIN) m4.premultiply(new THREE.Matrix4().makeTranslation(0, MIN - ueber, 0));
+    const optik = e.optik || {};
+    const achseX = (pruef.min.x + pruef.max.x) / 2 + (optik.dx ?? 0);
+    const achseY = (pruef.min.y + pruef.max.y) / 2 + (optik.dy ?? 0);
+    const schiene = (nodes.rail ? nodes.rail[1] : bohrung + 0.03);
+    const ueber = achseY - schiene;
+    const MAX = 0.038, MIN = 0.022;
+    const hoch = ueber > MAX ? MAX - ueber : ueber < MIN ? MIN - ueber : 0;
+    // Seitlich: die Sichtlinie gehoert ueber die Seele, sonst zielt der Spieler schief
+    m4.premultiply(new THREE.Matrix4().makeTranslation(-achseX, hoch, 0));
+    sichtY = achseY + hoch;
   }
 
   // 4. Was der Aufsatz der Waffe aufzwingt
@@ -343,9 +359,9 @@ export function fitAttachment(e, boxen, nodes) {
   for (const b of boxen) fertig.union(b.clone().applyMatrix4(m4));
   const eigen = {};
   if (e.type === 'sight') {
-    // Neue Visierlinie: Mitte des Visiers, hinteres Drittel (dort schaut das Auge hinein)
-    eigen.sight = [0, (fertig.min.y + fertig.max.y) / 2, fertig.max.z - 0.25 * (fertig.max.z - fertig.min.z)];
-    eigen.ueberLauf = eigen.sight[1] - bohrung;   // zum Nachrechnen: soll 0,035-0,045 m sein
+    // Neue Visierlinie: Mitte des Visierfensters, hinteres Viertel (dort schaut das Auge hinein)
+    eigen.sight = [0, sichtY, fertig.max.z - 0.25 * (fertig.max.z - fertig.min.z)];
+    eigen.ueberLauf = eigen.sight[1] - bohrung;   // zum Nachrechnen gegen die Laufachse
     if (e.zoom) eigen.zoom = e.zoom;
   }
   if (e.type === 'muzzle') {

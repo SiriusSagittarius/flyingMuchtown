@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<base href="../" />
+<meta charset="utf-8" />
+<title>Zielbild pruefen</title>
+</head>
+<body style="background:#0d1118;color:#ccc">
+<!-- Nur lokal: zeigt von jeder Waffe das Bild beim Zielen (voller Anschlag) mit Fadenkreuz in der
+     Bildmitte, dazu die Zahlen dahinter. So laesst sich Waffe fuer Waffe pruefen, ob das Visier
+     mittig im Bild sitzt und weit genug vom Auge weg ist.
+     ?kammer=1|2|beide  ?nur=id1,id2  ?visier=holo  ?spalten=3  ?huefte=1  ?datei=zielbild.png -->
+<div id="log" style="font:12px monospace;white-space:pre">start…</div>
+<script type="importmap">
+{ "imports": { "three": "./vendor/three/three.module.js",
+               "three/examples/jsm/": "./vendor/three/examples/jsm/",
+               "three/addons/": "./vendor/three/examples/jsm/" } }
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { Arsenal } from './src/arsenal.js?v=84';
+import { Arsenal2 } from './src/arsenal2.js?v=14';
+import { passendeAufsaetze } from './src/attachments.js?v=10';
+
+const logEl = document.getElementById('log');
+const log = (t) => { logEl.textContent += String.fromCharCode(10) + t; };
+addEventListener('error', (e) => log('FEHLER: ' + e.message));
+addEventListener('unhandledrejection', (e) => log('FEHLER: ' + (e.reason?.message || e.reason)));
+
+const q = new URLSearchParams(location.search);
+const KAMMER = q.get('kammer') || 'beide';
+const NUR = q.get('nur') ? q.get('nur').split(',') : null;
+const VISIER = q.get('visier') || null;
+// ?visiere=all oder ?visiere=holo,zf_klein: jede Waffe einmal je Visier
+const VISIERE = q.get('visiere') === 'all'
+  ? ['kimme', 'red_dot', 'red_dot_kompakt', 'rp_rohr_kurz', 'rp_rohr', 'rp_geschlossen',
+    'reflex_offen', 'kollimator', 'holo', 'holo_gross', 'holo_lupe', 'zf_klein', 'zf_taktisch', 'zf_scharf']
+  : (q.get('visiere') ? q.get('visiere').split(',') : null);
+const SPALTEN = Number(q.get('spalten') || 3);
+const ZIELEN = !q.has('huefte');
+const DATEI = q.get('datei') || 'zielbild.png';
+const PW = Number(q.get('breit') || 420);
+const PH = Number(q.get('hoch') || 270);
+
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setSize(PW, PH);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.autoClear = false;
+const camera = new THREE.PerspectiveCamera(75, PW / PH, 0.05, 500);
+camera.updateMatrixWorld(true);
+
+const arsenal = new Arsenal({ renderer, camera, audioManager: null });
+arsenal.setSize?.(PW, PH);
+await arsenal.init();
+const arsenal2 = new Arsenal2({ renderer, camera, audioManager: null, vorlage: arsenal });
+await arsenal2.init();
+arsenal2.setSize(PW, PH);
+
+const k1 = [...arsenal.weaponsOfClass('primary'), ...arsenal.weaponsOfClass('secondary')];
+const k2 = [...arsenal2.weaponsOfClass('primary'), ...arsenal2.weaponsOfClass('secondary')];
+const liste = [
+  ...(KAMMER === '2' ? [] : k1.map((w) => ({ w, nr: 1 }))),
+  ...(KAMMER === '1' ? [] : k2.map((w) => ({ w, nr: 2 }))),
+].filter((x) => !x.w.melee && (!NUR || NUR.includes(x.w.id)));
+
+log('Kammer 1: ' + k1.length + ' / Kammer 2: ' + k2.length + '  (' + k1.map((w) => w.id).join(' ') + ')');
+const aufgaben = [];
+for (const x of liste) for (const v of (VISIERE || [VISIER])) aufgaben.push({ ...x, visier: v });
+const zeilen = Math.ceil(aufgaben.length / SPALTEN);
+const blatt = document.createElement('canvas');
+blatt.width = PW * SPALTEN;
+blatt.height = (PH + 34) * zeilen;
+const g = blatt.getContext('2d');
+g.fillStyle = '#10161f';
+g.fillRect(0, 0, blatt.width, blatt.height);
+
+const cm = (v) => (v * 100).toFixed(1);
+const grad = (v) => (v * 180 / Math.PI).toFixed(2);
+
+/** Kleinster Abstand vom Auge zu einem Dreieckspunkt der Waffe (Arme zaehlen nicht mit). */
+function naechstesTeil(objekte, auge) {
+  let best = Infinity;
+  const p = new THREE.Vector3();
+  for (const o of objekte) {
+    if (!o.isMesh || !o.visible) continue;
+    if (o.userData.arm) continue;
+    const pos = o.geometry.attributes.position;
+    if (!pos) continue;
+    const schritt = Math.max(1, Math.floor(pos.count / 400));
+    for (let i = 0; i < pos.count; i += schritt) {
+      o.getVertexPosition(i, p).applyMatrix4(o.matrixWorld);
+      best = Math.min(best, p.distanceTo(auge));
+    }
+  }
+  return best;
+}
+
+/** Punkt im Kameraraum: x rechts, y oben, -z nach vorn. */
+function imAuge(vc, welt) {
+  return vc.worldToLocal(welt.clone());
+}
+
+function kachel(i, bild, titel, zeilen2) {
+  const sx = (i % SPALTEN) * PW;
+  const sy = Math.floor(i / SPALTEN) * (PH + 34);
+  g.drawImage(bild, sx, sy);
+  // Fadenkreuz in der Bildmitte: dort muss das Visier stehen
+  g.strokeStyle = 'rgba(255,80,80,.85)';
+  g.lineWidth = 1;
+  g.beginPath();
+  g.moveTo(sx + PW / 2 + 0.5, sy + PH / 2 - 26); g.lineTo(sx + PW / 2 + 0.5, sy + PH / 2 + 26);
+  g.moveTo(sx + PW / 2 - 26, sy + PH / 2 + 0.5); g.lineTo(sx + PW / 2 + 26, sy + PH / 2 + 0.5);
+  g.stroke();
+  g.strokeStyle = 'rgba(255,255,255,.18)';
+  g.strokeRect(sx + 0.5, sy + 0.5, PW - 1, PH - 1);
+  g.fillStyle = '#e6eef7';
+  g.font = 'bold 13px system-ui';
+  g.fillText(titel, sx + 6, sy + PH + 15);
+  g.fillStyle = '#ffcc40';
+  g.font = '11px system-ui';
+  g.fillText(zeilen2, sx + 6, sy + PH + 29);
+}
+
+log('waffe                        auge-visier  visierlinie(x/y Grad)  naechstesTeil  visier');
+
+let i = 0;
+for (const { w, nr, visier } of aufgaben) {
+  const id = w.id;
+  const ars = nr === 1 ? arsenal : arsenal2;
+  let auf = '-';
+  try {
+    const s = await ars.loadWeapon(id);
+    if (!s) { log(id.padEnd(28) + ' MODELL FEHLT'); i++; continue; }
+    if (visier) {
+      const bauart = nr === 1 ? w.quelle : w.bauart;
+      const passt = passendeAufsaetze(bauart).visier || [];
+      if (passt.includes(visier)) { await ars.setAufsaetze(id, { visier }); auf = visier; }
+      else { await ars.setAufsaetze(id, {}); auf = 'kein Platz: ' + visier; }
+    } else await ars.setAufsaetze(id, {});
+    ars.equip(id, true);
+    for (let k = 0; k < 90; k++) ars.update(1 / 60, {});
+    for (let k = 0; k < 80; k++) ars.update(1 / 60, { aiming: ZIELEN });
+
+    const vc = ars.vmCtx.viewCamera;
+    vc.updateMatrixWorld(true);
+    renderer.setClearColor(0x29303c, 1);
+    renderer.clear(true, true, true);
+    renderer.render(ars.vmCtx.viewScene, vc);
+
+    // Visierlinie: Punkt am Visier und 50 cm davor. Beide muessen in der Bildmitte liegen.
+    const slot = ars.slots.get(id);
+    const e = slot.entry;
+    let pVisier = null, pVorn = null, teile = [];
+    if (nr === 1) {
+      e.group.updateMatrixWorld(true);
+      pVisier = e.sight.clone().applyMatrix4(e.group.matrixWorld);
+      pVorn = e.sight.clone().add(new THREE.Vector3(0, 0, -0.5)).applyMatrix4(e.group.matrixWorld);
+      e.group.traverse((o) => teile.push(o));
+    } else {
+      const m = e.mass;
+      const halter = e.root.parent;
+      halter.updateMatrixWorld(true);
+      const rahmen = new THREE.Matrix4().multiplyMatrices(halter.matrixWorld, m.rahmen);
+      const h = m.zielH ?? m.visierH, x = m.zielX ?? m.visierX;
+      pVisier = new THREE.Vector3(x, h, 0).applyMatrix4(rahmen);
+      pVorn = new THREE.Vector3(x, h, -0.5).applyMatrix4(rahmen);
+      e.root.traverse((o) => teile.push(o));
+    }
+    const a = imAuge(vc, pVisier);
+    const v = imAuge(vc, pVorn);
+    const wx = Math.atan2(v.x, -v.z);
+    const wy = Math.atan2(v.y, -v.z);
+    const auge = vc.getWorldPosition(new THREE.Vector3());
+    const nah = naechstesTeil(teile, auge);
+    const abstand = a.length();
+
+    kachel(i, renderer.domElement, `${nr === 1 ? 'K1' : 'K2'} ${w.name} (${id})`,
+      `Auge-Visier ${cm(abstand)} cm · Visierpunkt ab Mitte ${cm(a.x)}/${cm(a.y)} cm · Linie ${grad(wx)}/${grad(wy)} Grad · naechstes Teil ${cm(nah)} cm · ${auf}`);
+    log(`${id.padEnd(28)} ${cm(abstand).padStart(6)} cm  ab Mitte ${cm(a.x).padStart(6)}/${cm(a.y).padStart(6)} cm  ${grad(wx).padStart(7)}/${grad(wy).padStart(7)}  ${cm(nah).padStart(7)} cm  ${auf}`);
+  } catch (err) {
+    log(id.padEnd(28) + ' FEHLER: ' + (err?.message || err));
+  }
+  i++;
+}
+
+const png = await new Promise((r) => blatt.toBlob(r, 'image/png'));
+await fetch('/__save?path=pruef/' + DATEI, { method: 'POST', body: png });
+log('fertig.');
+</script>
+</body>
+</html>

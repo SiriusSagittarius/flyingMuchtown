@@ -417,8 +417,12 @@ export function createArmory({ arsenal, arsenal2 = null, audio, modal, beimSpiel
   // waffen sehen kann und drehen kann". Im Menue sind die Arme also aus und die Waffe laesst sich
   // wie auf dem Drehteller herumdrehen - die Animationen laufen dabei weiter.
   let armeAn = false;
-  const w2Mitte = new THREE.Vector3();   // Mitte der Waffe in der Blickfeld-Szene (Umlaufpunkt)
-  let w2Messen = 0;                      // so viele Bilder lang die Waffe noch einmessen
+  // Waffe 2 steht auf demselben Drehteller wie die anderen: ihr Modell wird aus dem Blickfeld
+  // ausgeliehen (entry.root) und beim Schliessen wieder zurueckgehaengt.
+  let halterW2 = null;      // Gruppe auf dem Drehteller
+  let modellW2 = null;      // ausgeliehenes Modell
+  let heimatW2 = null;      // wo es im Blickfeld haengt (entry.halter)
+  let w2Takt = 0;
 
   const istW2 = (w) => Boolean(w?.waffen2);
   /** Das Arsenal, zu dem eine Waffe (oder eine id) gehoert. */
@@ -616,7 +620,13 @@ export function createArmory({ arsenal, arsenal2 = null, audio, modal, beimSpiel
   function vorfuehren(a) {
     if (!arsenal2) return;
     if (a === 'arme') { armeAn = !armeAn; setzeArme(); zeichneAblaeufe(); return; }
-    if (a === 'ads') { zielt = !zielt; zeichneAblaeufe(); return; }
+    if (a === 'ads') {
+      zielt = !zielt;
+      el.buehne.classList.toggle('ichsicht', zielt);   // beim Zielen Himmel und Boden statt Teller
+      zeigeW2(false);
+      zeichneAblaeufe();
+      return;
+    }
     if (a === 'fire') {
       const w = arsenal2.currentWeapon;
       const st = arsenal2.activeSlot?.state;
@@ -631,56 +641,99 @@ export function createArmory({ arsenal, arsenal2 = null, audio, modal, beimSpiel
   /** Arme der gewaehlten Waffe 2 ein- oder ausblenden (nur hier im Menue). */
   function setzeArme() {
     const s = slotVon(gewaehlt);
-    s?.entry?.root?.traverse((o) => { if (o.isMesh && o.userData.arm) o.visible = armeAn; });
+    const an = armeAn || zielt;   // beim Zielen gehoeren die Arme dazu: so sieht es im Spiel aus
+    s?.entry?.root?.traverse((o) => { if (o.isMesh && o.userData.arm) o.visible = an; });
   }
 
   /**
-   * Waffe 2 auf die Buehne stellen: Mitte und Groesse der Waffe messen (ohne Arme), daraus
-   * Umlaufpunkt und Abstand der Kamera. Danach dreht sich die Kamera um die Waffe, genau wie der
-   * Drehteller bei den eigenen Waffen.
+   * Modell einer Waffe 2 aus dem Blickfeld auf den Drehteller holen.
+   *
+   * Sven, 15.12.2026: "die waffen aus kammer 2 sollen auch so wie die ersten beiden bilder sein in
+   * der mitte frei bewegbar". Vorher stand das Modell so da, wie es aus der Datei kommt - jede
+   * Waffe in ihrer eigenen Lage, manche quer oder auf die Kamera zeigend. Jetzt wird derselbe
+   * Rahmen aufgespannt, in dem auch die Waffen aus Kammer 1 stehen (x nach rechts, y ueber der
+   * Seele, -z nach vorn, Massstab Meter): mass.rahmen rechnet Rahmen -> Modell, die Umkehrung
+   * stellt das Modell in den Rahmen. Danach liegt der Lauf waagerecht nach vorn, und der
+   * Drehteller dreht die Waffe genau wie die anderen.
    */
-  function zeigeW2(neu) {
-    if (!b || !ichKamera) return;
-    setzeArme();
-    // Erst nach dem naechsten update() steht die Waffe an ihrem Platz: dann einmessen.
-    w2Messen = 3;
-    if (neu) {
-      // Seitenansicht: Lauf nach links, leicht von vorne. Naechster gleichwertiger Winkel, damit
-      // sich die Waffe nicht erst mehrmals herumdreht.
-      const ziel = -Math.PI / 2 + 0.35;
-      blick.basisYaw = ziel + Math.round((blick.yaw - ziel) / (Math.PI * 2)) * Math.PI * 2;
-      blick.pitch = 0.2;
-      blick.zoom = 1;
-      blick.ruhe = 0;
-      blick.zielYaw = blick.basisYaw;
-      blick.yaw = blick.basisYaw - 0.9;
-    }
+  const _w2mat = new THREE.Matrix4();
+  function leiheW2() {
+    const s = slotVon(gewaehlt);
+    if (!b || !s?.entry?.root) return;
+    if (modellW2 === s.entry.root) return;
+    gibW2Zurueck();
+    halterW2 ??= new THREE.Group();
+    _w2mat.copy(s.entry.mass.rahmen).invert();
+    _w2mat.decompose(halterW2.position, halterW2.quaternion, halterW2.scale);
+    halterW2.add(s.entry.root);
+    b.drehteller.add(halterW2);
+    modellW2 = s.entry.root;
+    heimatW2 = s.entry.halter;
   }
 
-  /** Mitte und Groesse der Waffe (ohne Arme) in der Blickfeld-Szene messen. */
-  function messeW2() {
-    const s = slotVon(gewaehlt);
-    if (!s?.entry?.root || !b || !ichKamera) return;
-    s.entry.root.updateMatrixWorld(true);
-    const box = new THREE.Box3();
-    const _p = new THREE.Vector3();
-    s.entry.root.traverse((o) => {
+  /** Modell wieder ins Blickfeld haengen (Zielen, Waffenwechsel, Menue zu). */
+  function gibW2Zurueck() {
+    if (modellW2 && heimatW2) heimatW2.add(modellW2);
+    halterW2?.removeFromParent();
+    modellW2 = null;
+    heimatW2 = null;
+  }
+
+  /** Waffe 2 auf die Buehne stellen. */
+  function zeigeW2(neu) {
+    if (!b) return;
+    if (modell) { b.drehteller.remove(modell); modell = null; }
+    setzeArme();
+    if (zielt) { gibW2Zurueck(); return; }
+    leiheW2();
+    messeW2(true);
+    if (neu) grundansicht();
+  }
+
+  /**
+   * Waffe 2 mittig ueber den Drehteller stellen und die Kamera passend setzen. Die Waffe bewegt
+   * sich (Ruhe-Animation, Nachladen), darum wird das alle paar Bilder nachgezogen - sofort beim
+   * Waehlen (hart = true), sonst weich.
+   */
+  const _w2box = new THREE.Box3(), _w2p = new THREE.Vector3(), _w2m = new THREE.Vector3();
+  const _w2inv = new THREE.Matrix4(), _w2lok = new THREE.Matrix4();
+  function messeW2(hart) {
+    if (!modellW2 || !halterW2) return;
+    halterW2.updateMatrixWorld(true);
+    _w2box.makeEmpty();
+    // Im Raum des Drehtellers messen, nicht in Weltkoordinaten: der Teller dreht sich, und eine
+    // in der Welt gemessene Verschiebung haette die Waffe beim Drehen aus der Mitte geschoben.
+    _w2inv.copy(b.drehteller.matrixWorld).invert();
+    modellW2.traverse((o) => {
       if (!o.isMesh || !o.visible || o.userData.arm) return;
       const pos = o.geometry.attributes.position;
-      const schritt = Math.max(1, Math.floor(pos.count / 400));
-      for (let i = 0; i < pos.count; i += schritt) box.expandByPoint(o.getVertexPosition(i, _p).applyMatrix4(o.matrixWorld));
+      const schritt = Math.max(1, Math.floor(pos.count / 300));
+      _w2lok.multiplyMatrices(_w2inv, o.matrixWorld);
+      for (let i = 0; i < pos.count; i += schritt) _w2box.expandByPoint(o.getVertexPosition(i, _w2p).applyMatrix4(_w2lok));
     });
-    if (box.isEmpty()) return;
-    box.getCenter(w2Mitte);
-    const gr = box.getSize(new THREE.Vector3());
-    const lang = Math.max(gr.x, gr.y, gr.z, 0.15);
-    const t = Math.tan(THREE.MathUtils.degToRad(ichKamera.fov / 2));
-    blick.abstand = Math.max(lang / (0.72 * 2 * t * Math.max(0.8, ichKamera.aspect)), (gr.y + 0.1) / (0.6 * 2 * t));
+    if (_w2box.isEmpty()) return;
+    _w2box.getCenter(_w2m);
+    const gr = _w2box.getSize(new THREE.Vector3());
+    // mittig ueber dem Teller, Unterkante knapp darueber - wie bei den anderen Waffen
+    const soll = new THREE.Vector3(halterW2.position.x - _w2m.x, halterW2.position.y + 0.05 - _w2box.min.y,
+      halterW2.position.z - _w2m.z);
+    if (hart) halterW2.position.copy(soll); else halterW2.position.lerp(soll, 0.25);
+    const lang = Math.max(gr.z, gr.x, 0.15);
+    b.teller.scale.setScalar(Math.max(0.3, lang * 0.6));
+    const sc = b.key.shadow.camera;
+    sc.left = sc.bottom = -lang * 0.8;
+    sc.right = sc.top = lang * 0.8;
+    sc.updateProjectionMatrix();
+    blick.hoehe = gr.y / 2 + 0.05;
+    const t = Math.tan(THREE.MathUtils.degToRad(b.camera.fov / 2));
+    const abstand = Math.max(lang / (0.68 * 2 * t * Math.max(0.8, b.camera.aspect)), (gr.y + 0.1) / (0.6 * 2 * t));
+    blick.abstand = hart ? abstand : blick.abstand + (abstand - blick.abstand) * 0.25;
   }
 
   function zeigeModell(w, neu) {
     const s = slotVon(w.id);
     if (!s?.entry?.group || !b) return false;
+    gibW2Zurueck();
     if (modell) b.drehteller.remove(modell);
     const klon = s.entry.group.clone(true);
     // Mitgebrachte Hand (H-9): in der Waffenkammer nur die Waffe zeigen. Ein geklontes
@@ -778,25 +831,21 @@ export function createArmory({ arsenal, arsenal2 = null, audio, modal, beimSpiel
     if (!b) return;
     const dt = Math.min(0.05, letzte ? (t - letzte) / 1000 : 0.016);
     letzte = t;
-    // Ich-Sicht: das Blickfeld von Arsenal 2 wird hier getrieben (main.js laesst es dann in Ruhe)
+    // Waffen 2 laufen weiter (Ruhe-Animation, Nachladen, Probeschuss): main.js laesst sie in Ruhe
     if (ichSicht() && arsenal2?.vmCtx) {
       if (schussBis && t > schussBis) { arsenal2.setTrigger(false); schussBis = 0; }
       arsenal2.update(dt, { aiming: zielt });
-      const vc = arsenal2.vmCtx.viewCamera;
-      if (ichKamera.fov !== vc.fov) { ichKamera.fov = vc.fov; ichKamera.updateProjectionMatrix(); }
-      if (w2Messen > 0) { w2Messen--; messeW2(); }
-      // Kamera laeuft um die Waffe, wie der Drehteller bei den eigenen Waffen
-      blick.ruhe += dt;
-      const pw = ziehen ? 0 : Math.max(0, blick.ruhe - 2.5);
-      blick.zielYaw = blick.basisYaw + Math.sin(pw * 0.5) * 0.32 * Math.min(1, pw / 2.5);
-      blick.yaw += (blick.zielYaw - blick.yaw) * (1 - Math.exp(-dt * 7));
-      const dw = blick.abstand * blick.zoom, cp = Math.cos(blick.pitch);
-      ichKamera.position.set(w2Mitte.x + Math.sin(blick.yaw) * cp * dw, w2Mitte.y + Math.sin(blick.pitch) * dw,
-        w2Mitte.z + Math.cos(blick.yaw) * cp * dw);
-      ichKamera.lookAt(w2Mitte);
-      b.renderer.clear();
-      b.renderer.render(arsenal2.vmCtx.viewScene, ichKamera);
-      return;
+      // Zielen: Blick zurueck ans Auge, so sieht man das Visierbild wie im Spiel
+      if (zielt) {
+        const vc = arsenal2.vmCtx.viewCamera;
+        if (ichKamera.fov !== vc.fov) { ichKamera.fov = vc.fov; ichKamera.updateProjectionMatrix(); }
+        ichKamera.position.copy(vc.position);
+        ichKamera.quaternion.copy(vc.quaternion);
+        b.renderer.clear();
+        b.renderer.render(arsenal2.vmCtx.viewScene, ichKamera);
+        return;
+      }
+      if ((++w2Takt % 10) === 0) messeW2(false);
     }
     blick.ruhe += dt;
     // Ohne Anfassen pendelt die Waffe nach 2,5 s sanft um ihren Grundwinkel (+-18 Grad), statt sich
@@ -835,7 +884,7 @@ export function createArmory({ arsenal, arsenal2 = null, audio, modal, beimSpiel
     el.rolle.textContent = [w.role || w.rolle, w.class === 'secondary' ? 'Zweitwaffe' : 'Primärwaffe'].filter(Boolean).join(' · ');
     el.name.textContent = w.name;
     // Buehne umschalten: Drehteller fuer die eigenen Waffen, Ich-Sicht fuer die animierten
-    el.buehne.classList.toggle('ichsicht', istW2(w));
+    el.buehne.classList.remove('ichsicht');   // nur beim Zielen (Blick aufs Visier)
     el.tipp.textContent = istW2(w)
       ? 'Ziehen zum Drehen · Mausrad zum Zoomen · Leertaste: Schießen · R: Nachladen'
       : 'Ziehen zum Drehen · Mausrad zum Zoomen · Doppelklick setzt zurück';
@@ -1040,6 +1089,7 @@ export function createArmory({ arsenal, arsenal2 = null, audio, modal, beimSpiel
       zielt = false;
       schussBis = 0;
       arsenal2.onShotFired = schussZiel;
+      gibW2Zurueck();
       // Arme wieder anziehen: im Spiel gehoeren sie dazu, aus sind sie nur hier im Menue
       for (const s2 of arsenal2.slots.values()) {
         s2?.entry?.root?.traverse((o) => { if (o.isMesh && o.userData.arm) o.visible = true; });
