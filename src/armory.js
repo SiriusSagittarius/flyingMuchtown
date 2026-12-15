@@ -68,7 +68,7 @@ const LIZENZ_URL = {
 // Ablaeufe, die die fertig animierten Waffen vorfuehren koennen (Knoepfe auf der Buehne)
 const ABLAUF = [
   ['draw', 'Ziehen'], ['fire', 'Schießen'], ['reload', 'Nachladen'], ['reloadEmpty', 'Leer nachladen'],
-  ['inspect', 'Anschauen'], ['ads', 'Zielen'],
+  ['inspect', 'Anschauen'], ['ads', 'Zielen'], ['arme', 'Arme'],
 ];
 
 const esc = (t) => String(t ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -413,6 +413,12 @@ export function createArmory({ arsenal, arsenal2 = null, audio, modal, beimSpiel
   let schussBis = 0;          // bis wann der Abzug beim Probeschuss gehalten wird
   let vorher2 = null;         // Waffe aus Arsenal 2, die vor dem Oeffnen in der Hand war
   let schussZiel = null;      // onShotFired von Arsenal 2, waehrend des Menues abgeklemmt
+  // Sven, 15.12.2026: "ob wir die arme entfernen koennen aber nur im waffenmenue so das man die
+  // waffen sehen kann und drehen kann". Im Menue sind die Arme also aus und die Waffe laesst sich
+  // wie auf dem Drehteller herumdrehen - die Animationen laufen dabei weiter.
+  let armeAn = false;
+  const w2Mitte = new THREE.Vector3();   // Mitte der Waffe in der Blickfeld-Szene (Umlaufpunkt)
+  let w2Messen = 0;                      // so viele Bilder lang die Waffe noch einmessen
 
   const istW2 = (w) => Boolean(w?.waffen2);
   /** Das Arsenal, zu dem eine Waffe (oder eine id) gehoert. */
@@ -599,14 +605,17 @@ export function createArmory({ arsenal, arsenal2 = null, audio, modal, beimSpiel
     if (!istW2(w) || !arsenal2) { el.abl.innerHTML = ''; return; }
     const da = new Set(arsenal2.ablaeufe(w.id));
     el.abl.innerHTML = ABLAUF.map(([id, name]) => {
-      const geht = id === 'ads' || id === 'reloadEmpty' ? da.has('reload') || da.has('reloadEmpty') : da.has(id);
-      return `<button data-a="${id}"${geht ? '' : ' disabled'} class="${id === 'ads' && zielt ? 'an' : ''}">${name}</button>`;
+      const geht = id === 'arme' ? true
+        : id === 'ads' || id === 'reloadEmpty' ? da.has('reload') || da.has('reloadEmpty') : da.has(id);
+      const an = (id === 'ads' && zielt) || (id === 'arme' && armeAn);
+      return `<button data-a="${id}"${geht ? '' : ' disabled'} class="${an ? 'an' : ''}">${name}</button>`;
     }).join('');
   }
 
   /** Einen Ablauf vorfuehren: Ziehen, Schiessen, Nachladen, Anschauen, Zielen. */
   function vorfuehren(a) {
     if (!arsenal2) return;
+    if (a === 'arme') { armeAn = !armeAn; setzeArme(); zeichneAblaeufe(); return; }
     if (a === 'ads') { zielt = !zielt; zeichneAblaeufe(); return; }
     if (a === 'fire') {
       const w = arsenal2.currentWeapon;
@@ -617,6 +626,56 @@ export function createArmory({ arsenal, arsenal2 = null, audio, modal, beimSpiel
       return;
     }
     arsenal2.vorfuehren(a);
+  }
+
+  /** Arme der gewaehlten Waffe 2 ein- oder ausblenden (nur hier im Menue). */
+  function setzeArme() {
+    const s = slotVon(gewaehlt);
+    s?.entry?.root?.traverse((o) => { if (o.isMesh && o.userData.arm) o.visible = armeAn; });
+  }
+
+  /**
+   * Waffe 2 auf die Buehne stellen: Mitte und Groesse der Waffe messen (ohne Arme), daraus
+   * Umlaufpunkt und Abstand der Kamera. Danach dreht sich die Kamera um die Waffe, genau wie der
+   * Drehteller bei den eigenen Waffen.
+   */
+  function zeigeW2(neu) {
+    if (!b || !ichKamera) return;
+    setzeArme();
+    // Erst nach dem naechsten update() steht die Waffe an ihrem Platz: dann einmessen.
+    w2Messen = 3;
+    if (neu) {
+      // Seitenansicht: Lauf nach links, leicht von vorne. Naechster gleichwertiger Winkel, damit
+      // sich die Waffe nicht erst mehrmals herumdreht.
+      const ziel = -Math.PI / 2 + 0.35;
+      blick.basisYaw = ziel + Math.round((blick.yaw - ziel) / (Math.PI * 2)) * Math.PI * 2;
+      blick.pitch = 0.2;
+      blick.zoom = 1;
+      blick.ruhe = 0;
+      blick.zielYaw = blick.basisYaw;
+      blick.yaw = blick.basisYaw - 0.9;
+    }
+  }
+
+  /** Mitte und Groesse der Waffe (ohne Arme) in der Blickfeld-Szene messen. */
+  function messeW2() {
+    const s = slotVon(gewaehlt);
+    if (!s?.entry?.root || !b || !ichKamera) return;
+    s.entry.root.updateMatrixWorld(true);
+    const box = new THREE.Box3();
+    const _p = new THREE.Vector3();
+    s.entry.root.traverse((o) => {
+      if (!o.isMesh || !o.visible || o.userData.arm) return;
+      const pos = o.geometry.attributes.position;
+      const schritt = Math.max(1, Math.floor(pos.count / 400));
+      for (let i = 0; i < pos.count; i += schritt) box.expandByPoint(o.getVertexPosition(i, _p).applyMatrix4(o.matrixWorld));
+    });
+    if (box.isEmpty()) return;
+    box.getCenter(w2Mitte);
+    const gr = box.getSize(new THREE.Vector3());
+    const lang = Math.max(gr.x, gr.y, gr.z, 0.15);
+    const t = Math.tan(THREE.MathUtils.degToRad(ichKamera.fov / 2));
+    blick.abstand = Math.max(lang / (0.72 * 2 * t * Math.max(0.8, ichKamera.aspect)), (gr.y + 0.1) / (0.6 * 2 * t));
   }
 
   function zeigeModell(w, neu) {
@@ -725,6 +784,16 @@ export function createArmory({ arsenal, arsenal2 = null, audio, modal, beimSpiel
       arsenal2.update(dt, { aiming: zielt });
       const vc = arsenal2.vmCtx.viewCamera;
       if (ichKamera.fov !== vc.fov) { ichKamera.fov = vc.fov; ichKamera.updateProjectionMatrix(); }
+      if (w2Messen > 0) { w2Messen--; messeW2(); }
+      // Kamera laeuft um die Waffe, wie der Drehteller bei den eigenen Waffen
+      blick.ruhe += dt;
+      const pw = ziehen ? 0 : Math.max(0, blick.ruhe - 2.5);
+      blick.zielYaw = blick.basisYaw + Math.sin(pw * 0.5) * 0.32 * Math.min(1, pw / 2.5);
+      blick.yaw += (blick.zielYaw - blick.yaw) * (1 - Math.exp(-dt * 7));
+      const dw = blick.abstand * blick.zoom, cp = Math.cos(blick.pitch);
+      ichKamera.position.set(w2Mitte.x + Math.sin(blick.yaw) * cp * dw, w2Mitte.y + Math.sin(blick.pitch) * dw,
+        w2Mitte.z + Math.cos(blick.yaw) * cp * dw);
+      ichKamera.lookAt(w2Mitte);
       b.renderer.clear();
       b.renderer.render(arsenal2.vmCtx.viewScene, ichKamera);
       return;
@@ -768,7 +837,7 @@ export function createArmory({ arsenal, arsenal2 = null, audio, modal, beimSpiel
     // Buehne umschalten: Drehteller fuer die eigenen Waffen, Ich-Sicht fuer die animierten
     el.buehne.classList.toggle('ichsicht', istW2(w));
     el.tipp.textContent = istW2(w)
-      ? 'So sieht die Waffe im Spiel aus · Leertaste: Schießen · R: Nachladen'
+      ? 'Ziehen zum Drehen · Mausrad zum Zoomen · Leertaste: Schießen · R: Nachladen'
       : 'Ziehen zum Drehen · Mausrad zum Zoomen · Doppelklick setzt zurück';
     el.abl.innerHTML = '';
     zielt = false;
@@ -791,6 +860,7 @@ export function createArmory({ arsenal, arsenal2 = null, audio, modal, beimSpiel
     }
     if (istW2(w)) {
       arsenal2.equip(id, true);
+      zeigeW2(true);
       zeichneAblaeufe();
     } else {
       zeigeModell(w, true);
@@ -813,7 +883,7 @@ export function createArmory({ arsenal, arsenal2 = null, audio, modal, beimSpiel
     }
     if (gewaehlt !== id) return;
     el.laedt.classList.remove('an');
-    if (!istW2(w)) zeigeModell(w, false);
+    if (istW2(w)) zeigeW2(false); else zeigeModell(w, false);
     zeichneInfo();
     zeichneAusruestung();
     audio?.play?.('mag_in', { volume: 0.55, pitch: 1.15 });
@@ -870,7 +940,7 @@ export function createArmory({ arsenal, arsenal2 = null, audio, modal, beimSpiel
     blick.zoom = THREE.MathUtils.clamp(blick.zoom * Math.exp(e.deltaY * 0.0012), 0.45, 1.9);
     anfassen();
   }, { passive: false });
-  el.canvas.addEventListener('dblclick', () => grundansicht());
+  el.canvas.addEventListener('dblclick', () => { if (ichSicht()) zeigeW2(true); else grundansicht(); });
 
   el.filter.addEventListener('click', (e) => {
     const f = e.target.closest('[data-f]')?.dataset.f;
@@ -970,6 +1040,10 @@ export function createArmory({ arsenal, arsenal2 = null, audio, modal, beimSpiel
       zielt = false;
       schussBis = 0;
       arsenal2.onShotFired = schussZiel;
+      // Arme wieder anziehen: im Spiel gehoeren sie dazu, aus sind sie nur hier im Menue
+      for (const s2 of arsenal2.slots.values()) {
+        s2?.entry?.root?.traverse((o) => { if (o.isMesh && o.userData.arm) o.visible = true; });
+      }
       // ohne Ausruesten wieder die Waffe in die Hand, die vorher drin war
       if (vorher2 && arsenal2.activeId !== vorher2 && arsenal2.slots.has(vorher2)) arsenal2.equip(vorher2, true);
       arsenal2.refill();

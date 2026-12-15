@@ -23,7 +23,9 @@
    },
    "fireMode": "auto",
    "autoFit": true,
-   "ammo": "9 × 19 mm"
+   "ammo": "9 × 19 mm",
+   "versteckt": true,
+   "_versteckt": "Sven, 15.12.2026: keine Nachlade-Animation"
   },
   {
    "id": "desert_eagle",
@@ -46,7 +48,9 @@
    },
    "fireMode": "semi",
    "autoFit": true,
-   "ammo": ".50 AE"
+   "ammo": ".50 AE",
+   "versteckt": true,
+   "_versteckt": "Sven, 15.12.2026: keine Nachlade-Animation"
   },
   {
    "id": "ir50_magnum",
@@ -69,7 +73,9 @@
    },
    "fireMode": "semi",
    "autoFit": true,
-   "ammo": ".357 Magnum"
+   "ammo": ".357 Magnum",
+   "versteckt": true,
+   "_versteckt": "Sven, 15.12.2026: keine Nachlade-Animation"
   },
   {
    "id": "gun_generic",
@@ -164,7 +170,9 @@
      -0.047
     ]
    },
-   "_mag": "Magazin-Schnitt (04.12.2026): [z vorn, z hinten, y gegen die Laufachse]. Alles in diesem Kasten wird beim Laden als eigenes Teil herausgeschnitten, damit die Nachlade-Animation es herausziehen kann. Abgelesen an pruef/magazin.html; Schnittkante steckt im Magazinschacht. Umgerechnet 05.12.2026 auf die neue Groesse (Gewehre bis 25 cm hoch statt 17,5): Faktor 1.000 um die Griff-Hinterkante (z = 0.0642), gemessen war bei voller Ziellaenge 0.86 m; vorher [-0.235, -0.05, -0.047]."
+   "_mag": "Magazin-Schnitt (04.12.2026): [z vorn, z hinten, y gegen die Laufachse]. Alles in diesem Kasten wird beim Laden als eigenes Teil herausgeschnitten, damit die Nachlade-Animation es herausziehen kann. Abgelesen an pruef/magazin.html; Schnittkante steckt im Magazinschacht. Umgerechnet 05.12.2026 auf die neue Groesse (Gewehre bis 25 cm hoch statt 17,5): Faktor 1.000 um die Griff-Hinterkante (z = 0.0642), gemessen war bei voller Ziellaenge 0.86 m; vorher [-0.235, -0.05, -0.047].",
+   "versteckt": true,
+   "_versteckt": "Sven, 15.12.2026: zweite AK-47 (ak47 bleibt)"
   },
   {
    "id": "ruststeel_rifle",
@@ -198,7 +206,9 @@
      -0.021
     ]
    },
-   "_mag": "Magazin-Schnitt (04.12.2026): [z vorn, z hinten, y gegen die Laufachse]. Alles in diesem Kasten wird beim Laden als eigenes Teil herausgeschnitten, damit die Nachlade-Animation es herausziehen kann. Abgelesen an pruef/magazin.html; Schnittkante steckt im Magazinschacht. Umgerechnet 05.12.2026 auf die neue Groesse (Gewehre bis 25 cm hoch statt 17,5): Faktor 0.713 um die Griff-Hinterkante (z = 0.0642), gemessen war bei voller Ziellaenge 0.86 m; vorher [-0.197, -0.095, -0.03]."
+   "_mag": "Magazin-Schnitt (04.12.2026): [z vorn, z hinten, y gegen die Laufachse]. Alles in diesem Kasten wird beim Laden als eigenes Teil herausgeschnitten, damit die Nachlade-Animation es herausziehen kann. Abgelesen an pruef/magazin.html; Schnittkante steckt im Magazinschacht. Umgerechnet 05.12.2026 auf die neue Groesse (Gewehre bis 25 cm hoch statt 17,5): Faktor 0.713 um die Griff-Hinterkante (z = 0.0642), gemessen war bei voller Ziellaenge 0.86 m; vorher [-0.197, -0.095, -0.03].",
+   "versteckt": true,
+   "_versteckt": "Sven, 15.12.2026: Zielfernrohr fest im Modell"
   },
   {
    "id": "ar_generic",
@@ -230,7 +240,9 @@
      -0.029
     ]
    },
-   "_mag": "Magazin-Schnitt (04.12.2026): [z vorn, z hinten, y gegen die Laufachse]. Alles in diesem Kasten wird beim Laden als eigenes Teil herausgeschnitten, damit die Nachlade-Animation es herausziehen kann. Abgelesen an pruef/magazin.html; Schnittkante steckt im Magazinschacht. Umgerechnet 05.12.2026 auf die neue Groesse (Gewehre bis 25 cm hoch statt 17,5): Faktor 0.817 um die Griff-Hinterkante (z = 0.0642), gemessen war bei voller Ziellaenge 0.86 m; vorher [-0.205, -0.07, -0.035]."
+   "_mag": "Magazin-Schnitt (04.12.2026): [z vorn, z hinten, y gegen die Laufachse]. Alles in diesem Kasten wird beim Laden als eigenes Teil herausgeschnitten, damit die Nachlade-Animation es herausziehen kann. Abgelesen an pruef/magazin.html; Schnittkante steckt im Magazinschacht. Umgerechnet 05.12.2026 auf die neue Groesse (Gewehre bis 25 cm hoch statt 17,5): Faktor 0.817 um die Griff-Hinterkante (z = 0.0642), gemessen war bei voller Ziellaenge 0.86 m; vorher [-0.205, -0.07, -0.035].",
+   "versteckt": true,
+   "_versteckt": "Sven, 15.12.2026: Optik fest im Modell, dazu dritte M4"
   },
   {
    "id": "m249_saw",
@@ -297,7 +309,9 @@
    "fit": {
     "griffHinten": 0.91
    },
-   "_griff": "fit.griffHinten = Hinterkante des Pistolengriffs als Anteil der Laenge von der Muendung (Blender-Messung 05.12.2026, blender/messe_griffe.py, Bericht in blender/griff-messung.json). Die Unterkante liegt ueber die ganze Waffe tief, der Abschnitt reichte bis hinter die Kolbengrenze - kein Griff gefunden, Waffe blieb unausgerichtet. Griff bei 0.74-0.90 (90 mm), dahinter springt die Unterkante um 70 mm hoch."
+   "_griff": "fit.griffHinten = Hinterkante des Pistolengriffs als Anteil der Laenge von der Muendung (Blender-Messung 05.12.2026, blender/messe_griffe.py, Bericht in blender/griff-messung.json). Die Unterkante liegt ueber die ganze Waffe tief, der Abschnitt reichte bis hinter die Kolbengrenze - kein Griff gefunden, Waffe blieb unausgerichtet. Griff bei 0.74-0.90 (90 mm), dahinter springt die Unterkante um 70 mm hoch.",
+   "versteckt": true,
+   "_versteckt": "Sven, 15.12.2026: keine Nachlade-Animation"
   },
   {
    "id": "cyberpunk_neon_blaster",
@@ -328,7 +342,9 @@
     "speed": 140,
     "size": 0.8
    },
-   "ammo": "Neon-Pulszelle"
+   "ammo": "Neon-Pulszelle",
+   "versteckt": true,
+   "_versteckt": "Sven, 15.12.2026: keine Nachlade-Animation"
   },
   {
    "id": "stellar_vortex_blaster",
@@ -365,7 +381,9 @@
    },
    "_griff": "fit.griffHinten = Hinterkante des Pistolengriffs als Anteil der Laenge von der Muendung (04.12.2026). Retro-Griff verschmilzt mit dem Gehaeuse-Heck, die Messung fand ihn nicht.",
    "visier": false,
-   "_visier": "Kein Visier-Aufsatz (04.12.2026): Runder Raygun-Koerper bis 95 mm ueber dem Lauf - das Visier versinkt. Gemessen mit pruef/visierhoehe.html, Sichtlinie 70 mm ueber dem Lauf."
+   "_visier": "Kein Visier-Aufsatz (04.12.2026): Runder Raygun-Koerper bis 95 mm ueber dem Lauf - das Visier versinkt. Gemessen mit pruef/visierhoehe.html, Sichtlinie 70 mm ueber dem Lauf.",
+   "versteckt": true,
+   "_versteckt": "Sven, 15.12.2026: keine Nachlade-Animation"
   },
   {
    "id": "stylized_crossbow",
@@ -439,7 +457,9 @@
    },
    "_mag": "Magazin-Schnitt (04.12.2026): [z vorn, z hinten, y gegen die Laufachse]. Alles in diesem Kasten wird beim Laden als eigenes Teil herausgeschnitten, damit die Nachlade-Animation es herausziehen kann. Abgelesen an pruef/magazin.html; Schnittkante steckt im Magazinschacht. Umgerechnet 05.12.2026 auf die neue Groesse (Gewehre bis 25 cm hoch statt 17,5): Faktor 0.558 um die Griff-Hinterkante (z = 0.0642), gemessen war bei voller Ziellaenge 0.86 m; vorher [-0.33, -0.145, -0.03]. Einhaendig 06.12.2026: auf 30 statt 48 cm Laenge (Faktor 0.625) und an die Pistolen-Referenz umgerechnet (Griff-Hinterkante z = 0.0261 statt 0.0642, y mitskaliert); vorher [-0.156, -0.053, -0.017]. Im Spiel und in pruef/magazin.html noch nicht nachgesehen.",
    "_griff": "fit.griffHinten = Hinterkante des Pistolengriffs als Anteil der Laenge von der Muendung (Blender-Messung 05.12.2026, blender/messe_griffe.py, Bericht in blender/griff-messung.json). Die Suche hielt das Magazin (bis 0.58, 104 mm tief) fuer den Griff; der echte Griff sitzt bei 0.72-0.84 und reicht nur 46 mm unter die Laufachse. Die Hand sass rund 90 mm zu weit vorn.",
-   "_versatz": "fit.versatz = [y, z] in m, nach der Ausrichtung auf die Vintage 9 zusaetzlich verschoben (10.12.2026): 2 cm tiefer. Der Griff ist nur gut 4 cm lang, sein oberes Ende stand 2 cm ueber der Hand. Aendert sich versatz[1] (z), muss fit.mag in z mitwandern."
+   "_versatz": "fit.versatz = [y, z] in m, nach der Ausrichtung auf die Vintage 9 zusaetzlich verschoben (10.12.2026): 2 cm tiefer. Der Griff ist nur gut 4 cm lang, sein oberes Ende stand 2 cm ueber der Hand. Aendert sich versatz[1] (z), muss fit.mag in z mitwandern.",
+   "versteckt": true,
+   "_versteckt": "Sven, 15.12.2026: Zielfernrohr fest im Modell"
   },
   {
    "id": "voidbreaker_shotgun",
@@ -473,7 +493,9 @@
    },
    "ammo": "Void-Ladung",
    "visier": false,
-   "_visier": "Kein Visier-Aufsatz (04.12.2026): Hat ein angegossenes Visier; das Gehaeuse ragt bis 114 mm ueber den Lauf, ein Aufsatz versinkt darin. Gemessen mit pruef/visierhoehe.html, Sichtlinie 70 mm ueber dem Lauf."
+   "_visier": "Kein Visier-Aufsatz (04.12.2026): Hat ein angegossenes Visier; das Gehaeuse ragt bis 114 mm ueber den Lauf, ein Aufsatz versinkt darin. Gemessen mit pruef/visierhoehe.html, Sichtlinie 70 mm ueber dem Lauf.",
+   "versteckt": true,
+   "_versteckt": "Sven, 15.12.2026: keine Nachlade-Animation"
   },
   {
    "id": "mark2_raygun",
@@ -514,7 +536,9 @@
      -0.014
     ]
    },
-   "_versatz": "fit.versatz = [y, z] in m, nach der Ausrichtung auf die Vintage 9 zusaetzlich verschoben (10.12.2026). Der Griff ist duenn und kurz und stand 1,5 cm zu hoch und 1,4 cm zu weit hinten; so liegt er in der Hand. Gemessen im Seitenriss gegen den Griff der Vintage 9."
+   "_versatz": "fit.versatz = [y, z] in m, nach der Ausrichtung auf die Vintage 9 zusaetzlich verschoben (10.12.2026). Der Griff ist duenn und kurz und stand 1,5 cm zu hoch und 1,4 cm zu weit hinten; so liegt er in der Hand. Gemessen im Seitenriss gegen den Griff der Vintage 9.",
+   "versteckt": true,
+   "_versteckt": "Sven, 15.12.2026: keine Nachlade-Animation"
   },
   {
    "id": "retro_plasma_blaster",
@@ -545,7 +569,9 @@
     "speed": 60,
     "size": 0.8
    },
-   "ammo": "Plasmakapsel"
+   "ammo": "Plasmakapsel",
+   "versteckt": true,
+   "_versteckt": "Sven, 15.12.2026: keine Nachlade-Animation"
   },
   {
    "id": "crimson_pulse_rifle",
@@ -620,7 +646,9 @@
    },
    "_griff": "fit.griffHinten = Hinterkante des Pistolengriffs als Anteil der Laenge von der Muendung (04.12.2026). Ohne Schaft: der Griff ist das Heck, die Messung hielt ihn fuer den Kolben.",
    "visier": false,
-   "_visier": "Kein Visier-Aufsatz (04.12.2026): Trommelkimme und Tragebuegel (bis 91 mm ueber dem Lauf) ragen ins Sichtfenster. Gemessen mit pruef/visierhoehe.html, Sichtlinie 70 mm ueber dem Lauf."
+   "_visier": "Kein Visier-Aufsatz (04.12.2026): Trommelkimme und Tragebuegel (bis 91 mm ueber dem Lauf) ragen ins Sichtfenster. Gemessen mit pruef/visierhoehe.html, Sichtlinie 70 mm ueber dem Lauf.",
+   "versteckt": true,
+   "_versteckt": "Sven, 15.12.2026: keine Nachlade-Animation"
   },
   {
    "id": "neon_requiem",
@@ -658,7 +686,9 @@
    },
    "_griff": "fit.griffHinten = Hinterkante des Pistolengriffs als Anteil der Laenge von der Muendung (04.12.2026). Ohne Schaft: der Griff ist das Heck, die Messung hielt ihn fuer den Kolben.",
    "visier": false,
-   "_visier": "Kein Visier-Aufsatz (04.12.2026): Trommelkimme und Tragebuegel (bis 84 mm ueber dem Lauf) ragen ins Sichtfenster. Gemessen mit pruef/visierhoehe.html, Sichtlinie 70 mm ueber dem Lauf."
+   "_visier": "Kein Visier-Aufsatz (04.12.2026): Trommelkimme und Tragebuegel (bis 84 mm ueber dem Lauf) ragen ins Sichtfenster. Gemessen mit pruef/visierhoehe.html, Sichtlinie 70 mm ueber dem Lauf.",
+   "versteckt": true,
+   "_versteckt": "Sven, 15.12.2026: keine Nachlade-Animation"
   },
   {
    "id": "tactical_rifle",
@@ -810,7 +840,9 @@
     "spread": 0.06
    },
    "ammo": "12/70 Schrot",
-   "_offen": "Werte geraten (05.12.2026), im Spiel noch nicht abgenommen."
+   "_offen": "Werte geraten (05.12.2026), im Spiel noch nicht abgenommen.",
+   "versteckt": true,
+   "_versteckt": "Sven, 15.12.2026: keine Nachlade-Animation"
   },
   {
    "id": "multibarrel_shotgun",
@@ -843,7 +875,9 @@
     "griffHinten": 0.76
    },
    "_fit": "Griff von Hand gesetzt (05.12.2026): Die Griffsuche naehme den Abzugsbuegel (49-51 cm hinter der Muendung) als Griff, weil der Halbpistolengriff (51,5-58 cm) unten in den Kolben uebergeht und mit ihm als Schaft wegfaellt; die Hand saesse dann 8 cm zu weit vorn. 0.76 = 59 cm, Hinterkante des Halbpistolengriffs. Aus dem Unterkanten-Profil in Blender nachgerechnet (scratchpad griff.py, gleiche Rechnung wie messeSitze), im Spiel noch nicht angesehen.",
-   "_offen": "Werte geraten (05.12.2026), im Spiel noch nicht abgenommen."
+   "_offen": "Werte geraten (05.12.2026), im Spiel noch nicht abgenommen.",
+   "versteckt": true,
+   "_versteckt": "Sven, 15.12.2026: keine Nachlade-Animation"
   },
   {
    "id": "toy_blaster",
@@ -873,7 +907,9 @@
     "size": 0.6
    },
    "ammo": "Schaumkugel",
-   "_offen": "Werte geraten (05.12.2026), im Spiel noch nicht abgenommen."
+   "_offen": "Werte geraten (05.12.2026), im Spiel noch nicht abgenommen.",
+   "versteckt": true,
+   "_versteckt": "Sven, 15.12.2026: keine Nachlade-Animation"
   }
  ],
  "turrets": [

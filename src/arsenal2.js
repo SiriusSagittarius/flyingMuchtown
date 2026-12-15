@@ -59,7 +59,7 @@ const SF = 'https://sketchfab.com/3d-models/';
  * Pflicht sind idle, fire und reload. Fehlt reloadEmpty, wird reload genommen.
  * ereignisse: Anteile der Nachladezeit fuer die Geraeusche (Magazin raus, rein, Verschluss).
  */
-export const WAFFEN2 = [
+export const ALLE_WAFFEN2 = [
   {
     id: 'w2_ak', name: 'AK', rolle: 'Sturmgewehr', datei: 'w2_ak', laenge: 0.88,
     titel: 'fps AK animated', ...DJ, lizenz: 'CC-BY-4.0', quelle: SF + 'fps-ak-animated-b0b1bae40337449189483f6187cf7af7',
@@ -80,9 +80,11 @@ export const WAFFEN2 = [
   },
   {
     id: 'w2_sniper', name: 'Scharfschütze', rolle: 'Scharfschützengewehr', datei: 'w2_sniper', laenge: 1.15,
+    // Das Zielfernrohr war fest angebaut: es ist weg, dafuer passt jedes Visier aus der Waffenkammer
+    weg: /^(scope_sniper|scoperender_|reticle_|lens_lens)/,
     titel: 'sniper animated', ...DJ, lizenz: 'CC-BY-4.0', quelle: SF + 'sniper-animated-eae1ba5b43ae4bc89b0647fb5d8a2d27',
     clips: { idle: 0, fire: [0, 0.37], reloadEmpty: [0.4, 2.0], reload: [2.03, 3.83], inspect: [3.87, 4.73], draw: [5.53, 6.5] },
-    werte: { rpm: 50, magSize: 10, reserve: 40, damage: 140, sound: 'sa58', camKick: 3, fireMode: 'semi', scope: true },
+    werte: { rpm: 50, magSize: 10, reserve: 40, damage: 140, sound: 'sa58', camKick: 3, fireMode: 'semi' },
   },
   {
     id: 'w2_sniper2', name: 'Scharfschütze II', rolle: 'Scharfschützengewehr', datei: 'w2_sniper2', laenge: 1.15,
@@ -95,6 +97,7 @@ export const WAFFEN2 = [
     // kurz und dick (Trommel, Leuchtpunkt oben): etwas weiter rechts und tiefer als die Gewehre
     // Lauf liegt im Modell genau laengs z (der Griff unter dem Lauf verzieht die Messung)
     seele: [0, 0, 1], lage: { x: 0.035, y: -0.03 }, hinten: 0, visierAbzug: 0.013,
+    weg: /^(scopebase_|scope_glauncher|lens_lens)/,   // fest angebauter Leuchtpunkt: ab
     titel: 'Grenadelauncher animated', ...DJ, lizenz: 'CC-BY-4.0', quelle: SF + 'grenadelauncher-animated-f05bbd6934c84c1eac6053e0513e3b16',
     clips: { idle: 0, fire: [0, 0.47], reload: [0.47, 7.1], inspect: [7.13, 8.83], draw: [9.53, 10.07] },
     // Aus der Datei vermessen (Anteile der 6,63 s): Lauf klappt auf (0,50 s), Auswerfer (0,9 s), die sechs
@@ -315,6 +318,26 @@ export const WAFFEN2 = [
 ];
 
 /**
+ * Aussortiert (Sven, 15.12.2026): "schmeiss erstmal alle waffen raus die keine nachlade animation
+ * haben ... und doppelte raus". Die Pakete bleiben in der Datei und auf der Platte - eine Kennung
+ * hier herausnehmen bringt die Waffe zurueck.
+ */
+export const RAUS2 = new Set([
+  'w2_ak74m',     // zweite AK neben w2_ak, dazu mit 10,9 MB die groesste Datei
+  'w2_karabiner', // M4 mit fest angebautem Zielfernrohr; w2_m4 ist dieselbe Waffe, sauber
+  'w2_m4a4',      // dritte M4
+  'w2_scar2',     // zweite SCAR, mit fest angebauter Optik
+  'w2_sturm2',    // zweites M16 (w2_gewehr3 bleibt), dazu nur nicht-kommerziell nutzbar
+  'w2_sniper2',   // zweites Scharfschuetzengewehr, Zielfernrohr und Schalldaempfer fest dran
+  'w2_sniper3',   // drittes Scharfschuetzengewehr: Jagdgewehr mit Zielfernrohr und Getraenkedose
+  'w2_mp',        // vierte Maschinenpistole, 10,8 MB
+  'w2_saiga',     // dritte Selbstlade-Flinte (w2_benelli bleibt), Schalldaempfer fest dran
+  'w2_schrot',    // zweite Vorderschaft-Flinte (w2_remington bleibt), nur nicht-kommerziell
+]);
+export const WAFFEN2 = ALLE_WAFFEN2.filter((w) => !RAUS2.has(w.id));
+
+
+/**
  * Bauart einer Waffe aus Waffenkammer 2, in derselben Sprache wie das Waffen-Manifest. Daraus
  * entscheidet attachments.js (passendeAufsaetze), welche Aufsaetze an diese Waffe passen -
  * genau wie bei den Waffen aus Waffenkammer 1.
@@ -330,7 +353,7 @@ function bauart(w) {
     id: w.id, category: 'ballistic', class: klasse, hands: klasse === 'pistol' ? 1 : 2,
     scope: Boolean(w.werte.scope),
     // Minigun und Granatwerfer haben oben keine ebene Flaeche: ein Visier versaenke im Gehaeuse
-    visier: w.ohneVisier || klasse === 'launcher' ? false : undefined,
+    visier: w.ohneVisier ? false : undefined,   // Granatwerfer darf jetzt auch ein Visier tragen
   };
 }
 
@@ -977,6 +1000,10 @@ export class Arsenal2 {
     const root = gltf.scene;
     root.traverse((o) => { if (o.isMesh) { o.frustumCulled = false; o.castShadow = false; } });
     einheitsArme(root, w);
+    // Fest angebaute Aufsaetze (Zielfernrohr, Schalldaempfer) ausblenden - Sven, 15.12.2026:
+    // "entfernen alle aufsaetze von den waffen auch fest montierte". An ihre Stelle kommen die
+    // Aufsaetze aus attachments.js. vermesse() ueberspringt unsichtbare Netze von selbst.
+    if (w.weg) root.traverse((o) => { if (o.isMesh && w.weg.test(o.name)) o.visible = false; });
     // Manche Pakete haben die Waffe 100-mal zu gross exportiert (die Arme stimmen): dann hier verkleinern
     if (w.waffeSkala) {
       root.traverse((o) => {
