@@ -1444,6 +1444,42 @@ export const MUCH_SHOPS = {
     draw(P) { bankFront(P, true); },
     more: [{ name: 'VR-Bank Rhein-Sieg (links)', face: 'S', near: [368.1, -72.6], draw(P) { bankFront(P, false); } }],
   },
+
+  // ---------- Nach Svens Street-View-Bildern vom 16.12.2026 (vonmir/) ----------
+  // Post-Zustellstützpunkt: langer weißer Flachbau, Fensterband, oben orange-braune Holzblende
+  'Dr.Wirtz-Straße 23': {
+    name: 'Post-Zustellstützpunkt', wall: 'plain', tint: '#ffffff', full: true, px: 40, street: 'Dr.Wirtz-Straße',
+    draw(P) {
+      const { W, top } = P, oben = Math.max(2.9, top - 0.75);
+      P.plaster('#f4f4f1');
+      P.plinthBand('#8d9196', 0.3);
+      P.wood(0, W, oben, top, '#b7743c');                                   // Holzblende unterm Dach
+      P.rect(0, W, oben - 0.06, oben, '#8a5429');
+      const n = Math.max(3, Math.floor(W / 2.7));
+      for (let i = 0; i < n; i++) {
+        const x0 = (i + 0.2) * W / n, x1 = (i + 0.8) * W / n;
+        if (i === 1 || i === n - 2) P.door(x0 + 0.2, x1 - 0.2, 0.05, 2.25, { frame: '#e6e7e8', glass: true });
+        else P.window(x0, x1, 0.95, Math.min(2.4, oben - 0.3), { frame: '#e6e7e8', t: 0.06 });
+      }
+    },
+  },
+  // REWE Dornseifer und ALDI SÜD unter einem Dach: Seite zur Wahnbachtalstraße unten cremefarben verputzt mit
+  // schmalen hohen Fenstern, darüber dunkle Holzverschalung mit kleinen Fenstern
+  'Wahnbachtalstraße 3': {
+    name: 'REWE Dornseifer / ALDI SÜD', wall: 'plain', tint: '#eee3c9', full: true, px: 24, street: 'Wahnbachtalstraße',
+    draw(P) {
+      const { W, top } = P, holz = Math.min(top - 0.5, 3.4);
+      P.plaster('#efe5cc');
+      P.plinthBand('#6f6a63', 0.25);
+      P.wood(0, W, holz, top, '#5a3a24');
+      for (let x = 2.5; x < W - 0.8; x += 2.4) P.rect(x, x + 0.08, holz, top, 'rgba(0,0,0,0.25)');   // Bretterfugen
+      P.rect(0, W, holz - 0.08, holz, '#3c2818');
+      for (let x = 3; x + 0.7 < W - 1; x += 6.5) {
+        P.window(x, x + 0.7, 0.3, Math.min(2.6, holz - 0.3), { frame: '#3b4048', t: 0.06 });   // schmale hohe Fenster
+        if (top - holz > 1.2) P.window(x + 1.6, x + 2.4, holz + 0.5, Math.min(top - 0.3, holz + 1.2), { frame: '#2c2f33', t: 0.05 });
+      }
+    },
+  },
 };
 
 /** Erdgeschoss der VR-Bank: Glasfelder in dunklen Rahmen, dunkle Blende; sign = mit Schriftzug über dem Eingang. */

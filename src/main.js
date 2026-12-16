@@ -24,7 +24,7 @@ import { MOVE_ANIM, MOVE_THIRD_PERSON } from './flight-moves.js?v=2';
 import { createExplore } from './explore.js?v=6';
 import { createTouch, isTouchDevice } from './touch.js?v=9';
 import { buildAtriumLevel } from './atrium-level.js?v=3';
-import { buildOsmLevel, showOsmCredit } from './osm-level.js?v=57';
+import { buildOsmLevel, showOsmCredit } from './osm-level.js?v=59';
 import { buildKistenfeldLevel, KISTENFELD_HALB, KISTENFELD_SONNE } from './kistenfeld-level.js?v=1';
 import { pointInPoly, closestOnPoly, segHitsPoly } from './poly2d.js';
 import { NavMap } from './navmap.js?v=6';
@@ -38,11 +38,11 @@ import { createZimmer } from './zimmer.js?v=7';
 import { buildDrohne } from './drohne.js?v=1';
 import { applyOutfitToFlyer } from './outfit.js?v=5';
 import { createVehicleController, buildHoverModel } from './vehicles.js?v=6';
-import { createShopSystem } from './shops-interior.js?v=14';
-import { angebotBei, angeboteSetzen, angebotOeffnen } from './angebote.js?v=2';
-import { buildOverathTrackLevel } from './track-level.js?v=26';
+import { createShopSystem } from './shops-interior.js?v=15';
+import { angebotBei, angeboteSetzen, angebotOeffnen } from './angebote.js?v=3';
+import { buildOverathTrackLevel } from './track-level.js?v=28';
 import { createRaceManager, RACE_TRACKS } from './race.js?v=2';
-import { createEventBoardSystem, DELIVERY_JOBS } from './events-boards.js?v=4';
+import { createEventBoardSystem, DELIVERY_JOBS } from './events-boards.js?v=5';
 import { createCars } from './cars.js?v=3';
 
 // 3D-Shooter Soldaten-Template (GLTF-Modell mit Skelett & Animationen)
@@ -5034,7 +5034,7 @@ function loadSpawnBg() {
   if (spawnBgImg) return spawnBgImg;
   const img = new Image();
   img.onload = () => drawSpawnPickerMap();
-  img.src = './assets/nrw/much/dop_far.jpg?v=2';
+  img.src = './assets/nrw/much/dop_far.jpg?v=3';
   spawnBgImg = img;
   return img;
 }

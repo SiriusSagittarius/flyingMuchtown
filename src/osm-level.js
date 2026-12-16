@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { pointInPoly, closestOnPoly } from './poly2d.js';
-import { buildNrwLevel } from './nrw-level.js?v=56';
+import { buildNrwLevel } from './nrw-level.js?v=58';
 import { makeLocalFrame } from './geo.js';
 
 /**
@@ -560,6 +560,32 @@ function makeTextures() {
       }
     }
     doorBay(g, '#3b4653', '#ffffff');
+  });
+
+  // Gelber Klinker (Much, Dr.-Wirtz- und Schmerbachstraße: helle, sandgelbe Steine, weiße Fenster). Als Letztes
+  // gezeichnet, damit die Zufallsfolge der übrigen Kacheln gleich bleibt.
+  const klinker = (g, x0 = 0, x1 = 128, rowFrom = 0) => {
+    const rowH = 128 / 24;
+    for (let row = rowFrom; row < 24; row++) {
+      for (let x = (row % 2) * -8 + x0; x < x1; x += 16) {
+        const k = r(), j = (r() - 0.5) * 14;
+        const c = k < 0.5 ? [214, 188, 138] : k < 0.85 ? [201, 172, 121] : [186, 160, 116];
+        g.fillStyle = `rgb(${c[0] + j | 0},${c[1] + j | 0},${c[2] + j | 0})`;
+        const a = Math.max(x0, x + 1);
+        g.fillRect(a, row * rowH + 0.8, Math.min(14, x1 - a), rowH - 1.2);
+      }
+    }
+  };
+  T.klinker = canvasTex(128, 128, g => {
+    g.fillStyle = '#e9e3d6'; g.fillRect(0, 0, 128, 128);                      // heller Fugenmörtel
+    klinker(g);
+    windowBay(g, false, '#ffffff');
+  });
+  T.klinker_door = canvasTex(128, 128, g => {
+    g.drawImage(T.klinker.image, 0, 0);
+    g.fillStyle = '#e9e3d6'; g.fillRect(30, 20, 68, 108);                     // Fenster der Klinkerkachel überdecken
+    klinker(g, 30, 98, 4);
+    doorBay(g, '#6b4a2e', '#ffffff');
   });
   return T;
 }

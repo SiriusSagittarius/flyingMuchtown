@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { pointInPoly, closestOnPoly } from './poly2d.js';
-import { MUCH_SHOPS, SHOP_TOP, drawShopAtlas, loadShopPhotos, shopPhotoOf, fotoMass, ladenfrontenStand } from './much-shops.js?v=22';
+import { MUCH_SHOPS, SHOP_TOP, drawShopAtlas, loadShopPhotos, shopPhotoOf, fotoMass, ladenfrontenStand } from './much-shops.js?v=23';
 import { buildMuchLandmarks, muchWallTextures } from './much-landmarks.js?v=2';
+import { ARAL, aralLadenHoehen, buildMuchTankstelle } from './much-tankstelle.js?v=2';
 import { loadCTreePack, buildCTreeInstances } from './tree-pack.js?v=1';
 
 /**
@@ -57,6 +58,8 @@ const WALL_LAYERS = [
   'slate_door',      // 18 (zu 2)
   'fachwerk_door',   // 19 (zu 3)
   'brick_door',      // 20 (zu 10 Klinker)
+  'klinker',         // 21 (gelber Klinker, Dr.-Wirtz-/Schmerbachstraße)
+  'klinker_door',    // 22 (zu 21)
 ];
 const L_CHURCH = WALL_LAYERS.indexOf('church'), L_BANK = WALL_LAYERS.indexOf('bank_eg'), L_BANK_OG = WALL_LAYERS.indexOf('bank_og');
 const L_FW_GABLE = WALL_LAYERS.indexOf('fachwerk_gable'), L_SL_GABLE = WALL_LAYERS.indexOf('slate_gable'), L_HS_GABLE = WALL_LAYERS.indexOf('house_gable');
@@ -68,14 +71,14 @@ const bayOf = (layer) => (layer === 9 ? 5.5 : layer === L_CHURCH ? 4.0 : 3.0);
  * die Wand muss auf GANZE Kacheln enden, sonst schneidet die Traufkante die oberste Fensterreihe durch.
  * Nicht dabei: 4 plain (fensterlos), 5 garage (Tor), 6 church (Shader klemmt die UV), 13-15 Giebel.
  */
-const WINDOWED = new Set([0, 1, 2, 3, 7, 8, 9, 10, 11, 12]);
+const WINDOWED = new Set([0, 1, 2, 3, 7, 8, 9, 10, 11, 12, 21]);
 const hasWindows = (layer) => WINDOWED.has(layer);
 /** Zielhoehe einer Fensterreihe beim Aufteilen einer Wand in ganze Geschosse. */
 const storeyTargetOf = (layer) => (layer === L_BANK || layer === L_BANK_OG ? 3.6 : 2.85);
 // Ebenen 7–9 haben ein Ladenlokal im EG (der Shader teilt EG / Obergeschosse), 9 im breiten 5,5-m-Raster.
 // Die echten Läden der Hauptstraße bekommen stattdessen eine eigene Ladenfront (src/much-shops.js).
 /** Wohnhaus-Ebenen, die eine Haustür bekommen können, und die Ebene mit ihrer Tür-Kachel. */
-const DOOR_OF = { 0: 'house_door', 1: 'house2_door', 2: 'slate_door', 3: 'fachwerk_door', 10: 'brick_door' };
+const DOOR_OF = { 0: 'house_door', 1: 'house2_door', 2: 'slate_door', 3: 'fachwerk_door', 10: 'brick_door', 21: 'klinker_door' };
 const hasDoor = (layer) => DOOR_OF[layer] !== undefined;
 const ROOF_LAYER = WALL_LAYERS.length;     // Ebene >= ROOF_LAYER = Dach: Farbe aus dem Luftbild
 const ROOF_TINT = new THREE.Color('#d2d2d2');   // Luftbild leicht abdunkeln (wie der Boden)
@@ -135,7 +138,7 @@ async function samplerFrom(b, size = 512) {
 }
 
 /** Stand der Luftbilder: bei neuen Bildern hochzählen, sonst zeigt der Browser die alten aus dem Zwischenspeicher. */
-export const LUFTBILD_V = '?v=2';
+export const LUFTBILD_V = '?v=3';
 
 async function loadData(dir) {
   if (CACHE.has(dir)) return CACHE.get(dir);
@@ -326,7 +329,82 @@ export const MUCH_BY_ADDRESS = {
   'Dr.Wirtz-Straße 4': { style: 'shop_sparkasse', name: 'Kreissparkasse' },
   'Dr. Wirtz-Straße 4': { style: 'shop_sparkasse', name: 'Kreissparkasse' },
 
+  // Nach Svens Street-View-Bildern (16.12.2026, vonmir/), nur als Vorlage für Bauart und Farbe.
+  // Nur Häuser, die auf den Bildern sicher zu erkennen sind (Hausnummer am Haus, Schild, Lage).
+  // Post (Dr.-Wirtz-Straße 23) und REWE/ALDI (Wahnbachtalstraße 3) haben eine gezeichnete Front in much-shops.js.
+  'Hauptstraße 2': { style: 'house', tint: '#ffffff' },          // weißer Rauputz, Natursteinrahmen um die Tür
+  'Hauptstraße 5': { style: 'house2', tint: '#aebdc8' },         // blaugrau, weiße Lisenen, braune Läden
+  'Hauptstraße 55': { style: 'house2', tint: '#ffffff' },        // Rathaus: weiß verputzt
+  'Hauptstraße 57': { style: 'house2', tint: '#ffffff' },
+  'Hauptstraße 63': { style: 'house2', tint: '#ffffff' },        // Neubau, weiß, Glasbalkone
+  'Hauptstraße 76': { style: 'house2', tint: '#ffffff' },        // weißer Wohnblock mit Glas-Treppenhaus
+  'Hauptstraße 76a': { style: 'house2', tint: '#f0dfa4' },       // gelber Wohnblock daneben
+  'Dr.Wirtz-Straße 38': { style: 'house2', tint: '#ffffff' },    // Kita Mucher Pänz: weiß, graue Bänder
+  'Wahnbachtalstraße 8': { style: 'house2', tint: '#ffffff' },   // gegenüber REWE: weißer Neubau
+  'Marienfelder Straße 4': { style: 'house2', tint: '#ffffff' }, // Wohnhaus neben der Tankstelle
+  'Marienfelder Straße 2': { style: 'house2', tint: '#ffffff' }, // Aral-Tankstelle: weißes Haus (much-tankstelle.js)
 };
+
+/**
+ * Bauarten je Straße nach Svens Street-View-Bildern (16.12.2026): [Fassade, Anteil, Farbtöne].
+ * Gilt für Häuser ohne eigenen Eintrag oben; Farbtöne fehlen → wie bisher je Fassade.
+ */
+const WEISS = ['#ffffff', '#f8f8f5', '#f1f2f0'];
+const CREME = ['#f6efdc', '#f3e7c6'];
+const GELB = ['#f0dfa4', '#f3e6b5'];
+const MIX_DR_WIRTZ = [['house2', 34, WEISS], ['house', 16, WEISS], ['klinker', 18, ['#ffffff']], ['brick', 14, ['#ffffff']],
+  ['slate', 10], ['fachwerk', 8]];
+const MIX_HAUPT_AUSSEN = [['house2', 22, WEISS], ['house', 16, [...WEISS, ...GELB, '#e8d3cc']], ['fachwerk', 24],
+  ['brick', 16, ['#ffffff']], ['slate', 14], ['klinker', 8, ['#ffffff']]];
+const MIX_ALTSTADT = [['slate', 34], ['fachwerk', 26], ['house', 22, [...WEISS, ...CREME, '#c75b52']], ['brick', 18, ['#ffffff']]];
+const MIX_SCHWEIZ = [['house', 30, WEISS], ['house2', 18, [...WEISS, '#aebdc8']], ['fachwerk', 32], ['slate', 20]];
+const MIX_KLOSTER = [['house2', 30, WEISS], ['house', 20, CREME], ['brick', 25, ['#ffffff']], ['slate', 15], ['fachwerk', 10]];
+const MUCH_STRASSEN = {
+  'Dr.Wirtz-Straße': MIX_DR_WIRTZ, 'Schmerbachstraße': MIX_DR_WIRTZ,
+  'Hauptstraße': MIX_HAUPT_AUSSEN,                 // nur außerhalb der Ladenstraße (Nr. 10–54), siehe styleFor
+  'Lindenstraße': MIX_ALTSTADT, 'Lindenweg': MIX_ALTSTADT, 'Kirchstraße': MIX_ALTSTADT, 'Kirchplatz': MIX_ALTSTADT,
+  'In der Schweiz': MIX_SCHWEIZ, 'Wahnbachtalstraße': MIX_SCHWEIZ, 'Marienfelder Straße': MIX_SCHWEIZ,
+  'Klosterstraße': MIX_KLOSTER,
+};
+let MUCH_ORT = false;   // Straßenmischungen und Kirchenregel nur in Much (buildNrwLevel setzt das je Karte)
+const adressEintrag = (b) => {
+  const addr = typeof b === 'object' ? b?.addr : null;
+  return addr ? (MUCH_BY_ADDRESS[addr.replace('Dr. ', 'Dr.')] || MUCH_BY_ADDRESS[addr] || null) : null;
+};
+const hauptstrMitte = (b) => {
+  if (!MUCH_ORT) return true;
+  const nr = parseInt(b?.nr, 10);
+  return !Number.isFinite(nr) || (nr >= 10 && nr <= 54);
+};
+const strassenMix = (b) => {
+  const street = typeof b === 'object' ? b?.street : null;
+  if (!MUCH_ORT || !street || !MUCH_STRASSEN[street]) return null;
+  if (street === 'Hauptstraße' && hauptstrMitte(b)) return null;
+  return MUCH_STRASSEN[street];
+};
+/**
+ * Altrosa Kirchenfassade nur an St. Martinus (Kirchplatz) und ihren Anbauten. Die evangelische Kirche an der
+ * Schulstraße ist laut Svens Bildern weiß verputzt (Satteldach, Turm mit Schallfenstern).
+ */
+function nahStMartinus(b) {
+  if (!MUCH_ORT) return true;
+  const g = typeof b === 'object' ? b?.g?.[0] : null;
+  if (!g) return true;
+  let x = 0, z = 0;
+  for (let i = 0; i < g.length; i += 2) { x += g[i]; z += g[i + 1]; }
+  x /= g.length / 2; z /= g.length / 2;
+  return Math.hypot(x - 400, z + 12) < 45;
+}
+/** Farbton für ein Haus aus den Bildern (Adresse oder Straßenmischung), sonst null. */
+function muchTint(b, style, rng) {
+  const cfg = adressEintrag(b);
+  if (cfg && typeof cfg === 'object' && cfg.tint) return cfg.tint;
+  const kl = parseInt(String(b?.fn || '').split('_')[1], 10);
+  if (style === 'plain' && kl >= 3040 && kl <= 3049) return '#ffffff';     // Kirchen außer St. Martinus
+  const mix = strassenMix(b);
+  const e = mix && mix.find(m => m[0] === style);
+  return e && e[2] ? e[2][(rng() * e[2].length) | 0] : null;
+}
 
 /** ALKIS-Gebäudefunktion (LoD2 "function") + Adress-Matching → Fassadentyp. */
 function styleFor(b, rng) {
@@ -346,16 +424,24 @@ function styleFor(b, rng) {
 
   if (cls !== '31001') return 'plain';                       // Überdachungen, Carports, Bauwerke
   if (c >= 2460 && c <= 2465) return 'garage';
-  if (c >= 3040 && c <= 3049) return 'church';
+  if (c >= 3040 && c <= 3049) return nahStMartinus(b) ? 'church' : 'plain';   // andere Kirchen: weiß (muchTint)
 
-  // 2. Gebäude auf der Hauptstraße:
-  // Wie in der Realität: Fast alles Bergisches Fachwerk mit Ladenlokal im EG (Schaufenster & Tür),
-  // aber neutral gestaltet ohne Duplikate von Geschäftsnamen!
+  // 2. Ladenstraße (Hauptstraße Nr. 10–54): fast alles Bergisches Fachwerk mit Ladenlokal im EG
+  // (Schaufenster & Tür), neutral gestaltet ohne Duplikate von Geschäftsnamen. Weiter oben und unten stehen laut
+  // Svens Bildern Wohnblöcke, Klinker-, Putz- und Fachwerkhäuser ohne Läden (Straßenmischung unten).
   const street = typeof b === 'object' ? b?.street : null;
-  if (street === 'Hauptstraße' || street === 'Hauptstrasse') {
+  if ((street === 'Hauptstraße' || street === 'Hauptstrasse') && hauptstrMitte(b)) {
     if (c === 3010 || c === 3012) return 'slate';            // Rathaus / Verwaltung (Schiefer)
     // ~78% Bergisches Fachwerk mit Ladenlokal, ~22% Bergischer Schiefer mit Ladenlokal
     return rng() < 0.78 ? 'fachwerk_shop' : 'slate_shop';
+  }
+
+  // 2b. Straßen, die Sven fotografiert hat: Mischung nach den Bildern (Wohn- und Mischgebäude)
+  const mix = strassenMix(b);
+  if (mix && c >= 1000 && c < 2000) {
+    let w = rng() * mix.reduce((s, m) => s + m[1], 0);
+    for (const m of mix) { w -= m[1]; if (w <= 0) return m[0]; }
+    return mix[mix.length - 1][0];
   }
 
   // 3. Andere Straßen: Wohnhäuser wie in Much – meist verputzt, dazu Schiefer, wenig Fachwerk, ein paar Klinker
@@ -1347,6 +1433,23 @@ function applyMuchBuildingFixes(buildings) {
   }
 }
 
+/**
+ * Laden der Aral-Tankstelle (Marienfelder Str. 2): fehlt in LoD2, Umriss aus OpenStreetMap (much-tankstelle.js).
+ * Wände bis zur Traufe (zwei Geschosse, weiß); die Satteldächer darauf baut much-tankstelle.js.
+ */
+function addMuchTankstellenLaden(buildings, H) {
+  if (buildings.some(b => b.id === 'osm_aral_laden')) return;
+  const g = ARAL.laden;
+  const { y0, y1 } = aralLadenHoehen(H);                 // Satteldächer setzt much-tankstelle.js darauf
+  buildings.push({
+    id: 'osm_aral_laden', fn: '31001_2000', rt: 1000, y0, y1,
+    addr: 'Marienfelder Straße 2', street: 'Marienfelder Straße', nr: '2',
+    g: [g.flat()],
+    w: g.map((a, i) => quadWall(a, g[(i + 1) % g.length], y0, y1)),
+    r: [g.flatMap(([x, z]) => [x, y1, z])],
+  });
+}
+
 /** 3D-Quader entlang Einheitsrichtung (tx, tz) in einen TBuf legen. */
 function addOriBox(buf, cx, cy, cz, len, h, thick, tx, tz, col) {
   const nx = -tz, nz = tx, hl = len / 2, hh = h / 2, hw = thick / 2, u0 = [0, 0];
@@ -1769,8 +1872,10 @@ export async function buildNrwLevel(ctx, loc, osm, U) {
   const doorRoads = osm.roadLines.filter(l => l.width >= 2.9);   // Haustüren zeigen zu Straßen und Zufahrten, nicht zu Fußwegen
   const shopFronts = [];
   let count = 0;
+  MUCH_ORT = meta.name === 'much';
   if (meta.name === 'much' && !D.buildingFixesApplied) {
     applyMuchBuildingFixes(D.buildings);
+    addMuchTankstellenLaden(D.buildings, H);
     D.buildingFixesApplied = true;
   }
   const within = (b, padX, padZ = padX) => b.maxX > bMinX - padX && b.minX < bMaxX + padX && b.maxZ > bMinZ - padZ && b.minZ < bMaxZ + padZ;
@@ -1812,9 +1917,11 @@ export async function buildNrwLevel(ctx, loc, osm, U) {
     }
     const style = shop ? shop.wall : styleFor(b, rng);
     const isSpecial = style.startsWith('shop') || style === 'church' || style.endsWith('_shop');
+    const fest = shop ? null : muchTint(b, style, rng);    // Farbe nach Svens Bildern (Adresse oder Straße)
     const tint = new THREE.Color(
       shop ? (shop.tint || '#ffffff')
-      : isSpecial || style === 'brick' ? '#ffffff'
+      : fest ? fest
+      : isSpecial || style === 'brick' || style === 'klinker' ? '#ffffff'
       : style === 'slate' ? U.pick(rng, ['#ffffff', '#eef0f4', '#e4e8ee'])
       : style === 'fachwerk' ? U.pick(rng, ['#ffffff', '#fbf6ec'])
       : U.pick(rng, U.PLASTER)
@@ -2007,6 +2114,14 @@ export async function buildNrwLevel(ctx, loc, osm, U) {
     tallBuildings.push(landmarks.tall);
     muchCustom = buildMuchCustomStructures(H);
     if (muchCustom) mapGroup.add(muchCustom);
+    // Aral-Tankstelle: Tankdach, Zapfinseln, Glasfront (der Laden selbst steht oben bei den Häusern)
+    const tanke = buildMuchTankstelle(H, D.mat.hull);
+    mapGroup.add(tanke.group);
+    worldColliders.push(tanke.hull);
+    for (const o of tanke.obstacles) {
+      if (o.poly && U.signedArea(o.poly) > 0) o.poly = U.reverseRing(o.poly);
+      obstacles.push(o);
+    }
   }
 
   // ---------- Foto-Mesh von Geobasis NRW (tools/nrw_mesh_fetch.py), Probe: localStorage rod.mesh = '1' ----------
@@ -2024,7 +2139,7 @@ export async function buildNrwLevel(ctx, loc, osm, U) {
         if (inside) c.m.visible = false; else c.m.position.y = -0.5;
       }
       for (const o of mapGroup.children) {           // gebaute Häuser, Bäume und Ladenfronten zeigt jetzt das Foto
-        if ((o.isMesh && (o.material === D.mat.bNear || o.material === D.mat.bFar || o.material === D.mat.trees || o === shopMesh || o === landmarks?.mesh || o === muchCustom)) || o.userData?.isCTreeGroup) o.visible = false;
+        if ((o.isMesh && (o.material === D.mat.bNear || o.material === D.mat.bFar || o.material === D.mat.trees || o === shopMesh || o === landmarks?.mesh || o === muchCustom)) || o.userData?.isCTreeGroup || o.name === 'muchTankstelle') o.visible = false;
       }
     }
   }

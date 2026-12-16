@@ -42,7 +42,7 @@ export const DELIVERY_JOBS = [
     id: 'fahrschule',
     name: '⛽ Werkstatt-Teile Kurier',
     desc: 'Ersatzteile von der Ost-Ausfahrt (Tankstelle) direkt zur Fahrschule Neukirchen liefern.',
-    pickup: { label: 'Tankstelle / Wahnbachtalstr.', x: 565, z: 36 },
+    pickup: { label: 'Aral-Tankstelle / Marienfelder Str.', x: 627.5, z: -4.9 },
     dropoff: { label: 'Fahrschule Neukirchen', x: 86, z: -54 },
     reward: 170,
     xp: 125,

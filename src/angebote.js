@@ -17,7 +17,7 @@ export const ORTE = [
   { name: 'ALDI SÜD', was: 'Angebote', icon: '🛒', x: 632, z: 105, r: 22, url: 'https://www.aldi-sued.de/angebote' },
   { name: 'PENNY', was: 'Angebote & Prospekt', icon: '🛒', x: -458, z: 65, r: 22, url: 'https://www.penny.de/angebote' },
   { name: 'NORMA', was: 'Wochenangebote', icon: '🛒', x: -526, z: 88, r: 22, url: 'https://www.norma-online.de/de/angebote/' },
-  { name: 'Aral-Tankstelle', was: 'Website', icon: '⛽', x: 565, z: 36, r: 20,
+  { name: 'Aral-Tankstelle', was: 'Website', icon: '⛽', x: 630, z: -6, r: 20,
     url: 'https://tankstelle.aral.de/much/marienfelder-strasse-2/28325900' },
   { name: 'Rathaus Much', was: 'Bürgerservice', icon: '🏛️', x: 1.7, z: -103, r: 18, url: 'https://www.much.de/rathaus/buergerservice' },
   { name: 'Kreissparkasse', was: 'Filiale Much', icon: '🏦', x: 343.1, z: -70.6, r: 12,

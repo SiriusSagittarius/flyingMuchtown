@@ -37,6 +37,17 @@ ROAD_W = {'motorway': 12, 'trunk': 10, 'primary': 7.5, 'secondary': 6.8, 'tertia
 PARKSTREIFEN = 4.0       # m zusätzlich zur Fahrbahn (zwei Parkstreifen à 2 m)
 ABWEICHUNG = 26.0        # Farbabstand (0–255) ab dem ein Bildpunkt nicht mehr Asphalt ist
 
+# Flächen ohne echte Bäume: die Baumsuche hielt hier Dächer für Kronen (fehlen in LoD2). Diese „Bäume“ fliegen aus
+# meta.json, und das Luftbild bleibt dort, wie es ist. Aral-Tankstelle: Umrisse wie ARAL in src/much-tankstelle.js.
+KEINE_BAEUME = [
+    [(632.8, -20.4), (632.5, -21.3), (626.7, -19.1), (628.6, -12.7), (632.3, -8.5), (634.4, -4.3), (638.5, -5.7),
+     (638.1, -6.9), (640.7, -7.9), (639.9, -9.9), (638.2, -14.2), (646.5, -17.4), (655.8, -21.0), (652.6, -29.2),
+     (646.9, -27.0), (647.2, -26.0)],                                        # Laden
+    [(627.4, -13.6), (617.3, -5.7), (625.9, 5.3), (635.1, -2.1), (632.0, -8.4)],   # Tankdach
+    [(638.2, -14.2), (639.9, -9.9), (648.1, -13.2), (646.5, -17.4)],             # Nebendach
+]
+KEINE_BAEUME_RAND = 1.5  # m um die Flächen herum
+
 
 def utm32(lat, lon):
     """Wie src/geo.js utm32."""
@@ -215,6 +226,21 @@ def blur_rgb(img, r):
     return out
 
 
+def in_flaeche(x, z, poly, rand):
+    """Liegt (x, z) in poly oder höchstens rand Meter daneben?"""
+    drin = False
+    n = len(poly)
+    for i in range(n):
+        (x1, z1), (x2, z2) = poly[i], poly[(i + 1) % n]
+        if (z1 > z) != (z2 > z) and x < (x2 - x1) * (z - z1) / (z2 - z1) + x1:
+            drin = not drin
+        dx, dz = x2 - x1, z2 - z1
+        t = max(0.0, min(1.0, ((x - x1) * dx + (z - z1) * dz) / max(1e-9, dx * dx + dz * dz)))
+        if math.hypot(x - (x1 + dx * t), z - (z1 + dz * t)) <= rand:
+            return True
+    return drin
+
+
 def baumfarben(meta, trees):
     """Kronenfarbe je Baum aus dem Original (Mittel über die Kronenmitte) → 0xRRGGBB."""
     bilder = {}
@@ -262,7 +288,9 @@ def main():
         elif e['type'] == 'way':
             ways.append(e)
     buildings = json.loads((DIR / 'buildings.json').read_text(encoding='utf-8'))['b']
-    trees = meta['trees']
+    trees = [t for t in meta['trees'] if not any(in_flaeche(t[0], t[1], p, KEINE_BAEUME_RAND) for p in KEINE_BAEUME)]
+    if len(trees) < len(meta['trees']):
+        print(f'{len(meta["trees"]) - len(trees)} Bäume auf Dächern entfernt')
 
     meta['trees'] = baumfarben(meta, trees)
     rng = np.random.default_rng(16122026)
