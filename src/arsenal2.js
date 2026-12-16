@@ -119,6 +119,8 @@ export const ALLE_WAFFEN2 = [
     lage: { y: -0.11, nick: -0.03, x: 0.03 }, hinten: -0.02, ohneVisier: true,
     // fireSchleife: fire-Clip laeuft in der Schleife, wird bei jedem Schuss nicht zurueckgesetzt
     fireSchleife: true,
+    // drehLauf: Knoten des Laufbuendels - dreht beim Feuern, Muendung an der Spitze des obersten Laufs
+    drehLauf: 'barrels',
     titel: 'Minigun animated', ...DJ, lizenz: 'CC-BY-4.0', quelle: SF + 'minigun-animated-e5dbbb2d2e594ebfac33d82d65a97380',
     clips: { idle: 0, fire: [0, 0.2], reload: [2.0, 6.0] },
     werte: { rpm: 1500, magSize: 200, reserve: 400, damage: 22, sound: 'mg', camKick: 0.6 },
@@ -790,6 +792,95 @@ function vermesse(root, cfg) {
   };
 }
 
+/**
+ * Drehrohr (Minigun). Sven, 16.12.2026: "die gattling schiesst aus der mitte ... sie sollte aus
+ * den drehbaren laeufen schiessen und sich drehen". Die Muendung lag in der Mitte der vordersten
+ * Scheibe - beim Laufbuendel ist das die Luecke zwischen den Laeufen. Jetzt:
+ *  - das Buendel (Knoten cfg.drehLauf) bekommt einen eigenen Drehpunkt auf seiner Laengsachse,
+ *    update() dreht es beim Feuern hoch und laesst es auslaufen;
+ *  - die Muendung sitzt an der Spitze des obersten Laufs, fest am Gehaeuse (die Laeufe drehen
+ *    unter ihr durch, wie beim echten Drehrohr).
+ * Muss im Modellraum laufen (nach vermesse, bevor root in den Halter kommt). Aendert mass.
+ */
+function drehLaufBauen(root, cfg, mass) {
+  const B = root.getObjectByName(cfg.drehLauf);
+  if (!B) { console.warn(`[waffen2] ${cfg.id}: Laufbuendel ${cfg.drehLauf} fehlt`); return null; }
+  root.updateMatrixWorld(true);
+  const inv = B.matrixWorld.clone().invert();
+  const pts = [];
+  B.traverse((o) => {
+    if (!o.isMesh || !o.visible) return;
+    const n = o.geometry.attributes.position.count, step = Math.max(1, Math.floor(n / 20000));
+    for (let i = 0; i < n; i += step) pts.push(o.getVertexPosition(i, new THREE.Vector3()).applyMatrix4(o.matrixWorld).applyMatrix4(inv));
+  });
+  if (pts.length < 10) return null;
+
+  // Laengsachse im Raum des Buendels: laengste Seite, nach vorn gerichtet
+  const box = new THREE.Box3().setFromPoints(pts), gr = box.getSize(new THREE.Vector3());
+  const achse = gr.x >= gr.y && gr.x >= gr.z ? new THREE.Vector3(1, 0, 0)
+    : gr.y >= gr.z ? new THREE.Vector3(0, 1, 0) : new THREE.Vector3(0, 0, 1);
+  if (achse.dot(new THREE.Vector3().fromArray(mass.vor).transformDirection(inv)) < 0) achse.negate();
+  const oben = new THREE.Vector3(0, 1, 0).transformDirection(inv);
+  oben.addScaledVector(achse, -oben.dot(achse)).normalize();
+  const seite = new THREE.Vector3().crossVectors(achse, oben);
+
+  // Vorderste Scheibe = die Laufspitzen. Ihre Mitte (quer) ist die Drehachse.
+  let tmin = Infinity, tmax = -Infinity;
+  for (const p of pts) { const t = p.dot(achse); tmin = Math.min(tmin, t); tmax = Math.max(tmax, t); }
+  const vorne = pts.filter((p) => p.dot(achse) > tmax - (tmax - tmin) * 0.03);
+  const sb = new THREE.Box3().setFromPoints(vorne), sm = sb.getCenter(new THREE.Vector3());
+  const mitte = sm.addScaledVector(achse, -sm.dot(achse));   // Punkt auf der Achse (laengs bei 0)
+
+  // Oberster Lauf: dichteste Stelle der Laufspitzen nahe "oben" (Winkel um die Achse)
+  const quer = (p) => { const d = p.clone().sub(mitte); return [d.dot(seite), d.dot(oben)]; };
+  const BINS = 72, hist = new Float32Array(BINS);
+  let rMax = 0;
+  for (const p of vorne) {
+    const [x, y] = quer(p), r = Math.hypot(x, y);
+    rMax = Math.max(rMax, r);
+    hist[((Math.round(Math.atan2(x, y) / (2 * Math.PI) * BINS) % BINS) + BINS) % BINS]++;
+  }
+  let best = 0, bestN = -1;
+  for (let b = -8; b <= 8; b++) {   // +-40 Grad um oben
+    const i = (k) => hist[((b + k) % BINS + BINS) % BINS];
+    const n = i(-1) + 2 * i(0) + i(1);
+    if (n > bestN) { bestN = n; best = b; }
+  }
+  const winkel = best / BINS * 2 * Math.PI;
+  // Mitte des Laufs: Schwerpunkt der Spitzen in einem Keil um diesen Winkel (ohne die Achse selbst)
+  let sx = 0, sy = 0, k = 0;
+  for (const p of vorne) {
+    const [x, y] = quer(p), r = Math.hypot(x, y);
+    if (r < rMax * 0.25) continue;
+    let d = Math.atan2(x, y) - winkel;
+    d = Math.atan2(Math.sin(d), Math.cos(d));
+    if (Math.abs(d) > 0.42) continue;   // ~24 Grad: der Nachbarlauf liegt 60 Grad weiter
+    sx += x; sy += y; k++;
+  }
+  if (!k) { sx = Math.sin(winkel) * rMax * 0.7; sy = Math.cos(winkel) * rMax * 0.7; k = 1; }
+  const muendungB = mitte.clone().addScaledVector(achse, tmax)
+    .addScaledVector(seite, sx / k).addScaledVector(oben, sy / k);
+
+  // Drehpunkt einziehen: alles unter dem Buendel-Knoten an eine Gruppe auf der Achse haengen
+  const dreher = new THREE.Group();
+  dreher.name = 'drehLauf';
+  dreher.position.copy(mitte);
+  for (const kind of [...B.children]) { kind.position.sub(mitte); dreher.add(kind); }
+  B.add(dreher);
+
+  // Muendungsfeuer und Geschoss: am Gehaeuse (Elternknoten), nicht am drehenden Buendel
+  const K = B.parent ?? B;
+  K.updateWorldMatrix(true, false);
+  B.updateWorldMatrix(true, true);
+  const kInv = K.matrixWorld.clone().invert();
+  mass.knochen = K;
+  mass.knochenInv = kInv.clone();
+  mass.feuerLokal = muendungB.clone().applyMatrix4(B.matrixWorld).applyMatrix4(kInv);
+  mass.feuerRichtung = achse.clone().transformDirection(B.matrixWorld).transformDirection(kInv);
+  mass.feuerMass = 1 / (mass.s * K.getWorldScale(new THREE.Vector3()).x);
+  return { dreher, achse, winkel: 0, tempo: 0 };
+}
+
 /* ---------------------------------------------------------------------------------------------- */
 /*  Arsenal                                                                                       */
 /* ---------------------------------------------------------------------------------------------- */
@@ -1052,6 +1143,7 @@ export class Arsenal2 {
     aktionen.idle.play();
     mixer.update(0);
     const mass = vermesse(root, w);
+    const drehLauf = w.drehLauf ? drehLaufBauen(root, w, mass) : null;
 
     const halter = new THREE.Group();
     halter.name = `waffen2-${w.id}`;
@@ -1073,7 +1165,7 @@ export class Arsenal2 {
       console.warn(`[waffen2] ${w.name}: Steckpunkte nicht gemessen:`, err?.message ?? err);
     }
 
-    const entry = { group: null, root, halter, fuehrung, mixer, aktionen, mass, nodes, muzzle: mass.feuerLokal };
+    const entry = { group: null, root, halter, fuehrung, mixer, aktionen, mass, nodes, muzzle: mass.feuerLokal, drehLauf };
     let flash = null;
     if (this.feuerBauer) {
       flash = this.feuerBauer({ muzzle: mass.feuerLokal, group: mass.knochen }, w.flashScale ?? 1);
@@ -1378,6 +1470,16 @@ export class Arsenal2 {
     this.sprintT = nah(this.sprintT, sprinting && !st.reloading ? 1 : 0, 9, dt);
 
     s.entry.mixer.update(dt);
+    // Drehrohr: Laeufe drehen beim Feuern schnell hoch und laufen nach dem Loslassen langsam aus.
+    // 12 rad/s: schneller sieht es bei sechs Laeufen und 30-60 Bildern/s wie Rueckwaertsdrehen aus.
+    const dl = s.entry.drehLauf;
+    if (dl) {
+      const dreht = this.triggerHeld && !st.reloading && !meleeing && !sprinting;
+      dl.tempo = nah(dl.tempo, dreht ? 12 : 0, dreht ? 7 : 1.3, dt);
+      if (dl.tempo < 0.05 && !dreht) dl.tempo = 0;
+      dl.winkel = (dl.winkel + dl.tempo * dt) % (2 * Math.PI);
+      dl.dreher.quaternion.setFromAxisAngle(dl.achse, dl.winkel);
+    }
     this._fuehre(s, dt, { speed, grounded, moving });
     this._leuchtpunkt(s);
 
