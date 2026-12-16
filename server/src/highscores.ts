@@ -12,6 +12,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import type { IncomingMessage, ServerResponse } from 'http';
 import { verifyGoogleIdToken } from './google-auth';
+import { clientIp } from './ip';
 
 const NO_AUTH = process.env.HS_NO_AUTH === '1';
 
@@ -90,7 +91,7 @@ export function handleHighscores(req: IncomingMessage, res: ServerResponse): boo
       const map = String(b.map), mode = String(b.mode);
       const score = int(b.score, 5_000_000);
       if (!MAPS.has(map) || !MODES.has(mode) || score <= 0) { send(res, 400, { error: 'ungültiger Eintrag' }); return; }
-      const ip = String(req.headers['x-real-ip'] || req.socket.remoteAddress || '?');
+      const ip = clientIp(req);
       if (tooSoon(ip)) { send(res, 429, { error: 'zu schnell' }); return; }
       let uid: string | undefined;
       if (!NO_AUTH) {

@@ -6,16 +6,12 @@
 // Chat-Nachrichten und die Sperrliste und können sperren und löschen.
 // Alle Namen und Texte kommen nur als Text ins Fenster, nie als HTML.
 import { auth } from './auth.js?v=1';
+import { serverHttp } from './spielserver.js?v=1';
 
 const MAIL = 'flyingmuch@hapaluv.de';
 
-/** Wie in src/highscore.js: online über nginx (/api), lokal Port 2567, ?server= zeigt auf einen anderen Server. */
-function base() {
-  const o = new URLSearchParams(location.search).get('server');
-  if (o) return o.replace(/^ws/, 'http').replace(/\/+$/, '');
-  if (location.protocol === 'https:') return location.origin + '/api';
-  return `http://${location.hostname || 'localhost'}:2567`;
-}
+/** Wie in src/highscore.js: Adresse aus src/spielserver.js, ?server= zeigt auf einen anderen Server. */
+const base = serverHttp;
 /** Anfrage an /board. Auch Antworten mit Fehlerstatus haben JSON (Fehlertext und die Liste). */
 async function call(body) {
   const ctl = new AbortController();

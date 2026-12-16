@@ -1,2 +1,4 @@
-/assets/*
-  Cache-Control: public, max-age=31536000, immutable
+# Cloudflare Pages: wie bisher bei nginx fragt der Browser jedes Mal kurz nach (ETag) und lädt nur Geändertes neu.
+# So kommen neue Modelle ohne ?v= beim Spieler an. Ein Jahr "immutable" würde alte Modelle festhalten.
+/*
+  Cache-Control: no-cache

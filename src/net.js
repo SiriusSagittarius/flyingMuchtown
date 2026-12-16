@@ -1,7 +1,8 @@
 // Netzwerk-Schicht (Colyseus) — portiert aus dem 3d-shooter (network.service.ts).
 // Client-Lib kommt browser-fertig über die Importmap ('colyseus.js' → vendor/colyseus/colyseus.esm.js, ESM-Build von esm.sh),
 // DYNAMISCH erst beim Verbinden geladen → Solo bleibt unabhängig von der Netz-Lib.
-// Server: derselbe ArenaRoom (server/) — 1-gegen-1-Deathmatch auf Port 2567.
+// Server: derselbe ArenaRoom (server/) — 1-gegen-1-Deathmatch. Adresse aus src/spielserver.js.
+import { serverWs } from './spielserver.js?v=1';
 
 export class Net {
   constructor(){
@@ -12,12 +13,9 @@ export class Net {
   on(ev, fn){ this._h[ev] = fn; return this; }
   _emit(ev, ...a){ this._h[ev] && this._h[ev](...a); }
 
-  /** Server-URL: ?server=… überschreibt, sonst gleicher Host auf Port 2567 (LAN + gehostet). */
+  /** Server-URL: ?server=… überschreibt, sonst siehe src/spielserver.js (LAN: gleicher Host, Port 2567). */
   defaultUrl(){
-    const o = new URLSearchParams(location.search).get('server');
-    if(o) return o;
-    const proto = location.protocol === 'https:' ? 'wss' : 'ws';
-    return `${proto}://${location.hostname || 'localhost'}:2567`;
+    return serverWs();
   }
 
   /** room: 'arena' (Deathmatch) oder 'explore' (Erkundungsflug im Team); opts gehen an den Raum (z. B. map). */

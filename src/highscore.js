@@ -1,13 +1,9 @@
 // Bestenliste: Anbindung an den Spielserver (server/src/highscores.ts).
-// Online (HTTPS): https://<domain>/api/highscores (nginx reicht weiter). Lokal: http://<host>:2567/highscores.
+// Adresse aus src/spielserver.js (online eigener Server bzw. /api, lokal http://<host>:2567/highscores).
 // ?server=ws://host:port (wie beim Mehrspieler) zeigt auf einen anderen Server.
+import { serverHttp } from './spielserver.js?v=1';
 
-function base() {
-  const o = new URLSearchParams(location.search).get('server');
-  if (o) return o.replace(/^ws/, 'http').replace(/\/+$/, '');
-  if (location.protocol === 'https:') return location.origin + '/api';
-  return `http://${location.hostname || 'localhost'}:2567`;
-}
+const base = serverHttp;
 
 async function call(path, opts = {}) {
   const ctl = new AbortController();

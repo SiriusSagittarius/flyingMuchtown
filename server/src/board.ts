@@ -21,6 +21,7 @@ import * as path from 'path';
 import type { IncomingMessage, ServerResponse } from 'http';
 import { verifyGoogleIdToken } from './google-auth';
 import * as mod from './moderation';
+import { clientIp } from './ip';
 
 const FILE = process.env.BOARD_FILE || path.join(__dirname, '..', 'data', 'board.json');
 const KEEP = 300;            // gespeicherte Beiträge
@@ -96,7 +97,7 @@ export function handleBoard(req: IncomingMessage, res: ServerResponse): boolean 
   req.on('end', async () => {
     let b: Record<string, unknown>;
     try { b = JSON.parse(raw); } catch { send(res, 400, { error: 'kein JSON' }); return; }
-    const ip = String(req.headers['x-real-ip'] || req.socket.remoteAddress || '?');
+    const ip = clientIp(req);
     if (ipLimit(ip)) { send(res, 429, { error: 'Zu schnell, kurz warten.' }); return; }
     let uid: string;
     try { uid = await whoIs(b.idToken); }

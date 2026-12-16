@@ -2,6 +2,7 @@ import { Room, Client } from 'colyseus';
 import { Schema, MapSchema, type } from '@colyseus/schema';
 import type { IncomingMessage } from 'http';
 import { countVisit, visitorsToday, visitorsTotal } from '../visitors';
+import { clientIp } from '../ip';
 
 export class LobbyState extends Schema {
   /** Wer gerade online ist: Sitzung → Spielname ('' = noch ohne Namen). */
@@ -40,7 +41,7 @@ export class LobbyRoom extends Room<LobbyState> {
   }
 
   onAuth(_client: Client, _options: unknown, request?: IncomingMessage): boolean {
-    const ip = String(request?.headers['x-real-ip'] || request?.socket?.remoteAddress || '');
+    const ip = clientIp(request, '');
     countVisit(ip, String(request?.headers['user-agent'] || ''));
     this.syncStats();
     return true;
