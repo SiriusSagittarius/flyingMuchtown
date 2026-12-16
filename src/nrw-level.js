@@ -134,15 +134,18 @@ async function samplerFrom(b, size = 512) {
   };
 }
 
+/** Stand der Luftbilder: bei neuen Bildern hochzählen, sonst zeigt der Browser die alten aus dem Zwischenspeicher. */
+export const LUFTBILD_V = '?v=2';
+
 async function loadData(dir) {
   if (CACHE.has(dir)) return CACHE.get(dir);
   const ok = (r) => { if (!r.ok) throw new Error(`${r.url}: HTTP ${r.status}`); return r; };
   const [meta, terrain, bj] = await Promise.all([
-    fetch(dir + 'meta.json').then(ok).then(r => r.json()),
+    fetch(dir + 'meta.json' + LUFTBILD_V).then(ok).then(r => r.json()),
     fetch(dir + 'terrain.bin').then(ok).then(r => r.arrayBuffer()),
     fetch(dir + 'buildings.json').then(ok).then(r => r.json()),
   ]);
-  const [nearB, farB] = await Promise.all([loadTex(dir + meta.dop.near.file, 8), loadTex(dir + meta.dop.far.file, 4)]);
+  const [nearB, farB] = await Promise.all([loadTex(dir + meta.dop.near.file + LUFTBILD_V, 8), loadTex(dir + meta.dop.far.file + LUFTBILD_V, 4)]);
   const [sNear, sFar] = await Promise.all([samplerFrom(nearB), samplerFrom(farB)]);
   const near = nearB.tex, far = farB.tex;
   const photo = { color: '#d2d2d2' };

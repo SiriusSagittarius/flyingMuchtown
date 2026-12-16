@@ -186,13 +186,18 @@ def putzen(name, half, osm_ways, nodes, buildings, trees, rng):
     a[haus] = 0
     img = img * (1 - a) + neu * a
 
-    # Bäume: Boden ringsum (ohne Kronen und Dächer) einsetzen, unter der Krone etwas dunkler
-    frei = (~baum & ~haus).astype(np.float32)
-    r0 = max(2, int(round(1.5 * ppm)))
+    # Bäume: heller Boden ringsum (ohne Kronen, Dächer und Schatten) einsetzen, weich und kaum gekörnt
+    hell = img @ np.array([0.299, 0.587, 0.114], np.float32)
+    frei_b = ~baum & ~haus
+    grenze = np.percentile(hell[frei_b], 35) if frei_b.any() else 0
+    frei = (frei_b & (hell > grenze)).astype(np.float32)   # Schatten und dunkles Grün nicht hineinmischen
+    r0 = max(2, int(round(1.0 * ppm)))
     boden = fuellen(img, frei, [r0, r0 * 3, r0 * 9, r0 * 27])
-    rest = (img - blur_rgb(img, r0))[frei > 0]
-    std = rest.std(0) * 0.8 if len(rest) else np.array([6, 6, 6], np.float32)
-    boden = boden * 0.86 + koernung(img.shape, std.astype(np.float32), rng)
+    boden = blur_rgb(boden, max(1, int(round(0.8 * ppm))))   # keine Ringe und Flecken
+    fein = max(1, int(round(0.3 * ppm)))
+    rest = (img - blur_rgb(img, fein))[frei > 0]
+    std = rest.std(0) * 0.45 if len(rest) else np.array([3, 3, 3], np.float32)
+    boden = boden * 0.97 + koernung(img.shape, std.astype(np.float32), rng)
     a = np.clip(blur(baum.astype(np.float32), max(1, int(round(0.6 * ppm)))) * 1.4, 0, 1)[..., None]
     a[haus] = 0
     img = img * (1 - a) + boden * a
