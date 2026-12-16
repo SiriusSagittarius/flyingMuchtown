@@ -176,8 +176,11 @@ export function ladeAufsatz(e, manifest) {
       meshes.push({ geometry: geo, material: mat });
     });
     if (!meshes.length) throw new Error(`Aufsatz ${e.id}: kein Mesh`);
-    // Visiere ohne eigenes Glas: Linse aus dem Netz herausloesen und durchsichtig machen
-    if (e.type === 'sight' && !meshes.some((m) => m.material.transparent)) schneideLinse(meshes, boxen);
+    // Visiere ohne eigenes Glas: Linse aus dem Netz herausloesen und durchsichtig machen.
+    // Nicht bei Zielfernrohren (ab 3-fach): beim Zielen kommt dort das Fernrohr-Bild, und das
+    // freigestellte Glas liess von aussen durch das ganze Rohr schauen (Sven, 16.12.2026:
+    // "das visier ist durchsichtig"). Sie behalten die aufgemalte Linse aus der Datei.
+    if (e.type === 'sight' && (e.zoom ?? 1) < 3 && !meshes.some((m) => m.material.transparent)) schneideLinse(meshes, boxen);
     return { meshes, boxen };
   });
   _teile.set(e.id, p);

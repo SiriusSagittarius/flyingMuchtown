@@ -13,7 +13,7 @@
 // gleiche Neigung), in ihrer echten Laenge. Die Arme haengen am Modell und kommen mit.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { messeSitze, fitAttachment, ladeAufsatz, wirkungVon, PLAETZE, passendeAufsaetze } from './attachments.js?v=18';
+import { messeSitze, fitAttachment, ladeAufsatz, wirkungVon, PLAETZE, passendeAufsaetze } from './attachments.js?v=19';
 import { loadWeaponManifest } from './weapon-manifest.js?v=12';
 
 const PFAD = './assets/models/weapons2/';
@@ -78,7 +78,9 @@ export const ALLE_WAFFEN2 = [
     // Das Zielfernrohr war fest angebaut: es ist weg, dafuer passt jedes Visier aus der Waffenkammer
     weg: /^(scope_sniper|scoperender_|reticle_|lens_lens)/,
     titel: 'sniper animated', ...DJ, lizenz: 'CC-BY-4.0', quelle: SF + 'sniper-animated-eae1ba5b43ae4bc89b0647fb5d8a2d27',
-    clips: { idle: 0, fire: [0, 0.37], reloadEmpty: [0.4, 2.0], reload: [2.03, 3.83], inspect: [3.87, 4.73], draw: [5.53, 6.5] },
+    // Repetierer (Sven, 16.12.2026): 0,4-2,0 s ist das Durchladen nach jedem Schuss, 2,03-3,83 s
+    // der Magazinwechsel - auch wenn das Magazin leer ist
+    clips: { idle: 0, fire: [0, 0.37], repetieren: [0.4, 2.0], reload: [2.03, 3.83], inspect: [3.87, 4.73], draw: [5.53, 6.5] },
     werte: { rpm: 50, magSize: 10, reserve: 40, damage: 140, sound: 'sa58', camKick: 3, fireMode: 'semi' },
   },
   {
@@ -1340,6 +1342,10 @@ export class Arsenal2 {
         if (an.folge && an.folge.rest > 0 && !an.folge.abbruch) { an.folge.rest--; this._spiele(s, 'reloadEins', 0.05); }
         else this._spiele(s, 'reloadSchluss', 0.05);
         if (w.patronenweise) this.audio?.reloadMid?.();
+      } else if (an.name === 'fire' && A.repetieren) {
+        // Repetierer: nach jedem Schuss durchladen
+        this._spiele(s, 'repetieren', 0.06);
+        this.audio?.reloadBolt?.();
       } else {
         if (an.name === 'reload' || an.name === 'reloadEmpty' || an.name === 'reloadSchluss') this._finishReload(s);
         this._spiele(s, this._basis(s), 0.15);
@@ -1361,8 +1367,9 @@ export class Arsenal2 {
     // Schrotflinte: Abzug waehrend des Nachladens -> nach der Patrone, die gerade reingeht, aufhoeren
     if (st.reloading && w.patronenweise && this.triggerHeld && st.mag > 0 && an.folge) an.folge.abbruch = true;
 
-    // Schiessen
-    const canFire = !st.reloading && !meleeing && !sprinting && !drawing;
+    // Schiessen (Repetierer: erst wieder, wenn durchgeladen ist)
+    const repetiert = Boolean(A.repetieren) && (an.name === 'fire' || an.name === 'repetieren');
+    const canFire = !st.reloading && !meleeing && !sprinting && !drawing && !repetiert;
     if (this.triggerHeld && canFire && st.cooldown <= 0 && !(w.fireMode !== 'auto' && st.latch)) {
       if (st.mag > 0) this._fire(s);
       else if (!st.latch) {
@@ -1372,7 +1379,7 @@ export class Arsenal2 {
       }
     }
     if (!this.triggerHeld) st.shots = 0;
-    if (st.mag === 0 && st.reserve > 0 && !st.reloading && !this.triggerHeld) {
+    if (st.mag === 0 && st.reserve > 0 && !st.reloading && !this.triggerHeld && !repetiert) {
       st.autoT += dt;
       if (st.autoT > 0.25) { st.autoT = 0; this.reload(); }
     } else st.autoT = 0;
