@@ -9,7 +9,6 @@ import { Music } from './music.js?v=4';
 import { Arsenal, buildGrenadeMesh, makeMuzzleFlash } from './arsenal.js?v=87';
 import { createArmory } from './armory.js?v=21';
 import { Arsenal2 } from './arsenal2.js?v=27';
-import { createArmory2 } from './armory2.js?v=4';
 import { createBroom, BROOM_SPEED, BROOM_BOOST } from './broom.js?v=7';
 import { createAutopilot } from './autopilot.js?v=1';
 import { createGuide } from './guide.js?v=11';
@@ -35,7 +34,7 @@ import { fetchTop, submitScore, renderTop } from './highscore.js?v=3';
 import { auth } from './auth.js?v=1';
 import { createPresence } from './presence.js?v=1';
 import { createProfile, VEHICLE_CATALOG, OUTFIT_CATALOG } from './profile.js?v=5';
-import { createZimmer } from './zimmer.js?v=6';
+import { createZimmer } from './zimmer.js?v=7';
 import { buildDrohne } from './drohne.js?v=1';
 import { applyOutfitToFlyer } from './outfit.js?v=5';
 import { createVehicleController, buildHoverModel } from './vehicles.js?v=6';
@@ -1148,7 +1147,6 @@ const eventBoards = createEventBoardSystem({
 
 // Eigenes Zimmer mit Garage (src/zimmer.js): nur angemeldet, Startmenü → Spielen → Ab in dein Zimmer
 let vorhaben = null;   // auf dem weißen Brett gewählt: { art: 'rundflug' | 'rennen' | 'job' | 'deathmatch', id, mode, name }
-let armory2 = null;   // Waffenkammer 2 (alt, steht noch fuer Pruefseiten bereit)
 let armoryOffen = () => false;   // laeuft die Waffenkammer gerade? (sie treibt dann Waffen 2 selbst)
 let ansprechen = null;           // jemanden ansprechen, der vor mir steht (src/ansprechen.js)
 // Drohnenflug aus dem Geheimraum (Funktionen weiter unten bei drohnenStart)
@@ -1860,9 +1858,9 @@ const arsenal1 = new Arsenal({
   }
 });
 
-// Waffen 2 (Sven, 14.12.2026): fertig animierte Waffen aus Sketchfab-Paketen, eigenes Arsenal und
-// eigene Waffenkammer (src/arsenal2.js, src/armory2.js). "arsenal" ist eine Weiche: alles im Spiel
-// spricht mit dem Arsenal, das gerade in der Hand ist. Taste K und die Waffenkammern schalten um.
+// Waffen 2 (Sven, 14.12.2026): fertig animierte Waffen aus Sketchfab-Paketen, eigenes Arsenal
+// (src/arsenal2.js). "arsenal" ist eine Weiche: alles im Spiel spricht mit dem Arsenal, das gerade
+// in der Hand ist. Umgeschaltet wird nur ueber das eine Waffen-Inventar (beimAusruesten).
 const arsenal2 = new Arsenal2({
   renderer, camera, audioManager: audio, onShotFired: arsenal1.onShotFired,
   vorlage: arsenal1, feuerBauer: makeMuzzleFlash,
@@ -2725,14 +2723,8 @@ addEventListener('keydown', e=>{
   // Auf dem Besen: keine Waffen- und Haltungstasten (C und Strg heißen dort sinken)
   if (broom.active && /^(KeyR|Digit[12]|KeyE|KeyV|KeyC|KeyX|KeyY|KeyZ|ControlLeft|ControlRight)$/.test(e.code)) return;
   // Waffenverbot zu Fuss in Much City - im Waffen-Testmodus aufgehoben, sonst sieht man nichts
-  if (!WAFFEN_TEST && !dmActive && (gameMode === 'explore' || !KAMPF_SICHTBAR || inMuchCityWeaponBan()) && /^(KeyR|KeyK|Digit[12]|KeyG|KeyE|KeyV|KeyX|KeyY|KeyZ)$/.test(e.code)) return;
+  if (!WAFFEN_TEST && !dmActive && (gameMode === 'explore' || !KAMPF_SICHTBAR || inMuchCityWeaponBan()) && /^(KeyR|Digit[12]|KeyG|KeyE|KeyV|KeyX|KeyY|KeyZ)$/.test(e.code)) return;
   if(e.code==='KeyR') arsenal.reload();
-  if(e.code==='KeyK' && !e.repeat && WAFFEN_AN) {          // zwischen Waffenkammer 1 und 2 wechseln
-    const ziel = arsenalAktiv === arsenal1 ? arsenal2 : arsenal1;
-    arsenalWechsel(ziel).then((ok) => showToast(ok
-      ? `${ziel === arsenal2 ? 'Waffenkammer 2' : 'Waffenkammer 1'}: ${arsenal.currentWeapon?.name ?? ''}`
-      : 'Waffenkammer 2 lädt nicht', ok ? undefined : 'bad'));
-  }
   if(e.code==='Digit1') { arsenal.switchSlot('primary'); updateAmmo(); updateWeaponHud(); }
   if(e.code==='Digit2') { arsenal.switchSlot('secondary'); updateAmmo(); updateWeaponHud(); }
   if(e.code==='KeyG') throwGrenade();
@@ -4176,7 +4168,7 @@ function frame(now){
     }
     // Steht die Waffenkammer offen und zeigt eine Waffe aus Arsenal 2, treibt sie deren
     // Animation selbst - sonst liefe sie doppelt so schnell.
-    if (!(armory2?.offen && arsenalAktiv === arsenal2) && !armoryOffen()) arsenal.update(dt, { speed: 0, grounded: true, sprinting: false, moving: false, aiming: false });
+    if (!armoryOffen()) arsenal.update(dt, { speed: 0, grounded: true, sprinting: false, moving: false, aiming: false });
     else if (armoryOffen() && arsenalAktiv === arsenal1) arsenal1.update(dt, { speed: 0, grounded: true, sprinting: false, moving: false, aiming: false });
   }
   selfUpdate(state === 'playing' && !shops.active && !zimmer.active && !vehicles.active ? dt : 0);
@@ -4426,23 +4418,8 @@ function setupArmoryUI() {
     },
   });
   armoryOffen = () => armory.offen;
-  // Waffenkammer 2: eigenes Fenster fuer die fertig animierten Waffen (src/armory2.js)
-  const m2 = document.createElement('div');
-  m2.id = 'armory2Modal';
-  m2.className = 'overlay';
-  m2.style.cssText = 'display:none;z-index:60';
-  document.body.appendChild(m2);
-  armory2 = createArmory2({
-    arsenal: arsenal2,
-    audio,
-    modal: m2,
-    imSpiel: () => arsenalAktiv === arsenal2,
-    ausruesten: (id) => arsenalWechsel(arsenal2, id),
-    beimSpielen: () => { if (state === 'ready') startClick(); else { audio.ensure(); lock(); } },
-  });
-  // Waffenkammer 2 hat kein eigenes Fenster mehr: ihre Waffen stehen in der Waffenkammer
-  // (Filter "Mit Haenden"). Der alte Knopf oeffnet dieselbe Waffenkammer.
-  $('pauseArmory2Btn')?.addEventListener('click', (ev) => { ev.stopPropagation(); openArmoryModal?.(); });
+  // Nur noch ein Waffen-Inventar (Sven, 16.12.2026): die fertig animierten Waffen stehen dort mit
+  // drin, die Waffenkammer 2 (eigenes Fenster, Pause-Knopf, Schrank im Geheimraum) ist weg.
   const openArmory = (ev) => {
     if (ev) ev.stopPropagation();
     armory.oeffnen().catch((err) => console.warn('[waffenkammer]', err));
@@ -4702,8 +4679,8 @@ function setupGarageAndRaceUI() {
 
 // ----------------------------------------------------------------------------
 // Waffen (Waffen-Testmodus und Kampfmodi): erst nach der ersten Eingabe bauen (Klick, Taste, Berührung), dann
-// stückweise im Hintergrund. Beim Laden hat das Bauen die Seite sonst mehrere Sekunden blockiert. Waffenkammer
-// und Taste K bauen bei Bedarf sofort (arsenal1.init wartet auf einen laufenden Aufbau).
+// stückweise im Hintergrund. Beim Laden hat das Bauen die Seite sonst mehrere Sekunden blockiert. Das
+// Waffen-Inventar baut bei Bedarf sofort (arsenal1.init wartet auf einen laufenden Aufbau).
 // ----------------------------------------------------------------------------
 const WAFFEN_ANSTOSS = ['pointerdown', 'keydown', 'touchstart'];
 let waffenGestartet = false;
@@ -5318,7 +5295,6 @@ function zimmerAktion(id){
   else if (id === 'rolltor') leaveZimmer(profile.activeVehicle);
   else if (id === 'werkbank' || id === 'kaufen') openGarageModal?.();
   else if (id === 'drohne') drohnenStart();
-  else if (id === 'geheimwaffen') openArmoryModal?.();
   else if (id.startsWith('fz:')) {
     const v = id.slice(3), cat = VEHICLE_CATALOG.find((x) => x.id === v);
     if (profile.selectVehicle(v)) showToast(`${cat?.icon || ''} ${cat?.name || v} ausgewählt – durchs Rolltor geht es los`);

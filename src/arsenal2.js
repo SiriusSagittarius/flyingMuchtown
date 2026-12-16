@@ -6,7 +6,7 @@
 // waffen menue und am ende entscheiden welches besser ist".
 //
 // Darum ein eigenes Arsenal neben arsenal.js mit derselben Bedienung: main.js schaltet zwischen
-// beiden um (Taste K, Waffenkammer 2 in armory2.js). Die GLB-Dateien baut tools/waffen2_bauen.py
+// beiden um (ueber das eine Waffen-Inventar in armory.js). Die GLB-Dateien baut tools/waffen2_bauen.py
 // aus den entpackten Paketen in weapon/entpackt/.
 //
 // Lage im Bild: jede Waffe wird so hingestellt wie das RK-4 aus arsenal.js (gleiche Seelenachse,

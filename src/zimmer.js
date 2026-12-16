@@ -8,8 +8,7 @@
 // (es leuchtet nicht auf und zeigt keinen Text) → dahinter ein Schalter → umlegen: eine Stahlkugel fällt
 // aus einer Luke in der Decke, hüpft über den Tisch, rollt durch den Raum und stößt ans Bücherregal → das Regal
 // gleitet zur Seite und gibt den Geheimgang frei. Was offen ist, merkt sich der Browser (localStorage fm.geheim).
-// Geheimraum: Kontrollraum (Modell „Area-52“) mit Drohnensteuerung und Drohnen (Drohnenflug durch Much) und dem
-// Schrank mit den geheimen Waffen (Waffenkammer 2).
+// Geheimraum: Kontrollraum (Modell „Area-52“) mit Drohnensteuerung und Drohnen (Drohnenflug durch Much).
 // Garage: die eigenen Fahrzeuge auf ihren Plätzen, Werkbank mit dem Fahrzeug-Shop, Rolltor nach draußen.
 //
 // Umsehen: Maus oder Finger ziehen. Benutzen: anklicken oder antippen, oder [F] (Gegenstand unter der Maus,
@@ -964,43 +963,8 @@ export function createZimmer({ profile, canvas, renderer = null, audio = null, t
     sc.add(zur);
     hotspot(c, 'zurueck', '🏠', 'Geheimgang – zurück in dein Zimmer', zur);
 
-    // Schrank mit den geheimen Waffen (linke Wand)
-    const schrank = platziere(new THREE.Group(), { x: -2.5, z: -1.05, ry: Math.PI / 2 });
-    const stahl = std('#3a4048', { metalness: 0.75, roughness: 0.35 }), innen = std('#14181d', { roughness: 0.8 });
-    const sw = 1.1, sh = 2.0, sd = 0.45;
-    addBox(schrank, sw, sh, 0.03, innen, 0, sh / 2, 0.015);
-    addBox(schrank, 0.04, sh, sd, stahl, -sw / 2 + 0.02, sh / 2, sd / 2);
-    addBox(schrank, 0.04, sh, sd, stahl, sw / 2 - 0.02, sh / 2, sd / 2);
-    addBox(schrank, sw, 0.05, sd, stahl, 0, sh - 0.025, sd / 2);
-    addBox(schrank, sw, 0.12, sd, stahl, 0, 0.06, sd / 2);
-    const leuchte = std('#ffffff', { emissive: '#36e0ff', emissiveIntensity: 1.6 });
-    addBox(schrank, sw - 0.1, 0.02, 0.02, leuchte, 0, sh - 0.07, sd - 0.05);
-    const waffe = (y, farbe, lang) => {
-      const w = new THREE.Group();
-      const koerper = std('#4a525c', { metalness: 0.7, roughness: 0.3 }), glimm = std(farbe, { emissive: farbe, emissiveIntensity: 1.6 });
-      addBox(w, lang * 0.55, 0.12, 0.07, koerper, 0, 0, 0);                              // Gehäuse
-      addBox(w, lang * 0.42, 0.04, 0.075, glimm, lang * 0.02, 0.02, 0);                  // leuchtender Kern
-      addBox(w, 0.07, 0.16, 0.05, koerper, -lang * 0.12, -0.12, 0);                      // Griff
-      addBox(w, 0.06, 0.13, 0.045, glimm, lang * 0.08, -0.11, 0);                        // Energiezelle
-      addBox(w, lang * 0.24, 0.1, 0.05, std('#2b3036', { metalness: 0.5 }), -lang * 0.38, -0.02, 0);   // Schaft
-      addBox(w, lang * 0.2, 0.05, 0.05, std('#1b1f24', { metalness: 0.6 }), 0, 0.09, 0);   // Zielfernrohr
-      const lauf = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.026, lang * 0.32, 12), std('#b8c0ca', { metalness: 0.9, roughness: 0.2 }));
-      lauf.rotation.z = Math.PI / 2; lauf.position.set(lang * 0.43, 0.01, 0); w.add(lauf);
-      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.03, 0.008, 8, 16), glimm);
-      ring.rotation.y = Math.PI / 2; ring.position.set(lang * 0.5, 0.01, 0); w.add(ring);
-      w.position.set(0, y, 0.2);
-      schrank.add(w);
-    };
-    waffe(1.5, '#36e0ff', 0.9); waffe(1.02, '#ff3a8a', 0.82); waffe(0.55, '#9dff3a', 0.98);
-    const innenLicht = new THREE.PointLight('#8fe8ff', 1.2, 1.6, 1.5);
-    innenLicht.position.set(0, 1.3, 0.3);
-    schrank.add(innenLicht);
-    const glas = new THREE.MeshStandardMaterial({ color: '#9fd8ff', transparent: true, opacity: 0.16, roughness: 0.05, metalness: 0.3, depthWrite: false });
-    const gl = addBox(schrank, sw - 0.06, sh - 0.2, 0.015, glas, 0, sh / 2, sd - 0.01);
-    gl.renderOrder = 2;
-    addPlane(schrank, 0.9, 0.16, std('#ffffff', { map: sign('GEHEIME WAFFEN', { w: 1024, h: 160, bg: '#0b1d26', fg: '#36e0ff', font: '800 84px system-ui, sans-serif' }), emissive: '#36e0ff', emissiveIntensity: 0.25 }), 0, sh + 0.14, 0.03);
-    sc.add(schrank);
-    hotspot(c, 'geheimwaffen', '🎯', 'Geheime Waffen – Waffenkammer 2', schrank);
+    // Der Schrank mit den geheimen Waffen ist weg (Sven, 16.12.2026: nur ein Waffen-Inventar)
+    const stahl = std('#3a4048', { metalness: 0.75, roughness: 0.35 });
 
     // Drohnentisch (hintere Wand) mit drei Drohnen und Bildschirm
     const tisch = platziere(new THREE.Group(), { x: -0.75, z: -3.5, ry: 0 });
