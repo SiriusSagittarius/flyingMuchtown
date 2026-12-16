@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { pointInPoly, closestOnPoly } from './poly2d.js';
-import { buildNrwLevel } from './nrw-level.js?v=54';
+import { buildNrwLevel } from './nrw-level.js?v=55';
 import { makeLocalFrame } from './geo.js';
 
 /**
@@ -502,6 +502,64 @@ function makeTextures() {
       }
     }
     windowBay(g, false, '#ffffff');
+  });
+
+  // Haustüren: Erdgeschoss-Kachel mit Tür statt Fenster (nrw-level.js setzt je Haus eine zur Straße hin).
+  // Feld = 3 m × ein Geschoss (~2,9 m), Boden am unteren Rand. Tür 1,1 m breit, 2,15 m hoch, mit Oberlicht,
+  // Stufe, Vordach und Lampe. Am Ende gezeichnet, damit die Zufallsfolge der übrigen Kacheln gleich bleibt.
+  const doorBay = (g, wood, frame = '#f7f7f2') => {
+    g.fillStyle = 'rgba(0,0,0,0.22)'; g.fillRect(35, 27, 58, 5);               // Schatten unter dem Vordach
+    g.fillStyle = '#3d4046'; g.fillRect(33, 21, 62, 6);                        // Vordach
+    g.fillStyle = 'rgba(255,255,255,0.18)'; g.fillRect(33, 21, 62, 1.5);
+    g.fillStyle = frame; g.fillRect(40, 32, 48, 92);                           // Zarge
+    glassGrad(g, 44, 36, 40, 11);                                              // Oberlicht
+    g.fillStyle = frame; g.fillRect(44, 47, 40, 3);
+    g.fillStyle = wood; g.fillRect(44, 50, 40, 74);                            // Türblatt
+    g.fillStyle = 'rgba(0,0,0,0.20)'; g.fillRect(49, 55, 30, 27); g.fillRect(49, 89, 30, 29);
+    g.fillStyle = 'rgba(255,255,255,0.10)'; g.fillRect(49, 55, 30, 1.5); g.fillRect(49, 89, 30, 1.5);
+    glassGrad(g, 55, 59, 18, 19);                                              // Glas in der oberen Füllung
+    g.fillStyle = '#d6d2c8'; g.fillRect(77, 84, 3, 11); g.fillRect(74, 86, 6, 2);   // Drücker
+    g.fillStyle = '#8f8a82'; g.fillRect(34, 123, 60, 5);                       // Stufe
+    g.fillStyle = 'rgba(0,0,0,0.3)'; g.fillRect(34, 122, 60, 1.5);
+    g.fillStyle = '#26282b'; g.fillRect(27, 55, 6, 10);                        // Lampe neben der Tür
+    g.fillStyle = '#f4e3a6'; g.fillRect(28.5, 57, 3, 6);
+  };
+  const slateBg = (g) => {
+    g.fillStyle = '#454b54'; g.fillRect(0, 0, 128, 128);
+    for (let y = 0, row = 0; y < 128; y += 8, row++) {
+      for (let x = (row % 2) * 6 - 6; x < 128; x += 12) {
+        const l = 62 + r() * 16; g.fillStyle = `rgb(${l | 0},${(l + 4) | 0},${(l + 12) | 0})`;
+        g.beginPath(); g.moveTo(x, y); g.lineTo(x + 11, y); g.lineTo(x + 11, y + 6);
+        g.quadraticCurveTo(x + 5.5, y + 10, x, y + 6); g.closePath(); g.fill();
+      }
+    }
+  };
+  T.house_door = canvasTex(128, 128, g => { plaster(g, '#f3f0e9'); doorBay(g, '#2f5b3d'); });
+  T.house2_door = canvasTex(128, 128, g => { plaster(g, '#efebe3'); doorBay(g, '#6b4a2e'); });
+  T.slate_door = canvasTex(128, 128, g => { slateBg(g); doorBay(g, '#2f5b3d', '#ffffff'); });
+  T.fachwerk_door = canvasTex(128, 128, g => {
+    plaster(g, '#f3efe6');
+    g.fillStyle = '#2e231c';                                                   // Gefache ohne Brüstungsriegel
+    g.fillRect(0, 0, 4, 128); g.fillRect(124, 0, 4, 128); g.fillRect(0, 0, 128, 5); g.fillRect(0, 123, 128, 5);
+    g.fillRect(34, 0, 5, 128); g.fillRect(89, 0, 5, 128);
+    g.strokeStyle = '#2e231c'; g.lineWidth = 4.5; g.beginPath();
+    g.moveTo(4, 121); g.lineTo(35, 96); g.moveTo(124, 121); g.lineTo(93, 96);
+    g.moveTo(4, 7); g.lineTo(35, 28); g.moveTo(124, 7); g.lineTo(93, 28); g.stroke();
+    doorBay(g, '#5a3a22', '#ffffff');
+  });
+  T.brick_door = canvasTex(128, 128, g => {
+    g.drawImage(T.brick.image, 0, 0);
+    g.fillStyle = '#b8afa3'; g.fillRect(30, 20, 68, 108);                     // Fenster der Klinkerkachel überdecken
+    const rowH = 128 / 24;
+    for (let row = 4; row < 24; row++) {
+      for (let x = (row % 2) * -8 + 32; x < 96; x += 16) {
+        const k = r(), j = (r() - 0.5) * 18;
+        const c = k < 0.55 ? [134, 84, 66] : k < 0.85 ? [114, 71, 57] : [126, 119, 111];
+        g.fillStyle = `rgb(${c[0] + j | 0},${c[1] + j | 0},${c[2] + j | 0})`;
+        g.fillRect(Math.max(30, x + 1), row * rowH + 0.8, Math.min(14, 98 - Math.max(30, x + 1)), rowH - 1.2);
+      }
+    }
+    doorBay(g, '#3b4653', '#ffffff');
   });
   return T;
 }

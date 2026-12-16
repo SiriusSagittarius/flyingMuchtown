@@ -51,6 +51,12 @@ const WALL_LAYERS = [
   'fachwerk_gable',  // 13 (Bergischer Fachwerk-Giebel mit genau 1 Rundglas)
   'slate_gable',     // 14 (Bergischer Schiefer-Giebel mit genau 1 Rundglas)
   'house_gable',     // 15 (Putz-Giebel mit genau 1 Rundglas)
+  // Haustüren (osm-level.js): nie direkt als Ebene vergeben, der Shader nimmt sie im Erdgeschoss-Feld mit der Tür
+  'house_door',      // 16 (zu 0)
+  'house2_door',     // 17 (zu 1)
+  'slate_door',      // 18 (zu 2)
+  'fachwerk_door',   // 19 (zu 3)
+  'brick_door',      // 20 (zu 10 Klinker)
 ];
 const L_CHURCH = WALL_LAYERS.indexOf('church'), L_BANK = WALL_LAYERS.indexOf('bank_eg'), L_BANK_OG = WALL_LAYERS.indexOf('bank_og');
 const L_FW_GABLE = WALL_LAYERS.indexOf('fachwerk_gable'), L_SL_GABLE = WALL_LAYERS.indexOf('slate_gable'), L_HS_GABLE = WALL_LAYERS.indexOf('house_gable');
@@ -68,6 +74,9 @@ const hasWindows = (layer) => WINDOWED.has(layer);
 const storeyTargetOf = (layer) => (layer === L_BANK || layer === L_BANK_OG ? 3.6 : 2.85);
 // Ebenen 7–9 haben ein Ladenlokal im EG (der Shader teilt EG / Obergeschosse), 9 im breiten 5,5-m-Raster.
 // Die echten Läden der Hauptstraße bekommen stattdessen eine eigene Ladenfront (src/much-shops.js).
+/** Wohnhaus-Ebenen, die eine Haustür bekommen können, und die Ebene mit ihrer Tür-Kachel. */
+const DOOR_OF = { 0: 'house_door', 1: 'house2_door', 2: 'slate_door', 3: 'fachwerk_door', 10: 'brick_door' };
+const hasDoor = (layer) => DOOR_OF[layer] !== undefined;
 const ROOF_LAYER = WALL_LAYERS.length;     // Ebene >= ROOF_LAYER = Dach: Farbe aus dem Luftbild
 const ROOF_TINT = new THREE.Color('#d2d2d2');   // Luftbild leicht abdunkeln (wie der Boden)
 
@@ -165,11 +174,15 @@ function buildingMaterial(arr, dop) {
   mat.onBeforeCompile = (sh) => {
     sh.uniforms.wallArray = { value: arr };
     sh.uniforms.dopMap = { value: dop };
+    // door: 0 = keine Haustür an dieser Wand, sonst Nummer des Erdgeschoss-Felds mit der Tür + 1 (TBuf.door).
+    // Fehlt das Attribut (andere Geometrie), liest WebGL 0 → keine Tür.
+    // vRoofP/vRoofN: Lage und Neigung der Dachfläche für das Ziegelmuster (Mesh steht im Ursprung).
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute float layer;\nvarying float vLayer;')
-      .replace('#include <uv_vertex>', '#include <uv_vertex>\n\tvLayer = layer;');
+      .replace('#include <common>', '#include <common>\nattribute float layer;\nattribute float door;\nvarying float vLayer;\nvarying float vDoor;\nvarying vec3 vRoofP;\nvarying vec3 vRoofN;')
+      .replace('#include <uv_vertex>', '#include <uv_vertex>\n\tvLayer = layer;\n\tvDoor = door;\n\tvRoofP = position;\n\tvRoofN = normal;');
+    const doorOf = (l) => WALL_LAYERS.indexOf(DOOR_OF[l]);
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform highp sampler2DArray wallArray;\nuniform sampler2D dopMap;\nvarying float vLayer;')
+      .replace('#include <common>', '#include <common>\nuniform highp sampler2DArray wallArray;\nuniform sampler2D dopMap;\nvarying float vLayer;\nvarying float vDoor;\nvarying vec3 vRoofP;\nvarying vec3 vRoofN;')
       .replace('#include <map_fragment>', [
         'vec4 wallTexel;',
         'if (vLayer >= 6.5 && vLayer < 9.5) {',
@@ -190,10 +203,36 @@ function buildingMaterial(arr, dop) {
         '  bool eg = vMapUv.y >= 0.0 && vMapUv.y < 1.0;',
         `  wallTexel = texture( wallArray, vec3( vMapUv.x, eg ? clamp(vMapUv.y, 0.0, 0.999) : fract(vMapUv.y), eg ? ${L_BANK}.0 : ${L_BANK_OG}.0 ) );`,
         '} else {',
-        `  wallTexel = texture( wallArray, vec3( vMapUv, min( vLayer, ${ROOF_LAYER - 1}.0 ) ) );`,
+        `  float wl = min( vLayer, ${ROOF_LAYER - 1}.0 );`,
+        '  // Haustür: im Erdgeschoss (v 0..1) genau in dem Feld, das die Wand mitbekommen hat',
+        '  if (vDoor > 0.5 && vMapUv.y >= 0.0 && vMapUv.y < 1.0 && abs(floor(vMapUv.x) + 1.0 - vDoor) < 0.5) {',
+        ...Object.keys(DOOR_OF).map((l) => `    if (abs(vLayer - ${l}.0) < 0.5) wl = ${doorOf(l)}.0;`),
+        '  }',
+        '  wallTexel = texture( wallArray, vec3( vMapUv, wl ) );',
         '}',
         '\tvec4 roofTexel = texture( dopMap, vMapUv );',
-        `\tdiffuseColor *= vLayer > ${ROOF_LAYER - 1}.5 ? roofTexel : wallTexel;`,
+        `\tif (vLayer > ${ROOF_LAYER - 1}.5) {`,
+        '\t  // Ziegel aus der Nähe: Reihen quer zum Gefälle, versetzte Ziegel, Schatten unter jeder Reihe.',
+        '\t  // Die Farbe bleibt das Luftbild; aus der Ferne (Muster kleiner als ein Bildpunkt) blendet es aus.',
+        '\t  vec3 rn = normalize( vRoofN );',
+        '\t  float hl = length( rn.xz );',
+        '\t  if (hl > 0.08 && abs( rn.y ) > 0.15) {',
+        '\t    vec2 dn = rn.xz / hl;                                   // Gefälle (waagrecht, nach unten)',
+        '\t    float up = -dot( vRoofP.xz, dn ) / abs( rn.y );         // Meter die Dachfläche hinauf',
+        '\t    float along = dot( vRoofP.xz, vec2( -dn.y, dn.x ) );    // Meter entlang der Traufe',
+        '\t    float cv = up / 0.33, ci = floor( cv ), cf = cv - ci;',
+        '\t    float cu = along / 0.27 + 0.5 * mod( ci, 2.0 ), ti = floor( cu ), tf = cu - ti;',
+        '\t    float rnd = fract( sin( dot( vec2( ti, ci ), vec2( 12.9898, 78.233 ) ) ) * 43758.5453 );',
+        '\t    float shade = 1.0 + 0.07 * ( 1.0 - cf ) - 0.34 * smoothstep( 0.72, 1.0, cf );',
+        '\t    shade *= mix( 0.8, 1.0, smoothstep( 0.0, 0.07, tf ) * smoothstep( 1.0, 0.93, tf ) );',
+        '\t    shade *= 0.9 + 0.18 * rnd;',
+        '\t    float fw = max( fwidth( cv ), fwidth( cu ) );',
+        '\t    roofTexel.rgb *= mix( 1.0, shade, 1.0 - smoothstep( 0.25, 0.6, fw ) );',
+        '\t  }',
+        '\t  diffuseColor *= roofTexel;',
+        '\t} else {',
+        '\t  diffuseColor *= wallTexel;',
+        '\t}',
       ].join('\n'));
   };
   mat.customProgramCacheKey = () => 'nrw-building';
@@ -316,10 +355,11 @@ function styleFor(b, rng) {
     return rng() < 0.78 ? 'fachwerk_shop' : 'slate_shop';
   }
 
-  // 3. Andere Straßen: Typische bergische Wohnhäuser (überwiegend Fachwerk & Schiefer)
+  // 3. Andere Straßen: Wohnhäuser wie in Much – meist verputzt, dazu Schiefer, wenig Fachwerk, ein paar Klinker
+  // (Sven, 16.12.2026: vorher 45 % Fachwerk, „fast jedes Haus Fachwerk“)
   const resi = () => {
     const w = rng();
-    return w < 0.45 ? 'fachwerk' : w < 0.75 ? 'slate' : w < 0.88 ? 'house' : 'house2';
+    return w < 0.15 ? 'fachwerk' : w < 0.40 ? 'slate' : w < 0.67 ? 'house' : w < 0.94 ? 'house2' : 'brick';
   };
 
   if (c >= 1100 && c < 1200) return 'fachwerk_shop';         // Wohnen + Gewerbe (neutrales Ladenlokal)
@@ -353,7 +393,9 @@ const vtx = (p, i) => [p[i * 3], p[i * 3 + 1], p[i * 3 + 2]];
 
 /** Dreiecke sammeln (Position, UV, Farbe, optional Textur-Ebene) → BufferGeometry. */
 class TBuf {
-  constructor(layered = false) { this.p = []; this.u = []; this.c = []; this.l = layered ? [] : null; }
+  // door: wird beim Ausgeben einer Wand gesetzt (Feld mit Haustür + 1, 0 = keine), doorReq: diese Wand soll eine
+  // Haustür bekommen ({ done } – genau eine je Haus, s. addBuildingWalls und emitWallPart)
+  constructor(layered = false) { this.p = []; this.u = []; this.c = []; this.l = layered ? [] : null; this.d = layered ? [] : null; this.door = 0; this.doorReq = null; }
   tri(a, b, c, ua, ub, uc, col, hint, layer = 0) {
     if (hint) {   // Wicklung an der Polygon-Normale ausrichten
       const e1x = b[0] - a[0], e1y = b[1] - a[1], e1z = b[2] - a[2];
@@ -366,6 +408,7 @@ class TBuf {
     const r = col ? col.r : 1, g = col ? col.g : 1, bl = col ? col.b : 1;
     this.c.push(r, g, bl, r, g, bl, r, g, bl);
     if (this.l) this.l.push(layer, layer, layer);
+    if (this.d) this.d.push(this.door, this.door, this.door);
   }
   mesh(material) {
     if (!this.p.length) return null;
@@ -374,6 +417,7 @@ class TBuf {
     g.setAttribute('uv', new THREE.Float32BufferAttribute(this.u, 2));
     g.setAttribute('color', new THREE.Float32BufferAttribute(this.c, 3));
     if (this.l) g.setAttribute('layer', new THREE.Float32BufferAttribute(this.l, 1));
+    if (this.d) g.setAttribute('door', new THREE.Float32BufferAttribute(this.d, 1));
     g.computeVertexNormals(); g.computeBoundingSphere();
     const m = new THREE.Mesh(g, material);
     m.castShadow = true; m.receiveShadow = true;
@@ -706,12 +750,17 @@ function emitWallPart(buf, hull, p, nrm, hx, hz, hl, y0, tint, layer, isSideOrGa
       const k0 = Math.floor(av * ymin + bv + 1e-4), k1 = Math.ceil(av * ymax + bv - 1e-4) - 1;
       if (k0 <= 0 && k1 >= 0) cells = { j0: 0, j1: 0, k0, k1, cols: [[0]] };
     }
+    if (!streifen && buf.doorReq && !buf.doorReq.done && hasDoor(layer)) {
+      buf.door = pickDoor(us, p, umin, umax, ymin, au, bu, av, bv, cells, occ);
+      if (buf.door) buf.doorReq.done = true;
+    }
     if (cells) {
       const uOf = (x, z) => (x * hx + z * hz) / hl;
       const uvF = (x, y, z) => [au * uOf(x, z) + bu, av * y + bv];
       const uvP = (x, y, z) => [0.02 + ((uOf(x, z) - umin) / Math.max(umax - umin, 0.01)) * 0.06,
                                 (y - ymin) / Math.max(ymax - ymin, 0.5)];
       emitCells(buf, hull, p, nrm, hx, hz, hl, tint, cells, au, bu, av, bv, uvF, drawLayer, uvP, gableLayer);
+      buf.door = 0;
       return;
     }
   }
@@ -719,6 +768,47 @@ function emitWallPart(buf, hull, p, nrm, hx, hz, hl, y0, tint, layer, isSideOrGa
     buf.tri(vtx(p, f[0]), vtx(p, f[1]), vtx(p, f[2]), uvOf(f[0]), uvOf(f[1]), uvOf(f[2]), tint, nrm, drawLayer);
     for (const k of f) hull.push(p[k * 3], p[k * 3 + 1], p[k * 3 + 2]);
   }
+  buf.door = 0;
+}
+
+/** Liegt (u, y) im Wandpolygon (Ebene u, y)? */
+function insideUY(us, p, u, y) {
+  let c = false;
+  for (let i = 0, j = us.length - 1; i < us.length; j = i++) {
+    const yi = p[i * 3 + 1], yj = p[j * 3 + 1];
+    if ((yi > y) !== (yj > y) && u < (us[j] - us[i]) * (y - yi) / (yj - yi) + us[i]) c = !c;
+  }
+  return c;
+}
+
+/**
+ * Feld für die Haustür in diesem Wandstück (Kachel-u = au·u + bu, -v = av·y + bv): im Erdgeschoss, möglichst in der
+ * Mitte, nur wo sonst ein ganzes Fenster säße (nicht ruhige Wand), Tür samt Stufe ganz in der Wand, das Gelände davor
+ * höchstens 0,3 m über und 0,7 m unter der Schwelle und kein Hausteil davor. → Feld + 1, 0 = hier keine Tür.
+ */
+function pickDoor(us, p, umin, umax, ymin, au, bu, av, bv, cells, occ) {
+  const v0 = av * ymin + bv;                                   // Unterkante des Stücks im Geschossraster
+  if (v0 < -0.3 || v0 > 0.12) return 0;                        // Stück beginnt nicht mit dem Erdgeschoss
+  const yt = (1 - bv) / av, yb = Math.max(ymin, -bv / av);     // yb: sichtbare Schwelle
+  if (yt + bv / av < 2.3) return 0;                            // Geschoss zu niedrig für die Tür
+  const j0 = Math.floor(au * umin + bu + 1e-4), j1 = Math.ceil(au * umax + bu - 1e-4) - 1;
+  const mid = au * (umin + umax) / 2 + bu - 0.5;
+  const order = [];
+  for (let j = Math.max(0, j0); j <= j1; j++) order.push(j);
+  order.sort((a, b) => Math.abs(a - mid) - Math.abs(b - mid));
+  for (const j of order) {
+    if (cells && j >= cells.j0 && j <= cells.j1 && cells.cols[j - cells.j0].includes(0)) continue;
+    const ua = (j + 0.25 - bu) / au, ub = (j + 0.75 - bu) / au, ytop = yb + 0.8 * (yt - yb);
+    if (ua < umin + 0.05 || ub > umax - 0.05) continue;
+    if (!insideUY(us, p, ua, yb + 0.05) || !insideUY(us, p, ub, yb + 0.05)
+      || !insideUY(us, p, ua, ytop) || !insideUY(us, p, ub, ytop)) continue;
+    if (occ) {
+      const o = occ(ua, ub);
+      if (o.t > yb + 0.3 || o.t < yb - 0.7 || o.b > yb + 0.1) continue;
+    }
+    return j + 1;
+  }
+  return 0;
 }
 
 /**
@@ -727,7 +817,7 @@ function emitWallPart(buf, hull, p, nrm, hx, hz, hl, y0, tint, layer, isSideOrGa
  * front (s. frontHeights): was vor den Wänden steht, über alle Gebäude und das Gelände. Ohne Angabe zählen nur
  * die eigenen Gebäudeteile.
  */
-function addBuildingWalls(buf, hull, b, y0, tint, layer, frontNormal = null, front = null) {
+function addBuildingWalls(buf, hull, b, y0, tint, layer, frontNormal = null, front = null, doorDir = null) {
   const isHouseOrShop = layer <= 4 || layer === 7 || layer === 8;
   const frontFn = front || frontHeights([b]);
   const groups = [];
@@ -794,7 +884,13 @@ function addBuildingWalls(buf, hull, b, y0, tint, layer, frontNormal = null, fro
     if (W > maxSpan) maxSpan = W;
   }
 
-  for (const G of groups) {
+  // Haustür (doorDir = Richtung zur nächsten Straße): die Wände der Reihe nach von der Straßenseite her ausgeben,
+  // die erste, auf der ein passendes Erdgeschoss-Feld frei ist, bekommt sie (pickDoor). Rückseiten nie.
+  const doorReq = doorDir && hasDoor(layer) ? { done: false } : null;
+  const doorScore = (G) => (doorDir ? G.nx * doorDir[0] + G.nz * doorDir[1] : 0);
+  const order = doorReq ? groups.slice().sort((a, c) => doorScore(c) - doorScore(a) || c.W - a.W) : groups;
+  for (const G of order) {
+    buf.doorReq = doorReq && doorScore(G) > -0.3 ? doorReq : null;
     const orthoToFront = frontNormal && Math.abs(G.nx * frontNormal[0] + G.nz * frontNormal[1]) < 0.5;
     const isSideOrGable = G.hasGablePeak || orthoToFront || (G.W < maxSpan * 0.92 && G.W <= 11.5);
     const ySplit = G.yLowEave;
@@ -839,6 +935,7 @@ function addBuildingWalls(buf, hull, b, y0, tint, layer, frontNormal = null, fro
       }
     }
   }
+  buf.doorReq = null;
 }
 
 /** Wandpolygon (Einzelwand-Fallback): erkennt Giebeldreiecke, hält kurze Seiten auf max. 2 Fenster ohne halbe Fenster. */
@@ -1666,6 +1763,7 @@ export async function buildNrwLevel(ctx, loc, osm, U) {
   const mainRoads = osm.roadLines.filter(l => l.main);
   const shopRoads = mainRoads.length ? mainRoads : osm.roadLines;
   const roadsNamed = (street) => { const r = osm.roadLines.filter(l => l.name === street); return r.length ? r : shopRoads; };
+  const doorRoads = osm.roadLines.filter(l => l.width >= 2.9);   // Haustüren zeigen zu Straßen und Zufahrten, nicht zu Fußwegen
   const shopFronts = [];
   let count = 0;
   if (meta.name === 'much' && !D.buildingFixesApplied) {
@@ -1713,14 +1811,20 @@ export async function buildNrwLevel(ctx, loc, osm, U) {
     const isSpecial = style.startsWith('shop') || style === 'church' || style.endsWith('_shop');
     const tint = new THREE.Color(
       shop ? (shop.tint || '#ffffff')
-      : isSpecial ? '#ffffff'
+      : isSpecial || style === 'brick' ? '#ffffff'
       : style === 'slate' ? U.pick(rng, ['#ffffff', '#eef0f4', '#e4e8ee'])
       : style === 'fachwerk' ? U.pick(rng, ['#ffffff', '#fbf6ec'])
       : U.pick(rng, U.PLASTER)
     );
     const layer = Math.max(0, WALL_LAYERS.indexOf(style));
+    // Wohnhäuser bekommen eine Haustür auf der Seite zur nächsten Straße (Läden haben ihre eigene Front)
+    let doorDir = null;
+    if (!shop && hasDoor(layer) && doorRoads.length) {
+      const cx = (bb.minX + bb.maxX) / 2, cz = (bb.minZ + bb.maxZ) / 2, q = nearestRoad(doorRoads, cx, cz);
+      if (q && q.d > 0.5) doorDir = [(q.x - cx) / q.d, (q.z - cz) / q.d];
+    }
     const hull = [];
-    addBuildingWalls(t.buf, hull, b, floorY, tint, layer, frontNormal, front);
+    addBuildingWalls(t.buf, hull, b, floorY, tint, layer, frontNormal, front, doorDir);
     for (const p of b.r) addRoof(t.buf, hull, p, t.dh);
     if (hull.length) {   // unsichtbare Trefferhülle je Gebäude: Schüsse prüfen nur Häuser in Strahlnähe
       const g = new THREE.BufferGeometry();
@@ -1771,10 +1875,16 @@ export async function buildNrwLevel(ctx, loc, osm, U) {
   {
     const qt = new THREE.Quaternion(), v = new THREE.Vector3(), s = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
     const col = new THREE.Color(), hsl = { h: 0, s: 0, l: 0 }, trunkCol = new THREE.Color('#5a4330');
-    // Kronenfarbe aus dem Luftbild, auf plausible Laubtöne begrenzt (Blutbuchen dürfen rot bleiben)
-    const tint = (x, z) => {
+    // Kronenfarbe aus dem Luftbild, auf plausible Laubtöne begrenzt (Blutbuchen dürfen rot bleiben).
+    // rgb: vorher gesicherte Farbe (meta.trees[i][4], tools/luftbild_putzen.py), weil im geputzten Luftbild an der
+    // Stelle der Krone jetzt Boden ist; ohne sie wie bisher aus dem Luftbild.
+    const aerial = (x, z, rgb) => {
+      if (rgb !== undefined) return col.setHex(rgb, THREE.SRGBColorSpace);
       const inNear = Math.abs(x) < nearDH && Math.abs(z) < nearDH, dh = inNear ? nearDH : farDH;
-      (inNear ? D.sample.near : D.sample.far)((x + dh) / (2 * dh), (z + dh) / (2 * dh), col);
+      return (inNear ? D.sample.near : D.sample.far)((x + dh) / (2 * dh), (z + dh) / (2 * dh), col);
+    };
+    const tint = (x, z, rgb) => {
+      aerial(x, z, rgb);
       col.getHSL(hsl, THREE.SRGBColorSpace);
       const reddish = (hsl.h > 0.85 || hsl.h < 0.04) && hsl.s > 0.18;
       const h = reddish ? hsl.h : (hsl.h > 0.13 && hsl.h < 0.45 ? hsl.h : 0.26);
@@ -1782,9 +1892,8 @@ export async function buildNrwLevel(ctx, loc, osm, U) {
         THREE.MathUtils.clamp(hsl.l, 0.2, 0.34), THREE.SRGBColorSpace);
     };
     const rr = U.mulberry32(77);
-    const leafTintFromAerial = (x, z) => {
-      const inNear = Math.abs(x) < nearDH && Math.abs(z) < nearDH, dh = inNear ? nearDH : farDH;
-      (inNear ? D.sample.near : D.sample.far)((x + dh) / (2 * dh), (z + dh) / (2 * dh), col);
+    const leafTintFromAerial = (x, z, rgb) => {
+      aerial(x, z, rgb);
       col.getHSL(hsl, THREE.SRGBColorSpace);
       const lMul = THREE.MathUtils.lerp(0.84, 1.06, THREE.MathUtils.clamp((hsl.l - 0.16) / 0.2, 0, 1));
       const warm = hsl.h < 0.24 ? 1.05 : 0.94;
@@ -1794,11 +1903,11 @@ export async function buildNrwLevel(ctx, loc, osm, U) {
       if (!tl.leafy.length && !tl.conif.length) continue;
       const hi = [], lo = [], trunks = [], hiItems = [];
       for (const t of tl.leafy) {
-        const [x, z, h, r] = t, ry = Math.max(0.8, Math.min(r * 0.9, (h - 2.6) / 2));   // Krone erst ab ~2,6 m
+        const [x, z, h, r, rgb] = t, ry = Math.max(0.8, Math.min(r * 0.9, (h - 2.6) / 2));   // Krone erst ab ~2,6 m
         const yaw = rr() * Math.PI * 2;
         qt.setFromAxisAngle(up, yaw);
         const m4 = new THREE.Matrix4().compose(v.set(x, H(x, z) + h - ry, z), qt, s.set(r, ry, r));
-        const c = tint(x, z).clone();
+        const c = tint(x, z, rgb).clone();
         if (!cTreePack) hi.push({ geo: D.geo.leafHi, m4, col: c });
         lo.push({ geo: D.geo.leafLo, m4, col: c });
         if (cTreePack) {
@@ -1808,13 +1917,13 @@ export async function buildNrwLevel(ctx, loc, osm, U) {
           hiItems.push({
             variant,
             matrix: new THREE.Matrix4().compose(v.set(x, H(x, z) - 0.18, z), qt, s.set(sxz, sy, sxz)),
-            leafColor: leafTintFromAerial(x, z),
+            leafColor: leafTintFromAerial(x, z, rgb),
           });
         }
       }
       for (const t of tl.conif) {
-        const [x, z, h, r] = t;
-        const c = tint(x, z).clone();
+        const [x, z, h, r, rgb] = t;
+        const c = tint(x, z, rgb).clone();
         const part = { geo: D.geo.cone, m4: new THREE.Matrix4().compose(v.set(x, H(x, z) + h * 0.22, z), qt.identity(), s.set(r * 1.15, h * 0.8, r * 1.15)), col: c };
         if (!cTreePack) hi.push(part);
         lo.push(part);
@@ -1826,7 +1935,7 @@ export async function buildNrwLevel(ctx, loc, osm, U) {
           hiItems.push({
             variant,
             matrix: new THREE.Matrix4().compose(v.set(x, H(x, z) - 0.18, z), qt, s.set(sxz, sy, sxz)),
-            leafColor: leafTintFromAerial(x, z),
+            leafColor: leafTintFromAerial(x, z, rgb),
           });
         }
       }
