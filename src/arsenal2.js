@@ -244,18 +244,6 @@ export const ALLE_WAFFEN2 = [
     werte: { rpm: 180, magSize: 8, reserve: 40, damage: 90, sound: 'schrot', camKick: 2.1, fireMode: 'semi' },
   },
   {
-    id: 'w2_benelli', name: 'Benelli M4', rolle: 'Selbstlade-Schrotflinte', datei: 'w2_benelli', laenge: 1.01, ads: { y: 0.013 },
-    titel: 'FPS Benelli M4 Animations', ...CRANSH, lizenz: 'CC-BY-4.0', quelle: SF + 'fps-benelli-m4-animations-225a62190f6043ca975eaa2798ab7e2c',
-    clips: {
-      idle: 'Rig|M4_Idle', fire: 'Rig|M4_Fire', reload: 'Rig|M4_ReloadFull_type1', walk: 'Rig|M4_Walk', run: 'Rig|M4_Run',
-    },
-    // Aus der Datei: sieben Patronen sitzen bei 0,72 / 1,55 / 2,38 / 3,2 / 4,03 / 4,87 / 5,68 s (von 7,07 s)
-    ereignisse: [['magin', 0.102], ['magin', 0.219], ['magin', 0.337], ['magin', 0.453], ['magin', 0.57], ['magin', 0.689],
-      ['magin', 0.803], ['bolt', 0.9]],
-    projectile: { type: 'kugel', pellets: 8, spread: 0.06 },
-    werte: { rpm: 150, magSize: 7, reserve: 42, damage: 100, sound: 'schrot', camKick: 2.2, fireMode: 'semi' },
-  },
-  {
     id: 'w2_pistole', name: 'Pistole', rolle: 'Pistole', klasse: 'secondary', datei: 'w2_pistole', laenge: 0.2,
     // kurz: weit vor dem Gesicht gehalten, beim Zielen gut einen Unterarm weit weg
     hinten: -0.3, lage: { x: -0.01, y: 0.02 }, ads: { z: -0.42 },
@@ -281,10 +269,10 @@ export const RAUS2 = new Set([
   'w2_sniper2',   // zweites Scharfschuetzengewehr, Zielfernrohr und Schalldaempfer fest dran
   'w2_sniper3',   // drittes Scharfschuetzengewehr: Jagdgewehr mit Zielfernrohr und Getraenkedose
   'w2_mp',        // vierte Maschinenpistole, 10,8 MB
-  'w2_saiga',     // dritte Selbstlade-Flinte (w2_benelli bleibt), Schalldaempfer fest dran
+  'w2_saiga',     // Selbstlade-Flinte, Schalldaempfer fest dran
   'w2_schrot',    // Vorderschaft-Flinte, nur nicht-kommerziell
 ]);
-// Ganz entfernt (Sven, 16.12.2026): w2_ak, w2_aks74u, w2_vector, w2_remington, w2_mp5, w2_scar, w2_scar2 - Eintraege
+// Ganz entfernt (Sven, 16.12.2026): w2_ak, w2_aks74u, w2_vector, w2_remington, w2_mp5, w2_scar, w2_scar2, w2_benelli - Eintraege
 // geloescht, Modelle und Kartenbilder liegen in flying_aussortiert.
 export const WAFFEN2 = ALLE_WAFFEN2.filter((w) => !RAUS2.has(w.id));
 
