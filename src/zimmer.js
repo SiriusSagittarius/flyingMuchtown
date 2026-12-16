@@ -18,7 +18,7 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { VEHICLE_CATALOG } from './profile.js?v=5';
-import { buildMotoModel, buildCarModel, buildBikeModel, buildSleighModel, buildHoverModel } from './vehicles.js?v=4';
+import { buildMotoModel, buildCarModel, buildBikeModel, buildSleighModel, buildHoverModel } from './vehicles.js?v=6';
 import { getSharedGLTFLoader } from './gltf-loader.js?v=1';
 import { buildDrohne } from './drohne.js?v=1';
 
