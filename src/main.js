@@ -8,7 +8,7 @@ import { AudioManager } from './audio.js?v=11';
 import { Music } from './music.js?v=4';
 import { Arsenal, buildGrenadeMesh, makeMuzzleFlash } from './arsenal.js?v=87';
 import { createArmory } from './armory.js?v=21';
-import { Arsenal2 } from './arsenal2.js?v=25';
+import { Arsenal2 } from './arsenal2.js?v=26';
 import { createArmory2 } from './armory2.js?v=4';
 import { createBroom, BROOM_SPEED, BROOM_BOOST } from './broom.js?v=7';
 import { createAutopilot } from './autopilot.js?v=1';
@@ -25,7 +25,7 @@ import { MOVE_ANIM, MOVE_THIRD_PERSON } from './flight-moves.js?v=2';
 import { createExplore } from './explore.js?v=6';
 import { createTouch, isTouchDevice } from './touch.js?v=9';
 import { buildAtriumLevel } from './atrium-level.js?v=3';
-import { buildOsmLevel, showOsmCredit } from './osm-level.js?v=54';
+import { buildOsmLevel, showOsmCredit } from './osm-level.js?v=55';
 import { buildKistenfeldLevel, KISTENFELD_HALB, KISTENFELD_SONNE } from './kistenfeld-level.js?v=1';
 import { pointInPoly, closestOnPoly, segHitsPoly } from './poly2d.js';
 import { NavMap } from './navmap.js?v=6';
@@ -41,7 +41,7 @@ import { applyOutfitToFlyer } from './outfit.js?v=5';
 import { createVehicleController, buildHoverModel } from './vehicles.js?v=6';
 import { createShopSystem } from './shops-interior.js?v=13';
 import { angebotBei, angeboteSetzen, angebotOeffnen } from './angebote.js?v=2';
-import { buildOverathTrackLevel } from './track-level.js?v=23';
+import { buildOverathTrackLevel } from './track-level.js?v=24';
 import { createRaceManager, RACE_TRACKS } from './race.js?v=2';
 import { createEventBoardSystem, DELIVERY_JOBS } from './events-boards.js?v=4';
 import { createCars } from './cars.js?v=3';
@@ -63,7 +63,14 @@ const boot = {
   el: $('boot'), bar: $('boot-bar'), status: $('boot-status'),
   say(t){ this.status.textContent = t; },
   prog(f){ this.bar.style.width = Math.round(Math.max(0,Math.min(1,f))*100) + '%'; },
-  done(){ const v = $('boot-video'); if (v) v.pause(); this.el.classList.add('hide'); setTimeout(()=>this.el.remove(), 700); },
+  // Sven, 16.12.2026: "warum lasst du nicht einfach das letzte bild von dem intro stehen" - das
+  // angehaltene Intro bleibt hinter dem Startmenue stehen (statt Himmel und Ersatzwiese), bis gespielt wird.
+  done(){
+    const v = $('boot-video'); if (v) v.pause();
+    if (v && v.classList.contains('ready')) this.el.classList.add('standbild');
+    else this.weg();
+  },
+  weg(){ if (!this.el.isConnected || this.el.classList.contains('hide')) return; this.el.classList.add('hide'); setTimeout(()=>this.el.remove(), 700); },
 };
 const ui = {
   start: $('start'), pause: $('pause'), gameover: $('gameover'),
@@ -2972,7 +2979,7 @@ let state = 'boot'; // boot | ready | playing | paused | over
 let playMode = null;  // im Startmenü gewählt: 'konto' (Fortschritt gespeichert) | 'gast' (nichts gespeichert)
 function setOverlay(){ music.setMode(state==='playing' ? 'game' : (state==='paused' || state==='map') ? 'pause' : 'menu');
   ui.start.style.display = state==='ready'?'flex':'none';
-  if (state === 'playing') { $('optModal').style.display = 'none'; $('impModal').style.display = 'none'; }
+  if (state === 'playing') { $('optModal').style.display = 'none'; $('impModal').style.display = 'none'; boot.weg(); }
   const home = $('pauseHomeBtn'); if (home) home.style.display = (playMode === 'konto' && !zimmer.active) ? '' : 'none';
   ui.pause.style.display = state==='paused'?'flex':'none';
   ui.gameover.style.display = state==='over'?'flex':'none';

@@ -1534,6 +1534,9 @@ export async function buildNrwLevel(ctx, loc, osm, U) {
     return isActive();
   };
   mapGroup.visible = false;
+  // Sven, 16.12.2026: "ich will das dieses gruene bild geloescht wird sofort" - die gruene
+  // Ersatzwiese stand waehrend des Baus hinter dem Startmenue. Sie ist jetzt von Anfang an aus.
+  ground.visible = false;
 
   const M = U.getMats(), G = U.shared();
   const bMinX = ctx.bounds?.minX ?? -(ctx.bounds?.x ?? ARENA);
@@ -2002,8 +2005,7 @@ export async function buildNrwLevel(ctx, loc, osm, U) {
     mapGroup.add(holder);
   }
 
-  ground.visible = false;                             // erst jetzt: bis hierher war die fertige Karte unsichtbar
-  mapGroup.visible = true;
+  mapGroup.visible = true;                            // erst jetzt: bis hierher war die fertige Karte unsichtbar
   if (setTerrain) setTerrain(H);
   if (setTick) setTick(tick);
   console.log(`🏔️ NRW-Kulisse "${loc.label}": ${count} LoD2-Gebäude, ${(meta.trees || []).length} Bäume, ${tiles.size} Kacheln, ` +

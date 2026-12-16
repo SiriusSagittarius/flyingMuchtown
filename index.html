@@ -40,6 +40,9 @@
       background: radial-gradient(circle at 50% 45%, rgba(6,10,16,.24) 0%, rgba(5,8,13,.66) 100%); }
     #boot > *:not(#boot-video):not(#boot-scrim) { position: relative; z-index: 2; }
     #boot.hide { opacity: 0; pointer-events: none; }
+    /* Intro fertig: das letzte Bild bleibt hinter dem Startmenue stehen (unter HUD und Menue) */
+    #boot.standbild { z-index: 5; pointer-events: none; }
+    #boot.standbild > *:not(#boot-video) { display: none; }
     #boot-title { font-size: clamp(2rem, 6vw, 3.6rem); font-weight: 900; letter-spacing: .22em;
       text-shadow: 0 4px 30px rgba(0,0,0,.85); }
     #boot-title span { color: var(--accent); }
@@ -1111,6 +1114,6 @@
     }
   }
   </script>
-  <script type="module" src="./src/main.js?v=220"></script>
+  <script type="module" src="./src/main.js?v=223"></script>
 </body>
 </html>

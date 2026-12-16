@@ -27,7 +27,7 @@ const SCHAFT_HINTEN = 0.06;     // so weit ragt der Schaft hinter die Augenebene
 const AUGE_VOR_SCHAFT = 0.14;   // beim Zielen: Auge so weit vor dem Schaftende (m)
 const VM_FOV = 60;              // wie viewmodel.js
 
-// Material der Arme (je Waffe ueberschreibbar mit armMat, z. B. Remington: "material")
+// Material der Arme (je Waffe ueberschreibbar mit armMat, z. B. /^material$/i)
 // "hand(?!le)": der Tragegriff des LMG heisst handle_LMG und ist kein Arm
 const ABFALL = /^(Plane|Circle)([._]|\d|$)/;
 const ARM_MAT = /arm|hand(?!le)|glove|sleeve|knuckle|shirt|soldier_gear|tp5003/i;
@@ -200,17 +200,6 @@ export const ALLE_WAFFEN2 = [
     werte: { rpm: 750, magSize: 30, reserve: 210, damage: 33, sound: 'xm8' },
   },
   {
-    id: 'w2_mp5', name: 'MP5', rolle: 'Maschinenpistole', klasse: 'secondary', datei: 'w2_mp5', laenge: 0.68,
-    ads: { y: 0.008, z: 0.06 },   // y: Waffe stand zu tief; z: Auge steckte im Schaft
-    // Paketfehler: MP rund 43.000-mal zu gross und auf dem Kopf
-    waffeSkala: 0.0000231, waffeDrehX: Math.PI,
-    titel: 'Animated MP5', ...JUST, lizenz: 'CC-BY-4.0', quelle: SF + 'animated-mp5-19278d5f4a334f4abf320bc303ff9be1',
-    clips: {
-      idle: { clip: 'Armature|Take', ende: true }, draw: 'Armature|Take', fire: 'Armature|Shoot', reload: 'Armature|Reload',
-    },
-    werte: { rpm: 800, magSize: 30, reserve: 180, damage: 25, sound: 'kard', camKick: 0.7 },
-  },
-  {
     id: 'w2_pp19', name: 'PP-19-01', rolle: 'Maschinenpistole', klasse: 'secondary', datei: 'w2_pp19', laenge: 0.7,
     ads: { y: 0.004, z: 0.05 },   // y: Waffe stand zu tief; z: Auge steckte im Schaft
     titel: 'Animated PP-19-01', ...JUST, lizenz: 'CC-BY-4.0', quelle: SF + 'animated-pp-19-01-15c8e4a315da4683976ad67b35f7e965',
@@ -259,20 +248,6 @@ export const ALLE_WAFFEN2 = [
       walk: 'Rig|SRifle_Walk',
     },
     werte: { rpm: 40, magSize: 5, reserve: 30, damage: 150, sound: 'sa58', camKick: 3, fireMode: 'semi', scope: true },
-  },
-  {
-    id: 'w2_remington', name: 'Remington', rolle: 'Schrotflinte', datei: 'w2_remington', laenge: 1.0,
-    ads: { z: 0.13 },   // Schaft ~25 cm lang: ohne Versatz steckt das Auge im Kolben
-    titel: 'FPS Arms remington (shotgun)', ...CRANSH, lizenz: 'CC-BY-4.0', quelle: SF + 'fps-arms-remington-shotgun-e68ef617fe8a48cca8610d016ffd5881',
-    armMat: /^material$/i,   // das Armmaterial heisst in diesem Paket nur "material"
-    // Der hoechste Punkt ist hier der Schaftruecken, nicht die Laufschiene: ohne Abzug sass das
-    // Auge 15 cm ueber der Seele und schaute in den Schaft (Sven, 15.12.2026)
-    visierAbzug: 0.11,
-    clips: { idle: 'Armature|SG_FPS_Idle', fire: 'Armature|SG_FPS_Shot', reload: 'Armature|SG_FPS_Reload', walk: 'Armature|SG_FPS_Walk' },
-    // Aus der Datei: vier Patronen rutschen bei 1,33 / 2,70 / 4,02 / 5,33 s ins Rohr (von 6,82 s)
-    ereignisse: [['magout', 0.05], ['magin', 0.195], ['magin', 0.396], ['magin', 0.589], ['magin', 0.781], ['bolt', 0.92]],
-    projectile: { type: 'kugel', pellets: 8, spread: 0.06 },
-    werte: { rpm: 65, magSize: 4, reserve: 32, damage: 110, sound: 'schrot', camKick: 2.4, fireMode: 'semi' },
   },
   {
     id: 'w2_saiga', name: 'Saiga-12', rolle: 'Selbstlade-Schrotflinte', datei: 'w2_saiga', laenge: 1.0,
@@ -324,10 +299,10 @@ export const RAUS2 = new Set([
   'w2_sniper3',   // drittes Scharfschuetzengewehr: Jagdgewehr mit Zielfernrohr und Getraenkedose
   'w2_mp',        // vierte Maschinenpistole, 10,8 MB
   'w2_saiga',     // dritte Selbstlade-Flinte (w2_benelli bleibt), Schalldaempfer fest dran
-  'w2_schrot',    // zweite Vorderschaft-Flinte (w2_remington bleibt), nur nicht-kommerziell
+  'w2_schrot',    // Vorderschaft-Flinte, nur nicht-kommerziell
 ]);
-// Ganz entfernt (Sven, 16.12.2026): w2_ak, w2_aks74u, w2_vector - Eintraege geloescht, Modelle und
-// Kartenbilder liegen in flying_aussortiert.
+// Ganz entfernt (Sven, 16.12.2026): w2_ak, w2_aks74u, w2_vector, w2_remington, w2_mp5 - Eintraege
+// geloescht, Modelle und Kartenbilder liegen in flying_aussortiert.
 export const WAFFEN2 = ALLE_WAFFEN2.filter((w) => !RAUS2.has(w.id));
 
 
@@ -844,7 +819,7 @@ export class Arsenal2 {
     this.onShotFired = onShotFired;
     this.vorlage = vorlage;
     this.feuerBauer = feuerBauer;
-    this.loadout = { primary: 'w2_m4', secondary: 'w2_mp5' };
+    this.loadout = { primary: 'w2_m4', secondary: 'w2_pp19' };
     this.slots = new Map();
     this.activeId = null;
     this.activeSlot = null;
@@ -1258,6 +1233,8 @@ export class Arsenal2 {
     else if (n === 'auswurf') a?.play?.('bolt', { volume: 0.45, pitch: 1.3 });   // Auswerfer: leises Klicken
     else if (n === 'granate') a?.play?.('bolt', { volume: 0.8, pitch: 0.75 });   // Granate rastet ein
     else if (n === 'zu') a?.play?.('bolt', { volume: 1, pitch: 0.6 });          // Lauf schlaegt zu
+    else if (n === 'verschlussAuf') a?.play?.('bolt', { volume: 0.9, pitch: 0.8 });  // Repetierer: Verschluss zurueck
+    else if (n === 'verschlussZu') a?.play?.('bolt', { volume: 1.1, pitch: 1.05 });  // Repetierer: Verschluss vor
   }
 
   melee() {
@@ -1334,6 +1311,15 @@ export class Arsenal2 {
     // Abfolge und Rueckkehr in die Grundhaltung
     an.t += dt;
     an.rest -= dt;
+    // Repetierer: Verschluss auf und zu dann, wenn die Hand ihn bewegt (nicht schon im Nachhall des Schusses)
+    if (an.name === 'repetieren') {
+      const plan = w.repetierGeraeusch ?? [['verschlussAuf', 0.3], ['verschlussZu', 0.62]];
+      const u = an.t / Math.max(0.01, an.dauer);
+      while (an.ereignis < plan.length && u >= plan[an.ereignis][1]) {
+        this._ladeGeraeusch(plan[an.ereignis][0]);
+        an.ereignis++;
+      }
+    }
     if (an.rest <= 0.1 && an.dauer !== Infinity) {
       if (an.name === 'reloadStart' || an.name === 'reloadEins') {
         // eine Patrone ist drin (zaehlt sofort, damit man zwischendurch schiessen kann)
@@ -1345,7 +1331,7 @@ export class Arsenal2 {
       } else if (an.name === 'fire' && A.repetieren) {
         // Repetierer: nach jedem Schuss durchladen
         this._spiele(s, 'repetieren', 0.06);
-        this.audio?.reloadBolt?.();
+        an.ereignis = 0;
       } else {
         if (an.name === 'reload' || an.name === 'reloadEmpty' || an.name === 'reloadSchluss') this._finishReload(s);
         this._spiele(s, this._basis(s), 0.15);
