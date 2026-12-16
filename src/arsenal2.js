@@ -216,24 +216,6 @@ export const ALLE_WAFFEN2 = [
     werte: { rpm: 700, magSize: 30, reserve: 210, damage: 34, sound: 'm27' },
   },
   {
-    id: 'w2_scar', name: 'SCAR', rolle: 'Sturmgewehr', datei: 'w2_scar', laenge: 0.89,
-    ads: { z: 0.12 },   // Auge steckte im Schaft
-    // Paketfehler: Gewehr achtmal zu gross und auf dem Kopf
-    waffeSkala: 0.125, waffeDrehX: Math.PI,
-    titel: 'Animated Scar', ...JUST, lizenz: 'CC-BY-4.0', quelle: SF + 'animated-scar-5e64d6245bba4a819b9fef578c34b3fe',
-    clips: { idle: 'Akito Rig|Idle', draw: 'Akito Rig|Take', fire: 'Akito Rig|Shoot', reload: 'Akito Rig|Reload' },
-    werte: { rpm: 600, magSize: 20, reserve: 140, damage: 42, sound: 'scar', camKick: 1.3 },
-  },
-  {
-    id: 'w2_scar2', name: 'SCAR II', rolle: 'Sturmgewehr', datei: 'w2_scar2', laenge: 0.89,
-    titel: 'SCAR', ...JUST, lizenz: 'CC-BY-4.0', quelle: SF + 'scar-afd0c02ccc1847e2a787917dad5ba260',
-    clips: {
-      idle: { clip: 'Armature|Take', ende: true }, draw: 'Armature|Take', fire: 'Armature|Shoot', reload: 'Armature|Reload',
-      walk: 'Armature|Walk', run: 'Armature|Run',
-    },
-    werte: { rpm: 600, magSize: 20, reserve: 140, damage: 42, sound: 'scar', camKick: 1.3 },
-  },
-  {
     id: 'w2_ak74m', name: 'AK-74M', rolle: 'Sturmgewehr', datei: 'w2_ak74m', laenge: 0.94,
     titel: 'FPS AK-74m animations', ...CRANSH, lizenz: 'CC-BY-4.0', quelle: SF + 'fps-ak-74m-animations-94be8385c402474cacd39bc096c6ca14',
     clips: {
@@ -295,7 +277,6 @@ export const RAUS2 = new Set([
   'w2_ak74m',     // zweite AK neben w2_ak, dazu mit 10,9 MB die groesste Datei
   'w2_karabiner', // M4 mit fest angebautem Zielfernrohr; w2_m4 ist dieselbe Waffe, sauber
   'w2_m4a4',      // dritte M4
-  'w2_scar2',     // zweite SCAR, mit fest angebauter Optik
   'w2_sturm2',    // zweites M16 (w2_gewehr3 bleibt), dazu nur nicht-kommerziell nutzbar
   'w2_sniper2',   // zweites Scharfschuetzengewehr, Zielfernrohr und Schalldaempfer fest dran
   'w2_sniper3',   // drittes Scharfschuetzengewehr: Jagdgewehr mit Zielfernrohr und Getraenkedose
@@ -303,7 +284,7 @@ export const RAUS2 = new Set([
   'w2_saiga',     // dritte Selbstlade-Flinte (w2_benelli bleibt), Schalldaempfer fest dran
   'w2_schrot',    // Vorderschaft-Flinte, nur nicht-kommerziell
 ]);
-// Ganz entfernt (Sven, 16.12.2026): w2_ak, w2_aks74u, w2_vector, w2_remington, w2_mp5 - Eintraege
+// Ganz entfernt (Sven, 16.12.2026): w2_ak, w2_aks74u, w2_vector, w2_remington, w2_mp5, w2_scar, w2_scar2 - Eintraege
 // geloescht, Modelle und Kartenbilder liegen in flying_aussortiert.
 export const WAFFEN2 = ALLE_WAFFEN2.filter((w) => !RAUS2.has(w.id));
 
