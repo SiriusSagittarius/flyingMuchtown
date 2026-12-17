@@ -67,7 +67,7 @@ systemctl enable flyingmuch-game.service   # startet erst, wenn die Quellen da s
 # nginx: nur die Ersatzkopie, nur auf diesem Rechner (der Tunnel holt sie ab)
 rm -f /etc/nginx/sites-enabled/default
 cat > /etc/nginx/sites-available/flyingmuch <<'NGINX'
-# Ersatzkopie der Spieldateien. Erreichbar über den Cloudflare-Tunnel (flyingmuch-ersatz.revotronic.de,
+# Ersatzkopie der Spieldateien. Erreichbar über den Cloudflare-Tunnel (flyingmuchtown.revotronic.de,
 # im Notfall auch flyingmuch.revotronic.de). Wie bei netcup: Browser fragt jedes Mal nach (ETag).
 server {
     listen 127.0.0.1:8081 default_server;

@@ -7,7 +7,7 @@
 #
 # Adressen:
 #   flyingmuch-server.revotronic.de -> Spielserver (127.0.0.1:2569), siehe src/spielserver.js
-#   flyingmuch-ersatz.revotronic.de -> Ersatzkopie der Spieldateien (nginx 127.0.0.1:8081)
+#   flyingmuchtown.revotronic.de    -> Spieldateien auf Oracle (nginx 127.0.0.1:8081)
 #   flyingmuch.revotronic.de        -> steht schon in der Liste. Zeigt aber erst hierher, wenn man im Notfall
 #                                      den DNS-Eintrag umstellt:
 #                                      cloudflared tunnel route dns -f flyingmuch flyingmuch.revotronic.de
@@ -29,7 +29,7 @@ credentials-file: /etc/cloudflared/$ID.json
 ingress:
   - hostname: flyingmuch-server.revotronic.de
     service: http://127.0.0.1:2569
-  - hostname: flyingmuch-ersatz.revotronic.de
+  - hostname: flyingmuchtown.revotronic.de
     service: http://127.0.0.1:8081
   - hostname: flyingmuch.revotronic.de
     service: http://127.0.0.1:8081
@@ -38,7 +38,7 @@ YML
 cloudflared tunnel ingress validate --config /etc/cloudflared/config.yml
 
 cloudflared tunnel route dns "$NAME" flyingmuch-server.revotronic.de
-cloudflared tunnel route dns "$NAME" flyingmuch-ersatz.revotronic.de
+cloudflared tunnel route dns "$NAME" flyingmuchtown.revotronic.de
 
 if ! systemctl list-unit-files cloudflared.service >/dev/null 2>&1 || ! systemctl is-enabled cloudflared >/dev/null 2>&1; then
   cloudflared service install

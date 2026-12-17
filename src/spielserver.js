@@ -4,14 +4,16 @@
 // Bisher (netcup): gleicher Host wie die Seite, Anfragen über /api, WebSockets auf Port 2567.
 // Nach dem Umzug: Seite auf Cloudflare Pages (Ersatzkopie auf Oracle), Spielserver auf Oracle unter einer eigenen
 // Adresse, erreichbar über Cloudflare auf Port 443. Zum Umschalten UMGEZOGEN auf true setzen.
-// Die Testseite auf *.pages.dev nimmt schon vorher den neuen Server.
+// Die Testseite auf *.pages.dev und die Ersatzkopie auf Oracle nehmen schon vorher den neuen Server.
 // Lokal (http): gleicher Rechner, Port 2567. ?server=ws://host:port zeigt immer auf einen anderen Server.
 
 export const SERVER_NEU = 'flyingmuch-server.revotronic.de';
+const ERSATZ = 'flyingmuchtown.revotronic.de';
 const UMGEZOGEN = false;
 
 function neu() {
-  return UMGEZOGEN || location.hostname.endsWith('.pages.dev');
+  const h = location.hostname;
+  return UMGEZOGEN || h.endsWith('.pages.dev') || h === ERSATZ;
 }
 
 /** Adresse für die WebSockets (Colyseus). */
