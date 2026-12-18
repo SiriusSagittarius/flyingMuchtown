@@ -14,7 +14,7 @@ from pathlib import Path
 PROJEKT = Path(__file__).resolve().parent.parent
 ZIEL = PROJEKT.parent / 'flying_live'
 
-ORDNER = ['assets', 'audio', 'src', 'ui', 'vendor']
+ORDNER = ['assets', 'audio', 'deathmatch', 'src', 'ui', 'vendor']
 EINZELN = ['index.html', 'credits.html', 'datenschutz.html', 'favicon.ico', 'favicon.svg',
            'wunschliste.json', '_headers']
 
