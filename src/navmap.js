@@ -59,9 +59,10 @@ export class NavMap {
     this.clearFriend(true);
     this.clearMarker(true);
   }
-  setLevel({ layers = [], roads = [] } = {}) {
+  setLevel({ layers = [], roads = [], kreisel = [] } = {}) {
     this.layers = layers.filter(l => l && l.image);
     this.roads = roads || [];
+    this.kreisel = kreisel || [];
     this.gridDirty = true;
   }
 
@@ -583,9 +584,56 @@ export class NavMap {
     }
     this.view.x = pos.x; this.view.z = pos.z;
     this._ensureGrid();
+    this._kartenbildLaden();
+  }
+  /** Karte zeigt das Luftbild MIT Bäumen (Sven, 18.12.2026): Im Spiel sind die flachen Kronen aus dem Bodenbild
+   *  gewischt (da stehen 3D-Bäume), auf der Karte sahen sie als graue Kreise aus. Erst beim ersten Öffnen geladen. */
+  _kartenbildLaden() {
+    for (const l of this.layers) {
+      if (!l.karte || l._karteLaedt) continue;
+      l._karteLaedt = true;
+      const img = new Image();
+      img.onload = () => { l.image = img; l.kopfueber = false; };
+      img.src = l.karte;
+    }
   }
   close() { this.isOpen = false; this.root.style.display = 'none'; }
   center(pos) { this.view.x = pos.x; this.view.z = pos.z; }
+
+  /** Straßen auf dem Luftbild: Asphalt, auf größeren Straßen weiße Randlinien und gestrichelte Mittellinie. */
+  _strassenMalen(g, X, Y, s) {
+    const pfad = (r) => {
+      g.beginPath();
+      for (let i = 0; i < r.pts.length; i += 2) { const px = X(r.pts[i]), py = Y(r.pts[i + 1]); i ? g.lineTo(px, py) : g.moveTo(px, py); }
+    };
+    const autos = this.roads.filter(r => (r.width || 0) >= 2.9 && !r.fuss);   // Fußwege und Fußgängerzonen bleiben weg
+    const gross = autos.filter(r => r.width >= 5);                         // wie im Spiel (nrw-level.js): alle Fahrstraßen
+    const streifen = s >= 0.8;                                              // weit herausgezoomt: nur Asphalt
+    const rand = Math.max(1.5, 0.25 * s);
+    g.save(); g.lineCap = 'round'; g.lineJoin = 'round'; g.setLineDash([]);
+    if (streifen) {                                                         // 1. weiß in voller Breite (wird zu Randlinien)
+      g.strokeStyle = '#eeeeea';
+      for (const r of gross) { g.lineWidth = Math.max(2, r.width * s); pfad(r); g.stroke(); }
+    }
+    g.strokeStyle = '#55585d';                                              // 2. Asphalt; deckt Randlinien in Kreuzungen ab
+    for (const r of autos) {
+      const w = Math.max(2, r.width * s);
+      g.lineWidth = streifen && r.width >= 5 ? Math.max(1, w - 2 * rand) : w;
+      pfad(r); g.stroke();
+    }
+    if (streifen) {                                                         // 3. Mittellinie: 3 m Strich, 6 m Lücke
+      g.strokeStyle = '#eeeeea'; g.lineCap = 'butt'; g.lineWidth = rand;
+      g.setLineDash([3 * s, 6 * s]);
+      for (const r of gross) if (!r.kreisel) { pfad(r); g.stroke(); }
+    }
+    g.setLineDash([]);
+    for (const k of this.kreisel || []) {                                  // 4. Mittelinsel der Kreisverkehre
+      g.beginPath(); g.arc(X(k.x), Y(k.z), Math.max(2, k.r * s), 0, Math.PI * 2);
+      g.fillStyle = '#5f8a45'; g.fill();
+      g.lineWidth = Math.max(1, 0.35 * s); g.strokeStyle = '#d8d5cc'; g.stroke();
+    }
+    g.restore();
+  }
 
   draw(pos, yaw) {
     this._lastPos = { x: pos.x, z: pos.z };
@@ -621,6 +669,7 @@ export class NavMap {
         g.fillRect(X(o.minX), Y(o.minZ), (o.maxX - o.minX) * s, (o.maxZ - o.minZ) * s);
       }
     }
+    if (photo && this.roads.length) this._strassenMalen(g, X, Y, s);   // Sven, 18.12.2026: Straßen über das Luftbild malen
     if (!photo && this.roads.length) {
       g.strokeStyle = 'rgba(230,220,190,0.55)'; g.lineCap = 'round';
       for (const r of this.roads) { g.lineWidth = Math.max(1, (r.width || 4) * s); g.beginPath();

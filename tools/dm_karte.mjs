@@ -1,8 +1,8 @@
 #!/usr/bin/env node
-// Macht aus Geodaten (tools/nrw_fetch.py) eine Deathmatch-Karte: schreibt assets/dm/<id>/dm.json.
+// Macht aus Geodaten (tools/nrw_fetch.py) eine Deathmatch-Karte: schreibt assets/nrw/<id>/dm.json.
 //
 //     python tools/nrw_fetch.py dm_wersch 50.901004 7.418264 --radius 400 --terrain 480 --near 340
-//     mv assets/nrw/dm_wersch assets/dm/wersch
+//     mv assets/nrw/dm_wersch assets/nrw/wersch
 //     node tools/dm_karte.mjs wersch --titel "Wersch" --grenze 330 --ort picturePoint:"Picture Point":207:-189 ...
 //
 // Startpunkte: auf einem 8-m-Raster die Stellen mit Abstand zu Stämmen und Häusern und ohne steilen Hang, davon
@@ -16,15 +16,16 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2);
 const id = args[0];
 if (!id || !/^[a-z0-9_-]{1,32}$/.test(id)) { console.error('Aufruf: node tools/dm_karte.mjs <id> [--titel T] [--grenze m] [--ort id:Name:x:z]…'); process.exit(1); }
-const opt = { titel: id, grenze: 0, orte: {}, anzahl: 16 };
+const opt = { titel: id, grenze: 0, orte: {}, anzahl: 16, rand: 25 };
 for (let i = 1; i < args.length; i++) {
   const a = args[i], v = args[i + 1];
   if (a === '--titel') { opt.titel = v; i++; }
   else if (a === '--grenze') { opt.grenze = +v; i++; }
   else if (a === '--anzahl') { opt.anzahl = +v; i++; }
+  else if (a === '--rand') { opt.rand = +v; i++; }          // Startplätze so viele m vom Rand weg
   else if (a === '--ort') { const [k, name, x, z] = v.split(':'); opt.orte[k] = { name, x: +x, z: +z }; i++; }
 }
-const dir = join(ROOT, 'assets', 'dm', id);
+const dir = join(ROOT, 'assets', 'nrw', id);             // Geodaten wie bei Much (assets/nrw/<id>/), dm.json kommt dazu
 const meta = JSON.parse(readFileSync(join(dir, 'meta.json'), 'utf8'));
 const T = meta.terrain;
 const bin = readFileSync(join(dir, T.file));
@@ -46,7 +47,7 @@ const nahHaus = (x, z, r) => grund.some((g) => {
 });
 const baeume = meta.trees || [];
 const kandidaten = [];
-for (let z = -grenze + 25; z <= grenze - 25; z += 8) for (let x = -grenze + 25; x <= grenze - 25; x += 8) {
+for (let z = -grenze + opt.rand; z <= grenze - opt.rand; z += 8) for (let x = -grenze + opt.rand; x <= grenze - opt.rand; x += 8) {
   const hang = Math.hypot(boden(x + 3, z) - boden(x - 3, z), boden(x, z + 3) - boden(x, z - 3)) / 6;
   if (hang > 0.35) continue;
   if (baeume.some((t) => Math.hypot(t[0] - x, t[1] - z) < 7)) continue;

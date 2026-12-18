@@ -41,7 +41,7 @@ export interface DmKarte {
 const CELL = 16;                                   // m: Raster für die Stämme (Strahlen laufen Zelle für Zelle)
 
 export function ordnerDaten(): string {
-  return process.env.DM_DATEN || path.resolve(__dirname, '..', '..', '..', 'assets', 'dm');
+  return process.env.DM_DATEN || path.resolve(__dirname, '..', '..', '..', 'assets', 'nrw');   // Karten liegen jetzt bei den NRW-Daten (assets/nrw/<karte>)
 }
 
 export function ladeKarte(id: string): DmKarte {

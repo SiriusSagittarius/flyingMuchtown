@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
-import { Net } from './net.js?v=7';
+import { Net } from './net.js?v=8';
 import { AudioManager } from './audio.js?v=11';
 import { Music } from './music.js?v=4';
 import { Arsenal, buildGrenadeMesh, makeMuzzleFlash } from './arsenal.js?v=87';
@@ -24,10 +24,10 @@ import { MOVE_ANIM, MOVE_THIRD_PERSON } from './flight-moves.js?v=2';
 import { createExplore } from './explore.js?v=6';
 import { createTouch, isTouchDevice } from './touch.js?v=9';
 import { buildAtriumLevel } from './atrium-level.js?v=3';
-import { buildOsmLevel, showOsmCredit } from './osm-level.js?v=59';
+import { buildOsmLevel, showOsmCredit } from './osm-level.js?v=111';
 import { buildKistenfeldLevel, KISTENFELD_HALB, KISTENFELD_SONNE } from './kistenfeld-level.js?v=1';
 import { pointInPoly, closestOnPoly, segHitsPoly } from './poly2d.js';
-import { NavMap } from './navmap.js?v=6';
+import { NavMap } from './navmap.js?v=11';
 import { loadPak } from './zombie-pak.js?v=1';
 import { createPickups } from './pickups.js?v=1';
 import { fetchTop, submitScore, renderTop } from './highscore.js?v=4';
@@ -40,7 +40,7 @@ import { applyOutfitToFlyer } from './outfit.js?v=5';
 import { createVehicleController, buildHoverModel } from './vehicles.js?v=6';
 import { createShopSystem } from './shops-interior.js?v=15';
 import { angebotBei, angeboteSetzen, angebotOeffnen } from './angebote.js?v=3';
-import { buildOverathTrackLevel } from './track-level.js?v=28';
+import { buildOverathTrackLevel } from './track-level.js?v=79';
 import { createRaceManager, RACE_TRACKS } from './race.js?v=2';
 import { createEventBoardSystem, DELIVERY_JOBS } from './events-boards.js?v=5';
 import { createCars } from './cars.js?v=3';
@@ -346,6 +346,58 @@ let mapTick = null;                           // (camera) => void, z. B. Details
 let kistenfeld = null;                        // Deathmatch-Karte (src/kistenfeld-level.js): Farbkleckse, Zielscheiben
 // Deathmatch im Kistenfeld: läuft gerade? Zielscheiben-Treffer, eigene Klecksfarbe, Takt der Punktetafel
 let dmActive = false, dmZiele = 0, dmFarbe = 0, dmBoardT = 0;
+// Deathmatch spielt auf Wersch (DM_KARTE). Startplätze aus assets/nrw/wersch/dm.json (tools/dm_karte.mjs): frei von
+// Bäumen und Häusern, weit verteilt. Der Server kennt das Gelände nicht, also sucht der Spieler den Platz selbst aus.
+const DM_KARTE = 'wersch';
+let dmSpawns = [];
+fetch('./assets/nrw/wersch/dm.json').then((r) => r.json()).then((d) => { dmSpawns = d.spawns || []; }).catch(() => {});
+/** Startplatz möglichst weit weg von den anderen Spielern. */
+function dmSpawnPunkt(){
+  const andere = [];
+  if (mpActive && net.players) net.players.forEach((p, id) => { if (id !== net.sessionId && !p.dead) andere.push(p); });
+  let best = null, bestD = -1;
+  for (const s of dmSpawns) {
+    let d = 1e9;
+    for (const p of andere) d = Math.min(d, Math.hypot(p.x - s[0], p.z - s[2]));
+    d += Math.random() * 40;                              // nicht immer derselbe Platz
+    if (d > bestD) { bestD = d; best = s; }
+  }
+  if (!best) return { x: 0, z: 10, yaw: Math.PI };
+  return { x: best[0], z: best[2], yaw: Math.atan2(best[0], best[2]) };   // Blick zur Mitte
+}
+// Schaden im Deathmatch vom Besen aus (Leben 100): Minigun je Kugel, Energieball je Treffer
+const DM_MG_DMG = 4, DM_BALL_DMG = 55;
+/** Unsichtbarer Trefferkasten für Mitspieler im Deathmatch (Strahlen der Waffen, Minigun und Energiebälle). */
+function dmTrefferKasten(){
+  const m = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial({ visible: false }));
+  m.frustumCulled = false;
+  return m;
+}
+/** Kasten an Haltung anpassen: zu Fuß aufrecht (geduckt kleiner), auf dem Besen länglich um Körper und Stiel. */
+function dmKastenStellen(a, p){
+  const b = a.dmBox;
+  if (p.fuss) {
+    const auge = FUSS_AUGE[p.gang] || 1.7, fussY = a.fussY ?? (a.head - auge);
+    b.scale.set(0.75, auge + 0.15, 0.75); b.position.set(0, fussY + (auge + 0.15) / 2, 0); b.rotation.set(0, 0, 0);
+  } else {
+    b.scale.set(0.9, 1.3, 1.5); b.position.set(0, a.head - 0.75, 0); b.rotation.set(0, p.ry - a.g.rotation.y, 0);
+  }
+  b.updateMatrixWorld(true);
+}
+const _dmInv = new THREE.Matrix4(), _dmP = new THREE.Vector3();
+/** Energieball (Punkt) im Kasten? Mit Schild etwas größer, wie beim Schild-Treffer im Erkundungsflug. */
+function dmBoxTrifft(a, pt, schild){
+  if (!a.dmBox) return false;
+  _dmP.copy(pt).applyMatrix4(_dmInv.copy(a.dmBox.matrixWorld).invert());
+  const r = schild ? 0.9 : 0.6;                         // halbe Kante + Ballgröße, in Kasten-Einheiten grob
+  return Math.abs(_dmP.x) < r && Math.abs(_dmP.y) < r && Math.abs(_dmP.z) < r;
+}
+/** Spieler an einen Deathmatch-Startplatz setzen (auf den Boden). */
+function dmAnStartplatz(){
+  const s = dmSpawnPunkt();
+  camera.position.set(s.x, groundAt(s.x, s.z) + player.height, s.z);
+  yaw = s.yaw; pitch = 0; player.vy = 0;
+}
 let nav = null;                               // Karte & Navi (src/navmap.js), wird unten angelegt
 const obstacles = []; // {minX,maxX,minZ,maxZ,minY,maxY,top} — alle Deckung, für 3D-Kollision
 const floorPlates = []; // {minX,maxX,minZ,maxZ,y,label} — begehbare Etagen-Böden
@@ -357,6 +409,7 @@ const LOS_MIN_H = 1.4; // Hindernisse ab ~Schulterhöhe blocken die Sichtlinie; 
 const BIG_BOUND = {
   much: { x: 675, z: 600, minX: -595, maxX: 675, minZ: -600, maxZ: 275 },
   much_overath: { x: 10000, z: 5000 },
+  wersch: { x: 330, z: 330 },                           // Deathmatch-Karte, Rand wie assets/nrw/wersch/dm.json
 };
 function getMapBounds() {
   if (currentMapId === 'atrium') return { x: 26, z: 26 };
@@ -511,7 +564,7 @@ function loadMap(mapId = 'much') {
       hemi, amb, sun, sunSprite, sky, ground, camera, player
     });
 
-  } else if (mapId === 'osm' || mapId === 'much') {
+  } else if (mapId === 'osm' || mapId === 'much' || mapId === 'wersch') {
     // -------------------------------------------------------------
     // MAP 6/7: OpenStreetMap-Kulissen (Potsdamer Platz Berlin / Much) – Daten aus assets/osm/
     // -------------------------------------------------------------
@@ -521,14 +574,15 @@ function loadMap(mapId = 'much') {
       isActive: () => loadToken === mapLoadToken,
       setTerrain: (fn) => { if (loadToken === mapLoadToken) terrainAt = fn; },
       setTick: (fn) => { if (loadToken === mapLoadToken) mapTick = fn; },
-    }, mapId === 'much' ? 'much' : 'potsdamer').then(info => {
+    }, mapId === 'osm' ? 'potsdamer' : mapId).then(info => {
       if (!info || loadToken !== mapLoadToken) return;
       trackData = info;
       mapSpawn = { ...info.spawn };
       if (mapId === 'much') applyProfileSpawnToWorld();
+      if (mapId === 'wersch' && dmSpawns.length) mapSpawn = dmSpawnPunkt();   // Deathmatch: freier Platz im Wald
       camera.position.set(mapSpawn.x, groundAt(mapSpawn.x, mapSpawn.z) + player.height, mapSpawn.z); yaw = mapSpawn.yaw; pitch = 0;
       player.vy = 0;
-      nav?.setLevel({ layers: info.mapLayers, roads: info.roads });   // Luftbild + Straßen für Karte & Navi
+      nav?.setLevel({ layers: info.mapLayers, roads: info.roads, kreisel: info.kreisel });   // Luftbild + Straßen für Karte & Navi
       placeCars(info.roads);                              // Autos am Straßenrand nahe dem Startpunkt
       if (info.shops) {
         shops?.setShops(info.shops, groundAt);
@@ -759,12 +813,12 @@ function loadMap(mapId = 'much') {
     crate(-9,-6,1.5); crate(12,-6,1.6); crate(-15,-2,1.3);
   }
 
-  if (floorPlates.length === 0 && mapId !== 'osm' && mapId !== 'much' && mapId !== 'much_overath') {   // OSM-Karten setzen ihren Boden selbst
+  if (floorPlates.length === 0 && mapId !== 'osm' && mapId !== 'much' && mapId !== 'much_overath' && mapId !== 'wersch') {   // OSM-Karten setzen ihren Boden selbst
     floorPlates.push({ minX: -ARENA*2, maxX: ARENA*2, minZ: -ARENA*2, maxZ: ARENA*2, y: 0, label: 'Boden' });
   }
 
   if (mapId === 'warehouse' || mapId === 'atrium') mapSpawn = { x: 0, z: 12, yaw: 0 };
-  else if (mapId === 'osm' || mapId === 'much' || mapId === 'much_overath') mapSpawn = { x: 0, z: 10, yaw: Math.PI };   // nach dem Laden der OSM-Daten ersetzt
+  else if (mapId === 'osm' || mapId === 'much' || mapId === 'much_overath' || mapId === 'wersch') mapSpawn = { x: 0, z: 10, yaw: Math.PI };   // nach dem Laden der OSM-Daten ersetzt
   else if (mapId === 'kistenfeld') mapSpawn = { ...kistenfeld.spawn };
   else mapSpawn = { x: 0, z: 8, yaw: Math.PI };
   camera.position.set(mapSpawn.x, 1.7, mapSpawn.z);
@@ -1131,8 +1185,8 @@ const eventBoards = createEventBoardSystem({
   onBeforeOpen: () => { if (state === 'playing') state = 'map'; },
   onCloseModal: () => { if (state === 'map') lock(); },
   onStartDeathmatch: () => {
-    if (TOUCH) { showToast('⚔️ Das Kistenfeld gibt es bisher nur am PC mit Maus und Tastatur.', 'leave'); lock(); return; }
-    if (zimmer.active) { setVorhaben({ art: 'deathmatch', id: 'kistenfeld', name: '⚔️ Deathmatch im Kistenfeld' }); return; }
+    if (TOUCH) { showToast('⚔️ Deathmatch gibt es bisher nur am PC mit Maus und Tastatur.', 'leave'); lock(); return; }
+    if (zimmer.active) { setVorhaben({ art: 'deathmatch', id: DM_KARTE, name: '⚔️ Deathmatch in Wersch' }); return; }
     startDeathmatch();
   },
   onOpenStartLock: () => {
@@ -1171,6 +1225,17 @@ function toggleBroom() {
   if (state !== 'playing' || shops.active) return;
   if (drohne.aktiv) { drohnenEnde(); return; }       // Drohnenflug: B holt die Drohne zurück
   if (cars.driving) { leaveCar(); return; }           // im Auto: B steigt aus
+  if (dmActive) {                                      // Deathmatch: nur Besen oder zu Fuß, nach dem Abschuss erst wieder nach dem Neustart
+    if (mpFrozen) return;
+    if (broom.active) { player.vy = THREE.MathUtils.clamp(broom.dismount(), -4, 4); player.onGround = false; fly.mgFire = false; }
+    else {
+      if (stance !== 'stand') setStance('stand');
+      firing = false; ads = false; arsenal.setTrigger(false);
+      broom.mount();
+    }
+    updateWeaponHud();
+    return;
+  }
   if (gameMode === 'explore') {
     // Im Erkundungs-/Rennmodus wechselt B zwischen aktivem Fahrzeug und Zu Fuß (um z. B. Läden zu betreten)
     if (vehicles.active) {
@@ -1536,7 +1601,7 @@ function toggleCamView(){
   showToast((camThird ? 'Kamera: 3rd Person' : 'Kamera: Ich-Ansicht') + wo);
 }
 function selfCamRestore(){ camera.position.copy(_camSave.p); camera.quaternion.copy(_camSave.q); camera.updateMatrixWorld(); }
-function sendFlyFx(d){ if (exploreTeam && net.connected) net.sendFx(d); }
+function sendFlyFx(d){ if ((exploreTeam || dmActive) && net.connected) net.sendFx(d); }
 /** Steckt der Punkt in einem Gebäude (Grundriss mit Unter- und Oberkante)? Für die Energiebälle. */
 function solidAt(x, y, z){
   for (const o of obstaclesNear(x, z, x, z)) {
@@ -1570,7 +1635,7 @@ function spit(){
   sendFlyFx({ type: 'spit', id, pos: arr3(_fp), dir: arr3(_fd) });
 }
 function shieldOn(){
-  if (!broom.active || state !== 'playing' || fly.shOn || fly.shCd > 0) return;
+  if ((!broom.active && !dmActive) || state !== 'playing' || fly.shOn || fly.shCd > 0) return;   // Deathmatch: auch zu Fuß (Q)
   fly.shOn = true; fly.shT = SHIELD_DUR; fly.shE = 1;
   broom.sfx('shield'); flyHud();
 }
@@ -1620,15 +1685,19 @@ function flyUpdate(dt){
   if (fly.shOn && (fly.shT -= dt) <= 0) shieldOff(false);
   if (!fly.shOn) fly.shCd = Math.max(0, fly.shCd - dt);
   const targets = [];
-  if (exploreTeam && balls.count) for (const [id, a] of remoteAvatars) {
+  if ((exploreTeam || dmActive) && balls.count) for (const [id, a] of remoteAvatars) {
     if (!a.flyer) continue;
     const p = net.getPlayer(id);
-    targets.push({ id, test: (pt) => a.flyer.hitTest(pt, !!(p && p.sh)) });
+    if (dmActive && p?.dead) continue;
+    targets.push({ id, test: dmActive ? (pt) => dmBoxTrifft(a, pt, !!(p && p.sh)) : (pt) => a.flyer.hitTest(pt, !!(p && p.sh)) });
   }
   for (const h of balls.update(dt, targets)) {
     const p = net.getPlayer(h.id), a = remoteAvatars.get(h.id);
     if (p && p.sh) { a?.flyer?.shield.hit(h.point); sendFlyFx({ type: 'shieldHit', target: h.id, point: arr3(h.point), ball: h.ball }); }
-    else { impact(h.point, '#9fe8ff', 14); showHitmarker(false); sendFlyFx({ type: 'hit', target: h.id, point: arr3(h.point), ball: h.ball }); }
+    else {
+      impact(h.point, '#9fe8ff', 14); showHitmarker(false); sendFlyFx({ type: 'hit', target: h.id, point: arr3(h.point), ball: h.ball });
+      if (dmActive) { net.sendHit(h.id, DM_BALL_DMG); audio.hit(true); }
+    }
   }
   // Minigun: anlaufen, solange der Abzug gedrückt ist, erst bei voller Drehzahl feuern
   const trig = MINIGUN_AN && fly.mgFire && broom.active && state === 'playing';
@@ -1717,9 +1786,10 @@ function autopilotStep(dt, ti){
 }
 /** Ereignis eines Mitfliegers (Server-Raum 'explore', Nachricht 'fx'). */
 function onFlyFx(d){
-  if (!exploreTeam || !d || !d.from) return;
+  if (!(exploreTeam || dmActive) || !d || !d.from) return;
   const f = remoteAvatars.get(d.from)?.flyer;
   if (d.type === 'move') { f?.playMove(d.move, d.dir, +d.pitch || 0); return; }
+  if (d.type === 'gl') { const pos = vec3(d.pos), dir = vec3(d.dir); if (pos && dir) { granateAbschiessen(pos, dir, true); audio.shot?.('granatwerfer'); } return; }
   if (d.type === 'spit') {
     const dir = vec3(d.dir); if (!dir) return;
     f?.playOnce('Spit');
@@ -1773,6 +1843,13 @@ function mgShot(){
     const p = net.getPlayer(id), t = a.flyer.rayHit(_mo, _md, !!(p && p.sh));
     if (t >= 0 && t < best) { best = t; hitId = id; }
   }
+  if (dmActive) for (const [id, a] of remoteAvatars) {    // Deathmatch: Trefferkasten (zu Fuß und auf dem Besen)
+    if (!a.dmBox || net.getPlayer(id)?.dead) continue;
+    ray.set(_mo, _md); ray.far = best;
+    const h = ray.intersectObject(a.dmBox, false)[0];
+    ray.far = Infinity;
+    if (h && h.distance < best) { best = h.distance; hitId = id; }
+  }
   _me.copy(_mo).addScaledVector(_md, best);
   tracer(_mo, _me, '#ffd27a', 1.2, 0.06);
   if (hitId) {
@@ -1789,7 +1866,10 @@ function flushMgHits(){
   for (const [id, h] of fly.mgHits) {
     const p = net.getPlayer(id);
     if (p && p.sh) sendFlyFx({ type: 'shieldHit', target: id, point: arr3(h.point), ball: -1, dmg: +Math.min(1, h.n * MG_SHIELD_PER_HIT).toFixed(3) });
-    else { sendFlyFx({ type: 'hit', target: id, point: arr3(h.point), ball: -1, w: 'mg' }); showHitmarker(false); }
+    else {
+      sendFlyFx({ type: 'hit', target: id, point: arr3(h.point), ball: -1, w: 'mg' }); showHitmarker(false);
+      if (dmActive) { net.sendHit(id, Math.min(100, h.n * DM_MG_DMG)); audio.hit(true); }
+    }
   }
   fly.mgHits.clear();
 }
@@ -1841,6 +1921,16 @@ const arsenal1 = new Arsenal({
     const ck = def.camKick ?? 1, kp = (0.007 + Math.random() * 0.005) * ck, ky = (Math.random() * 2 - 1) * 0.004 * ck;
     recoil.x += kp; recoil.y += ky;
     pitch += recoil.x * 0.35;
+
+    // Granatwerfer: keine Kugel, sondern eine Granate im Bogen (explodiert beim Aufprall)
+    if (def.sound === 'granatwerfer') {
+      const from = muendungImBild(_muendung), dir = new THREE.Vector3();
+      camera.getWorldDirection(dir);
+      granateAbschiessen(from, dir);
+      sendFlyFx({ type: 'gl', pos: arr3(from), dir: arr3(dir) });
+      updateAmmo();
+      return;
+    }
 
     // Sichtbares Geschoss der Waffe (Manifest "projectile"), sonst eine Leuchtspur. Es startet an der
     // Muendung, die man im Bild sieht - nicht in der Bildmitte, wo man es nie zu sehen bekam.
@@ -2582,10 +2672,24 @@ function updateGrenades(dt) {
   }
 }
 
-function explodeGrenade(pos) {
+function explodeGrenade(pos, o = {}) {
   audio.explode();
-  damageFeedback();
+  const selfNah = camera.position.distanceTo(pos);
+  if (!o.fremd || selfNah < 14) damageFeedback();
   impact(pos, '#ff9030', 35);
+  impact(pos.clone().setY(pos.y + 0.6), '#5a5048', 18);   // Rauch/Dreck
+  if (o.fremd) return;                                   // Granate eines Mitspielers: nur Bild und Knall, Schaden meldet der Schütze
+  if (dmActive) {                                        // Deathmatch: Mitspieler im Umkreis treffen (Schaden nimmt nach außen ab)
+    const R = GL_RADIUS;
+    for (const [id] of remoteAvatars) {
+      const p = net.getPlayer(id); if (!p || p.dead) continue;
+      const d = Math.hypot(p.x - pos.x, (p.y - 0.8) - pos.y, p.z - pos.z);
+      if (d >= R) continue;
+      const dmg = Math.round(GL_DMG * (1 - d / R));
+      if (dmg > 0) { net.sendHit(id, dmg); showHitmarker(false); audio.hit(true); }
+    }
+    return;
+  }
 
   const RADIUS = 11;
   for (const e of enemies) {
@@ -2604,6 +2708,56 @@ function explodeGrenade(pos) {
     player.hp = Math.max(1, player.hp - selfDmg);
     lastDamageTime = performance.now();
     updateHealth();
+  }
+}
+
+// ---------- Granatwerfer: Granate fliegt im Bogen und explodiert beim Aufprall (Sven, 18.12.2026) ----------
+const GL_SPEED = 40, GL_GRAV = 14, GL_RADIUS = 7, GL_DMG = 110;
+const flugGranaten = [];
+const _glRay = new THREE.Raycaster(), _glPrev = new THREE.Vector3(), _glSeg = new THREE.Vector3(), _glLook = new THREE.Vector3();
+/** Granate abfeuern. fremd = Mitspieler-Granate (nur zum Ansehen). */
+function granateAbschiessen(from, dir, fremd = false) {
+  const m = grenadeTemplate.clone();
+  m.scale.multiplyScalar(0.75);
+  m.position.copy(from);
+  scene.add(m);
+  flugGranaten.push({ m, v: dir.clone().normalize().multiplyScalar(GL_SPEED), t: 0, fremd });
+}
+function updateFlugGranaten(dt) {
+  for (let i = flugGranaten.length - 1; i >= 0; i--) {
+    const g = flugGranaten[i], pos = g.m.position;
+    _glPrev.copy(pos);
+    g.t += dt;
+    g.v.y -= GL_GRAV * dt;
+    pos.addScaledVector(g.v, dt);
+    g.m.lookAt(_glLook.copy(pos).add(g.v));
+    let boom = null;
+    // Wände, Dächer, Stämme: Strahl über das Wegstück dieses Bildes
+    _glSeg.subVectors(pos, _glPrev);
+    const len = _glSeg.length();
+    if (len > 1e-4) {
+      _glRay.set(_glPrev, _glSeg.divideScalar(len)); _glRay.far = len;
+      const w = _glRay.intersectObjects(worldColliders, true)[0];
+      if (w) boom = w.point.clone();
+    }
+    if (!boom && solidAt(pos.x, pos.y, pos.z)) boom = pos.clone();
+    if (!boom && pos.y <= getFloorHeight(pos.x, pos.z, pos.y + 0.5) + 0.05) boom = pos.clone();
+    if (!boom && !g.fremd) {                              // direkt an einen Gegner
+      if (dmActive) {
+        for (const [id] of remoteAvatars) {
+          const p = net.getPlayer(id); if (!p || p.dead) continue;
+          if (Math.hypot(p.x - pos.x, (p.y - 0.8) - pos.y, p.z - pos.z) < 1.1) { boom = pos.clone(); break; }
+        }
+      } else {
+        for (const e of enemies) if (!e.dead && Math.hypot(e.g.position.x - pos.x, e.g.position.y + 1 - pos.y, e.g.position.z - pos.z) < 1.1) { boom = pos.clone(); break; }
+      }
+    }
+    if (!boom && g.t > 8) boom = pos.clone();
+    if (boom) {
+      scene.remove(g.m);
+      flugGranaten.splice(i, 1);
+      explodeGrenade(boom, { fremd: g.fremd });
+    }
   }
 }
 
@@ -2683,7 +2837,8 @@ addEventListener('keydown', e=>{
     if (shops.handleKey(e.code)) { e.preventDefault(); return; }
     return;
   }
-  if ((e.code === 'KeyN' || e.code === 'Tab') && state === 'playing') { e.preventDefault(); if (!dmActive) openNavMap(); return; }
+  if (dmActive && state === 'playing' && e.code === 'KeyQ' && !broom.active) { if (!e.repeat) shieldOn(); return; }   // Schild zu Fuß
+  if ((e.code === 'KeyN' || e.code === 'Tab') && state === 'playing') { e.preventDefault(); if (!dmActive || e.code === 'KeyN') openNavMap(); return; }   // Deathmatch: Karte mit N (Gegner stehen nicht drauf)
   if (state === 'playing') {                             // Autos: einsteigen, aussteigen, Türen, im Auto alle Fahrtasten
     camera.getWorldDirection(tmp);
     const r = cars.key(e, { onFoot: !broom.active && !vehicles.active && !cars.driving, eye: camera.position, dir: tmp });
@@ -2714,7 +2869,7 @@ addEventListener('keydown', e=>{
   if ((e.code === 'KeyO' || e.code === 'F5') && state === 'playing') { e.preventDefault(); if (!e.repeat) toggleCamView(); return; }
   if (e.code === 'KeyI' && state === 'playing') { if (!e.repeat) toggleHud(); return; }
   if (e.code === 'KeyB') {
-    if (!dmActive) toggleBroom();                        // im Kistenfeld nur zu Fuß
+    toggleBroom();                                       // Deathmatch: auf den Besen und wieder runter
     return;
   }
   if (e.code === 'KeyP' && gameMode === 'explore' && state === 'playing' && !dmActive) { if (!e.repeat) { if (ap.on) autopilotOff('key'); else autopilotOn(); } return; }
@@ -3446,6 +3601,7 @@ function update(dt){
   // Feuern & Ausrüstung
   if (meleeCd > 0) meleeCd -= dt;
   updateGrenades(dt);
+  updateFlugGranaten(dt);
 
   // Waffen-Update (Animationen, Nachladen, Kadenz, Mündungsfeuer)
   arsenal.update(dt, {
@@ -3590,10 +3746,9 @@ function update(dt){
   const playerPos = cars.driving ? cars.seat(_seatV) : vehicles.active ? vehicles.position : camera.position;
   if (gameMode === 'explore' && explore.active && !race.active) explore.update(dt, playerPos, cars.driving ? cars.heading + Math.PI : yaw);
   if (race.active) race.update(dt, playerPos);
-  if (gameMode === 'explore' && !dmActive) {
-    flyUpdate(dt);
-    eventBoards.update(dt, playerPos);
-  }
+  if (gameMode === 'explore' || dmActive) flyUpdate(dt);   // Besen: Minigun, Energieball, Schild (auch im Deathmatch)
+  if (dmActive) dmExtrasTick(dt);                          // Doping, Rauch, Tarnung, Anzeige
+  if (gameMode === 'explore' && !dmActive) eventBoards.update(dt, playerPos);
   // Steht ein Mitspieler vor mir? Dann kommt er zuerst ins Hinweisband (src/ansprechen.js)
   ansprechen?.update(dt);
   if (!race.active && gameMode === 'explore' && !cars.driving && !dmActive) {
@@ -3636,7 +3791,7 @@ function update(dt){
       sun.position.set(camera.position.x + 40, 50, camera.position.z - 40);
     } else if (currentMapId === 'night') {
       sun.position.set(camera.position.x - 30, 40, camera.position.z - 30);
-    } else if (currentMapId === 'osm' || currentMapId === 'much' || currentMapId === 'much_overath') {
+    } else if (currentMapId === 'osm' || currentMapId === 'much' || currentMapId === 'much_overath' || currentMapId === 'wersch') {
       sun.position.set(camera.position.x + 50, camera.position.y + 75, camera.position.z - 50);
     } else if (currentMapId === 'kistenfeld') {
       sun.position.copy(camera.position).addScaledVector(KISTENFELD_SONNE, 80);   // Schatten passend zur Sonne am Himmel
@@ -4898,19 +5053,27 @@ function syncRemote(dt){
       const i = remoteHitboxes.indexOf(a.hitbox); if (i >= 0) remoteHitboxes.splice(i, 1);
       remoteAvatars.delete(id); a = null;
     }
-    if(!a){ a = exploreTeam && tmplOf(pc) ? makeFlyerAvatar(pc, id) : makeAvatar(); a.hitbox.userData.remoteId=id;
-      a.g.position.set(p.x, exploreTeam ? p.y - (a.flyer ? a.head : 1.6) : 0, p.z); remoteAvatars.set(id,a); remoteHitboxes.push(a.hitbox);
-      if (exploreTeam) decorateFlyer(a); }
+    const team = exploreTeam || dmActive;                  // Erkundungsflug und Deathmatch: Besen-Figur (zu Fuß der Soldat)
+    if(!a){ a = team && tmplOf(pc) ? makeFlyerAvatar(pc, id) : makeAvatar();
+      if (dmActive && a.flyer) { a.dmBox = dmTrefferKasten(); a.hitbox = a.dmBox; a.g.add(a.dmBox); }
+      a.hitbox.userData.remoteId=id;
+      a.g.position.set(p.x, team ? p.y - (a.flyer ? a.head : 1.6) : 0, p.z); remoteAvatars.set(id,a); remoteHitboxes.push(a.hitbox);
+      if (team) decorateFlyer(a); }
     const prevX = a.g.position.x, prevZ = a.g.position.z;
     const k = Math.min(1, dt*12);                          // sanftes Nachziehen der Netz-Position
     a.g.position.x += (p.x - a.g.position.x)*k;
     a.g.position.z += (p.z - a.g.position.z)*k;
-    a.g.position.y = exploreTeam ? a.g.position.y + (p.y - (a.flyer ? a.head : 1.6) - a.g.position.y) * k   // Flug: echte Höhe (auch unter 0)
-      : Math.max(0, p.y - (dmActive ? STAND_HEIGHT : 1.6));   // Server-y ist Augenhöhe; Avatar steht am Boden (im Kistenfeld auch auf Kisten)
+    a.g.position.y = team ? a.g.position.y + (p.y - (a.flyer ? a.head : 1.6) - a.g.position.y) * k   // Flug: echte Höhe (auch unter 0)
+      : dmActive ? p.y - STAND_HEIGHT : Math.max(0, p.y - 1.6);   // Server-y ist Augenhöhe; Avatar steht am Boden (Deathmatch: echtes Gelände, auch unter 0)
     if (a.flyer) {                                         // Besen-Flieger: Drehung, Animationen, Schild, Minigun (flyer.js)
       a.flyer.update(dt, p);
       if (a.flyer.firing) { a.mgT = (a.mgT || 0) - dt; if (a.mgT <= 0) { a.mgT += 1 / 12; remoteMgShot(a, p); } } else a.mgT = 0;
       fussBeiMitspieler(a, p, dt);                         // zu Fuß: laufender Soldat statt Besen
+      if (a.dmBox) {                                       // Deathmatch: Trefferkasten passend zur Haltung, Getroffene weg
+        a.g.visible = !p.dead;
+        dmKastenStellen(a, p);
+        dmTarnung(a, p.perk === 'tarn');
+      }
       return;
     }
     a.g.rotation.y = p.ry;
@@ -4964,18 +5127,22 @@ function drawTag(a, text){
 let exLastSend = 0, exTagT = 0;
 /** Zu Fuß unterwegs (nicht auf dem Besen, nicht im Fahrzeug, nicht im Auto)? */
 const exZuFuss = () => !broom.active && !vehicles.active && !cars.driving;
+/** Was die eigene Figur bei den anderen zeigen soll (Erkundungsflug und Deathmatch). */
+function figurDaten(){
+  return {
+    anim: broom.moving ? broom.anim : (fly.fidget || broom.anim), lean: Math.round(broom.lean * 20) / 20,
+    sh: fly.shOn, she: Math.round(fly.shE * 100) / 100,
+    mg: MINIGUN_AN && fly.mgFire && broom.active, pt: Math.round(pitch * 100) / 100,
+    // zu Fuß: die anderen sehen den laufenden Soldaten (fussBeiMitspieler), mit Haltung, Tempo und Waffe
+    fuss: exZuFuss(), gang: exZuFuss() ? haltungAus(fuss.st) : '', gs: Math.round((fuss.st.speed || 0) * 10) / 10,
+    wf: exZuFuss() && (WAFFEN_AN || dmActive) ? (arsenal.currentWeapon?.id || '') : '' };
+}
 /** Erkundungsflug im Team: eigene Lage senden, Mitflieger nachziehen, Namensschilder mit Abstand. */
 function exploreNetUpdate(dt){
   const now = performance.now();
   if (now - exLastSend >= MP_MOVE_MS) {
     exLastSend = now; const p = cars.driving ? cars.seat(_seatV) : camera.position;   // im Auto: Fahrerplatz
-    net.sendMove(p.x, p.y, p.z, cars.driving ? cars.heading + Math.PI : yaw, false, {                // dazu, was die Figur bei den anderen zeigen soll
-      anim: broom.moving ? broom.anim : (fly.fidget || broom.anim), lean: Math.round(broom.lean * 20) / 20,
-      sh: fly.shOn, she: Math.round(fly.shE * 100) / 100,
-      mg: MINIGUN_AN && fly.mgFire && broom.active, pt: Math.round(pitch * 100) / 100,
-      // zu Fuß: die anderen sehen den laufenden Soldaten (fussBeiMitspieler), mit Haltung, Tempo und Waffe
-      fuss: exZuFuss(), gang: exZuFuss() ? haltungAus(fuss.st) : '', gs: Math.round((fuss.st.speed || 0) * 10) / 10,
-      wf: exZuFuss() && WAFFEN_AN ? (arsenal.currentWeapon?.id || '') : '' });
+    net.sendMove(p.x, p.y, p.z, cars.driving ? cars.heading + Math.PI : yaw, false, figurDaten());
   }
   syncRemote(dt);
   for (const a of remoteAvatars.values()) {                   // Fahrt der Mitflieger (für den Begleitflug des Autopiloten)
@@ -5204,9 +5371,15 @@ function paintPlayAccount(){
     const go = document.createElement('button'); go.type = 'button'; go.className = 'btn primary'; go.textContent = '🏠 Ab in dein Zimmer';
     go.addEventListener('click', (e) => { e.stopPropagation(); playAs('konto'); });
     note.textContent = 'Dein Fortschritt wird gespeichert.';
+    // Deathmatch gleich nach dem Anmelden (Kistenfeld, startDeathmatch). Hinweis "ab 16" steht ohne Klick daneben.
+    const dm = document.createElement('button'); dm.type = 'button'; dm.className = 'btn'; dm.textContent = '⚔️ Deathmatch';
+    dm.addEventListener('click', (e) => { e.stopPropagation(); playAs('konto', 'deathmatch'); });
+    const dmNote = document.createElement('div'); dmNote.className = 'sm-note';
+    dmNote.textContent = TOUCH ? 'Ab 16 · Deathmatch gibt es bisher nur am PC.' : 'Ab 16 Jahren · Gewalt · Online mit Fremden (Einstufung durch Anbieter)';
+    if (TOUCH) dm.disabled = true;
     const out = document.createElement('a'); out.textContent = 'Abmelden';
     out.addEventListener('click', (e) => { e.stopPropagation(); auth.signOut(); paintPlayAccount(); });
-    box.replaceChildren(ok, go, note, out);
+    box.replaceChildren(ok, go, note, dm, dmNote, out);
     return;
   }
   const btn = document.createElement('button'); btn.type = 'button'; btn.className = 'btn primary'; btn.textContent = '🔐 Anmelden';
@@ -5226,8 +5399,9 @@ auth.onChange(() => { if (!$('smPlay').hidden) paintPlayAccount(); });
 /** Angemeldet (nur dann gibt es ein eigenes Zimmer): Zimmer im Hintergrund laden, beim Betreten ist es sofort da. */
 function zimmerVorladen(){ if (auth.signedIn) zimmer.vorladen(); }
 auth.onChange((an) => { if (an) setTimeout(zimmerVorladen, 300); });
-/** Losfliegen als 'konto' (gespeichertes Profil) oder 'gast' (frisches Profil, das nicht gespeichert wird). */
-function playAs(mode){
+/** Losfliegen als 'konto' (gespeichertes Profil) oder 'gast' (frisches Profil, das nicht gespeichert wird).
+ *  ziel 'deathmatch': statt ins Zimmer gleich ins Deathmatch. */
+function playAs(mode, ziel){
   const name = cleanName($('smName').value);
   if (!name) { $('smMsg').textContent = 'Bitte gib zuerst einen Namen ein.'; $('smName').focus(); return; }
   localStorage.setItem('rod.name', name);
@@ -5236,7 +5410,8 @@ function playAs(mode){
   playMode = mode;
   profile.setGuest(mode === 'gast');
   syncProfileUi();
-  if (mode === 'konto') enterZimmer(); else beginExplore();
+  if (ziel === 'deathmatch') startDeathmatch();
+  else if (mode === 'konto') enterZimmer(); else beginExplore();
 }
 function syncSfxUi(){ $('optSfxBtn').textContent = audio.muted ? '🔇 Sound-FX: AUS' : '🔊 Sound-FX: AN'; }
 function openOptions(){ syncMusicUi(); syncSfxUi(); $('optModal').style.display = 'flex'; }
@@ -5270,7 +5445,7 @@ function enterZimmer(where = 'zimmer'){
 }
 /** Durch die Tür (zu Fuß), mit dem Besen oder durchs Rolltor raus nach Much. Ein Vorhaben vom Brett beginnt gleich. */
 function leaveZimmer(start){
-  if (vorhaben?.art === 'deathmatch') { vorhaben = null; startDeathmatch(); return; }   // Kistenfeld statt Much
+  if (vorhaben?.art === 'deathmatch') { vorhaben = null; startDeathmatch(); return; }   // Deathmatch (Wersch) statt Much
   zimmer.exit();
   beginExplore({ start });
   const v = vorhaben;
@@ -5465,11 +5640,13 @@ addEventListener('keydown', (e) => {
 
 function syncMyHealth(){
   const me = net.getPlayer(net.sessionId); if(!me) return;
-  if(!mpSpawned){ camera.position.set(me.x, me.y, me.z); yaw=me.ry; mpSpawned=true; lastMyHp=me.hp; }  // einmaliger Spawn-Teleport
+  if(!mpSpawned){ if (dmActive && currentMapId === DM_KARTE) dmAnStartplatz(); else { camera.position.set(me.x, me.y, me.z); yaw=me.ry; }
+    mpSpawned=true; lastMyHp=me.hp; }  // einmaliger Spawn-Teleport (Deathmatch Wersch: eigener Startplatz auf dem Boden)
   if(me.hp<lastMyHp) damageFeedback();
   if(me.hp!==lastMyHp){ player.hp=me.hp; updateHealth(); lastMyHp=me.hp; }
   if(me.kills!==frags){ frags=me.kills; $('fragsNum').textContent=frags; }
-  if(mpFrozen && !me.dead){ camera.position.set(me.x,me.y,me.z); mpFrozen=false; lastMyHp=me.hp;          // Respawn
+  if(mpFrozen && !me.dead){ if (dmActive && currentMapId === DM_KARTE) dmAnStartplatz(); else camera.position.set(me.x,me.y,me.z);
+    mpFrozen=false; lastMyHp=me.hp;          // Respawn
     if (dmActive) { player.vy = 0; arsenal.refill?.(); updateAmmo(); updateWeaponHud(); } }
 }
 function mpUpdate(dt){
@@ -5477,26 +5654,33 @@ function mpUpdate(dt){
   const now=performance.now();
   if(mpSpawned && !mpFrozen && now-lastMoveSent>=MP_MOVE_MS){ lastMoveSent=now;
     const p=camera.position; const moving = !!(keys['KeyW']||keys['KeyS']||keys['KeyA']||keys['KeyD']);
-    net.sendMove(p.x,p.y,p.z,yaw,moving); }
+    net.sendMove(p.x,p.y,p.z,yaw,moving, dmActive ? figurDaten() : undefined); }
   syncRemote(dt);
 }
 
-net.on('shot', s=>{ const m=new THREE.Vector3(s.x,s.y,s.z).addScaledVector(new THREE.Vector3(s.dx,s.dy,s.dz),1.0); impact(m,'#ffd98a',6); audio.play('shot_rifle', { volume:0.7, pitch:0.95 });
+net.on('shot', s=>{ const m=new THREE.Vector3(s.x,s.y,s.z).addScaledVector(new THREE.Vector3(s.dx,s.dy,s.dz),1.0); impact(m,'#ffd98a',6);
+     const laut = dmActive ? 0.7 * Math.max(0.04, 1 - camera.position.distanceTo(m) / 140) : 0.7;   // Deathmatch: weit weg = leise
+     audio.play('shot_rifle', { volume: laut, pitch:0.95 });
      if (dmActive) dmFremderKlecks(s); })
    .on('killed', k=>{
-     if(k.victim===net.sessionId){ mpFrozen=true; if (dmActive) { firing=false; arsenal.setTrigger(false); } showBanner(dmActive ? 'ERWISCHT! GLEICH GEHT’S WEITER' : 'ELIMINIERT'); }
+     if (dmActive) dmBeute(k);                            // halbes Bargeld wechselt den Besitzer
+     if(k.victim===net.sessionId){ mpFrozen=true; if (dmActive) { firing=false; arsenal.setTrigger(false); fly.mgFire = false;
+         if (broom.active) { broom.dismount(); player.vy = 0; player.onGround = false; } }   // vom Besen gefallen
+       showBanner(dmActive ? 'ERWISCHT! GLEICH GEHT’S WEITER' : 'ELIMINIERT'); }
      else if(k.killer===net.sessionId){ showBanner(dmActive ? 'TREFFER! +1 PUNKT' : 'KILL!'); }
    })
    .on('left', ()=>{
      chat.stop();
      mpActive=false; $('mpStatus').textContent='Verbindung getrennt.'; clearRemotes();
-     if (dmActive && state === 'playing') showBanner('VERBINDUNG WEG – WEITER MIT DEN ZIELSCHEIBEN');
+     if (dmActive && state === 'playing') showBanner('VERBINDUNG WEG – DU BIST JETZT ALLEIN');
      if (exploreTeam) { exploreTeam = false; if (state === 'playing') showBanner('VERBINDUNG WEG – DU FLIEGST ALLEIN WEITER'); }
    })
    .on('join', (id,p)=> { showBanner(((p&&p.name)||(exploreTeam?'MITSPIELER':'GEGNER')).toUpperCase()+' IST DA'); if (exploreTeam) chat.hint(); })
    .on('leave', ()=> showBanner(exploreTeam ? 'MITSPIELER WEG' : 'GEGNER WEG'))
    .on('found', (id, by)=> { if (exploreTeam) explore.markFound(id, by); })
-   .on('fx', onFlyFx);
+   .on('fx', onFlyFx)
+   .on('rauch', (r) => { if (dmActive) dmRauch(r); })
+   .on('perk', (d) => { if (dmActive) dmPerkMeldung(d); });
 
 // Chat im Teamflug (src/chat.js). Am PC gibt das offene Eingabefeld die Maus frei (zum Melden), danach wird sie
 // wieder eingefangen. Klappt das nicht (z. B. nach Esc, das zählt im Browser nicht als Klick), geht es in die Pause.
@@ -5545,9 +5729,10 @@ $('mpBtn').addEventListener('click', async (ev)=>{
 // Gewählt am weißen Brett im Zimmer (Reiter „⚔️ Deathmatch“), los geht es durch die Tür. Nur am PC: zu Fuß mit der
 // Waffe aus der Waffenkammer, bis zu 8 Spieler, Treffer hinterlassen Farbkleckse. Allein übt man an Zielscheiben.
 function farbIndex(s){ let h = 0; for (const ch of String(s)) h = (h * 31 + ch.charCodeAt(0)) | 0; return Math.abs(h); }
-function startDeathmatch(){
+function startDeathmatch(gewaehlt = false){
   if (dmActive) return;
-  if (TOUCH) { showToast('⚔️ Das Kistenfeld gibt es bisher nur am PC mit Maus und Tastatur.', 'leave'); return; }
+  if (TOUCH) { showToast('⚔️ Deathmatch gibt es bisher nur am PC mit Maus und Tastatur.', 'leave'); return; }
+  if (!gewaehlt) { dmWaffenwahl(() => startDeathmatch(true)); return; }   // Waffen vorher wählen (Sven, 18.12.2026)
   const name = (localStorage.getItem('rod.name') || 'Spieler').slice(0, 16);
   audio.ensure();
   zimmer.exit();
@@ -5558,27 +5743,28 @@ function startDeathmatch(){
   document.body.classList.add('dm-on');
   $('fragsIcon').textContent = '🎨'; $('fragsLabel').textContent = 'PUNKTE:'; $('fragsNum').textContent = '0';
   $('frags').style.display = 'flex';
-  loadMap('kistenfeld');
+  loadMap(DM_KARTE);
   setCamView(false);
   setStance('stand');
   player.hp = 100; updateHealth();
   arsenal.refill?.(); updateAmmo(); updateWeaponHud();
   lock();                                                // noch in der Klick-Geste: Maus einfangen
   setOverlay();
-  showBanner('⚔️ KISTENFELD');
-  net.connect(net.defaultUrl(), name, 'arena', { map: 'kistenfeld' })
+  showBanner('⚔️ DEATHMATCH · WERSCH');
+  net.connect(net.defaultUrl(), name, 'arena', { map: DM_KARTE, char: selChar, kasse: profile.coins })
     .then(() => {
       if (!dmActive) { net.disconnect(); return; }
       mpActive = true; mpFrozen = false; mpSpawned = false; frags = 0; lastMyHp = 100;
       const n = net.players ? net.players.size : 1;
-      showToast(n > 1 ? `⚔️ ${n} Spieler im Kistenfeld – los geht’s!` : '⚔️ Noch allein im Kistenfeld. Übe an den Zielscheiben, bis jemand kommt.');
+      showToast(n > 1 ? `⚔️ ${n} Spieler in Wersch – los geht’s!` : '⚔️ Noch allein in Wersch. Schau dich um, bis jemand kommt.');
     })
-    .catch(() => { if (dmActive) showToast('Spielserver nicht erreichbar – du übst allein an den Zielscheiben.', 'leave'); });
+    .catch(() => { if (dmActive) showToast('Spielserver nicht erreichbar – du bist allein in Wersch.', 'leave'); });
 }
 /** Kistenfeld verlassen (über leaveWorld: Hauptmenü oder nach Hause ins Zimmer) und Much wieder aufbauen. */
 function endDeathmatch(){
   if (!dmActive) return;
   dmActive = false; mpFrozen = false;
+  dmExtrasAufraeumen();
   document.body.classList.remove('dm-on');
   $('fragsIcon').textContent = '💀'; $('fragsLabel').textContent = 'KILLS:'; $('frags').style.display = 'none';
   loadMap('much');
@@ -5592,7 +5778,7 @@ function dmBoardTick(dt){
   if (mpActive && net.players) net.players.forEach((p, id) => rows.push({ name: p.name || 'Spieler', punkte: p.kills || 0, ich: id === net.sessionId }));
   rows.sort((a, b) => b.punkte - a.punkte);
   const kopf = document.createElement('div'); kopf.className = 'dm-h';
-  kopf.textContent = rows.length > 1 ? `⚔️ Kistenfeld · ${rows.length} Spieler` : '⚔️ Kistenfeld · noch allein';
+  kopf.textContent = rows.length > 1 ? `⚔️ Wersch · ${rows.length} Spieler` : '⚔️ Wersch · noch allein';
   const zeilen = rows.slice(0, 8).map((r) => {
     const d = document.createElement('div'); d.className = 'dm-r' + (r.ich ? ' ich' : '');
     const n = document.createElement('span'); n.textContent = r.name;
@@ -5600,8 +5786,212 @@ function dmBoardTick(dt){
     d.append(n, k); return d;
   });
   const ziele = document.createElement('div'); ziele.className = 'dm-z'; ziele.textContent = `🎯 Zielscheiben: ${dmZiele}`;
-  box.replaceChildren(kopf, ...zeilen, ziele);
+  box.replaceChildren(kopf, ...zeilen, ...(kistenfeld ? [ziele] : []));
 }
+// ---------- Deathmatch-Extras (Sven, 18.12.2026): Waffenwahl vorher, Beute, Doping, Rauch, Tarnung, Schild zu Fuß ----------
+const DM_PERKS = {
+  unverwundbar: { icon: '⭐', name: 'Unverwundbar', farbe: '#ffd23f' },
+  panzer: { icon: '🛡️', name: 'Halber Schaden', farbe: '#4fa3ff' },
+  tarn: { icon: '👻', name: 'Fast unsichtbar', farbe: '#b46bff' },
+  rauch: { icon: '💨', name: 'Rauch', farbe: '#c8c8c8' },
+};
+const dmPerkMeshes = new Map();       // Perk-ID → Gruppe (Kapsel + Leuchten)
+const dmRauchWolken = [];
+let dmNimmT = 0, dmKasseT = 0, dmKasseGemeldet = -1, dmHudT = 0;
+
+/** Waffen vor dem Deathmatch wählen: Hauptwaffe und Zweitwaffe, dann „Los“. */
+function dmWaffenwahl(weiter){
+  $('dmWahl')?.remove();
+  if (document.pointerLockElement) document.exitPointerLock();
+  const box = document.createElement('div'); box.id = 'dmWahl';
+  box.style.cssText = 'position:fixed;inset:0;z-index:9000;background:rgba(6,10,16,.92);color:#fff;font:15px system-ui,sans-serif;'
+    + 'display:flex;flex-direction:column;align-items:center;overflow:auto;padding:24px 12px';
+  const wahl = { primary: arsenal2.loadout.primary, secondary: arsenal2.loadout.secondary };
+  const h = document.createElement('h2'); h.textContent = '⚔️ Deathmatch · Wähle deine Waffen'; h.style.margin = '0 0 4px';
+  const sub = document.createElement('div'); sub.textContent = 'Im Spiel wechselst du mit 1 und 2 zwischen den beiden. Q = Schild, G = Granate, B = Besen.';
+  sub.style.cssText = 'opacity:.75;margin-bottom:14px';
+  box.append(h, sub);
+  const reihe = (titel, platz) => {
+    const t = document.createElement('div'); t.textContent = titel; t.style.cssText = 'font-weight:700;margin:10px 0 6px';
+    const grid = document.createElement('div'); grid.style.cssText = 'display:flex;flex-wrap:wrap;gap:8px;justify-content:center;max-width:980px';
+    const karten = [];
+    for (const w of arsenal2.weaponsOfClass(platz)) {
+      const k = document.createElement('button'); k.type = 'button';
+      k.style.cssText = 'width:150px;padding:6px;border-radius:10px;border:2px solid #334;background:#121a24;color:#fff;cursor:pointer;text-align:center';
+      const img = document.createElement('img'); img.src = w.cardArt; img.alt = ''; img.style.cssText = 'width:100%;height:70px;object-fit:contain';
+      img.onerror = () => img.remove();
+      const n = document.createElement('div'); n.textContent = w.name; n.style.cssText = 'font-weight:700;margin-top:4px';
+      const r = document.createElement('div'); r.textContent = w.role || ''; r.style.cssText = 'font-size:12px;opacity:.7';
+      k.append(img, n, r);
+      const mark = () => karten.forEach(([kk, id]) => { kk.style.borderColor = id === wahl[platz] ? '#ffd23f' : '#334'; });
+      k.addEventListener('click', (e) => { e.stopPropagation(); wahl[platz] = w.id; mark(); });
+      karten.push([k, w.id]); grid.append(k);
+      mark();
+    }
+    box.append(t, grid);
+  };
+  reihe('Hauptwaffe', 'primary');
+  reihe('Zweitwaffe', 'secondary');
+  const knoepfe = document.createElement('div'); knoepfe.style.cssText = 'display:flex;gap:12px;margin:18px 0';
+  const los = document.createElement('button'); los.type = 'button'; los.textContent = '⚔️ Los geht’s';
+  los.style.cssText = 'font:700 18px system-ui;padding:12px 28px;border-radius:12px;border:0;background:#e2463b;color:#fff;cursor:pointer';
+  const zur = document.createElement('button'); zur.type = 'button'; zur.textContent = 'Zurück';
+  zur.style.cssText = 'font:16px system-ui;padding:12px 20px;border-radius:12px;border:1px solid #556;background:transparent;color:#fff;cursor:pointer';
+  los.addEventListener('click', (e) => {
+    e.stopPropagation();
+    arsenal2.loadout.primary = wahl.primary; arsenal2.loadout.secondary = wahl.secondary;
+    try { localStorage.setItem('fm.loadout2', JSON.stringify(arsenal2.loadout)); } catch { /* privat */ }
+    box.remove();
+    weiter();                                                  // noch in der Klick-Geste: Maus wird eingefangen
+    arsenalWechsel(arsenal2, wahl.primary).catch((err) => console.warn('Waffenwahl:', err));
+  });
+  zur.addEventListener('click', (e) => { e.stopPropagation(); box.remove(); });
+  knoepfe.append(los, zur); box.append(knoepfe);
+  document.body.append(box);
+}
+
+/** Abschuss: wer wen erwischt hat, und das halbe Bargeld des Getroffenen. */
+function dmBeute(k){
+  const b = Math.max(0, Math.round(+k.beute || 0));
+  if (k.victim === net.sessionId && b > 0) {
+    const weg = Math.min(b, profile.coins);
+    if (weg > 0) profile.spendCoins(weg);
+    syncProfileUi();
+    showToast(`💸 ${k.killerName || 'Jemand'} hat dir ${weg} 🪙 abgenommen`, 'leave');
+  } else if (k.killer === net.sessionId) {
+    if (b > 0) { profile.addCoins(b); syncProfileUi(); }
+    showToast(b > 0 ? `💰 ${k.victimName || 'Gegner'} erwischt: +${b} 🪙` : `💥 ${k.victimName || 'Gegner'} erwischt (hatte kein Geld dabei)`);
+  }
+  dmKasseT = 0;                                                // Bargeld gleich neu melden
+}
+
+/** Ein Rauchtopf ist aufgegangen: graue Wolke aus weichen Flecken, löst sich nach t Sekunden auf. */
+let dmRauchTex = null;
+function dmRauch(r){
+  if (!dmRauchTex) {
+    const c = document.createElement('canvas'); c.width = c.height = 64;
+    const g = c.getContext('2d'), gr = g.createRadialGradient(32, 32, 2, 32, 32, 32);
+    gr.addColorStop(0, 'rgba(225,225,225,1)'); gr.addColorStop(0.6, 'rgba(200,200,200,.55)'); gr.addColorStop(1, 'rgba(190,190,190,0)');
+    g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
+    dmRauchTex = new THREE.CanvasTexture(c);
+  }
+  const grp = new THREE.Group(), R = +r.r || 5, dauer = +r.t || 12;
+  const mats = [];
+  for (let i = 0; i < 46; i++) {
+    const m = new THREE.SpriteMaterial({ map: dmRauchTex, transparent: true, depthWrite: false, opacity: 0, color: 0xdddddd });
+    const sp = new THREE.Sprite(m);
+    const a = Math.random() * Math.PI * 2, d = Math.sqrt(Math.random()) * R * 0.85;
+    sp.position.set(Math.cos(a) * d, (Math.random() - 0.3) * R * 0.7, Math.sin(a) * d);
+    const sz = R * (0.7 + Math.random() * 0.6); sp.scale.set(sz, sz, 1);
+    grp.add(sp); mats.push(m);
+  }
+  grp.position.set(+r.x || 0, +r.y || 0, +r.z || 0);
+  scene.add(grp);
+  dmRauchWolken.push({ grp, mats, t: 0, dauer });
+  audio.play('hit_metal', { volume: 0.25, pitch: 0.5 });
+}
+
+function dmPerkMeldung(d){
+  const p = DM_PERKS[d.art]; if (!p) return;
+  if (d.wer === net.sessionId) {
+    showToast(d.art === 'rauch' ? '💨 Rauch! Niemand sieht durch' : `💉 Doping: ${p.icon} ${p.name}`);
+    audio.play('pickup', { volume: 0.6 });
+  }
+}
+
+/** Andere Spieler mit Tarn-Doping: fast durchsichtig (Materialien werden dafür einmal je Figur kopiert). */
+function dmTarnung(a, an){
+  if (!!a.tarnAn === an) return;
+  a.tarnAn = an;
+  if (an && !a.tarnMats) {
+    a.tarnMats = [];
+    a.g.traverse((o) => {
+      if (!o.isMesh || o === a.dmBox || !o.material) return;
+      const one = (m) => { const c = m.clone(); a.tarnMats.push(c); a.ownMats?.push(c); return c; };
+      o.material = Array.isArray(o.material) ? o.material.map(one) : one(o.material);
+    });
+  }
+  for (const m of a.tarnMats || []) { m.transparent = an; m.opacity = an ? 0.14 : 1; m.depthWrite = !an; m.needsUpdate = true; }
+}
+
+const _dmPerkGeo = new THREE.CapsuleGeometry(0.16, 0.38, 4, 10);
+function dmPerkMesh(art){
+  const p = DM_PERKS[art] || DM_PERKS.panzer;
+  const g = new THREE.Group();
+  const halb = new THREE.MeshLambertMaterial({ color: p.farbe, emissive: p.farbe, emissiveIntensity: 0.55 });
+  const weiss = new THREE.MeshLambertMaterial({ color: '#ffffff', emissive: '#ffffff', emissiveIntensity: 0.3 });
+  const k = new THREE.Mesh(_dmPerkGeo, halb); k.rotation.z = 0.5;
+  const k2 = new THREE.Mesh(new THREE.CapsuleGeometry(0.165, 0.18, 4, 10), weiss); k2.rotation.z = 0.5; k2.position.set(0.09, -0.15, 0);
+  g.add(k, k2);
+  const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: dmRauchTex || null, color: p.farbe, transparent: true, opacity: 0.45, depthWrite: false }));
+  glow.scale.set(1.4, 1.4, 1); g.add(glow);
+  g.userData.mats = [halb, weiss, glow.material, k2.geometry];
+  return g;
+}
+
+/** Jedes Bild im Deathmatch: Doping-Kapseln zeigen und aufsammeln, Rauch auflösen, Anzeige, Bargeld melden. */
+function dmExtrasTick(dt){
+  if (!dmRauchTex) dmRauch({ x: 0, y: -999, z: 0, t: 0.01, r: 0.1 });   // Textur einmal anlegen
+  const perks = mpActive && net.room?.state?.perks;
+  const da = new Set();
+  if (perks) perks.forEach((k, id) => {
+    da.add(id);
+    let m = dmPerkMeshes.get(id);
+    if (!m) { m = dmPerkMesh(k.art); scene.add(m); dmPerkMeshes.set(id, m); }
+    m.position.set(k.x, k.y + Math.sin(performance.now() / 400 + k.x) * 0.15, k.z);
+    m.rotation.y += dt * 2;
+  });
+  for (const [id, m] of dmPerkMeshes) if (!da.has(id)) { scene.remove(m); m.userData.mats.forEach((x) => x.dispose()); dmPerkMeshes.delete(id); }
+  // aufsammeln: daneben stehen (der Server prüft nach)
+  if ((dmNimmT -= dt) <= 0 && perks && !mpFrozen && state === 'playing') {
+    const fx = camera.position.x, fz = camera.position.z;
+    perks.forEach((k, id) => {
+      if (dmNimmT > 0) return;
+      if (Math.hypot(k.x - fx, k.z - fz) < 2 && Math.abs(camera.position.y - STAND_HEIGHT - (k.y - 0.9)) < 2.5) { net.room.send('nimm', { id }); dmNimmT = 0.5; }
+    });
+  }
+  // Rauch
+  for (let i = dmRauchWolken.length - 1; i >= 0; i--) {
+    const w = dmRauchWolken[i]; w.t += dt;
+    const a = Math.min(1, w.t / 0.8) * Math.min(1, (w.dauer - w.t) / 2);
+    for (const m of w.mats) m.opacity = Math.max(0, a * 0.85);
+    w.grp.children.forEach((sp, j) => { sp.position.y += dt * 0.15 * ((j % 3) + 1); });
+    if (w.t >= w.dauer) { scene.remove(w.grp); w.mats.forEach((m) => m.dispose()); dmRauchWolken.splice(i, 1); }
+  }
+  // Bargeld melden (alle 3 s, wenn es sich geändert hat)
+  if ((dmKasseT -= dt) <= 0 && mpActive && net.room) {
+    dmKasseT = 3;
+    if (profile.coins !== dmKasseGemeldet) { dmKasseGemeldet = profile.coins; net.room.send('kasse', { kasse: profile.coins }); }
+  }
+  // Anzeige: Doping und Schild
+  if ((dmHudT -= dt) <= 0) {
+    dmHudT = 0.2;
+    let el = $('dmPerkHud');
+    if (!el) {
+      el = document.createElement('div'); el.id = 'dmPerkHud';
+      el.style.cssText = 'position:fixed;left:50%;bottom:92px;transform:translateX(-50%);z-index:50;color:#fff;font:700 15px system-ui;'
+        + 'text-shadow:0 1px 3px #000;text-align:center;pointer-events:none;white-space:nowrap';
+      document.body.append(el);
+    }
+    const me = mpActive ? net.getPlayer(net.sessionId) : null, zeilen = [];
+    if (me?.perk && DM_PERKS[me.perk]) zeilen.push(`${DM_PERKS[me.perk].icon} ${DM_PERKS[me.perk].name} · ${Math.ceil(me.perkT)} s`);
+    if (!broom.active) zeilen.push(fly.shOn ? `🛡 Schild an · ${Math.ceil(fly.shT)} s` : fly.shCd > 0 ? `🛡 Schild lädt · ${Math.ceil(fly.shCd)} s` : '🛡 Q: Schild');
+    const txt = zeilen.join('<br>');
+    if (el.dataset.t !== txt) { el.innerHTML = txt; el.dataset.t = txt; }
+    el.style.display = state === 'playing' ? 'block' : 'none';
+  }
+}
+function dmExtrasAufraeumen(){
+  for (const [, m] of dmPerkMeshes) { scene.remove(m); m.userData.mats.forEach((x) => x.dispose()); }
+  dmPerkMeshes.clear();
+  for (const w of dmRauchWolken) { scene.remove(w.grp); w.mats.forEach((m) => m.dispose()); }
+  dmRauchWolken.length = 0;
+  $('dmPerkHud')?.remove();
+  $('dmWahl')?.remove();
+  if (fly.shOn) shieldOff(false);
+  dmKasseGemeldet = -1;
+}
+
 /** Schuss eines anderen Spielers: Farbklecks dort, wo sein Strahl die Karte trifft (in seiner Farbe). */
 const _dmRay = new THREE.Raycaster(), _dmO = new THREE.Vector3(), _dmD = new THREE.Vector3();
 function dmFremderKlecks(s){
@@ -5661,6 +6051,7 @@ window.__ROD__ = {
   get trackData() { return trackData; },
   get mapConfigs() { return MAP_CONFIGS; },
   groundAt: (x, z) => groundAt(x, z),          // Geländehöhe (Tests)
+  deathmatch: () => startDeathmatch(),          // Deathmatch ohne Anmeldung starten (lokale Tests)
   get renderScale() { return renderer.getPixelRatio(); },   // aktuelle Pixelratio (adaptive Auflösung)
   get gpuMs() { return resCtl.avg; },                        // zuletzt gemessene GPU-Zeit je Bild (80-%-Wert)
   setRenderScale, warmUpGpu, get resCtl() { return resCtl; }, get nav() { return nav; },

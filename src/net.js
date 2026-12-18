@@ -31,6 +31,10 @@ export class Net {
     this.room.onMessage('killed', d => this._emit('killed', d));
     // Erkundungsflug: Ereignisse der Mitflieger (Manöver, Energieball, Treffer), siehe ExploreRoom 'fx'
     this.room.onMessage('fx',     d => this._emit('fx', d));
+    if(room === 'arena'){                                   // Deathmatch: Rauchtopf aufgegangen, Doping aufgesammelt
+      this.room.onMessage('rauch', d => this._emit('rauch', d));
+      this.room.onMessage('perk',  d => this._emit('perk', d));
+    }
     // Chat im Erkundungsflug (src/chat.js): Nachrichten, Verlauf/Schreibrecht, Ablehnungen, Hinweise
     if(room === 'explore'){
       this.room.onMessage('chat',      d => this._emit('chat', d));

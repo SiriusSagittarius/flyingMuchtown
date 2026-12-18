@@ -33,13 +33,13 @@ export class Flyer extends Schema {
   @type('string') wf = '';
 }
 
-const ANIMS = new Set(['Ride', 'Hover', 'LeanLeft', 'LeanRight', 'HoldTight', 'Roll', 'Boost', 'Trick', 'Spit',
+export const ANIMS = new Set(['Ride', 'Hover', 'LeanLeft', 'LeanRight', 'HoldTight', 'Roll', 'Boost', 'Trick', 'Spit',
   'FidgetStretch', 'FidgetYawn', 'FidgetTap', 'Wave', 'Handstand', 'LieDown', 'Dance']);
-const GAENGE = new Set(['stehen', 'ducken', 'liegen', 'gehen', 'rennen', 'rueck', 'schleich', 'kriechen']);
+export const GAENGE = new Set(['stehen', 'ducken', 'liegen', 'gehen', 'rennen', 'rueck', 'schleich', 'kriechen']);
 const MOVES: Record<string, string[]> = { looping: ['fwd', 'back'], roll: ['left', 'right'], spiral: ['left', 'right', 'fwd', 'back'], trick: [''],
   wave: [''], handstand: [''], liedown: [''], dance: [''] };
-const num = (v: unknown, lim = 1e6) => (typeof v === 'number' && Number.isFinite(v) ? Math.max(-lim, Math.min(lim, v)) : 0);
-const vec = (v: unknown) => (Array.isArray(v) && v.length === 3 && v.every((n) => typeof n === 'number' && Number.isFinite(n))
+export const num = (v: unknown, lim = 1e6) => (typeof v === 'number' && Number.isFinite(v) ? Math.max(-lim, Math.min(lim, v)) : 0);
+export const vec = (v: unknown) => (Array.isArray(v) && v.length === 3 && v.every((n) => typeof n === 'number' && Number.isFinite(n))
   ? (v as number[]).map((n) => Math.round(Math.max(-1e5, Math.min(1e5, n)) * 100) / 100) : null);
 
 export class ExploreState extends Schema {

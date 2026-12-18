@@ -79,6 +79,35 @@ const SERIF = 'Georgia, "Times New Roman", serif';
 const SCRIPT = '"Segoe Script", "Brush Script MT", "Lucida Handwriting", cursive';
 const ROUND = '"Arial Rounded MT Bold", "Segoe UI", Arial, sans-serif';
 
+/** Kirchplatz-Fachwerkhaus nach Sven: weiß, unten zwei Fenster und mittig die Tür, oben drei Fenster (von x0 bis x1).
+ * eis: Schild „Eiscafé Il Paradiso“ über dem Erdgeschoss. */
+function kirchplatzHaus(P, x0, x1, eis) {
+  const { top } = P, beam = '#1f2226', W = x1 - x0, X = (f) => x0 + W * f;
+  const eave = Math.min(P.eave, top), gf = Math.min(P.full ? SHOP_TOP : top, eave - 1.6), oH = Math.min(2.4, gf - 0.5);
+  const V = (x, h0, h1) => P.rect(Math.max(x0, x - 0.08), Math.min(x1, x + 0.08), h0, h1, beam);
+  P.rect(x0, x1, 0, top, '#f6f6f3');
+  P.rect(x0, x1, -P.plinth, 0.3, '#6f6a63');
+  for (const f of [0, 0.36, 0.64, 1]) V(X(f), 0.3, gf);
+  P.rect(x0, x1, gf - 0.16, gf, beam);
+  P.window(X(0.08), X(0.32), 0.65, oH, { frame: '#f2f2ee', t: 0.07, interior: eis ? 'counter' : 'empty', mullions: 1 });
+  P.door(X(0.42), X(0.58), 0.3, oH, { frame: '#f2f2ee', glass: eis });
+  P.window(X(0.68), X(0.92), 0.65, oH, { frame: '#f2f2ee', t: 0.07, interior: eis ? 'counter' : 'empty', mullions: 1 });
+  if (eis) {
+    const s0 = oH + 0.06, s1 = Math.min(gf - 0.2, s0 + 0.42);
+    P.board(X(0.1), X(0.9), s0, s1, { bg: '#f7efe0', border: '#2f8f5b', borderW: 0.05 });
+    P.text('Eiscafé Il Paradiso', X(0.5), (s0 + s1) / 2, 0.22, { color: '#c0392b', font: SCRIPT, weight: '700', maxW: W * 0.75 });
+  }
+  if (!P.full) return;
+  for (const f of [0, 0.25, 0.5, 0.75, 1]) V(X(f), gf, eave);                 // Fachwerk oben
+  P.rect(x0, x1, eave - 0.16, eave, beam);
+  const o0 = gf + 0.6, o1 = Math.min(eave - 0.35, o0 + 1.3);
+  if (o1 - o0 > 0.6) for (const f of [0.25, 0.5, 0.75]) {
+    P.rect(X(f) - 0.08, X(f) + 0.08, gf, eave, '#f6f6f3');                     // Ständer hinter dem Fenster weg
+    P.window(X(f) - 0.42, X(f) + 0.42, o0, o1, { frame: '#f2f2ee', t: 0.07, mullions: 1 });
+  }
+  for (const f of [0.125, 0.375, 0.625, 0.875]) V(X(f), gf, eave);
+}
+
 export const MUCH_SHOPS = {
   ...MUCH_HOUSES,                 // Wohnhäuser an der Schulstraße (src/much-houses.js)
   // ---------- Nordseite (ungerade Hausnummern), von Osten nach Westen ----------
@@ -162,17 +191,53 @@ export const MUCH_SHOPS = {
     // Hinterer Westteil desselben Gebäudes (7 m zurück, davor Bildstock): dunkelblau verschieferter Giebel (nur mit Foto)
     more: [{ name: 'Hauptstraße 25 (Schiefergiebel)', near: [267.45, -53.6], photo: 'hs25w' }],
   },
+  // Klement nach Svens Street-View-Bild (18.12.2026): unten dunkle Holzfront mit Schaufenstern und offener Tür, darüber
+  // weißes Schildband, oben weißes Fachwerk mit grün gerahmten Fenstern, Westlotto- und Presse-Schild.
   'Hauptstraße 27': {
-    name: 'Michael Klement GmbH (duo)', wall: 'fachwerk', tint: '#fbf6ec', photo: 'hs27', // Foto: Video des Users, 22.11.
+    name: 'Michael Klement GmbH (duo)', wall: 'fachwerk', tint: '#fbf6ec', full: true,
     draw(P) {
-      const { W, top } = P, oH = Math.min(2.3, top - 0.95);
-      P.plaster('#f2eee5');
-      P.wood(0, W, -P.plinth, top - 0.7, '#1f2622');                         // dunkle Holzfront
-      P.window(0.06 * W, 0.62 * W, 0.42, oH, { frame: '#1f2622', t: 0.08, interior: 'shop' });
-      P.door(0.67 * W, 0.94 * W, 0.06, oH, { frame: '#1f2622', open: true });
-      P.board(0.03 * W, 0.97 * W, top - 0.66, top - 0.08, { bg: '#fbfbf8', border: '#d6d2c9' });
-      P.text('MICHAEL KLEMENT GMBH', 0.5 * W, top - 0.31, 0.22, { color: '#a83b2d', weight: '600', spacing: 0.02, maxW: 0.86 * W });
-      P.text('SCHREIBEN · LESEN · SCHENKEN · LERNEN · SPIELEN', 0.5 * W, top - 0.53, 0.075, { color: '#a83b2d', maxW: 0.86 * W });
+      const { W, top } = P, beam = '#24231f', wd = '#2b2a26', X = (f) => f * W;
+      const eave = Math.min(P.eave, top), gf = Math.min(3.0, eave - 1.8), oH = gf - 0.55;
+      P.plaster('#f7f6f2');
+      P.rect(0, W, -P.plinth, gf - 0.45, wd);                                         // dunkle Holzfront
+      P.rect(0, X(0.62), -P.plinth, 0.35, '#e9e7e1');                                 // helle Brüstung unter dem Fenster
+      P.window(X(0.03), X(0.33), 0.4, oH, { frame: wd, t: 0.07, interior: 'shop' });
+      P.window(X(0.36), X(0.6), 0.4, oH, { frame: wd, t: 0.07, interior: 'shop' });
+      P.rect(X(0.62), X(0.68), -P.plinth, oH + 0.1, '#1a1917');                         // Pfosten
+      P.door(X(0.69), X(0.8), 0.05, oH, { frame: wd, open: true });
+      P.window(X(0.81), X(0.97), 0.5, oH, { frame: wd, t: 0.06, interior: 'poster' });
+      P.rect(X(0.81), X(0.97), -P.plinth, 0.45, '#e9e7e1');
+      P.rect(0, W, gf - 0.45, gf - 0.38, beam);
+      P.board(X(0.02), X(0.6), gf - 0.38, gf + 0.12, { bg: '#fbfbf8', border: '#d6d2c9' });   // Schildband
+      P.text('MICHAEL KLEMENT GMBH', X(0.33), gf - 0.08, 0.2, { color: '#a83b2d', weight: '600', spacing: 0.02, maxW: X(0.5) });
+      P.text('SCHREIBEN · LESEN · SCHENKEN · LERNEN · SPIELEN', X(0.33), gf - 0.27, 0.06, { color: '#a83b2d', maxW: X(0.5) });
+      P.text('duo', X(0.06), gf - 0.12, 0.12, { color: '#3d7fc4', weight: '800' });
+      P.board(X(0.61), X(0.75), gf - 0.06, gf + 0.12, { bg: '#f4f4f2', border: '#555', borderW: 0.015 });
+      P.text('PRESSE', X(0.68), gf + 0.03, 0.1, { color: '#222', weight: '800', maxW: X(0.12) });
+      P.text('27', X(0.84), gf - 0.3, 0.12, { color: '#c0392b', weight: '800' });
+      for (const f of [0, 0.3, 0.5, 0.62, 0.8, 1]) P.rect(Math.max(0, X(f) - 0.08), Math.min(W, X(f) + 0.08), gf - 0.38, eave, beam);
+      P.rect(0, W, gf + 0.12, gf + 0.24, beam);
+      const mid = gf + 0.6;
+      P.rect(0, W, eave - 0.14, eave, '#7a2f22');                                       // rotbraunes Traufbrett
+      for (const [x0, x1] of [[0.07, 0.24], [0.33, 0.47], [0.66, 0.77], [0.84, 0.94]]) {
+        P.window(X(x0), X(x1), mid, Math.min(eave - 0.3, mid + 1.15), { frame: '#2f5f3a', t: 0.07, mullions: 1 });
+      }
+      P.rect(X(0.5), X(0.62), gf + 0.5, Math.min(eave - 0.1, gf + 1.7), '#a5c23a');      // Westlotto-Schild
+      P.rect(X(0.53), X(0.59), gf + 0.95, gf + 1.3, '#c8102e');
+      P.rect(X(0.53), X(0.59), gf + 0.65, gf + 0.95, '#1d4f9c');
+      P.board(X(0.53), X(0.6), gf + 0.25, gf + 0.45, { bg: '#2f6fc4', ellipse: true });  // blaues Rundschild
+    },
+  },
+  // Anbau rechts von Klement: niedriges Fachwerk mit großem Schaufenster, rotbraunes Traufbrett (Sven 18.12.2026)
+  'id:DENW46AL1000UrBd': {
+    name: 'Klement (Anbau)', wall: 'fachwerk', tint: '#fbf6ec', face: 'S',
+    draw(P) {
+      const { W, top } = P, beam = '#24231f', oH = Math.min(2.2, top - 0.5);
+      P.plaster('#f7f6f2'); P.plinthBand('#3a3936', 0.25);
+      for (const x of [0, 0.25 * W, W - 0.16]) P.rect(x, x + 0.16, 0.25, top, beam);
+      P.rect(0, W, top - 0.3, top, '#7a2f22');
+      P.rect(0, W, 0.7, 0.8, beam);
+      P.window(0.3 * W, W - 0.3, 0.5, oH, { frame: beam, t: 0.08, interior: 'shop' });
     },
   },
   'Hauptstraße 29': {
@@ -1324,6 +1389,38 @@ export const MUCH_SHOPS = {
       P.rect(0.7 * W, 0.78 * W, 1.0, 1.7, 'rgba(232,120,40,0.75)');           // orangefarbenes Plakat im Fenster
       P.rect(0, W, top - 0.5, top - 0.44, 'rgba(0,0,0,0.08)');                // Gesimslinie über dem Erdgeschoss
     },
+    // Platzseite zum Kirchplatz (Svens Fotos 18.12.2026): unten zwei Fenster, Haustür, großes Schaufenster mit
+    // Sprossen-Oberlicht und Plakat, Hausnummer 12, rechts an der Ecke noch ein Schaufenster; graues Gesimsband,
+    // oben vier Fenster mit roten Geranien in grünen Kästen.
+    more: [{
+      name: 'Hauptstraße 12 (Kirchplatz)', face: 'O', full: true,
+      draw(P) {
+        const { W, top } = P, fr = '#f7f7f5', eg = Math.min(3.0, top - 2.4);
+        P.plaster('#f3f3f1'); P.plinthBand('#8d9196', 0.42);
+        P.rect(0, W, eg, eg + 0.14, '#9aa1aa');                                  // graues Gesimsband
+        P.window(0.05 * W, 0.13 * W, 0.95, 2.35, { frame: fr, outer: '#d9dadb', t: 0.07, mullions: 1 });
+        P.window(0.19 * W, 0.27 * W, 0.95, 2.35, { frame: fr, outer: '#d9dadb', t: 0.07, mullions: 1 });
+        P.steps(0.33 * W, 0.43 * W, -P.plinth, 0.42, 2, '#a7a49e');
+        P.door(0.34 * W, 0.42 * W, 0.42, 2.45, { frame: fr, glass: true, transom: 0.4 });
+        P.window(0.5 * W, 0.72 * W, 0.62, 2.55, { frame: fr, outer: '#d9dadb', t: 0.08, mullions: 2, transom: 0.55, interior: 'poster' });
+        P.rect(0.58 * W, 0.64 * W, 0.9, 1.85, '#b8332a');                         // Plakat (Engel) im Schaufenster
+        P.rect(0.6 * W, 0.62 * W, 0.95, 1.7, '#e8782a');
+        P.text('12', 0.75 * W, 2.15, 0.16, { color: '#4a4d52', weight: '700' });
+        P.window(0.8 * W, 0.96 * W, 0.62, 2.55, { frame: fr, outer: '#d9dadb', t: 0.08, mullions: 1, transom: 0.55, interior: 'poster' });
+        P.rect(0.86 * W, 0.92 * W, 1.0, 1.5, '#e8782a');
+        if (!P.full) return;
+        const o0 = eg + 0.75, o1 = Math.min(top - 0.35, o0 + 1.35);
+        for (const c of [0.14, 0.38, 0.62, 0.86]) {
+          const x0 = c * W - 0.42, x1 = c * W + 0.42;
+          P.window(x0, x1, o0, o1, { frame: fr, outer: '#d9dadb', t: 0.07, mullions: 1 });
+          P.rect(x0 - 0.05, x1 + 0.05, o0 - 0.2, o0 + 0.02, '#2f5a36');          // Blumenkasten
+          for (let x = x0; x < x1; x += 0.12) {
+            P.board(x - 0.07, x + 0.07, o0 - 0.02, o0 + 0.16, { ellipse: true, bg: '#3f7a3a' });
+            if (P.rnd() < 0.7) P.board(x - 0.05, x + 0.05, o0 + 0.08, o0 + 0.2, { ellipse: true, bg: '#d8242c' });
+          }
+        }
+      },
+    }],
   },
   'Hauptstraße 14': {
     name: 'Haetham Hair Style', wall: 'slate', tint: '#ffffff',             // Schieferhaus, Friseur über Stufen
@@ -1434,6 +1531,37 @@ export const MUCH_SHOPS = {
       P.board(0.3 * W, 0.93 * W, s0, s1, { bg: '#2f4a3a', border: '#d9cfa8', borderW: 0.02 });
       P.text('GeschmackSache', 0.615 * W, (s0 + s1) / 2, 0.26, { color: '#f1e9d0', font: SERIF, weight: '700', spacing: 0.01, maxW: 0.55 * W });
     },
+    // Giebel zur Sparkasse (Svens Street-View-Bild 18.12.): Bruchstein-Erdgeschoss mit Schaufenster und Kellerfenster,
+    // rechts Treppe hoch zur Tür unter einem kleinen Schieferdach; darüber weißes Fachwerk mit Blumenkasten und Schild.
+    more: [{
+      name: 'GeschmackSache (Giebel)', face: 'O', full: true,
+      draw(P) {
+        const { W, top } = P, beam = '#1e1c1a', X = (f) => f * W;
+        const eave = Math.min(P.eave, top), gf = Math.min(3.0, eave - 2.4), fw = Math.min(eave, gf + 3.0), tH = 1.0;
+        P.plaster('#f6f5f1');
+        P.slate(0, W, fw, top + 2);                                                     // Schiefer im Giebel
+        P.rect(0, W, fw - 0.06, fw + 0.06, '#2a2d31');
+        P.stone(0, W, -P.plinth, gf, [104, 90, 74]);                                    // Bruchsteinmauer unten
+        P.rect(X(0.1), X(0.44), 0.85, 2.45, '#141414');                                 // Schaufenster, schwarzer Rahmen
+        P.window(X(0.12), X(0.42), 0.95, 2.35, { frame: '#f2f2ee', t: 0.06, interior: 'shop' });
+        P.rect(X(0.17), X(0.3), 0.1, 0.5, '#2a2a2a');                                   // Kellerfenster
+        for (let i = 0; i < 4; i++) P.rect(X(0.17) + i * 0.13 + 0.06, X(0.17) + i * 0.13 + 0.09, 0.1, 0.5, '#5a5a5a');
+        P.rect(X(0.6), X(0.78), tH, gf - 0.05, '#e9e7e1');                              // Türnische
+        P.door(X(0.62), X(0.76), tH, gf - 0.3, { frame: '#3a332c', panel: '#2b2622' });
+        // Fachwerk: dichtes Raster aus Ständern und zwei Riegeln
+        P.rect(0, W, gf - 0.08, gf + 0.1, beam);
+        for (let i = 0; i <= 8; i++) { const x = X(i / 8); P.rect(Math.max(0, x - 0.08), Math.min(W, x + 0.08), gf, fw, beam); }
+        for (const t of [0.36, 0.68]) { const h = gf + (fw - gf) * t; P.rect(0, W, h - 0.06, h + 0.06, beam); }
+        P.window(X(0.26), X(0.36), gf + 0.9, gf + 2.2, { frame: '#f2f2ee', t: 0.05, mullions: 1 });
+        P.rect(X(0.24), X(0.38), gf + 0.8, gf + 0.95, '#e8e2c8');                      // Blumenkasten
+        for (let i = 0; i < 5; i++) P.shrub(X(0.25) + i * (X(0.12) / 4), gf + 0.95, 0.25, 0.25);
+        P.slate(X(0.54), X(0.84), gf - 0.05, gf + 0.5);                                 // Schieferdach über der Tür
+        P.canopy(X(0.53), X(0.85), gf - 0.02, 0.1, '#2d3136');
+        const s0 = gf + 0.75, s1 = gf + 1.6;                                           // Schild „GeschmackSache“
+        P.board(X(0.52), X(0.86), s0, s1, { bg: '#dfe1e3', border: '#b7babd', borderW: 0.02 });
+        P.text('GeschmackSache', X(0.69), (s0 + s1) / 2, 0.26, { color: '#6f7377', font: SCRIPT, weight: '700', maxW: X(0.3) });
+      },
+    }],
   },
 
   // ---------- VR-Bank Rhein-Sieg am Platz gegenüber der Kirche (Vorlage: Street-View-Bild des Users, 24.11.) ----------
@@ -1478,6 +1606,54 @@ export const MUCH_SHOPS = {
         P.window(x, x + 0.7, 0.3, Math.min(2.6, holz - 0.3), { frame: '#3b4048', t: 0.06 });   // schmale hohe Fenster
         if (top - holz > 1.2) P.window(x + 1.6, x + 2.4, holz + 0.5, Math.min(top - 0.3, holz + 1.2), { frame: '#2c2f33', t: 0.05 });
       }
+    },
+  },
+  // ---------- Kirchplatz (Sven 18.12.2026, Bild mit Buchstaben): A = Nr. 4 Immobilien, B = Nr. 5 Eiscafé Il Paradiso,
+  // C = Nr. 6 Wohnhaus (von vorn fast wie das Eiscafé), D = Nr. 7 gelb. Tapasbar Descanso: Kirchplatz 3 (Adresse laut Netz).
+  'Kirchplatz 3': {
+    name: 'Descanso · Tapasbar', wall: 'fachwerk', tint: '#ffffff', face: 'O',
+    draw(P) {
+      const { W, top } = P, beam = '#1f2226', oH = Math.min(2.5, top - 0.6);
+      P.plaster('#f5f4f0');
+      P.plinthBand('#6f6a63', 0.3);
+      for (const x of [0.05, W * 0.32, W * 0.66, W - 0.12]) P.rect(x, x + 0.16, 0.3, top, beam);   // Ständer
+      P.rect(0, W, top - 0.16, top, beam);
+      P.window(0.35, W * 0.32 - 0.2, 0.55, oH, { frame: '#3b2a1e', t: 0.08, interior: 'counter' });
+      P.door(W * 0.32 + 0.35, W * 0.32 + 1.35, 0.3, oH, { frame: '#3b2a1e', glass: true });
+      P.window(W * 0.32 + 1.6, W * 0.66 - 0.2, 0.55, oH, { frame: '#3b2a1e', t: 0.08, interior: 'counter' });
+      P.window(W * 0.66 + 0.35, W - 0.35, 0.55, oH, { frame: '#3b2a1e', t: 0.08, interior: 'counter' });
+      const s0 = oH + 0.12, s1 = Math.min(top - 0.2, s0 + 0.55);
+      P.board(W * 0.2, W * 0.8, s0, s1, { bg: '#7a1f1a', border: '#e3b23c', borderW: 0.04 });
+      P.text('Descanso', W * 0.5, (s0 + s1) / 2 + 0.04, 0.3, { color: '#f3d27a', font: SCRIPT, weight: '700', maxW: W * 0.4 });
+      P.text('Tapas · Bar', W * 0.5, s0 + 0.09, 0.1, { color: '#f3e9d2', weight: '700', maxW: W * 0.4 });
+    },
+  },
+  'Kirchplatz 4': {
+    name: 'Immobilien', wall: 'fachwerk', tint: '#ffffff', face: 'N',
+    draw(P) {
+      const { W, top } = P, beam = '#1f2226', oH = Math.min(2.4, top - 0.6);
+      P.plaster('#f5f4f0'); P.plinthBand('#6f6a63', 0.3);
+      for (const x of [0.05, W * 0.5 - 0.08, W - 0.2]) P.rect(x, x + 0.16, 0.3, top, beam);
+      P.rect(0, W, top - 0.16, top, beam);
+      P.window(0.3, W * 0.5 - 0.3, 0.6, oH, { frame: '#2a2522', t: 0.07, interior: 'poster' });
+      P.door(W * 0.5 + 0.3, W * 0.5 + 1.2, 0.3, oH, { frame: '#2a2522', glass: true });
+      P.window(W * 0.5 + 1.45, W - 0.35, 0.6, oH, { frame: '#2a2522', t: 0.07, interior: 'poster' });
+      const s0 = oH + 0.1, s1 = Math.min(top - 0.2, s0 + 0.42);
+      P.board(W * 0.15, W * 0.85, s0, s1, { bg: '#1f3a5a', border: '#d9dde3', borderW: 0.03 });
+      P.text('Immobilien', W * 0.5, (s0 + s1) / 2, 0.24, { color: '#ffffff', weight: '700', maxW: W * 0.6 });
+    },
+  },
+  // Eiscafé (Sven): weißes Fachwerk, oben drei Fenster, unten zwei Fenster und in der Mitte die Tür.
+  'Kirchplatz 5': {
+    name: 'Eiscafé Il Paradiso', wall: 'fachwerk', tint: '#ffffff', face: 'N', full: true,
+    draw(P) {
+      kirchplatzHaus(P, 0, P.W, true);
+    },
+  },
+  'Kirchplatz 6': {
+    name: 'Kirchplatz 6', wall: 'fachwerk', tint: '#ffffff', face: 'N', full: true,
+    draw(P) {
+      kirchplatzHaus(P, 0, P.W, false);
     },
   },
 };

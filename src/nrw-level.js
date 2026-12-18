@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { pointInPoly, closestOnPoly } from './poly2d.js';
-import { MUCH_SHOPS, SHOP_TOP, drawShopAtlas, loadShopPhotos, shopPhotoOf, fotoMass, ladenfrontenStand } from './much-shops.js?v=23';
+import { MUCH_SHOPS, SHOP_TOP, drawShopAtlas, loadShopPhotos, shopPhotoOf, fotoMass, ladenfrontenStand } from './much-shops.js?v=40';
 import { buildMuchLandmarks, muchWallTextures } from './much-landmarks.js?v=2';
 import { ARAL, aralLadenHoehen, buildMuchTankstelle } from './much-tankstelle.js?v=2';
 import { loadCTreePack, buildCTreeInstances } from './tree-pack.js?v=1';
@@ -34,7 +34,7 @@ const LOD_STEP = [1, 2, 4, 8];            // Rasterweite je Detailstufe (m)
 const LOD_DIST = [40, 110, 220];          // Abstand Kamera → Kachelrand, ab dem die nächste Stufe gilt
 const SKIRT = 3;                          // Schürzentiefe (m) gegen Risse zwischen Detailstufen
 // Haus-/Baum-Kacheln: ~110–130 m (Teiler des Feinrasters) → wenige Meshes, trotzdem gutes Wegschneiden außerhalb des Blickfelds
-const TREE_HI = 120;                      // Bäume mit Stämmen + feinen Kronen bis zu diesem Kachelabstand (m)
+const TREE_HI = 250;                      // (vorher 120: Sven sah zu viele runde Kugelbäume) Bäume mit Stämmen + feinen Kronen bis zu diesem Kachelabstand (m)
 const WALL_LAYERS = [
   'house',           // 0
   'house2',          // 1
@@ -82,6 +82,17 @@ const DOOR_OF = { 0: 'house_door', 1: 'house2_door', 2: 'slate_door', 3: 'fachwe
 const hasDoor = (layer) => DOOR_OF[layer] !== undefined;
 const ROOF_LAYER = WALL_LAYERS.length;     // Ebene >= ROOF_LAYER = Dach: Farbe aus dem Luftbild
 const ROOF_TINT = new THREE.Color('#d2d2d2');   // Luftbild leicht abdunkeln (wie der Boden)
+// Rund um den Kirchplatz in Much sind die Dächer dunkler Schiefer; das Luftbild zeigt sie in der Sonne hellgrau
+// (Sven, 18.12.2026: „Ja, dunkler“). Gilt für Häuser bis 85 m um die Kirche.
+const ROOF_SCHIEFER = new THREE.Color('#7a7c80');
+function kirchplatzNah(b) {
+  const g = b?.g?.[0];
+  if (!g) return false;
+  let x = 0, z = 0;
+  for (let i = 0; i < g.length; i += 2) { x += g[i]; z += g[i + 1]; }
+  x /= g.length / 2; z /= g.length / 2;
+  return Math.hypot(x - 375, z + 15) < 85;
+}
 
 export { WALL_LAYERS, styleFor, wallArrayTexture, buildingMaterial, TBuf, addWall, addBuildingWalls, addRoof, facesOut, seedOf, frontHeights };
 
@@ -343,6 +354,17 @@ export const MUCH_BY_ADDRESS = {
   'Wahnbachtalstraße 8': { style: 'house2', tint: '#ffffff' },   // gegenüber REWE: weißer Neubau
   'Marienfelder Straße 4': { style: 'house2', tint: '#ffffff' }, // Wohnhaus neben der Tankstelle
   'Marienfelder Straße 2': { style: 'house2', tint: '#ffffff' }, // Aral-Tankstelle: weißes Haus (much-tankstelle.js)
+  // Kirchplatz (Svens Fotos 18.12.2026): hinter dem Platz eine Reihe schwarz-weißer Fachwerkhäuser
+  // mit Läden/Café im Erdgeschoss (Eingänge und Schaufenster zum Platz); in Kirchplatz 4 die Eisdiele
+  // ebene: Punkt auf dem Platz vor dem Haus. Die Häuser stehen am Hang; ihr Erdgeschoss liegt auf Platzhöhe, nicht
+  // an der tiefen Lindenstraße (sonst steckten die Schaufenster zum Platz im Boden).
+  'Kirchplatz 2': { style: 'fachwerk_shop', ebene: [355, -19] },
+  'Kirchplatz 3': { style: 'fachwerk_shop', ebene: [357, -6] },
+  // Südseite des Platzes (Sven 18.12., Blick vom Turm): Immobilien Nr. 4, Eiscafé Nr. 5, Wohnhaus Nr. 6, Nr. 7 gelb; Tapasbar in Nr. 3
+  'Kirchplatz 5': { style: 'fachwerk_shop', ebene: [369, 3] },
+  'Kirchplatz 6': { style: 'fachwerk_shop', ebene: [376, 6] },
+  'Kirchplatz 7': { style: 'house', tint: '#e8d49a' },              // gelb (Sven)
+  'Kirchplatz 4': { style: 'fachwerk_shop', ebene: [360, -2] },
 };
 
 /**
@@ -356,7 +378,8 @@ const MIX_DR_WIRTZ = [['house2', 34, WEISS], ['house', 16, WEISS], ['klinker', 1
   ['slate', 10], ['fachwerk', 8]];
 const MIX_HAUPT_AUSSEN = [['house2', 22, WEISS], ['house', 16, [...WEISS, ...GELB, '#e8d3cc']], ['fachwerk', 24],
   ['brick', 16, ['#ffffff']], ['slate', 14], ['klinker', 8, ['#ffffff']]];
-const MIX_ALTSTADT = [['slate', 34], ['fachwerk', 26], ['house', 22, [...WEISS, ...CREME, '#c75b52']], ['brick', 18, ['#ffffff']]];
+// Sven, 18.12.2026 (Fotos vom Kirchplatz): rund um die Kirche schwarz-weißes Fachwerk, Schiefer und weißer Putz, kein Backstein
+const MIX_ALTSTADT = [['fachwerk', 42], ['slate', 33], ['house', 25, [...WEISS, ...CREME]]];
 const MIX_SCHWEIZ = [['house', 30, WEISS], ['house2', 18, [...WEISS, '#aebdc8']], ['fachwerk', 32], ['slate', 20]];
 const MIX_KLOSTER = [['house2', 30, WEISS], ['house', 20, CREME], ['brick', 25, ['#ffffff']], ['slate', 15], ['fachwerk', 10]];
 const MUCH_STRASSEN = {
@@ -593,6 +616,7 @@ function windowZone(layer, k) {
   }
 }
 /** Ladenfront und Bank-Glas im EG sind für den Gehweg gemacht: das Gelände davor schneidet sie nicht an. */
+let hangEbene = false;   // gesetzt, während die Wände eines Hanghauses mit Erdgeschoss auf Platzhöhe gebaut werden
 const meetsStreet = (layer, k) => k === 0 && (layer === 7 || layer === 8 || layer === 9 || layer === L_BANK);
 /**
  * Ebene für ruhige Wand ohne Fenster (schmaler Streifen links in der Kachel): der Giebel derselben Bauart.
@@ -789,7 +813,9 @@ function emitWallPart(buf, hull, p, nrm, hx, hz, hl, y0, tint, layer, isSideOrGa
       const st = Math.max(1, Math.round((yTop - yBase) / (storeyH || storeyTargetOf(layer))));
       const aE = st / (yTop - yBase), bE = -yBase * aE;              // Raster der Fassadenebene
       const vu = aE * ymin + bE, vo = aE * Math.min(ymax, yTop) + bE;
-      if (Math.abs(vu - Math.round(vu)) < 0.02 && Math.abs(vo - Math.round(vo)) < 0.02) {
+      // Hanghaus am Kirchplatz (hangEbene): die Wand reicht tiefer als das Erdgeschoss; das Raster bleibt am Platz,
+      // die Reihen darunter werden Sockel (k < 0).
+      if (Math.abs(vo - Math.round(vo)) < 0.02 && (Math.abs(vu - Math.round(vu)) < 0.02 || (hangEbene && ymin < yBase - 0.3))) {
         av = aE; bv = bE;
       } else if (ymax - ymin >= 1.95) {
         const eigenSt = Math.max(1, Math.round(vo - vu));
@@ -1070,7 +1096,7 @@ function addWall(buf, hull, p, y0, tint, layer, flip) {
   }
 }
 /** Dachpolygon mit Luftbild (Planprojektion von oben). Oberseite nach oben, Unterseite zusätzlich (Carports, Vordächer). */
-function addRoof(buf, hull, p, rect) {
+function addRoof(buf, hull, p, rect, tint = ROOF_TINT) {
   const nrm = newell(p);
   if (nrm[1] < 0) { nrm[0] = -nrm[0]; nrm[1] = -nrm[1]; nrm[2] = -nrm[2]; }
   const down = [-nrm[0], -nrm[1], -nrm[2]];
@@ -1081,8 +1107,8 @@ function addRoof(buf, hull, p, rect) {
   const uvOf = (i) => [(p[i * 3] - x0) / sx, 1 - (p[i * 3 + 2] - z0) / sz];
   for (const f of triangulate3D(p, nrm)) {
     const a = vtx(p, f[0]), b = vtx(p, f[1]), c = vtx(p, f[2]), ua = uvOf(f[0]), ub = uvOf(f[1]), uc = uvOf(f[2]);
-    buf.tri(a, b, c, ua, ub, uc, ROOF_TINT, nrm, ROOF_LAYER);
-    buf.tri(a, b, c, ua, ub, uc, ROOF_TINT, down, ROOF_LAYER);
+    buf.tri(a, b, c, ua, ub, uc, tint, nrm, ROOF_LAYER);
+    buf.tri(a, b, c, ua, ub, uc, tint, down, ROOF_LAYER);
     for (const k of f) hull.push(p[k * 3], p[k * 3 + 1], p[k * 3 + 2]);
   }
 }
@@ -1715,6 +1741,650 @@ function gebackenAblegen({ canvas, rects }, schluessel) {
   document.body.appendChild(el);
 }
 
+/** Kreisverkehre aus den Straßenlinien: Bögen mit kreisel=true, die sich berühren, bilden einen Kreisel.
+ *  Ergebnis: Mitte x/z und Radius der Mittelinsel (Fahrbahnmitte minus halbe Breite). */
+export function kreiselInseln(roadLines) {
+  const arcs = roadLines.filter(l => l.kreisel);
+  const grp = arcs.map((_, i) => i), find = (i) => (grp[i] === i ? i : (grp[i] = find(grp[i])));
+  const ends = (l) => [[l.pts[0], l.pts[1]], [l.pts[l.pts.length - 2], l.pts[l.pts.length - 1]]];
+  for (let i = 0; i < arcs.length; i++) for (let j = i + 1; j < arcs.length; j++) {
+    if (ends(arcs[i]).some(a => ends(arcs[j]).some(b => Math.hypot(a[0] - b[0], a[1] - b[1]) < 2))) grp[find(i)] = find(j);
+  }
+  const by = new Map();
+  arcs.forEach((l, i) => { const g = find(i); if (!by.has(g)) by.set(g, []); by.get(g).push(l); });
+  const out = [];
+  for (const ls of by.values()) {
+    const pts = []; let w = 0;
+    for (const l of ls) { for (let i = 0; i < l.pts.length; i += 2) pts.push([l.pts[i], l.pts[i + 1]]); w = Math.max(w, l.width); }
+    if (pts.length < 6) continue;
+    const x = pts.reduce((a, p) => a + p[0], 0) / pts.length, z = pts.reduce((a, p) => a + p[1], 0) / pts.length;
+    const rm = pts.reduce((a, p) => a + Math.hypot(p[0] - x, p[1] - z), 0) / pts.length;
+    const r = rm - w / 2 - 0.3;
+    if (r > 1.5 && rm < 60) out.push({ x, z, r });
+  }
+  return out;
+}
+
+// ---------- Stützmauern (Sven, 18.12.2026): OSM barrier=retaining_wall wird eine Steinmauer. Dahinter wird das Gelände
+// bis an die Mauer auf die obere Höhe aufgefüllt (statt Hang), davor auf die untere Höhe gesetzt. Kirchplatz Much:
+// am Westende ein 2 m breiter Weg von der Hauptstraße hinauf, links und rechts 1,5 m hohe Mauern (Planskizze „6“). ----------
+const KIRCHPLATZ_MAUER = 1230585772;          // OSM-Weg der Stützmauer um den Kirchplatz St. Martinus
+const MAUER_VORN = -1.3, MAUER_HINTEN = 0.2;  // Mauerkörper quer zur Linie (m, + = obere Seite)
+let mauerTex = null;
+function mauerTextur() {
+  if (mauerTex) return mauerTex;
+  // Flache, graubraune Bruchsteine in dünnen Lagen, dunkle Fugen, hier und da Moos (Svens Fotos vom Kirchplatz)
+  const c = document.createElement('canvas'); c.width = c.height = 256;
+  const g = c.getContext('2d');
+  g.fillStyle = '#3d3a36'; g.fillRect(0, 0, 256, 256);          // Fugen
+  let seed = 7; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  const rows = 10, rh = 256 / rows;
+  for (let r = 0; r < rows; r++) {
+    let x = -rnd() * 50;
+    while (x < 256) {
+      const w = 30 + rnd() * 60, t = 92 + rnd() * 38, k = rnd() * 12;
+      g.fillStyle = `rgb(${t + 6 + k | 0},${t + k * 0.7 | 0},${t - 8 | 0})`;
+      const y0 = r * rh + 1.5 + rnd() * 1.5, y1 = (r + 1) * rh - 1.5 - rnd() * 1.5;
+      g.beginPath();
+      g.moveTo(x + 1.5 + rnd() * 2, y0); g.lineTo(x + w - 1.5 - rnd() * 2, y0 + rnd() * 1.5);
+      g.lineTo(x + w - 1.5 - rnd() * 2, y1); g.lineTo(x + 1.5 + rnd() * 2, y1 - rnd() * 1.5); g.closePath(); g.fill();
+      g.fillStyle = 'rgba(255,255,255,0.07)'; g.fillRect(x + 3, y0 + 1, w - 7, 2);   // helle Oberkante
+      x += w;
+    }
+  }
+  for (let i = 0; i < 26; i++) {                                // Moos
+    const x = rnd() * 256, y = rnd() * 256, r = 4 + rnd() * 12;
+    const gr = g.createRadialGradient(x, y, 0, x, y, r);
+    gr.addColorStop(0, 'rgba(112,128,52,0.55)'); gr.addColorStop(1, 'rgba(112,128,52,0)');
+    g.fillStyle = gr; g.fillRect(x - r, y - r, 2 * r, 2 * r);
+  }
+  mauerTex = new THREE.CanvasTexture(c);
+  mauerTex.wrapS = mauerTex.wrapT = THREE.RepeatWrapping;
+  mauerTex.colorSpace = THREE.SRGBColorSpace;
+  return mauerTex;
+}
+/** Pflaster (Weg, Vorplatz): kleine graue Steine, 8 × 8 je Meter. */
+function pflasterTextur() {
+  const c = document.createElement('canvas'); c.width = c.height = 128;
+  const g = c.getContext('2d');
+  g.fillStyle = '#55524d'; g.fillRect(0, 0, 128, 128);
+  let seed = 11; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) {
+    const t = 118 + rnd() * 30;
+    g.fillStyle = `rgb(${t | 0},${t - 3 | 0},${t - 8 | 0})`;
+    g.fillRect(x * 16 + 1, y * 16 + 1, 14, 14);
+  }
+  const tx = new THREE.CanvasTexture(c);
+  tx.wrapS = tx.wrapT = THREE.RepeatWrapping; tx.colorSpace = THREE.SRGBColorSpace;
+  return tx;
+}
+// ---------- Kirchplatz St. Martinus nach Svens Fotos (18.12.2026): an der Hauptstraße eine niedrige Mauer, dahinter ein
+// gepflasterter Weg (2 m), ein Rasenstreifen und eine zweite, höhere Mauer, darüber Rasenböschung bis zum Platz. An der Ecke
+// Kirchstraße nur eine Mauer mit Rasenhügel. Am Westende ein kleiner Vorplatz und eine Treppe mit Geländer zum Kirchplatz,
+// daneben drei Fahnen (gelb-weiß). Lage aus OSM (Treppe 1230585767, Wege 211253541 und 1230585768). ----------
+// Treppe zur Tür der GeschmackSache: Giebelwand von a (Straßenseite) nach b, Tür bei Anteil f, Türschwelle hoch über Boden
+const GESCHMACK_TREPPE = { a: [339.9, -49.8], b: [339.0, -56.0], f: 0.69, hoch: 1.0, breit: 2.4 };
+const KP_TREPPE = { unten: [359.3, -38.9], oben: [360.6, -36.0], breit: 4.0 };
+const KP_VORPLATZ = [358.3, -40.6];
+const KP_BANKBAEUME = [[359, -14], [360, -19], [360, -25]];   // Bäume auf dem Platz (meta.trees) mit runder Bank
+// Eiscafé Il Paradiso: Kirchplatz 5, Nordseite zum Platz (z ≈ 4,2)
+const KP_EISDIELE = { x: 369.0, z: 2.6, schirme: [[-3.2, -2.0], [3.2, -2.4]] };   // vor dem Eiscafé Il Paradiso (Kirchplatz 5), Sven 18.12.
+function kirchplatzBauen(D, S, hq, teile) {
+  const T = D.meta.terrain, n = T.n, half = T.half, q = D.q, sc = T.scale, hmin = T.hmin;
+  const setz = (ix, iz, h, art) => {
+    if (ix < 0 || iz < 0 || ix >= n || iz >= n) return;
+    const i = iz * n + ix, v = Math.max(0, Math.min(65535, Math.round((h - hmin) / sc)));
+    if (art === 'max' ? q[i] < v : art === 'min' ? q[i] > v : true) q[i] = v;
+  };
+  // Rasenböschung hinter einer Mauer: von der Mauerkrone bis zur Platzhöhe (10 m hinter der Linie)
+  const kpHang = (a, o) => (a.hs ? a.U + (a.top - a.U) * Math.min(1, Math.max(0, o - 3.6) / 6.4)
+    : a.W + (a.top - a.W) * Math.min(1, Math.max(0, o) / 10));
+  // Abschnitt an der Hauptstraße: ab der Ecke, wo die Linie nach Westen läuft
+  let i0 = S.findIndex((a) => a.ux < -0.7);
+  if (i0 < 0) i0 = S.length;
+  const s0 = i0 < S.length ? S[i0].s : 0;
+  for (let i = 0; i < S.length; i++) {
+    const a = S[i], d = a.top - a.bot;
+    a.hs = i >= i0;
+    if (a.hs) {
+      a.P = a.bot + 0.6 * Math.min(1, (a.s - s0) / 5);       // Weg: 60 cm über dem Gehweg, am Anfang ebenerdig
+      a.U = Math.min(a.top, a.P + 1.3);                        // obere Mauer
+      a.lowTop = a.P + 0.45;
+    } else a.W = a.bot + Math.min(d, 1.1);
+  }
+  // Rollstuhlrampe (Svens eingezeichnetes Luftbild 18.12.): hinter dem Fußweg an der Straße, von ihm durch ein Geländer
+  // getrennt. Unterer Lauf vom Westende (Fußweg-Höhe) nach Osten hoch, Wendepodest, oberer Lauf zurück nach Westen auf
+  // Platzhöhe; zwischen den Läufen ein Blumenbeet. Geländer: unten, quer am Ostende, oben im östlichen Teil.
+  const sEnde = S[S.length - 1].s - s0, sA = sEnde - 15, LND = 2.6;   // LND: Länge des Wendepodests
+  const AUF = 2.5, OBEN = 8;                                   // Einstieg unten (m vor dem Westende), Mauer/Geländer oben bis sA+OBEN
+  const RW = { u0: 3.0, u1: 4.6, b0: 4.6, b1: 6.1, o0: 6.1, o1: 7.7, w1: 8.0 };   // Abstände von der Straßenmauer
+  const Hziel = hq(KP_TREPPE.oben[0], KP_TREPPE.oben[1]);
+  const Pend = S[S.length - 1].P, PA = (S.find((a) => a.hs && a.s - s0 >= sA) || S[S.length - 1]).P;
+  const M = Math.max((Pend + Hziel) / 2, PA + 0.15);
+  const KANTE = M + 0.08;                                      // Mauer Fußweg|Rampe: oben waagrecht (Svens Foto)
+  for (const a of S) {
+    if (!a.hs) continue;
+    const r = a.s - s0;
+    a.rOk = r >= sA;
+    if (!a.rOk) continue;
+    a.lnd = r < sA + LND;
+    const f = Math.max(0, Math.min(1, (r - sA - LND) / (sEnde - sA - LND)));
+    a.RL = M + (a.P - M) * f;                                    // unterer Lauf: am Westende auf Fußweg-Höhe
+    a.RU = M + (Hziel - M) * f;                                  // oberer Lauf: am Westende auf Platzhöhe
+  }
+  const kap = (a, b, o0, o1, ha, hb) => teile.push({         // Abdeckplatte, steht etwas über
+    c: [[a.x + a.nx * o0, a.z + a.nz * o0], [b.x + b.nx * o0, b.z + b.nz * o0], [b.x + b.nx * o1, b.z + b.nz * o1], [a.x + a.nx * o1, a.z + a.nz * o1]],
+    lo: [ha - 0.09, hb - 0.09, hb - 0.09, ha - 0.09], hi: [ha + 0.05, hb + 0.05, hb + 0.05, ha + 0.05], kappe: true,
+  });
+  const stueck = (a, b, o0, o1, la, lb, ha, hb) => teile.push({
+    c: [[a.x + a.nx * o0, a.z + a.nz * o0], [b.x + b.nx * o0, b.z + b.nz * o0], [b.x + b.nx * o1, b.z + b.nz * o1], [a.x + a.nx * o1, a.z + a.nz * o1]],
+    lo: [la, lb, lb, la], hi: [ha, hb, hb, ha],
+  });
+  const rasen = [];                                            // Rasenflächen über den Gitter-Rampen
+  const beet = [];                                             // Blumenbeet zwischen unterem und oberem Rampenweg
+  const rasenStreifen = (a, b, o0, o1, y0, y1) => rasen.push([
+    [a.x + a.nx * o0, y0(a), a.z + a.nz * o0], [b.x + b.nx * o0, y0(b), b.z + b.nz * o0],
+    [b.x + b.nx * o1, y1(b), b.z + b.nz * o1], [a.x + a.nx * o1, y1(a), a.z + a.nz * o1]]);
+  const quadRasen = (a, b, o0, y0, o1f, y1) => rasen.push([
+    [a.x + a.nx * o0, y0(a), a.z + a.nz * o0], [b.x + b.nx * o0, y0(b), b.z + b.nz * o0],
+    [b.x + b.nx * o1f(b), y1(b), b.z + b.nz * o1f(b)], [a.x + a.nx * o1f(a), y1(a), a.z + a.nz * o1f(a)]]);
+  const ecke4 = (a, b, oa0, ob0, oa1, ob1) => [[a.x + a.nx * oa0, a.z + a.nz * oa0], [b.x + b.nx * ob0, b.z + b.nz * ob0], [b.x + b.nx * ob1, b.z + b.nz * ob1], [a.x + a.nx * oa1, a.z + a.nz * oa1]];
+  const stueckO = (a, b, oa0, ob0, oa1, ob1, la, lb, ha, hb) => teile.push({ c: ecke4(a, b, oa0, ob0, oa1, ob1), lo: [la, lb, lb, la], hi: [ha, hb, hb, ha] });
+  const kapO = (a, b, oa0, ob0, oa1, ob1, ha, hb) => teile.push({ c: ecke4(a, b, oa0, ob0, oa1, ob1),
+    lo: [ha - 0.09, hb - 0.09, hb - 0.09, ha - 0.09], hi: [ha + 0.05, hb + 0.05, hb + 0.05, ha + 0.05], kappe: true });
+  // Gelände
+  for (const a of S) {
+    if (!a.wand && !a.hs) continue;
+    for (let o = -3; o <= 10.5; o += 0.5) for (let t = -0.5; t <= 0.5; t += 0.5) {
+      const ix = Math.round(a.x + a.nx * o + a.ux * t + half), iz = Math.round(a.z + a.nz * o + a.uz * t + half);
+      const on = (ix - half - a.x) * a.nx + (iz - half - a.z) * a.nz;
+      if (on < -3 || on > 10.5) continue;
+      // Das Gitter hat 1 m Abstand: eine Stufe darin wird eine schräge Rampe. Deshalb liegen die Gitterpunkte bis
+      // 0,5 m hinter einer Mauer noch auf der unteren Höhe (die Rampe steckt dann unter Pflaster und Rasenstreifen).
+      if (on < 0.5) setz(ix, iz, a.bot, a.hs || a.wand ? 'set' : 'min');
+      else if (a.hs && a.rOk) {
+        if (on < 2.8) setz(ix, iz, a.P, 'set');
+        else if (on <= RW.w1 + 0.3) continue;                    // Rampe: zweiter Durchgang unten
+        else setz(ix, iz, kpHang(a, on), 'max');
+      } else if (a.hs) {
+        if (on < 4.0) setz(ix, iz, a.P, 'set');
+        else setz(ix, iz, kpHang(a, on), on < 5 ? 'set' : 'max');
+      } else setz(ix, iz, kpHang(a, on), on < 1.5 ? 'set' : 'max');
+    }
+  }
+  // Rampe zuletzt: sonst heben die Nachbarpunkte (Rasen, Hang) Gitterpunkte darin an und das Gelände sticht durchs Pflaster
+  for (const a of S) {
+    if (!a.rOk) continue;
+    for (let o = 2.5; o <= RW.w1 + 0.5; o += 0.5) for (let t = -0.5; t <= 0.5; t += 0.5) {
+      const ix = Math.round(a.x + a.nx * o + a.ux * t + half), iz = Math.round(a.z + a.nz * o + a.uz * t + half);
+      const on = (ix - half - a.x) * a.nx + (iz - half - a.z) * a.nz;
+      if (on < 2.8 || on > RW.w1 + 0.3) continue;
+      const h = a.lnd ? M : on < RW.b0 ? a.RL : on < RW.b1 ? a.RL + (a.RU - a.RL) * (on - RW.b0) / (RW.b1 - RW.b0) - 0.03 : a.RU;
+      setz(ix, iz, h, 'set');
+      if (on > RW.o1 && a.s - s0 >= sA + OBEN) setz(ix, iz, a.RU, 'set');
+    }
+  }
+  // Mauern
+  for (let i = 0; i + 1 < S.length; i++) {
+    const a = S[i], b = S[i + 1];
+    if (a.hs) {
+      if (b.s - s0 > 2) {                                      // die ersten 2 m bleiben offen: Eingang von der Ecke
+        stueck(a, b, -0.4, 0, a.bot - 0.4, b.bot - 0.4, a.lowTop, b.lowTop);
+        kap(a, b, -0.5, 0.1, a.lowTop, b.lowTop);
+      }
+      if (a.rOk && b.rOk) {
+        const yl = (c) => (c.lnd ? M : c.RL), yu = (c) => (c.lnd ? M : c.RU);
+        if (b.s - s0 < sEnde - AUF) {                            // Kante Fußweg | unterer Lauf; am Westende offen (Einstieg)
+          stueck(a, b, 2.8, RW.u0, a.P - 0.3, b.P - 0.3, KANTE, KANTE);
+          kap(a, b, 2.76, RW.u0 + 0.04, KANTE, KANTE);
+        }
+        if (!a.lnd && !b.lnd) {                                  // Blumenbeet: schräger Hang aus Erde mit Blumen, ohne Einfassung
+          beet.push([[a.x + a.nx * RW.b0, a.RL + 0.05, a.z + a.nz * RW.b0], [b.x + b.nx * RW.b0, b.RL + 0.05, b.z + b.nz * RW.b0],
+            [b.x + b.nx * RW.b1, b.RU + 0.05, b.z + b.nz * RW.b1], [a.x + a.nx * RW.b1, a.RU + 0.05, a.z + a.nz * RW.b1]]);
+        }
+        const ha = Math.max(yu(a) + 0.1, kpHang(a, RW.w1 + 0.1)), hb = Math.max(yu(b) + 0.1, kpHang(b, RW.w1 + 0.1));
+        if (a.s - s0 < sA + OBEN) {                              // Mauer hinter dem oberen Lauf; weiter westlich offen zum Platz
+          stueck(a, b, RW.o1, RW.w1, yu(a) - 0.3, yu(b) - 0.3, ha, hb);
+          kap(a, b, RW.o1 - 0.05, RW.w1 + 0.05, ha, hb);
+        }
+      } else if (a.U - a.P > 0.4 || b.U - b.P > 0.4) {
+        const ua = Math.max(a.U, a.P + 0.4), ub = Math.max(b.U, b.P + 0.4);
+        stueck(a, b, 2.8, 3.6, a.P - 0.3, b.P - 0.3, ua, ub);
+        kap(a, b, 2.72, 3.68, ua, ub);
+        // Rasen über die ganze Böschung bis hoch zum Platz (Svens Luftbild), in Streifen knapp über dem Gelände
+        const st = [3.6, 5.2, 6.8, 8.4, 10.0], yR = (o) => (c) => (o === 3.6 ? Math.max(c.U, c.P + 0.4) : kpHang(c, o) + 0.04);
+        for (let k = 0; k + 1 < st.length; k++) rasenStreifen(a, b, st[k], st[k + 1], yR(st[k]), yR(st[k + 1]));
+      }
+    } else if (a.wand || b.wand) {
+      stueck(a, b, -0.4, 0, a.bot - 0.4, b.bot - 0.4, a.W, b.W);
+      kap(a, b, -0.5, 0.1, a.W, b.W);
+      rasenStreifen(a, b, 0.1, 2.0, (c) => c.W ?? c.bot, (c) => kpHang(c, 2.0));
+    }
+  }
+  const rs = S.filter((a) => a.rOk), a0 = rs[0];
+  const yUnten = () => KANTE;                                                            // Oberkante Mauer Fußweg|Rampe
+  const yHinten = (a) => Math.max((a.lnd ? M : a.RU) + 0.1, kpHang(a, RW.w1 + 0.1));      // Oberkante Mauer hinten
+  if (a0) {                                                    // Querwand am Ostende: oben schräg von Ecke zu Ecke
+    const P = (o, t) => [a0.x + a0.nx * o - a0.ux * t, a0.z + a0.nz * o - a0.uz * t];
+    const h0 = yUnten(a0), h1 = yHinten(a0), N = 6;
+    for (let k = 0; k < N; k++) {
+      const oA = 2.8 + (RW.w1 - 2.8) * k / N, oB = 2.8 + (RW.w1 - 2.8) * (k + 1) / N;
+      const hA = h0 + (h1 - h0) * k / N, hB = h0 + (h1 - h0) * (k + 1) / N;
+      teile.push({ c: [P(oA, 0), P(oB, 0), P(oB, 0.3), P(oA, 0.3)], lo: Array(4).fill(M - 0.3), hi: [hA, hB, hB, hA] });
+      teile.push({ c: [P(oA, -0.05), P(oB, -0.05), P(oB, 0.35), P(oA, 0.35)], lo: [hA - 0.09, hB - 0.09, hB - 0.09, hA - 0.09], hi: [hA + 0.05, hB + 0.05, hB + 0.05, hA + 0.05], kappe: true });
+    }
+  }
+  // Vorplatz am Westende und Treppe
+  const E = S[S.length - 1], F = E.P ?? E.bot;
+  const [vx, vz] = KP_VORPLATZ, ex = E.x + E.nx * 1, ez = E.z + E.nz * 1;
+  const zuSeg = (x, z) => {
+    const dx = vx - ex, dz = vz - ez, L2 = dx * dx + dz * dz;
+    const t = Math.max(0, Math.min(1, ((x - ex) * dx + (z - ez) * dz) / L2));
+    return Math.hypot(x - ex - dx * t, z - ez - dz * t);
+  };
+  for (let ix = Math.floor(vx - 6 + half); ix <= vx + 6 + half; ix++) for (let iz = Math.floor(vz - 6 + half); iz <= vz + 6 + half; iz++) {
+    const x = ix - half, z = iz - half;
+    if (Math.hypot(x - vx, z - vz) < 2.8 || zuSeg(x, z) < 1.6) setz(ix, iz, F, 'set');
+  }
+  const [bx, bz] = KP_TREPPE.unten, [tx, tz] = KP_TREPPE.oben, len = Math.hypot(tx - bx, tz - bz);
+  const dx = (tx - bx) / len, dz = (tz - bz) / len, W = KP_TREPPE.breit;
+  const Hp = hq(tx + dx * 1.2, tz + dz * 1.2);
+  const stufen = Math.max(3, Math.round((Hp - F) / 0.165));
+  for (let ix = Math.floor(bx - 6 + half); ix <= bx + 6 + half; ix++) for (let iz = Math.floor(bz - 6 + half); iz <= bz + 6 + half; iz++) {
+    const x = ix - half, z = iz - half, t = (x - bx) * dx + (z - bz) * dz, w = Math.abs(-(x - bx) * dz + (z - bz) * dx);
+    if (t < -0.4 || t > len + 0.6 || w > W / 2 + 0.6) continue;
+    setz(ix, iz, F + (Hp - F) * Math.max(0, Math.min(1, t / len)), 'set');
+  }
+  const stufenH = (t) => F + (Hp - F) * Math.max(0, Math.min(1, t / len));
+  for (const sgn of [-1, 1]) {                                 // Wangen links und rechts der Treppe
+    const o0 = sgn * (W / 2), o1 = sgn * (W / 2 + 0.3), N = 6;
+    for (let k = 0; k < N; k++) {
+      const t0 = len * k / N, t1 = len * (k + 1) / N;
+      const P = (t, o) => [bx + dx * t - dz * o, bz + dz * t + dx * o];
+      teile.push({ c: [P(t0, o0), P(t1, o0), P(t1, o1), P(t0, o1)], lo: Array(4).fill(F - 0.4),
+        hi: [stufenH(t0) + 0.2, stufenH(t1) + 0.2, stufenH(t1) + 0.2, stufenH(t0) + 0.2] });
+    }
+  }
+  // Terrasse vor Haus Nr. 12 (westlich der Treppe, Svens Foto): geschwungene Steinmauer vom Fuß der Treppe bis an das
+  // Haus, oben Platzhöhe mit grauen Platten und Zaun. Ein fester Block (betreten muss sie niemand).
+  const bogen = [[357.3, -38.0], [356.5, -38.9], [355.4, -39.7], [354.1, -40.2], [352.8, -40.5], [351.6, -40.6]];
+  const hinten = -34.6, terr = Hp + 0.1;
+  const terrPoly = [...bogen, [351.6, hinten], [358.6, hinten], [358.6, -35.1]];
+  for (let ix = Math.floor(351 + half); ix <= 359 + half; ix++) for (let iz = Math.floor(-41 + half); iz <= -34 + half; iz++) {
+    const x = ix - half, z = iz - half;
+    if (z < hinten - 1 && pointInPoly(x, z, terrPoly.flat())) setz(ix, iz, F, 'min');   // Gelände bleibt unter dem Block
+  }
+  const terrasse = [];                                          // Oberseite: Pflaster (in kirchplatzMeshes)
+  const block = (c) => {
+    terrasse.push(c);
+    teile.push({ c, lo: Array(4).fill(F - 0.4), hi: Array(4).fill(terr - 0.08) });
+    teile.push({ c, lo: Array(4).fill(terr - 0.08), hi: Array(4).fill(terr), kappe: true });
+  };
+  block([[357.3, -38.0], [358.6, -35.1], [358.6, hinten], [357.3, hinten]]);
+  for (let i = 0; i + 1 < bogen.length; i++) {
+    const [ax, az] = bogen[i], [bx2, bz2] = bogen[i + 1];
+    block([[ax, az], [ax, hinten], [bx2, hinten], [bx2, bz2]]);
+  }
+  // Geländer: von der Hausecke über die runde Mauer und an der Treppe hoch bis zu ihrem oberen Ende
+  const linie = [[351.6, -36.3], ...[...bogen].reverse()].concat([[358.6, -35.1], [358.6, hinten]]);
+  const zaunTer = [];
+  for (let i = 0; i + 1 < linie.length; i++) {
+    const [ax, az] = linie[i], [cx, cz] = linie[i + 1], L = Math.hypot(cx - ax, cz - az), k = Math.max(1, Math.ceil(L / 1.2));
+    for (let j = 0; j < k; j++) zaunTer.push({ x: ax + (cx - ax) * j / k, z: az + (cz - az) * j / k, y: terr });
+  }
+  const [lx, lz] = linie[linie.length - 1]; zaunTer.push({ x: lx, z: lz, y: terr });
+  const zaeune = [zaunTer];
+  // Fahnen auf dem Rasen östlich der Treppe, Geländer auf der oberen Mauer (letzte 25 m)
+  const fahnen = [];
+  for (const sr of [18, 21.5, 25]) {                           // östlich der Rampe auf dem Rasen
+    const a = S.find((c) => E.s - c.s <= sr) || E;
+    fahnen.push({ x: a.x + a.nx * 5.5, z: a.z + a.nz * 5.5, ux: a.ux, uz: a.uz, nx: a.nx, nz: a.nz });
+  }
+  // Geländer (grün in Svens Bild): unten zwischen Fußweg und Rampe, quer am Ostende, oben im östlichen Teil
+  const zaun = rs.filter((a) => a.s - s0 <= sEnde - AUF).map((a) => ({ x: a.x + a.nx * 2.9, z: a.z + a.nz * 2.9, y: yUnten(a) + 0.05 }));
+  const quer = [];
+  const oH = (RW.o1 + RW.w1) / 2;
+  if (a0) {                                                    // schräg von der unteren zur oberen Ecke
+    const y0 = yUnten(a0) + 0.05, y1 = yHinten(a0) + 0.05, N = 6;
+    for (let k = 0; k <= N; k++) {
+      const o = 2.9 + (oH - 2.9) * k / N;
+      quer.push({ x: a0.x + a0.nx * o - a0.ux * 0.15, z: a0.z + a0.nz * o - a0.uz * 0.15, y: y0 + (y1 - y0) * k / N });
+    }
+  }
+  const weg = S.filter((a) => a.hs).map((a) => ({ x: a.x, z: a.z, nx: a.nx, nz: a.nz, y: a.P }));
+  const pt = (a, o0, o1, y) => ({ x: a.x, z: a.z, nx: a.nx, nz: a.nz, o0, o1, y, oc: (o0 + o1) / 2 });
+  const rampen = [rs.map((a) => pt(a, RW.u0, RW.u1, a.lnd ? M : a.RL)), rs.map((a) => pt(a, RW.o0, RW.o1, a.lnd ? M : a.RU)),
+    rs.filter((a, i) => a.lnd || (i > 0 && rs[i - 1].lnd)).map((a) => pt(a, RW.u1 - 0.05, RW.o0 + 0.05, M))];
+  const rampe = rs.map((a) => pt(a, RW.u0, RW.w1, M));
+  // Geländer auf der Mauer hinter dem oberen Lauf, nur im östlichen Teil (Svens Bild)
+  const platzRand = rs.filter((a) => a.s - s0 <= sA + OBEN).map((a, i) => {
+    const d = i === 0 ? -0.15 : 0;                             // erster Pfosten genau an der Ecke des Quergeländers
+    return { x: a.x + a.nx * oH + a.ux * d, z: a.z + a.nz * oH + a.uz * d, y: yHinten(a) + 0.05 };
+  });
+  // Rampengeländer als ein Zug: unten (West → Ost), quer am Ostende, hinten (Ost → West); Ecken genau aufeinander
+  const unten = [...zaun].reverse();
+  if (unten.length && quer.length) unten.push({ ...quer[0] });
+  const rampenGel = [unten, quer, platzRand];
+  D._kirchplatz = { rasen, beet, zaeune, platzRand: [], rampenGel, rampe, rampen, terrasse: { teile: terrasse, y: terr }, treppe: { bx, bz, dx, dz, len, W, F, Hp, stufen }, fahnen, weg, vorplatz: { x: vx, z: vz, r: 2.8, ex, ez, F } };
+}
+/** Gelände an den Stützmauern umbauen (einmal je Datensatz) und die Mauerstücke liefern: {c:[[x,z]×4], lo:[4], hi:[4]}. */
+function stuetzmauernBauen(D, mauern) {
+  if (D._mauerTeile) return D._mauerTeile;
+  const T = D.meta.terrain, n = T.n, half = T.half, q = D.q, sc = T.scale, hmin = T.hmin;
+  const hq = (x, z) => {
+    let gx = x + half, gz = z + half;
+    gx = gx < 0 ? 0 : gx > n - 1.001 ? n - 1.001 : gx; gz = gz < 0 ? 0 : gz > n - 1.001 ? n - 1.001 : gz;
+    const ix = gx | 0, iz = gz | 0, fx = gx - ix, fz = gz - iz, i = iz * n + ix;
+    return hmin + sc * ((q[i] * (1 - fx) + q[i + 1] * fx) * (1 - fz) + (q[i + n] * (1 - fx) + q[i + n + 1] * fx) * fz);
+  };
+  const teile = [];
+  for (const m of mauern) {
+    // alle 1 m ein Messpunkt mit Richtung
+    const S = [], p = m.pts; let sAcc = 0;
+    for (let i = 0; i + 3 < p.length; i += 2) {
+      const ax = p[i], az = p[i + 1], dx = p[i + 2] - ax, dz = p[i + 3] - az, len = Math.hypot(dx, dz);
+      if (len < 0.05) continue;
+      for (let t = 0; t < len; t += 1) S.push({ x: ax + dx * t / len, z: az + dz * t / len, ux: dx / len, uz: dz / len, s: sAcc + t });
+      sAcc += len;
+      if (i + 4 >= p.length - 1) S.push({ x: p[i + 2], z: p[i + 3], ux: dx / len, uz: dz / len, s: sAcc });
+    }
+    if (S.length < 3) continue;
+    let acc = 0;
+    for (const a of S) acc += hq(a.x - a.uz * 10, a.z + a.ux * 10) - hq(a.x + a.uz * 10, a.z - a.ux * 10);
+    const side = acc >= 0 ? 1 : -1;                            // auf welcher Seite liegt die obere Fläche?
+    for (const a of S) {
+      a.nx = -a.uz * side; a.nz = a.ux * side;
+      a.top0 = hq(a.x + a.nx * 10, a.z + a.nz * 10); a.bot0 = hq(a.x - a.nx * 3, a.z - a.nz * 3);
+    }
+    for (let i = 0; i < S.length; i++) {                       // glätten (±3 m)
+      let t = 0, b = 0, k = 0;
+      for (let j = Math.max(0, i - 3); j <= Math.min(S.length - 1, i + 3); j++) { t += S[j].top0; b += S[j].bot0; k++; }
+      S[i].top = t / k; S[i].bot = b / k; S[i].wand = S[i].top - S[i].bot > 0.6;
+    }
+    if (m.id === KIRCHPLATZ_MAUER) { kirchplatzBauen(D, S, hq, teile); continue; }
+    // Gelände umbauen
+    const setz = (ix, iz, h, art) => {
+      if (ix < 0 || iz < 0 || ix >= n || iz >= n) return;
+      const i = iz * n + ix, v = Math.max(0, Math.min(65535, Math.round((h - hmin) / sc)));
+      if (art === 'max' ? q[i] < v : art === 'min' ? q[i] > v : true) q[i] = v;
+    };
+    for (const a of S) {
+      if (!a.wand) continue;
+      for (let o = -3; o <= 10.5; o += 0.5) for (let t = -0.5; t <= 0.5; t += 0.5) {
+        const ix = Math.round(a.x + a.nx * o + a.ux * t + half), iz = Math.round(a.z + a.nz * o + a.uz * t + half);
+        const on = (ix - half - a.x) * a.nx + (iz - half - a.z) * a.nz;     // genauer Abstand dieses Gitterpunkts
+        if (on < -3 || on > 10.5) continue;
+        if (on < -0.3) setz(ix, iz, a.bot, 'min');
+        else setz(ix, iz, a.top, 'max');
+      }
+    }
+    for (let i = 0; i + 1 < S.length; i++) {
+      const a = S[i], b = S[i + 1];
+      if (!a.wand && !b.wand) continue;
+      teile.push({
+        c: [[a.x + a.nx * MAUER_VORN, a.z + a.nz * MAUER_VORN], [b.x + b.nx * MAUER_VORN, b.z + b.nz * MAUER_VORN],
+          [b.x + b.nx * MAUER_HINTEN, b.z + b.nz * MAUER_HINTEN], [a.x + a.nx * MAUER_HINTEN, a.z + a.nz * MAUER_HINTEN]],
+        lo: [a.bot - 0.4, b.bot - 0.4, b.bot - 0.4, a.bot - 0.4], hi: [a.top + 0.9, b.top + 0.9, b.top + 0.9, a.top + 0.9],
+      });
+    }
+  }
+  D._mauerTeile = teile;
+  return teile;
+}
+
+/** Kein Baum auf dem Weg, dem Vorplatz oder der Treppe am Kirchplatz. */
+function aufKirchweg(K, x, z) {
+  if (!K) return false;
+  const v = K.vorplatz, t = K.treppe;
+  if (Math.hypot(x - v.x, z - v.z) < v.r + 0.8) return true;
+  const ta = (x - t.bx) * t.dx + (z - t.bz) * t.dz, wa = Math.abs(-(x - t.bx) * t.dz + (z - t.bz) * t.dx);
+  if (ta > -1 && ta < t.len + 1 && wa < t.W / 2 + 0.8) return true;
+  for (const a of K.weg) {
+    const o = (x - a.x) * a.nx + (z - a.z) * a.nz;
+    if (Math.hypot(x - a.x, z - a.z) < 3.2 && o > -0.6 && o < 3.0) return true;
+  }
+  for (const a of K.rampe || []) {
+    const o = (x - a.x) * a.nx + (z - a.z) * a.nz;
+    if (Math.hypot(x - a.x - a.nx * a.oc, z - a.z - a.nz * a.oc) < 4.5 && o > a.o0 - 0.5 && o < a.o1 + 0.5) return true;
+  }
+  return false;
+}
+/** Kirchplatz: Pflaster auf Weg und Vorplatz, Stufen, Geländer, Fahnen (ein Mesh je Material). */
+/** Blumenbeet von oben: dunkle Erde, grüne Blätter, rote und ein paar rosa Blüten (kachelbar). */
+function beetTextur() {
+  const c = document.createElement('canvas'); c.width = c.height = 128;
+  const g = c.getContext('2d'); g.fillStyle = '#4a3726'; g.fillRect(0, 0, 128, 128);
+  let sd = 7; const r = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);
+  const dot = (col, rad, n) => { g.fillStyle = col; for (let i = 0; i < n; i++) { const x = r() * 128, y = r() * 128;
+    for (const [ox, oy] of [[0, 0], [128, 0], [-128, 0], [0, 128], [0, -128]]) { g.beginPath(); g.arc(x + ox, y + oy, rad * (0.7 + r() * 0.6), 0, 7); g.fill(); } } };
+  dot('#2f5a24', 7, 70); dot('#3f7a2e', 5, 60); dot('#c8202a', 3.5, 90); dot('#e0404a', 2.5, 40); dot('#e889b0', 2.5, 15);
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+function kirchplatzMeshes(K, H, mapGroup) {
+  const add = (name, pos, uv, mat) => {
+    if (!pos.length) return;
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    if (uv) g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    g.computeVertexNormals();
+    const m = new THREE.Mesh(g, mat);
+    m.name = name; m.receiveShadow = true; m.castShadow = name !== 'kirchPflaster';
+    m.userData.dispose = () => { g.dispose(); mat.map?.dispose(); mat.dispose(); };
+    mapGroup.add(m);
+  };
+  const tri = (P, U, a, b, c, ua, ub, uc) => { P.push(...a, ...b, ...c); if (U) U.push(...ua, ...ub, ...uc); };
+  // Kasten (Stufe, Pfosten, Stange): Mitte, Achsen u (Länge), w (Breite), Höhe von y0 bis y1
+  const kasten = (P, cx, cz, ux, uz, l, w, y0, y1) => {
+    const hx = ux * l / 2, hz = uz * l / 2, wx = -uz * w / 2, wz = ux * w / 2;
+    const e = [[cx - hx - wx, cz - hz - wz], [cx + hx - wx, cz + hz - wz], [cx + hx + wx, cz + hz + wz], [cx - hx + wx, cz - hz + wz]];
+    for (let i = 0; i < 4; i++) {
+      const j = (i + 1) % 4, a = [e[i][0], y0, e[i][1]], b = [e[j][0], y0, e[j][1]], c = [e[j][0], y1, e[j][1]], d = [e[i][0], y1, e[i][1]];
+      tri(P, null, a, c, b); tri(P, null, a, d, c);
+    }
+    const t = e.map(([x, z]) => [x, y1, z]);
+    tri(P, null, t[0], t[2], t[1]); tri(P, null, t[0], t[3], t[2]);
+  };
+  // Pflaster: Weg (Band 0–2 m hinter der unteren Mauer) und Vorplatz
+  const pp = [], pu = [];
+  for (let i = 0; i + 1 < K.weg.length; i++) {
+    const a = K.weg[i], b = K.weg[i + 1], o0 = 0.02, o1 = 2.72;
+    const A0 = [a.x + a.nx * o0, a.y + 0.03, a.z + a.nz * o0], A1 = [a.x + a.nx * o1, a.y + 0.03, a.z + a.nz * o1];
+    const B0 = [b.x + b.nx * o0, b.y + 0.03, b.z + b.nz * o0], B1 = [b.x + b.nx * o1, b.y + 0.03, b.z + b.nz * o1];
+    tri(pp, pu, A0, A1, B1, [A0[0], A0[2]], [A1[0], A1[2]], [B1[0], B1[2]]);
+    tri(pp, pu, A0, B1, B0, [A0[0], A0[2]], [B1[0], B1[2]], [B0[0], B0[2]]);
+  }
+  for (const R of K.rampen || []) for (let i = 0; i + 1 < R.length; i++) {   // Rollstuhlrampe: zwei Läufe und Podest
+    const a = R[i], b = R[i + 1];
+    const P4 = [[a, a.o0], [a, a.o1], [b, b.o1], [b, b.o0]].map(([c, o]) => [c.x + c.nx * o, c.y + 0.06, c.z + c.nz * o]);
+    const U4 = P4.map((p) => [p[0], p[2]]);
+    tri(pp, pu, P4[0], P4[1], P4[2], U4[0], U4[1], U4[2]);
+    tri(pp, pu, P4[0], P4[2], P4[3], U4[0], U4[2], U4[3]);
+  }
+  const v = K.vorplatz, yv = v.F + 0.03;
+  for (let k = 0; k < 24; k++) {
+    const a0 = k / 24 * Math.PI * 2, a1 = (k + 1) / 24 * Math.PI * 2;
+    const p0 = [v.x, yv, v.z], p1 = [v.x + Math.cos(a0) * v.r, yv, v.z + Math.sin(a0) * v.r], p2 = [v.x + Math.cos(a1) * v.r, yv, v.z + Math.sin(a1) * v.r];
+    tri(pp, pu, p0, p2, p1, [p0[0], p0[2]], [p2[0], p2[2]], [p1[0], p1[2]]);
+  }
+  {
+    const dx = v.x - v.ex, dz = v.z - v.ez, L = Math.hypot(dx, dz) || 1, nx = -dz / L * 1.5, nz = dx / L * 1.5;
+    const q = [[v.ex - nx, v.ez - nz], [v.x - nx, v.z - nz], [v.x + nx, v.z + nz], [v.ex + nx, v.ez + nz]].map(([x, z]) => [x, yv, z]);
+    tri(pp, pu, q[0], q[2], q[1], [q[0][0], q[0][2]], [q[2][0], q[2][2]], [q[1][0], q[1][2]]);
+    tri(pp, pu, q[0], q[3], q[2], [q[0][0], q[0][2]], [q[3][0], q[3][2]], [q[2][0], q[2][2]]);
+  }
+  const rp = [];
+  for (const r of K.rasen) { tri(rp, null, r[0], r[1], r[2]); tri(rp, null, r[0], r[2], r[3]); }
+  const bp = [], bu = [];                                     // Blumenbeet: Erde mit roten Blumen
+  for (const r of K.beet || []) {
+    const U = r.map((v) => [v[0] / 2.5, v[2] / 2.5]);
+    tri(bp, bu, r[0], r[1], r[2], U[0], U[1], U[2]); tri(bp, bu, r[0], r[2], r[3], U[0], U[2], U[3]);
+  }
+  add('kirchBeet', bp, bu, new THREE.MeshLambertMaterial({ map: beetTextur(), side: THREE.DoubleSide }));
+  add('kirchRasen', rp, null, new THREE.MeshLambertMaterial({ color: '#66784a', side: THREE.DoubleSide,
+    polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }));
+  for (const c of K.terrasse.teile) {                          // Terrasse vor Haus 12: Pflaster obendrauf
+    const q = c.map(([x, z]) => [x, K.terrasse.y + 0.015, z]);
+    tri(pp, pu, q[0], q[1], q[2], [q[0][0], q[0][2]], [q[1][0], q[1][2]], [q[2][0], q[2][2]]);
+    tri(pp, pu, q[0], q[2], q[3], [q[0][0], q[0][2]], [q[2][0], q[2][2]], [q[3][0], q[3][2]]);
+  }
+  add('kirchPflaster', pp, pu, new THREE.MeshLambertMaterial({ map: pflasterTextur(), side: THREE.DoubleSide,
+    polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }));
+  // Stufen (heller Beton) und Geländer (dunkles Metall)
+  const T = K.treppe, sp = [], gp = [];
+  const run = T.len / T.stufen, rise = (T.Hp - T.F) / T.stufen;
+  for (let i = 0; i < T.stufen; i++) {
+    const t0 = i * run, t1 = T.len + 0.3, tm = (t0 + t1) / 2;
+    kasten(sp, T.bx + T.dx * tm, T.bz + T.dz * tm, T.dx, T.dz, t1 - t0, T.W, T.F - 0.3, T.F + (i + 1) * rise);
+  }
+  const stH = (t) => T.F + (T.Hp - T.F) * Math.max(0, Math.min(1, t / T.len));
+  // Rohr (vierkantig, r = halbe Stärke) von A nach B in beliebiger Richtung
+  const rohr = (P, A, B, r = 0.025) => {
+    const d = [B[0] - A[0], B[1] - A[1], B[2] - A[2]], L = Math.hypot(...d) || 1;
+    d[0] /= L; d[1] /= L; d[2] /= L;
+    let u = Math.abs(d[1]) > 0.9 ? [1, 0, 0] : [0, 1, 0];
+    let v = [d[1] * u[2] - d[2] * u[1], d[2] * u[0] - d[0] * u[2], d[0] * u[1] - d[1] * u[0]];
+    const lv = Math.hypot(...v); v = v.map((c) => c / lv);
+    u = [v[1] * d[2] - v[2] * d[1], v[2] * d[0] - v[0] * d[2], v[0] * d[1] - v[1] * d[0]];
+    const ecke = (Q, k) => { const a1 = k === 0 || k === 3 ? r : -r, b1 = k < 2 ? r : -r; return [Q[0] + u[0] * a1 + v[0] * b1, Q[1] + u[1] * a1 + v[1] * b1, Q[2] + u[2] * a1 + v[2] * b1]; };
+    for (let k = 0; k < 4; k++) {
+      const j = (k + 1) % 4, a0 = ecke(A, k), a1 = ecke(A, j), b0 = ecke(B, k), b1 = ecke(B, j);
+      tri(P, null, a0, a1, b1); tri(P, null, a0, b1, b0);
+    }
+  };
+  // Handläufe wie auf Svens Foto: durchgehendes Rohr 95 cm über der Treppe, oben und unten ein Stück waagrecht weiter,
+  // dann senkrecht zum Boden; Pfosten auf den Stufen. Zwei am Rand, einer in der Mitte.
+  const stufeOben = (t) => (t < 0 ? T.F : t > T.len ? T.Hp : T.F + Math.min(T.stufen, Math.floor(t / run) + 1) * rise);
+  const yl = (t) => stH(t) + 0.95;
+  for (const o of [-(T.W / 2 - 0.25), 0, T.W / 2 - 0.25]) {
+    const Q = (t, y) => [T.bx + T.dx * t - T.dz * o, y, T.bz + T.dz * t + T.dx * o];
+    const ue = 0.35, zug = [Q(-ue, T.F), Q(-ue, yl(0)), Q(0, yl(0)), Q(T.len, yl(T.len)), Q(T.len + ue, yl(T.len)), Q(T.len + ue, T.Hp)];
+    for (let k = 0; k + 1 < zug.length; k++) rohr(gp, zug[k], zug[k + 1], 0.024);
+    for (const t of [run * 0.5, T.len / 2, T.len - run * 0.5]) rohr(gp, Q(t, stufeOben(t)), Q(t, yl(t)), 0.022);
+  }
+  // Geländer oben am Rasenrand zum Platz (Svens Foto: hinten von den Fahnen bis zur Treppe)
+  for (const zaun of [K.platzRand || []]) for (let i = 0; i + 1 < zaun.length; i++) {
+    const a = zaun[i], c = zaun[i + 1];
+    rohr(gp, [a.x, a.y + 1.0, a.z], [c.x, c.y + 1.0, c.z], 0.022);
+    rohr(gp, [a.x, a.y + 0.12, a.z], [c.x, c.y + 0.12, c.z], 0.018);
+    if (i % 2 === 0) rohr(gp, [a.x, a.y - 0.05, a.z], [a.x, a.y + 1.0, a.z], 0.025);
+    for (let k = 1; k < 8; k++) { const f = k / 8, x = a.x + (c.x - a.x) * f, z = a.z + (c.z - a.z) * f, y = a.y + (c.y - a.y) * f; rohr(gp, [x, y + 0.12, z], [x, y + 1.0, z], 0.012); }
+  }
+  // Rampengeländer: alle Stücke gleich – Handlauf 1 m, Untergurt, Pfosten etwa alle 1,5 m, Stäbe alle 12 cm
+  for (const zug of K.rampenGel || []) {
+    let seit = 99;
+    for (let i = 0; i + 1 < zug.length; i++) {
+      const a = zug[i], c = zug[i + 1], L = Math.hypot(c.x - a.x, c.z - a.z);
+      if (L < 0.01) continue;
+      rohr(gp, [a.x, a.y + 1.0, a.z], [c.x, c.y + 1.0, c.z], 0.024);
+      rohr(gp, [a.x, a.y + 0.12, a.z], [c.x, c.y + 0.12, c.z], 0.016);
+      if (seit >= 1.4) { rohr(gp, [a.x, a.y - 0.05, a.z], [a.x, a.y + 1.0, a.z], 0.028); seit = 0; }
+      seit += L;
+      const n = Math.max(1, Math.round(L / 0.12));
+      for (let k = 1; k < n; k++) { const f = k / n, x = a.x + (c.x - a.x) * f, z = a.z + (c.z - a.z) * f, y = a.y + (c.y - a.y) * f; rohr(gp, [x, y + 0.12, z], [x, y + 1.0, z], 0.01); }
+    }
+    for (const a of [zug[0], zug[zug.length - 1]]) if (a) rohr(gp, [a.x, a.y - 0.05, a.z], [a.x, a.y + 1.0, a.z], 0.028);
+  }
+  // Ecken zwischen den Stücken: Pfosten vom unteren bis zum oberen Handlauf
+  {
+    const G = K.rampenGel || [];
+    for (let i = 0; i + 1 < G.length; i++) {
+      const a = G[i][G[i].length - 1], b = G[i + 1][0];
+      if (a && b) rohr(gp, [b.x, Math.min(a.y, b.y) - 0.05, b.z], [b.x, Math.max(a.y, b.y) + 1.0, b.z], 0.028);
+    }
+  }
+  // Zäune: auf der oberen Mauer (westliches Stück) und um die Terrasse vor Haus 12
+  for (const zaun of K.zaeune) for (let i = 0; i < zaun.length; i++) {
+    const a = zaun[i];
+    if (i % 2 === 0 || i === zaun.length - 1) kasten(gp, a.x, a.z, 1, 0, 0.05, 0.05, a.y, a.y + 1.0);
+    const b = zaun[i + 1];
+    if (b) {
+      const dx = b.x - a.x, dz = b.z - a.z, L = Math.hypot(dx, dz) || 1, ym = (a.y + b.y) / 2;
+      for (const h of [0.15, 0.95]) kasten(gp, (a.x + b.x) / 2, (a.z + b.z) / 2, dx / L, dz / L, L + 0.02, 0.04, ym + h - 0.02, ym + h + 0.02);
+      for (let k = 1; k < 8; k++) {                            // Stäbe
+        const f = k / 8; kasten(gp, a.x + dx * f, a.z + dz * f, dx / L, dz / L, 0.02, 0.02, a.y + (b.y - a.y) * f + 0.15, a.y + (b.y - a.y) * f + 0.95);
+      }
+    }
+  }
+  // Treppe vor der GeschmackSache (Hauptstraße 15, Giebel zur Sparkasse; Svens Foto 18.12.): fünf breite Stufen hoch
+  // zur Tür, unten breiter, mit schwarzem Geländer an beiden Seiten.
+  {
+    const G = GESCHMACK_TREPPE, L = Math.hypot(G.b[0] - G.a[0], G.b[1] - G.a[1]);
+    const ux = (G.b[0] - G.a[0]) / L, uz = (G.b[1] - G.a[1]) / L, nx = -uz, nz = ux;   // u längs der Wand, n nach außen
+    const cx = G.a[0] + ux * L * G.f, cz = G.a[1] + uz * L * G.f, y0 = H(cx + nx * 2.2, cz + nz * 2.2), y1 = y0 + G.hoch;
+    const n = 5, tief = 0.36, rise = (y1 - y0) / n;
+    for (let i = 0; i < n; i++) {
+      const d0 = 0, d1 = (n - i) * tief + 0.25, w = G.breit + (n - 1 - i) * 0.25;
+      kasten(sp, cx + nx * (d0 + d1) / 2, cz + nz * (d0 + d1) / 2, nx, nz, d1 - d0, w, y0 - 0.4, y0 + (i + 1) * rise);
+    }
+    for (const sgn of [-1, 1]) {
+      const o = sgn * (G.breit / 2 - 0.1), Q = (d, y) => [cx + nx * d + ux * o, y, cz + nz * d + uz * o];
+      const dA = n * tief + 0.25, yl = (d) => y0 + (1 - Math.min(1, d / dA)) * (y1 - y0) + 0.9;
+      const zug = [Q(dA, y0), Q(dA, yl(dA)), Q(0.15, yl(0.15))];
+      for (let k = 0; k + 1 < zug.length; k++) rohr(gp, zug[k], zug[k + 1], 0.022);
+      rohr(gp, Q(dA / 2, y0 + (y1 - y0) / 2), Q(dA / 2, yl(dA / 2)), 0.02);
+    }
+  }
+  add('kirchStufen', sp, null, new THREE.MeshLambertMaterial({ color: '#a8a49b', side: THREE.DoubleSide, shadowSide: THREE.BackSide }));
+  add('kirchGelaender', gp, null, new THREE.MeshLambertMaterial({ color: '#2f3236', side: THREE.DoubleSide }));
+  // Fahnen: weißer Mast 8 m, Querstange oben, Fahne halb gelb, halb weiß (Kirchenfahne)
+  const mp = [], fp = [], fu = [];
+  for (const f of K.fahnen) {
+    const y = H(f.x, f.z);
+    kasten(mp, f.x, f.z, 1, 0, 0.1, 0.1, y - 0.2, y + 8);
+    const ax = f.ux, az = f.uz;                                // Fahne hängt längs der Mauer
+    kasten(mp, f.x + ax * 0.5, f.z + az * 0.5, ax, az, 1.05, 0.04, y + 7.85, y + 7.9);
+    const x0 = f.x + ax * 0.08, z0 = f.z + az * 0.08, x1 = f.x + ax * 1.0, z1 = f.z + az * 1.0, yt = y + 7.85, yb = y + 4.2;
+    tri(fp, fu, [x0, yt, z0], [x1, yt, z1], [x1, yb, z1], [0, 1], [1, 1], [1, 0]);
+    tri(fp, fu, [x0, yt, z0], [x1, yb, z1], [x0, yb, z0], [0, 1], [1, 0], [0, 0]);
+  }
+  // Runde Holzbänke um die Platzbäume (Svens Foto): Achteck, Sitz in 45 cm, Lehne zum Baum, schwarze Füße
+  const holz = [], fuss = [];
+  for (const [bx, bz] of KP_BANKBAEUME) {
+    const y = H(bx, bz), N = 8, ri = 0.95, ro = 1.55, rm = (ri + ro) / 2;
+    for (let k = 0; k < N; k++) {
+      const a = (k + 0.5) / N * Math.PI * 2, tx = -Math.sin(a), tz = Math.cos(a), cx = Math.cos(a), cz = Math.sin(a);
+      const sehne = (r) => 2 * r * Math.tan(Math.PI / N);
+      kasten(holz, bx + cx * rm, bz + cz * rm, tx, tz, sehne(rm), ro - ri, y + 0.4, y + 0.46);            // Sitz
+      kasten(holz, bx + cx * (ri + 0.04), bz + cz * (ri + 0.04), tx, tz, sehne(ri), 0.05, y + 0.5, y + 0.86);   // Lehne
+      const af = k / N * Math.PI * 2;                                                                     // Fuß an jeder Ecke
+      kasten(fuss, bx + Math.cos(af) * (rm / Math.cos(Math.PI / N)), bz + Math.sin(af) * (rm / Math.cos(Math.PI / N)), 1, 0, 0.26, 0.26, y - 0.1, y + 0.4);
+    }
+  }
+  add('kirchBankHolz', holz, null, new THREE.MeshLambertMaterial({ color: '#7b4a2b', side: THREE.DoubleSide }));
+  add('kirchBankFuss', fuss, null, new THREE.MeshLambertMaterial({ color: '#202124', side: THREE.DoubleSide }));
+  // Eisdiele in Kirchplatz 4: große Eistüte vor dem Haus, zwei geschlossene Sonnenschirme
+  {
+    const E2 = KP_EISDIELE, y = H(E2.x, E2.z);
+    const tuete = new THREE.ConeGeometry(0.28, 1.15, 16).rotateX(Math.PI).translate(E2.x, y + 0.6, E2.z);
+    const kugel = (r, dx, dy, dz) => new THREE.SphereGeometry(r, 14, 10).translate(E2.x + dx, y + dy, E2.z + dz);
+    const teile2 = [
+      [tuete, '#e8782a'], [kugel(0.25, -0.06, 1.28, 0.02), '#f2c531'], [kugel(0.24, 0.08, 1.33, -0.05), '#d8252e'],
+      [new THREE.ConeGeometry(0.2, 0.38, 14).translate(E2.x, y + 1.66, E2.z), '#f5efe2'], [kugel(0.2, 0, 1.5, 0), '#f5efe2'],
+      [new THREE.CylinderGeometry(0.06, 0.08, 0.12, 10).translate(E2.x, y + 0.03, E2.z), '#3a3a3a'],
+    ];
+    for (const [g, farbe] of teile2) {
+      const m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ color: farbe }));
+      m.name = 'kirchEisdiele'; m.castShadow = true;
+      m.userData.dispose = () => { g.dispose(); m.material.dispose(); };
+      mapGroup.add(m);
+    }
+    const schirm = [], stange = [];
+    for (const [ox, oz] of E2.schirme) {
+      const sx = E2.x + ox, sz = E2.z + oz, ys = H(sx, sz);
+      kasten(stange, sx, sz, 1, 0, 0.05, 0.05, ys, ys + 2.6);
+      const g = new THREE.ConeGeometry(0.22, 1.7, 10).translate(sx, ys + 1.75, sz).toNonIndexed();
+      schirm.push(...g.attributes.position.array); g.dispose();
+    }
+    add('kirchSchirmStange', stange, null, new THREE.MeshLambertMaterial({ color: '#8a8378' }));
+    add('kirchSchirme', schirm, null, new THREE.MeshLambertMaterial({ color: '#e7dfcf' }));
+  }
+  add('kirchFahnenMast', mp, null, new THREE.MeshLambertMaterial({ color: '#e8e8e4', side: THREE.DoubleSide }));
+  const c = document.createElement('canvas'); c.width = 64; c.height = 16;
+  const g = c.getContext('2d'); g.fillStyle = '#f0cf3a'; g.fillRect(0, 0, 32, 16); g.fillStyle = '#f7f6f0'; g.fillRect(32, 0, 32, 16);
+  const ft = new THREE.CanvasTexture(c); ft.colorSpace = THREE.SRGBColorSpace;
+  add('kirchFahnen', fp, fu, new THREE.MeshLambertMaterial({ map: ft, side: THREE.DoubleSide }));
+}
+
 export async function buildNrwLevel(ctx, loc, osm, U) {
   const { mapGroup, obstacles, worldColliders, ground, ARENA, isActive = () => true, setTerrain, setTick } = ctx;
   const cTreePromise = loadCTreePack();
@@ -1751,6 +2421,7 @@ export async function buildNrwLevel(ctx, loc, osm, U) {
   const bound = Math.max(bx, bz);
   const { meta, q } = D;
   if (meta.name === 'much') applyMuchTerrainFixes(D);
+  const mauerTeile = stuetzmauernBauen(D, osm.mauern || []);   // vor H: das Gelände an den Mauern wird umgebaut
   const T = meta.terrain, n = T.n, half = T.half, hmin = T.hmin, sc = T.scale;
   const H = (x, z) => {
     let gx = x + half, gz = z + half;
@@ -1895,6 +2566,8 @@ export async function buildNrwLevel(ctx, loc, osm, U) {
     const shop = shopOf(b);
     if (shop?.raise) raiseBuilding(b, shop.raise);   // nach dem LoD2-Stand aufgestockt
     let floorY = b.y0;                       // Geschossraster ab hier; bei Läden ab dem Straßenniveau vor der Front
+    const ebene = MUCH_ORT && adressEintrag(b)?.ebene;
+    if (ebene) floorY = Math.max(b.y0, H(ebene[0], ebene[1]) - 0.15);   // Erdgeschoss auf Platzhöhe (Hanghaus)
     let frontNormal = null;
     if (shop) {
       const roads = roadsNamed(shop.street || b.street || 'Hauptstraße');   // Front zeigt zur eigenen Straße, nicht zur nächstbesten
@@ -1934,8 +2607,11 @@ export async function buildNrwLevel(ctx, loc, osm, U) {
       if (q && q.d > 0.5) doorDir = [(q.x - cx) / q.d, (q.z - cz) / q.d];
     }
     const hull = [];
+    hangEbene = !!ebene;
     addBuildingWalls(t.buf, hull, b, floorY, tint, layer, frontNormal, front, doorDir);
-    for (const p of b.r) addRoof(t.buf, hull, p, t.dh);
+    hangEbene = false;
+    const dachTon = MUCH_ORT && kirchplatzNah(b) ? ROOF_SCHIEFER : ROOF_TINT;   // Kirchplatz: dunkler Schiefer (Svens Fotos)
+    for (const p of b.r) addRoof(t.buf, hull, p, t.dh, dachTon);
     if (hull.length) {   // unsichtbare Trefferhülle je Gebäude: Schüsse prüfen nur Häuser in Strahlnähe
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.Float32BufferAttribute(hull, 3));
@@ -1968,6 +2644,189 @@ export async function buildNrwLevel(ctx, loc, osm, U) {
     return false;
   };
 
+  // ---------- Straßen (Sven, 18.12.2026): einheitlicher Asphalt auf allen Fahrstraßen, darauf zwei weiße Randlinien
+  // und eine gestrichelte Mittellinie (ab Wohnstraße), aus den OSM-Straßenlinien aufs Gelände gelegt. In Kreuzungen
+  // setzen die Linien aus. Das Raster dient auch dazu, Bäume von der Fahrbahn fernzuhalten (unten). ----------
+  const CELL = 24, strGrid = new Map();
+  osm.roadLines.forEach((l, li) => {
+    if (l.width < 2.9 || l.fuss) return;          // Fußwege und Fußgängerzonen (Kirchplatz): kein Asphalt, unterbrechen keine Linie
+    const p = l.pts;
+    for (let i = 0; i + 3 < p.length; i += 2) {
+      const sg = { li, ax: p[i], az: p[i + 1], bx: p[i + 2], bz: p[i + 3], hw: l.width / 2 };
+      const x0 = Math.floor((Math.min(sg.ax, sg.bx) - 8) / CELL), x1 = Math.floor((Math.max(sg.ax, sg.bx) + 8) / CELL);
+      const z0 = Math.floor((Math.min(sg.az, sg.bz) - 8) / CELL), z1 = Math.floor((Math.max(sg.az, sg.bz) + 8) / CELL);
+      for (let gx = x0; gx <= x1; gx++) for (let gz = z0; gz <= z1; gz++) {
+        const k = gx + ',' + gz; let a = strGrid.get(k); if (!a) strGrid.set(k, a = []); a.push(sg);
+      }
+    }
+  });
+  /** Liegt x/z auf einer Fahrbahn (Rand + pad)? ohne = Index einer Straße, die nicht zählt. */
+  const aufFahrbahn = (x, z, pad, ohne = -1) => {
+    const a = strGrid.get(Math.floor(x / CELL) + ',' + Math.floor(z / CELL)); if (!a) return false;
+    for (const sg of a) {
+      if (sg.li === ohne) continue;
+      const ex = sg.bx - sg.ax, ez = sg.bz - sg.az, l2 = ex * ex + ez * ez; if (l2 < 1e-6) continue;
+      let t = ((x - sg.ax) * ex + (z - sg.az) * ez) / l2; t = t < 0 ? 0 : t > 1 ? 1 : t;
+      const dx = x - sg.ax - ex * t, dz = z - sg.az - ez * t, r = sg.hw + pad;
+      if (dx * dx + dz * dz < r * r) return true;
+    }
+    return false;
+  };
+  {
+    const MARK_MIN_W = 5;                         // Linien auf allen Fahrstraßen ab Wohnstraße (Sven: „überall“), Zufahrten ohne
+    const STEP = 1.5;
+    const asph = { pos: [], idx: [] }, mark = { pos: [], idx: [] };
+    // Band der Breite w, seitlich um off versetzt, von s0 bis s1 auf einem Stück (ax,az)->(bx,bz)
+    const band = (B, lift, ax, az, ux, uz, s0, s1, off, w) => {
+      const nx = -uz, nz = ux, h = w / 2, cols = Math.max(1, Math.ceil(w / 1.2));   // quer fein unterteilt: folgt Buckeln im Gelände
+      let prev = -1;
+      for (let s = s0; ; s = Math.min(s1, s + STEP)) {
+        const cx = ax + ux * s + nx * off, cz = az + uz * s + nz * off;
+        const v = B.pos.length / 3;
+        for (let k = 0; k <= cols; k++) {
+          const q = h - (k / cols) * w, x = cx + nx * q, z = cz + nz * q;
+          B.pos.push(x, H(x, z) + lift, z);
+        }
+        if (prev >= 0) for (let k = 0; k < cols; k++) {
+          const a = prev + k, b = v + k;
+          B.idx.push(a, b, a + 1, a + 1, b, b + 1);   // Drehsinn: Vorderseite zeigt nach oben
+        }
+        prev = v;
+        if (s >= s1) break;
+      }
+    };
+    // runde Scheibe an jedem Knickpunkt: keine Lücken in Kurven, runde Enden
+    const scheibe = (B, lift, cx, cz, r) => {
+      const n = 12, c0 = B.pos.length / 3;       // Mitte, halber Ring, äußerer Ring
+      B.pos.push(cx, H(cx, cz) + lift, cz);
+      for (const f of [0.5, 1]) for (let k = 0; k < n; k++) {
+        const a = k / n * Math.PI * 2, x = cx + Math.cos(a) * r * f, z = cz + Math.sin(a) * r * f;
+        B.pos.push(x, H(x, z) + lift, z);
+      }
+      for (let k = 0; k < n; k++) {
+        const i0 = c0 + 1 + k, i1 = c0 + 1 + ((k + 1) % n), o0 = i0 + n, o1 = i1 + n;
+        B.idx.push(c0, i1, i0, i0, i1, o1, i0, o1, o0);
+      }
+    };
+    const A_LIFT = 0.08, M_LIFT = 0.11;
+    osm.roadLines.forEach((l, li) => {
+      if (l.width < 2.9 || l.fuss) return;
+      const p = l.pts, marked = l.width >= MARK_MIN_W, edge = l.width / 2 - 0.35;
+      for (let i = 0; i < p.length; i += 2) scheibe(asph, A_LIFT, p[i], p[i + 1], l.width / 2);
+      let dash = 0;                               // Strichmuster läuft über Knickpunkte weiter: 3 m Strich, 6 m Lücke
+      for (let i = 0; i + 3 < p.length; i += 2) {
+        const ax = p[i], az = p[i + 1], dx = p[i + 2] - ax, dz = p[i + 3] - az, len = Math.hypot(dx, dz);
+        if (len < 0.05) continue;
+        const ux = dx / len, uz = dz / len;
+        band(asph, A_LIFT, ax, az, ux, uz, 0, len, 0, l.width);
+        if (!marked) continue;
+        // Abschnitte ohne Kreuzung (in 1-m-Schritten geprüft)
+        let start = null;
+        for (let s = 0; ; s = Math.min(len, s + 1)) {
+          const frei = !aufFahrbahn(ax + ux * s, az + uz * s, 0.6, li);
+          if (frei && start === null) start = s;
+          if ((!frei || s >= len) && start !== null) {
+            const end = frei ? s : Math.max(start, s - 1);
+            if (end - start > 0.5) {
+              band(mark, M_LIFT, ax, az, ux, uz, start, end, edge, 0.12);
+              band(mark, M_LIFT, ax, az, ux, uz, start, end, -edge, 0.12);
+              if (!l.kreisel) for (let m = start; m < end;) {     // Mittellinie gestrichelt (im Kreisel keine)
+                const ph = (dash + m) % 9;
+                if (ph < 3) { const e = Math.min(end, m + (3 - ph)); if (e - m > 0.2) band(mark, M_LIFT, ax, az, ux, uz, m, e, 0, 0.12); m = e; }
+                else m = Math.min(end, m + (9 - ph));
+              }
+            }
+            start = null;
+          }
+          if (s >= len) break;
+        }
+        dash = (dash + len) % 9;
+      }
+    });
+    const machMesh = (B, name, color, f, u) => {
+      if (!B.idx.length) return;
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(B.pos, 3));
+      g.setIndex(B.idx);
+      g.computeVertexNormals();
+      const mat = new THREE.MeshLambertMaterial({ color, polygonOffset: true, polygonOffsetFactor: f, polygonOffsetUnits: u });
+      const mesh = new THREE.Mesh(g, mat);
+      mesh.name = name;
+      mesh.receiveShadow = true;
+      mesh.userData.dispose = () => { g.dispose(); mat.dispose(); };
+      mapGroup.add(mesh);
+    };
+    // Mittelinseln der Kreisverkehre: Kreisel-Bögen (OSM junction=roundabout) nahe beieinander gehören zu einem Kreisel
+    const insel = { pos: [], idx: [] }, bord = { pos: [], idx: [] };
+    for (const k of kreiselInseln(osm.roadLines)) {
+      scheibe(insel, 0.22, k.x, k.z, k.r);
+      const n = 32, c0 = bord.pos.length / 3;     // Bordstein: heller Ring um die Insel
+      for (let i = 0; i < n; i++) {
+        const a = i / n * Math.PI * 2, ca = Math.cos(a), sa = Math.sin(a);
+        for (const rr of [k.r + 0.35, k.r - 0.05]) { const x = k.x + ca * rr, z = k.z + sa * rr; bord.pos.push(x, H(x, z) + 0.2, z); }
+      }
+      for (let i = 0; i < n; i++) {
+        const a = c0 + i * 2, b = c0 + ((i + 1) % n) * 2;
+        bord.idx.push(a, b, a + 1, a + 1, b, b + 1);
+      }
+      osm.kreiselInseln = (osm.kreiselInseln || []).concat(k);
+    }
+    machMesh(insel, 'kreiselInsel', '#5f8a45', -3, -6);
+    machMesh(bord, 'kreiselBord', '#bdbab2', -3, -6);
+    machMesh(asph, 'strassenAsphalt', '#5a5c60', -1, -2);
+    machMesh(mark, 'strassenStreifen', '#e9e9e2', -2, -4);
+    if (!(await luft())) return null;
+  }
+
+  // ---------- Stützmauern als Steinmauer (Gelände wurde oben in stuetzmauernBauen umgebaut) ----------
+  if (mauerTeile.length) {
+    const pos = [], uv = [], posK = [], uvK = [];        // posK: Abdeckplatten (heller, glatter Stein)
+    let P = pos, UV = uv;
+    const quad = (p0, p1, p2, p3, u0, u1, v0, v1, v2, v3) => {
+      P.push(...p0, ...p1, ...p2, ...p0, ...p2, ...p3);
+      UV.push(u0, v0, u1, v1, u1, v2, u0, v0, u1, v2, u0, v3);
+    };
+    for (const t of mauerTeile) {
+      const c = t.c;
+      P = t.kappe ? posK : pos; UV = t.kappe ? uvK : uv;
+      for (let i = 0; i < 4; i++) {                       // Seiten
+        const j = (i + 1) % 4, L = Math.hypot(c[j][0] - c[i][0], c[j][1] - c[i][1]) / 1.6;
+        quad([c[i][0], t.lo[i], c[i][1]], [c[j][0], t.lo[j], c[j][1]], [c[j][0], t.hi[j], c[j][1]], [c[i][0], t.hi[i], c[i][1]],
+          0, L, t.lo[i] / 1.6, t.lo[j] / 1.6, t.hi[j] / 1.6, t.hi[i] / 1.6);
+      }
+      quad([c[0][0], t.hi[0], c[0][1]], [c[1][0], t.hi[1], c[1][1]], [c[2][0], t.hi[2], c[2][1]], [c[3][0], t.hi[3], c[3][1]],
+        0, 0.6, 0, 0, 0.5, 0.5);                           // Mauerkrone
+      const xs = c.map(p => p[0]), zs = c.map(p => p[1]);
+      const lo = Math.min(...t.lo), hi = Math.max(...t.hi);
+      obstacles.push({ minX: Math.min(...xs), maxX: Math.max(...xs), minZ: Math.min(...zs), maxZ: Math.max(...zs),
+        minY: lo, maxY: hi, top: hi - lo, poly: c.flat() });
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    g.computeVertexNormals();
+    const mat = new THREE.MeshLambertMaterial({ map: mauerTextur(), color: '#a39e98', side: THREE.DoubleSide, shadowSide: THREE.BackSide });   // graubraun wie auf den Fotos
+    const mesh = new THREE.Mesh(g, mat);
+    mesh.name = 'stuetzmauern'; mesh.castShadow = true; mesh.receiveShadow = true;
+    mesh.userData.dispose = () => { g.dispose(); mat.dispose(); };
+    mapGroup.add(mesh); worldColliders.push(mesh);
+    if (posK.length) {
+      const gk = new THREE.BufferGeometry();
+      gk.setAttribute('position', new THREE.Float32BufferAttribute(posK, 3));
+      gk.computeVertexNormals();
+      const mk = new THREE.MeshLambertMaterial({ color: '#7d786f', side: THREE.DoubleSide, shadowSide: THREE.BackSide });   // BackSide: keine Schattenstreifen auf der Platte
+      const kappen = new THREE.Mesh(gk, mk);
+      kappen.name = 'mauerkappen'; kappen.castShadow = true; kappen.receiveShadow = true;
+      kappen.userData.dispose = () => { gk.dispose(); mk.dispose(); };
+      mapGroup.add(kappen); worldColliders.push(kappen);
+    }
+  }
+  if (D._kirchplatz) kirchplatzMeshes(D._kirchplatz, H, mapGroup);
+  const inMauer = (x, z) => mauerTeile.some(t => {
+    const c = t.c; if (x < Math.min(c[0][0], c[1][0], c[2][0], c[3][0]) - 0.5 || x > Math.max(c[0][0], c[1][0], c[2][0], c[3][0]) + 0.5) return false;
+    return pointInPoly(x, z, t.c.flat()) ;
+  });
+
   // ---------- Bäume (echte Standorte, Kronenfarbe aus dem Luftbild), je Kachel zu einem Mesh gebacken ----------
   D.geo ||= {
     leafHi: indexedSphere(new THREE.IcosahedronGeometry(1, 1)),    // nahe Kronen: 80 Dreiecke
@@ -1978,7 +2837,7 @@ export async function buildNrwLevel(ctx, loc, osm, U) {
   };
   const trees = [];
   for (const t of meta.trees || []) {
-    if (!insideBuilding(t[0], t[1], 0.3)) trees.push(t);
+    if (!insideBuilding(t[0], t[1], 0.3) && !aufFahrbahn(t[0], t[1], 0.8) && !inMauer(t[0], t[1]) && !aufKirchweg(D._kirchplatz, t[0], t[1])) trees.push(t);   // kein Baum auf der Fahrbahn
     if (!(await luft())) return null;
   }
   for (const t of trees) { const tl = tileAt(t[0], t[1]); (t[3] < 0.24 * t[2] ? tl.conif : tl.leafy).push(t); }
@@ -2139,7 +2998,7 @@ export async function buildNrwLevel(ctx, loc, osm, U) {
         if (inside) c.m.visible = false; else c.m.position.y = -0.5;
       }
       for (const o of mapGroup.children) {           // gebaute Häuser, Bäume und Ladenfronten zeigt jetzt das Foto
-        if ((o.isMesh && (o.material === D.mat.bNear || o.material === D.mat.bFar || o.material === D.mat.trees || o === shopMesh || o === landmarks?.mesh || o === muchCustom)) || o.userData?.isCTreeGroup || o.name === 'muchTankstelle') o.visible = false;
+        if ((o.isMesh && (o.material === D.mat.bNear || o.material === D.mat.bFar || o.material === D.mat.trees || o === shopMesh || o === landmarks?.mesh || o === muchCustom)) || o.userData?.isCTreeGroup || o.name === 'muchTankstelle' || o.name === 'strassenStreifen' || o.name === 'strassenAsphalt' || o.name === 'kreiselInsel' || o.name === 'kreiselBord') o.visible = false;
       }
     }
   }
@@ -2238,7 +3097,7 @@ export async function buildNrwLevel(ctx, loc, osm, U) {
   console.log(`🏔️ NRW-Kulisse "${loc.label}": ${count} LoD2-Gebäude, ${(meta.trees || []).length} Bäume, ${tiles.size} Kacheln, ` +
     `Gelände ±${half} m (fein ±${FINE} m), Spielfläche ${2 * bx} × ${2 * bz} m.`);
   return { spawn, isFree: (x, z, r = 1) => !blocked(x, z, r), terrainAt: H, tick,
-    mapLayers: [{ image: D.tex.far.image, half: farDH, kopfueber: D.kopfueber }, { image: D.tex.near.image, half: nearDH, kopfueber: D.kopfueber }],   // Luftbild für die Karte (N)
-    roads: osm.roadLines,
+    mapLayers: [{ image: D.tex.far.image, half: farDH, kopfueber: D.kopfueber, karte: loc.karte?.[0] && loc.nrw + loc.karte[0] }, { image: D.tex.near.image, half: nearDH, kopfueber: D.kopfueber, karte: loc.karte?.[1] && loc.nrw + loc.karte[1] }],   // Luftbild für die Karte (N)
+    roads: osm.roadLines, kreisel: osm.kreiselInseln || [],
     shops: shopMesh ? shopMesh.userData.shops : [] };
 }

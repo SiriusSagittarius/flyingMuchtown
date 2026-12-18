@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { pointInPoly, closestOnPoly } from './poly2d.js';
-import { buildNrwLevel } from './nrw-level.js?v=58';
+import { buildNrwLevel } from './nrw-level.js?v=109';
 import { makeLocalFrame } from './geo.js';
 
 /**
@@ -34,7 +34,17 @@ export const OSM_LOCATIONS = {
     spawnLook: [50.9054101, 7.407452],  // Blickziel x 330, z -41: Ostende der Ladenzeile
     style: 'village',
     nrw: './assets/nrw/much/',          // echtes Gelände + LoD2-Gebäude + Luftbild (tools/nrw_fetch.py)
+    kreisel: './assets/osm/much_kreisel.json',   // Weg-IDs der Kreisverkehre (tools/kreisel_fetch.py)
     fronten: 'ladenfronten',            // gespeichertes Bild aller Ladenfronten (tools/ladenfronten_backen.mjs)
+    karte: ['karte_far.jpg?v=1', 'karte_near.jpg?v=1'],   // Luftbild mit Bäumen nur für die Karte (N); im Spiel ist es geputzt
+  },
+  // Deathmatch-Karte (ab 16): Wald und Höfe um Wersch, Picture Point, Germana-Kapelle. Mitte Marienfelder/Berghausener Straße.
+  wersch: {
+    label: 'Wersch, Much',
+    file: './assets/osm/wersch.json',
+    center: [50.901004, 7.418264],      // = Mitte der NRW-Daten (assets/nrw/wersch/meta.json)
+    style: 'village',
+    nrw: './assets/nrw/wersch/',
   },
 };
 
@@ -830,16 +840,24 @@ export async function buildOsmLevel(ctx, locationId = 'potsdamer') {
 
   // ---------- Echte NRW-Kulisse (Gelände, LoD2-Gebäude, Luftbild) ----------
   if (loc.nrw) {
+    let kreiselIds = new Set();
+    if (loc.kreisel) {
+      try { const r = await fetch(loc.kreisel); if (r.ok) kreiselIds = new Set((await r.json()).ways || []); }
+      catch (err) { console.warn('Kreisel-Daten nicht ladbar:', loc.kreisel, err); }
+    }
     const roadLines = [];
     for (const w of ways) {
       const hw = w.tags.highway;
       if (!hw || w.tags.tunnel === 'yes' || w.tags.area === 'yes') continue;
       const width = ROAD_W[hw] || PATH_W[hw]; if (!width) continue;
-      const pts = lineOf(w); if (pts.length >= 4) roadLines.push({ pts, width, main: !!ROAD_W[hw] && hw !== 'pedestrian', name: w.tags.name || '' });
+      const pts = lineOf(w);
+      if (pts.length >= 4) roadLines.push({ pts, width, main: !!ROAD_W[hw] && hw !== 'pedestrian', name: w.tags.name || '', kreisel: kreiselIds.has(w.id), fuss: hw === 'pedestrian' });   // fuss: Fußgängerzone, kein Asphalt
     }
+    // Stützmauern (barrier=retaining_wall): werden in nrw-level.js als Steinmauer gebaut, das Gelände wird dahinter aufgefüllt
+    const mauern = ways.filter(w => w.tags.barrier === 'retaining_wall').map(w => ({ id: w.id, pts: lineOf(w) })).filter(m => m.pts.length >= 4);
     const spawnHint = loc.spawn ? toLocal(loc.spawn[0], loc.spawn[1]) : [0, 0];
     const spawnLook = loc.spawnLook ? toLocal(loc.spawnLook[0], loc.spawnLook[1]) : null;
-    const res = await buildNrwLevel(ctx, loc, { roadLines, spawnHint, spawnStreet: loc.spawnStreet || '', spawnLook }, HELPERS);
+    const res = await buildNrwLevel(ctx, loc, { roadLines, mauern, spawnHint, spawnStreet: loc.spawnStreet || '', spawnLook }, HELPERS);
     if (res || !isActive()) return res;
     flatFloor();                     // Rückfall: flache OSM-Kulisse
   }

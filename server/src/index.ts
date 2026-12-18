@@ -21,7 +21,7 @@ const httpServer = http.createServer((req, res) => {
 });
 
 const gameServer = new Server({ transport: new WebSocketTransport({ server: httpServer }) });
-gameServer.define('arena', ArenaRoom);
+gameServer.define('arena', ArenaRoom).filterBy(['map']);         // Deathmatch: ein Raum je Karte (Wersch mit Bots)
 gameServer.define('explore', ExploreRoom).filterBy(['map']);   // Erkundungsflug im Team, ein Raum je Karte
 gameServer.define('lobby', LobbyRoom);                         // wer online ist, Beitritts-Meldungen, Besucherzähler
 gameServer.define('deathmatch', DeathmatchRoom).filterBy(['karte']);   // Deathmatch ab 16 (deathmatch/), ein Raum je Karte
