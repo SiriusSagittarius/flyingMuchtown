@@ -42,7 +42,7 @@ import { createShopSystem } from './shops-interior.js?v=15';
 import { angebotBei, angeboteSetzen, angebotOeffnen } from './angebote.js?v=3';
 import { buildOverathTrackLevel } from './track-level.js?v=79';
 import { createRaceManager, RACE_TRACKS } from './race.js?v=2';
-import { createEventBoardSystem, DELIVERY_JOBS } from './events-boards.js?v=5';
+import { createEventBoardSystem, DELIVERY_JOBS } from './events-boards.js?v=6';
 import { createCars } from './cars.js?v=3';
 
 // 3D-Shooter Soldaten-Template (GLTF-Modell mit Skelett & Animationen)
@@ -5727,7 +5727,7 @@ $('mpBtn').addEventListener('click', async (ev)=>{
 
 // ---------- Deathmatch im Kistenfeld (src/kistenfeld-level.js, Server: ArenaRoom wie oben) ----------
 // Gewählt am weißen Brett im Zimmer (Reiter „⚔️ Deathmatch“), los geht es durch die Tür. Nur am PC: zu Fuß mit der
-// Waffe aus der Waffenkammer, bis zu 8 Spieler, Treffer hinterlassen Farbkleckse. Allein übt man an Zielscheiben.
+// Waffe aus der Waffenkammer, bis zu 24 Spieler, Treffer hinterlassen Farbkleckse. Allein übt man an Zielscheiben.
 function farbIndex(s){ let h = 0; for (const ch of String(s)) h = (h * 31 + ch.charCodeAt(0)) | 0; return Math.abs(h); }
 function startDeathmatch(gewaehlt = false){
   if (dmActive) return;

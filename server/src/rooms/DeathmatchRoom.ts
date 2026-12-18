@@ -111,7 +111,7 @@ export class DmState extends Schema {
 type Ball = { id: number; n: number; von: string; p: Vec; v: Vec; bis: number };
 
 export class DeathmatchRoom extends Room<DmState> {
-  maxClients = 12;
+  maxClients = 24;
   private karte!: DmKarte;
   private baelle: Ball[] = [];
   private ballNext = 1;

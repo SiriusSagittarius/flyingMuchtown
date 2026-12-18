@@ -352,7 +352,7 @@ export function createEventBoardSystem({
           <div style="background:#121a24;border:2px solid #ff8a3d;border-radius:10px;padding:14px;display:flex;flex-direction:column;gap:8px;text-align:left">
             <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
               <span style="font-weight:900;color:#fff;font-size:15px">📦 Kistenfeld</span>
-              <span style="font-size:11px;font-weight:800;color:#ff8a3d">bis 8 Spieler</span>
+              <span style="font-size:11px;font-weight:800;color:#ff8a3d">bis 24 Spieler</span>
             </div>
             <div style="font-size:12.5px;color:var(--muted);line-height:1.4;flex:1">
               Bunte Kisten zum Draufspringen und Verstecken, in der Mitte eine Pyramide. Wer getroffen wird, ist nach

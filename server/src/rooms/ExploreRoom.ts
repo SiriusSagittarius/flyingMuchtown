@@ -49,7 +49,7 @@ export class ExploreState extends Schema {
 }
 
 /**
- * Erkundungsflug im Team (ohne Gegner): Bis zu 8 Spieler fliegen zusammen über die Karte, sehen sich gegenseitig
+ * Erkundungsflug im Team (ohne Gegner): Bis zu 24 Spieler fliegen zusammen über die Karte, sehen sich gegenseitig
  * und teilen ihre Funde. Die Position meldet jeder Client selbst (~20x/s).
  * Ereignisse ('fx': Manöver, Energieball, Treffer) reicht der Server nur geprüft an die anderen weiter. Ein Treffer
  * bremst den Getroffenen kurz aus oder trifft seinen Schild, Lebenspunkte gibt es nicht.
@@ -63,7 +63,7 @@ export class ExploreState extends Schema {
  * dem Spielnamen an die anderen, gespeichert wird nichts.
  */
 export class ExploreRoom extends Room<ExploreState> {
-  maxClients = 8;
+  maxClients = 24;
   /** Ereignisse je Spieler begrenzen (Eimer mit 16 Marken, 12 pro Sekunde nachgefüllt; Minigun meldet gebündelt). */
   private fxBucket = new Map<string, { n: number; t: number }>();
   /** Chat: Sitzung → pseudonyme Konto-Kennung (nur angemeldete), Eimer gegen Spam, Verlauf. */

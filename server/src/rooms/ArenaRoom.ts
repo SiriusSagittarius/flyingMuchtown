@@ -99,7 +99,7 @@ const sitzungsId = () => {
  * Auf der Karte Wersch kommen dazu: Bots, Beute (halbes Bargeld des Abgeschossenen), Doping zum Aufsammeln.
  */
 export class ArenaRoom extends Room<ArenaState> {
-  maxClients = 8;
+  maxClients = 24;
 
   private readonly respawnDelayMs = 3000;
   /** Ereignisse je Spieler begrenzen (wie im Erkundungsflug: 16 Marken, 12 pro Sekunde). */
@@ -113,7 +113,7 @@ export class ArenaRoom extends Room<ArenaState> {
 
   /**
    * Feste Spawn-Punkte rund um die Arena, zur Mitte gerichtet.
-   * Ermöglicht Deathmatch mit bis zu 8 Spielern gleichzeitig.
+   * Ermöglicht Deathmatch mit bis zu 24 Spielern gleichzeitig.
    */
   private readonly spawns = [
     { x: 0, z: 26, ry: 0 },
