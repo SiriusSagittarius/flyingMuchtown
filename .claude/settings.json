@@ -8,7 +8,13 @@
       "Bash(ssh -i ~/.ssh/netcup_vps:*)",
       "Bash(md5sum:*)",
       "Bash(curl -s https://flyingmuch.revotronic.de/**)",
-      "Bash(powershell -NoProfile -Command Get-CimInstance:*)"
+      "Bash(powershell -NoProfile -Command Get-CimInstance:*)",
+      "Bash(ssh -i ~/.ssh/oracle_vps -o BatchMode=yes ubuntu@92.6.16.212 'sudo cloudflared tunnel --config /etc/cloudflared/config.yml ingress validate; systemctl is-active cloudflared')",
+      "Bash(curl -sS -o /dev/null -w \"flyingmuchtown: %{http_code}\\\\n\" https://flyingmuchtown.revotronic.de/)",
+      "Bash(curl -sS -o /dev/null -w \"spielserver /highscores: %{http_code}\\\\n\" https://flyingmuch-server.revotronic.de/highscores)",
+      "Bash(curl -sS -w \"  [%{http_code}]\\\\n\" https://flyingmuch-server.revotronic.de/highscores)",
+      "Bash(curl -sS -o /dev/null -w \"netcup /api/highscores: %{http_code}\\\\n\" https://flyingmuch.revotronic.de/api/highscores)",
+      "Bash(curl -sS -o /dev/null -w \"oracle /board: %{http_code}\\\\n\" https://flyingmuch-server.revotronic.de/board)"
     ]
   }
 }

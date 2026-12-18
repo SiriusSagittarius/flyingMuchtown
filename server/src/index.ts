@@ -4,6 +4,7 @@ import { WebSocketTransport } from '@colyseus/ws-transport';
 import { ArenaRoom } from './rooms/ArenaRoom';
 import { ExploreRoom } from './rooms/ExploreRoom';
 import { LobbyRoom } from './rooms/LobbyRoom';
+import { DeathmatchRoom } from './rooms/DeathmatchRoom';
 import { handleHighscores } from './highscores';
 import { handleBoard } from './board';
 
@@ -23,6 +24,7 @@ const gameServer = new Server({ transport: new WebSocketTransport({ server: http
 gameServer.define('arena', ArenaRoom);
 gameServer.define('explore', ExploreRoom).filterBy(['map']);   // Erkundungsflug im Team, ein Raum je Karte
 gameServer.define('lobby', LobbyRoom);                         // wer online ist, Beitritts-Meldungen, Besucherzähler
+gameServer.define('deathmatch', DeathmatchRoom).filterBy(['karte']);   // Deathmatch ab 16 (deathmatch/), ein Raum je Karte
 
 gameServer.listen(port, host).then(() => {
   console.log(`🎮 Spielserver laeuft auf  ws://${host || 'localhost'}:${port}  (Bestenliste: http://${host || 'localhost'}:${port}/highscores)`);

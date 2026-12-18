@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes" ?>
+<!--
+  Alterskennzeichen für Jugendschutzprogramme (z. B. JusProg), Format nach
+  "Label-Formate für die Altersklassifizierung in Telemedien", Version 3.0f, AG Technik Runder Tisch Jugendschutz (OMK),
+  https://cdn.netzpolitik.org/wp-upload/OMK-Jugendschutz-Label-Vorschlag_technisch_v3.0f.pdf
+
+  Gedacht für den Hauptordner einer eigenen Subdomain nur für das Deathmatch (z. B. https://deathmatch.<domain>/age-de.xml):
+  Je Domain gibt es genau eine age-de.xml im Hauptordner, und default-age gilt für die ganze Domain. Hier ist alles ab 16.
+  Bleibt das Deathmatch als Unterordner auf der Domain des Kinder-Besenflugs, gehört diese Datei NICHT dorthin
+  (sonst wäre die ganze Seite ab 16); dann bräuchte die Domain eine eigene age-de.xml mit Bereichen je Pfad.
+-->
+<age-declaration>
+<ageblock-basic>
+<age-issuer>flyingmuchtown.revotronic.de</age-issuer>
+<last-change>2026-12-18</last-change>
+<country>de</country>
+<label-version>1.0</label-version>
+<revisit-after>always</revisit-after>
+<custom info="einstufung">selbsteinstufung durch den anbieter: ab 16, gewalt, online-spiel mit fremden</custom>
+</ageblock-basic>
+<ageblock-labeltype>
+<xmlfile>true</xmlfile>
+<httpheader>false</httpheader>
+<htmlmeta>false</htmlmeta>
+<label-z>false</label-z>
+<default-age>16</default-age>
+</ageblock-labeltype>
+<ageblock-labeltype-definition>
+<labeltype-xmlfile>
+<label class="default">
+<min-age>16</min-age>
+<default-age>16</default-age>
+</label>
+</labeltype-xmlfile>
+</ageblock-labeltype-definition>
+</age-declaration>

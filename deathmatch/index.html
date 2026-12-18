@@ -1,0 +1,256 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <!-- Alle Pfade gelten vom Hauptordner des Spiels aus (vendor/, src/, assets/): Die Seite liegt in deathmatch/.
+       Läuft sie später auf einer eigenen Subdomain im Hauptordner, zeigt "../" dort einfach auf "/". -->
+  <base href="../" />
+  <meta name="description" content="Flying Much Deathmatch (ab 16): Jeder gegen jeden auf dem Besen, im Wald bei Much." />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
+  <title>Flying Much – Deathmatch (ab 16)</title>
+  <style>
+    * { box-sizing: border-box; }
+    html, body { margin: 0; height: 100%; overflow: hidden; background: #0d1218; color: #eef3f7;
+      font: 15px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; }
+    #dmSpiel { display: block; width: 100vw; height: 100vh; touch-action: none; }
+    a { color: #9fd3ff; }
+
+    /* ---------- Tor: Hinweis ab 16, Name, Start ---------- */
+    #dmTor { position: fixed; inset: 0; z-index: 50; display: flex; align-items: flex-start; justify-content: center;
+      overflow-y: auto; padding: max(14px, env(safe-area-inset-top)) 14px 14px; background: rgba(8,12,18,0.55); }
+    #dmTor[hidden] { display: none; }
+    .tor-box { width: min(640px, 100%); background: rgba(14,20,28,0.94); border: 1px solid rgba(255,255,255,0.14);
+      border-radius: 16px; padding: 18px 20px; box-shadow: 0 10px 40px rgba(0,0,0,0.5); }
+    /* Kennzeichen wie im KJM-Infoblatt 2026: Alter, Einstufung durch den Anbieter, Gründe; ohne Klicken sichtbar */
+    .kennz { display: flex; align-items: center; gap: 14px; padding: 10px 12px; border-radius: 12px;
+      background: #fff; color: #111; margin-bottom: 14px; }
+    .kennz-zahl { flex: none; width: 64px; height: 64px; border-radius: 10px; background: #1a7ac2; color: #fff;
+      display: flex; align-items: center; justify-content: center; font: 900 38px/1 system-ui, sans-serif; }
+    .kennz-text { font-size: 14px; line-height: 1.35; }
+    .kennz-text b { font-size: 17px; }
+    h1 { margin: 4px 0 8px; font-size: 24px; }
+    .tor-box p { margin: 6px 0; }
+    .klein { font-size: 13px; opacity: 0.85; }
+    #dmTorForm { display: grid; gap: 10px; margin: 14px 0 8px; }
+    #dmTorForm label { display: grid; gap: 4px; font-weight: 600; }
+    #dmName { font: inherit; padding: 9px 11px; border-radius: 9px; border: 1px solid #44505e; background: #0b1016; color: #fff; }
+    #dmTorForm .haken { display: flex; align-items: center; gap: 9px; font-weight: 600; cursor: pointer; }
+    #dmTorForm .haken input { width: 22px; height: 22px; }
+    #dmStart { font: 800 17px system-ui, sans-serif; padding: 12px; border: 0; border-radius: 11px; cursor: pointer;
+      background: #e0533c; color: #fff; }
+    #dmStart:disabled { background: #555c66; color: #b6bcc4; cursor: not-allowed; }
+    #dmMeldung { min-height: 1.4em; font-size: 14px; color: #ffd27a; }
+    .steuerung { font-size: 12.5px; opacity: 0.8; border-top: 1px solid rgba(255,255,255,0.1); padding-top: 8px; margin-top: 6px; }
+    .recht { font-size: 12px; opacity: 0.75; margin-top: 8px; }
+    .recht summary { cursor: pointer; }
+
+    /* ---------- Anzeige im Spiel ---------- */
+    #dmHud { position: fixed; inset: 0; z-index: 20; pointer-events: none; user-select: none; -webkit-user-select: none; }
+    #dmHud[hidden] { display: none; }
+    #dmOben { position: absolute; top: max(10px, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); text-align: center;
+      text-shadow: 0 1px 3px #000; }
+    #dmZeit { font: 800 28px/1 system-ui, sans-serif; letter-spacing: 1px; }
+    #dmPhase { font-size: 13px; opacity: 0.9; margin-top: 2px; }
+    #dmPlatz { position: absolute; top: max(12px, env(safe-area-inset-top)); left: max(14px, env(safe-area-inset-left));
+      font-weight: 700; text-shadow: 0 1px 3px #000; }
+    #dmFeed { position: absolute; top: max(12px, env(safe-area-inset-top)); right: max(14px, env(safe-area-inset-right));
+      display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+    body.touch #dmFeed { top: 58px; }
+    #dmFeed .z { background: rgba(10,14,20,0.6); padding: 3px 10px; border-radius: 8px; font-size: 13.5px; transition: opacity .5s; }
+    #dmFeed .z.ich { background: rgba(200,140,30,0.55); }
+    #dmFeed .z.opfer { background: rgba(170,30,30,0.6); }
+    #dmFeed .z.weg { opacity: 0; }
+    #dmKreuz { position: absolute; left: 50%; top: 50%; width: 22px; height: 22px; margin: -11px 0 0 -11px; border-radius: 50%;
+      border: 2px solid rgba(255,255,255,0.75); box-shadow: 0 0 2px #000; transition: transform .08s; }
+    #dmKreuz::after { content: ''; position: absolute; left: 50%; top: 50%; width: 3px; height: 3px; margin: -1.5px; border-radius: 50%; background: #fff; }
+    #dmKreuz.feuer { transform: scale(1.35); border-color: rgba(255,210,120,0.9); }
+    #dmMarke { position: absolute; left: 50%; top: 50%; width: 34px; height: 34px; margin: -17px; opacity: 0; }
+    #dmMarke::before, #dmMarke::after { content: ''; position: absolute; left: 50%; top: 0; width: 3px; height: 100%; margin-left: -1.5px;
+      background: linear-gradient(#fff 0 32%, transparent 32% 68%, #fff 68%); }
+    #dmMarke::before { transform: rotate(45deg); } #dmMarke::after { transform: rotate(-45deg); }
+    #dmMarke.an { opacity: 1; animation: marke .18s ease-out forwards; }
+    #dmMarke.kill { opacity: 1; animation: marke .45s ease-out forwards; }
+    #dmMarke.kill::before, #dmMarke.kill::after { background: linear-gradient(#ff4a3a 0 34%, transparent 34% 66%, #ff4a3a 66%); width: 4px; }
+    @keyframes marke { from { transform: scale(1.4); } to { transform: scale(1); opacity: 0; } }
+    #dmRand { position: absolute; inset: 0; opacity: 0; box-shadow: inset 0 0 120px 30px rgba(220,20,20,0.75); }
+    #dmPfeil { position: absolute; left: 50%; top: 50%; width: 0; height: 0; opacity: 0;
+      border-left: 14px solid transparent; border-right: 14px solid transparent; border-bottom: 26px solid rgba(255,40,30,0.9); }
+    #dmPfeil.an { animation: pfeil 1s ease-out forwards; }
+    @keyframes pfeil { from { opacity: 1; } to { opacity: 0; } }
+    #dmUnten { position: absolute; left: max(14px, env(safe-area-inset-left)); bottom: max(14px, env(safe-area-inset-bottom)); }
+    body.touch #dmUnten { left: 50%; transform: translateX(-50%); bottom: 10px; }
+    .hp { position: relative; width: 220px; height: 22px; border-radius: 11px; background: rgba(10,14,20,0.6); overflow: hidden;
+      border: 1px solid rgba(255,255,255,0.25); }
+    #dmHp { height: 100%; width: 100%; background: linear-gradient(90deg, #3ccf6a, #7cf08a); transition: width .15s; }
+    #dmHp.mittel { background: linear-gradient(90deg, #d8b13a, #f0d060); }
+    #dmHp.wenig { background: linear-gradient(90deg, #c93a2a, #f06050); }
+    #dmHpZahl { position: absolute; inset: 0; text-align: center; font: 800 14px/22px system-ui, sans-serif; text-shadow: 0 1px 2px #000; }
+    #dmSchutz { margin-top: 5px; font-size: 13px; font-weight: 700; color: #9fe8ff; opacity: 0; transition: opacity .2s; text-shadow: 0 1px 2px #000; }
+    #dmSchutz.an { opacity: 1; }
+    #dmBall { position: absolute; right: max(18px, env(safe-area-inset-right)); bottom: max(18px, env(safe-area-inset-bottom));
+      width: 50px; height: 50px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 24px;
+      background: conic-gradient(rgba(120,220,255,0.6) calc(var(--k, 1) * 360deg), rgba(10,14,20,0.6) 0); border: 2px solid rgba(255,255,255,0.3); opacity: 0.6; }
+    #dmBall.bereit { opacity: 1; border-color: #9fe8ff; }
+    body.touch #dmBall { bottom: 240px; right: 30px; width: 40px; height: 40px; font-size: 19px; }
+    #dmAnsage { position: absolute; left: 50%; top: 28%; transform: translateX(-50%); font: 900 30px/1.1 system-ui, sans-serif;
+      text-align: center; color: #ffe08a; text-shadow: 0 2px 6px #000; opacity: 0; white-space: nowrap; }
+    #dmAnsage.an { animation: ansage 1.6s ease-out forwards; }
+    @keyframes ansage { 0% { opacity: 0; transform: translateX(-50%) scale(1.3); } 12% { opacity: 1; transform: translateX(-50%) scale(1); } 75% { opacity: 1; } 100% { opacity: 0; } }
+    #dmToast { position: absolute; left: 50%; bottom: 70px; transform: translateX(-50%); background: rgba(10,14,20,0.8);
+      padding: 8px 14px; border-radius: 10px; opacity: 0; transition: opacity .3s; }
+    #dmToast.an { opacity: 1; }
+    .tafel { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); min-width: min(420px, 92vw);
+      background: rgba(10,14,20,0.88); border: 1px solid rgba(255,255,255,0.15); border-radius: 14px; padding: 14px 18px; text-align: center; }
+    .tafel[hidden] { display: none; }
+    .tafel h2 { margin: 0 0 8px; }
+    .tafel table { width: 100%; border-collapse: collapse; }
+    .tafel th, .tafel td { padding: 4px 8px; text-align: left; }
+    .tafel th { font-size: 12px; opacity: 0.7; }
+    .tafel td:nth-child(n+3), .tafel th:nth-child(n+3) { text-align: right; }
+    .tafel tr.ich td { color: #ffd27a; font-weight: 700; }
+    #dmTot { position: absolute; left: 50%; top: 62%; transform: translateX(-50%); text-align: center; background: rgba(60,8,8,0.7);
+      padding: 12px 20px; border-radius: 12px; font-size: 17px; }
+    #dmTot[hidden] { display: none; }
+    #dmTotText { font-size: 19px; margin-bottom: 4px; }
+
+    #dmPause { position: fixed; inset: 0; z-index: 40; display: flex; align-items: center; justify-content: center; background: rgba(6,10,14,0.45); }
+    #dmPause[hidden] { display: none; }
+    #dmPause .box { background: rgba(14,20,28,0.95); padding: 18px 22px; border-radius: 14px; text-align: center; max-width: 92vw; }
+    #dmPause button { font: 700 16px system-ui, sans-serif; margin: 6px; padding: 10px 18px; border-radius: 10px; border: 0; cursor: pointer; }
+    #dmWeiter { background: #3c8de0; color: #fff; } #dmRaus { background: #555c66; color: #fff; }
+
+    /* ---------- Handy-Steuerung (src/touch.js), wie im Besenflug; ohne Navi, Ansicht, Trick ---------- */
+    #touchControls { position: fixed; inset: 0; z-index: 25; display: none; touch-action: none; user-select: none;
+      -webkit-user-select: none; -webkit-touch-callout: none; }
+    .tc-btn { position: absolute; border-radius: 50%; border: 2px solid rgba(255,255,255,0.45); background: rgba(10,16,22,0.42);
+      color: #fff; font: 800 13px/1 system-ui, sans-serif; letter-spacing: 1px; touch-action: none; padding: 0;
+      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+      -webkit-tap-highlight-color: transparent; }
+    .tc-btn small { font-size: 9px; font-weight: 700; letter-spacing: 0; opacity: 0.85; }
+    .tc-btn.on { background: rgba(255,204,64,0.55); border-color: #ffcc40; }
+    .tc-stick { position: absolute; left: max(18px, env(safe-area-inset-left)); bottom: 20px; width: 150px; height: 150px;
+      border-radius: 50%; border: 2px solid rgba(255,255,255,0.3); background: rgba(10,16,22,0.34);
+      touch-action: none; -webkit-tap-highlight-color: transparent; }
+    .tc-stick.on { border-color: rgba(255,204,64,0.75); background: rgba(10,16,22,0.5); }
+    .tc-knob { position: absolute; left: 50%; top: 50%; width: 62px; height: 62px; margin: -31px 0 0 -31px;
+      border-radius: 50%; border: 2px solid rgba(255,255,255,0.55); background: rgba(236,244,250,0.3);
+      pointer-events: none; transition: transform .05s linear; }
+    .tc-stick.on .tc-knob { background: rgba(255,204,64,0.5); border-color: #ffcc40; }
+    .tc-pads { position: absolute; right: max(16px, env(safe-area-inset-right)); bottom: 18px;
+      display: grid; grid-template-columns: repeat(2, 72px); grid-auto-rows: 62px; gap: 10px; }
+    .tc-p { position: static; width: 72px; height: 62px; border-radius: 16px; font-size: 19px; }
+    .tc-view, .tc-hud { height: 48px; font-size: 16px; background: rgba(10,16,22,0.3); }
+    .tc-gas { border-color: rgba(140,180,255,0.65); }
+    .tc-brake { border-color: rgba(255,130,130,0.6); }
+    .tc-fire { border-color: rgba(255,120,90,0.75); }
+    .tc-pause, .tc-cal, .tc-tilt { top: 12px; height: 38px; border-radius: 19px; font-size: 13px; letter-spacing: 0; }
+    .tc-pause { right: max(14px, env(safe-area-inset-right)); width: 48px; font-size: 18px; }
+    .tc-cal { left: max(14px, env(safe-area-inset-left)); width: 96px; }
+    .tc-tilt { left: calc(max(14px, env(safe-area-inset-left)) + 106px); width: 140px; }
+    .tc-nav { display: none !important; }
+    /* 🚶 absteigen / 🧹 aufsteigen */
+    .tc-mount { top: 12px; height: 38px; width: 48px; border-radius: 19px; font-size: 18px; letter-spacing: 0;
+      right: calc(max(14px, env(safe-area-inset-right)) + 58px); }
+    .tc-view, .tc-trick { visibility: hidden; }
+    .tc-hint { position: absolute; left: 50%; top: 42%; transform: translate(-50%, -50%); display: none; pointer-events: none;
+      width: max-content; max-width: min(82vw, 400px); padding: 10px 16px; border-radius: 12px; text-align: center;
+      background: rgba(8,14,20,0.8); border: 1px solid rgba(255,204,64,0.55); color: #ffe7a0; font: 800 15px/1.3 system-ui, sans-serif; }
+    .tc-hint.on { display: block; }
+    body.touch #dmPlatz { top: 58px; }
+  </style>
+</head>
+<body>
+  <canvas id="dmSpiel"></canvas>
+
+  <div id="dmTor">
+    <div class="tor-box">
+      <div class="kennz" role="note" aria-label="Altersstufe: ab 16 Jahren, Einstufung durch Anbieter, Gewalt, Online-Interaktion mit Fremden">
+        <div class="kennz-zahl">16</div>
+        <div class="kennz-text"><b>Ab 16 Jahren</b> (Einstufung durch Anbieter)<br>Gewalt • Online-Spiel mit Fremden</div>
+      </div>
+      <h1>Flying Much – Deathmatch</h1>
+      <p>Jeder gegen jeden auf dem Besen oder zu Fuß, im Wald außerhalb von Much. Hier wird auf andere Spieler geschossen:
+        Wer getroffen wird, fällt vom Besen und steigt kurz danach woanders wieder auf. Eine Runde dauert 5 Minuten,
+        wer zuerst 15 Gegner vom Besen holt, gewinnt.</p>
+      <p class="klein">Dieser Modus ist erst ab 16. Für Kinder gibt es den normalen
+        <a href="./">Besenflug über Much – ganz ohne Kampf</a>.</p>
+      <form id="dmTorForm" autocomplete="off">
+        <label>Dein Name im Spiel <input id="dmName" maxlength="20" placeholder="z. B. Besenblitz" /></label>
+        <label class="haken"><input type="checkbox" id="dmAb16" /> Ich bin mindestens 16 Jahre alt.</label>
+        <button id="dmStart" type="submit" disabled>Los geht's</button>
+        <div id="dmMeldung" aria-live="polite"></div>
+      </form>
+      <div class="steuerung">
+        <b>PC:</b> Maus lenkt · W Schub · S Bremse · A/D seitlich · Leertaste/C hoch/runter · Shift Boost ·
+        linke Maustaste Minigun · rechte Maustaste oder E Energieball · <b>B absteigen / aufsteigen</b> · Tab Punkte · Esc Pause<br>
+        <b>Zu Fuß:</b> WASD laufen · Shift rennen · Leertaste springen · C ducken<br>
+        <b>Handy:</b> quer halten · Joystick lenkt · ✕ Gas (lang = Boost) · ○ Bremse · 🔫 halten = Minigun, kurz tippen = Energieball ·
+        🚶/🧹 oben ab- und aufsteigen (zu Fuß: Joystick läuft, Wischen schaut, ⤒ springen, ▾ ducken)
+      </div>
+      <details class="recht">
+        <summary>Impressum, Datenschutz, Lizenzen</summary>
+        <p><b>Angaben gemäß § 5 DDG</b><br>Sven Haase<br>Hauptstraße 28<br>53804 Much<br>
+          E-Mail: <a href="mailto:info@svenhaase.de">info@svenhaase.de</a></p>
+        <p>Flying Much ist ein kostenloses, nicht kommerzielles Hobbyspiel.
+          <a href="./datenschutz.html" target="_blank" rel="noopener">Datenschutz</a> ·
+          <a href="./credits.html" target="_blank" rel="noopener">Credits &amp; Lizenzen</a></p>
+      </details>
+    </div>
+  </div>
+
+  <div id="dmHud" hidden>
+    <div id="dmOben"><div id="dmZeit">–:––</div><div id="dmPhase"></div></div>
+    <div id="dmPlatz"></div>
+    <div id="dmFeed"></div>
+    <div id="dmRand"></div>
+    <div id="dmKreuz"></div>
+    <div id="dmMarke"></div>
+    <div id="dmPfeil"></div>
+    <div id="dmAnsage"></div>
+    <div id="dmUnten">
+      <div class="hp"><div id="dmHp"></div><span id="dmHpZahl">100</span></div>
+      <div id="dmSchutz">🛡 Schutz nach dem Aufsteigen</div>
+    </div>
+    <div id="dmBall" title="Energieball">💥</div>
+    <div id="dmToast"></div>
+    <div id="dmTafel" class="tafel" hidden>
+      <h2>Punkte</h2>
+      <table><thead><tr><th></th><th>Name</th><th>Punkte</th><th>Tode</th></tr></thead><tbody id="dmTafelListe"></tbody></table>
+    </div>
+    <div id="dmTot" hidden><div id="dmTotText"></div><div>Wieder auf dem Besen in <span id="dmTotZeit">3</span> s</div></div>
+    <div id="dmEnde" class="tafel" hidden>
+      <h2 id="dmEndeTitel">Rundenende</h2>
+      <table><thead><tr><th></th><th>Name</th><th>Punkte</th><th>Tode</th></tr></thead><tbody id="dmEndeListe"></tbody></table>
+      <p>Nächste Runde in <span id="dmEndeZeit">12</span> s</p>
+    </div>
+  </div>
+
+  <div id="dmPause" hidden>
+    <div class="box">
+      <h2>Pause</h2>
+      <p>Auf „Weiter“ klicken, dann lenkt die Maus. Esc gibt sie wieder frei.<br>Das Spiel läuft für die anderen weiter.</p>
+      <button id="dmWeiter" type="button">Weiter</button>
+      <button id="dmRaus" type="button">Verlassen</button>
+    </div>
+  </div>
+
+  <script>
+    if (matchMedia('(pointer: coarse)').matches || (navigator.maxTouchPoints > 0 && !matchMedia('(pointer: fine)').matches))
+      document.body.classList.add('touch');
+  </script>
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "./vendor/three/three.module.js",
+      "three/examples/jsm/": "./vendor/three/examples/jsm/",
+      "three/addons/": "./vendor/three/examples/jsm/",
+      "colyseus.js": "./vendor/colyseus/colyseus.esm.js"
+    }
+  }
+  </script>
+  <script type="module" src="./src/dm/main.js?v=3"></script>
+</body>
+</html>

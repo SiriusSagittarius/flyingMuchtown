@@ -35,7 +35,7 @@ ingress:
     service: http://127.0.0.1:8081
   - service: http_status:404
 YML
-cloudflared tunnel ingress validate --config /etc/cloudflared/config.yml
+cloudflared tunnel --config /etc/cloudflared/config.yml ingress validate
 
 cloudflared tunnel route dns "$NAME" flyingmuch-server.revotronic.de
 cloudflared tunnel route dns "$NAME" flyingmuchtown.revotronic.de
