@@ -5,7 +5,8 @@
 // (dreht), steering (Extras spinAxis). Am Wurzelknoten CAR stehen wheelRadius, wheelBase, track und eye (Fahrerauge).
 //
 // Steuerung (PC): zu Fuß F = einsteigen, E = Tür / Haube / Kofferraum öffnen, auf die man schaut.
-// Im Auto: W/S Gas/Bremse (rückwärts), A/D lenken, Leertaste Handbremse, Shift Boost, F aussteigen, C Kamera,
+// Im Auto: Maus lenkt wie beim Besen (dahin, wohin man schaut), W/S Gas/Bremse (rückwärts), A/D lenken zusätzlich,
+// V Blick zurück hinter das Auto, Leertaste Handbremse, Shift Boost, F aussteigen, C Kamera,
 // L Licht, H Hupe, 1–6 Türen/Haube/Kofferraum, R Auto aufrichten, B aussteigen und auf den Besen.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -18,6 +19,7 @@ const PART_KEYS = { Digit1: 'door_FL', Digit2: 'door_FR', Digit3: 'door_RL', Dig
 const GRAV = 18;
 const ENTER_DIST = 4.2;              // m vom Auto (Kastenrand) für „F: einsteigen“
 const PART_SPEED = 1.8;              // Öffnen/Schließen in 1/1.8 s
+const MAUS_VOLL = 0.45;              // rad zwischen Blick und Auto, ab dem die Maus voll einschlägt
 
 const _v = new THREE.Vector3(), _v2 = new THREE.Vector3(), _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion();
 const _e = new THREE.Euler(0, 0, 0, 'YXZ');
@@ -53,7 +55,7 @@ export function createCars({ scene, camera, renderer, audio, groundAt, pushOut, 
   const hint = document.createElement('div'); hint.id = 'carHint'; document.body.appendChild(hint);
   const hud = document.createElement('div'); hud.id = 'carHud';
   hud.innerHTML = '<div class="ch-name"></div><div class="ch-speed">0<small>km/h</small></div><div class="ch-help">'
-    + 'W/S Gas · Bremse · A/D lenken · Leertaste Handbremse · Shift Boost · F aussteigen · Maus Kamera drehen · V Kamera zurück · C Innen/Außen · L Licht · H Hupe'
+    + 'Maus lenken · W/S Gas · Bremse · A/D lenken · Leertaste Handbremse · Shift Boost · F aussteigen · V Blick zurück · C Innen/Außen · L Licht · H Hupe'
     + ' · 1–6 Türen, Haube, Kofferraum · R aufrichten · B aussteigen</div>';
   document.body.appendChild(hud);
   const hudSpeed = hud.querySelector('.ch-speed'), hudName = hud.querySelector('.ch-name');
@@ -328,14 +330,23 @@ export function createCars({ scene, camera, renderer, audio, groundAt, pushOut, 
       const grip = inp.handbrake ? 1.6 : 10 - Math.min(5, Math.abs(vF) * 0.06);
       vL *= Math.exp(-grip * dt);
     }
-    // Lenkung: bei Fahrt weniger Einschlag
+    // Lenkung: bei Fahrt weniger Einschlag. PC (inp.mausLenkt): Die Maus lenkt wie beim Besen, die Nase dreht dorthin,
+    // wohin man schaut (look.yaw = Blick gegen Auto, auch rückwärts). A/D haben Vorrang, V stellt den Blick zurück.
     const maxSteer = 0.58 / (1 + Math.abs(vF) / 13);
-    const target = ((inp.left ? 1 : 0) - (inp.right ? 1 : 0)) * maxSteer;
+    const tasten = (inp.left ? 1 : 0) - (inp.right ? 1 : 0);
+    const maus = !!inp.mausLenkt && !tasten && !look.reset;
+    const lenk = maus ? THREE.MathUtils.clamp(look.yaw / MAUS_VOLL, -1, 1) * (vF < -0.3 ? -1 : 1) : tasten;
+    const target = lenk * maxSteer;
     car.steer += (target - car.steer) * (1 - Math.exp(-(target === 0 ? 7 : 5) * dt));
     if (!car.air) {
       let yawRate = vF * Math.tan(car.steer) / car.wheelBase;
       if (inp.handbrake) yawRate *= 1.35;
-      car.heading += yawRate * dt;
+      let dYaw = yawRate * dt;
+      if (maus) {
+        if (Math.sign(dYaw) === Math.sign(look.yaw) && Math.abs(dYaw) > Math.abs(look.yaw)) dYaw = look.yaw;
+        look.yaw -= dYaw;                                    // der Blick bleibt, wo er ist
+      }
+      car.heading += dYaw;
       car.lean += (THREE.MathUtils.clamp(vF * yawRate * 0.011, -0.07, 0.07) - car.lean) * (1 - Math.exp(-5 * dt));
       car.dive += (THREE.MathUtils.clamp(-acc * 0.004, -0.05, 0.05) - car.dive) * (1 - Math.exp(-6 * dt));
     }

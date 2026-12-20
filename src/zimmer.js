@@ -17,8 +17,8 @@
 // Was ein Gegenstand tut, entscheidet main.js (onAction). Raumwechsel und das Geheimnis regelt diese Datei selbst.
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { VEHICLE_CATALOG } from './profile.js?v=5';
-import { buildMotoModel, buildCarModel, buildBikeModel, buildSleighModel, buildHoverModel } from './vehicles.js?v=6';
+import { VEHICLE_CATALOG } from './profile.js?v=6';
+import { buildMotoModel, buildCarModel, buildBikeModel, buildSleighModel, buildHoverModel } from './vehicles.js?v=7';
 import { getSharedGLTFLoader } from './gltf-loader.js?v=1';
 import { buildDrohne } from './drohne.js?v=1';
 

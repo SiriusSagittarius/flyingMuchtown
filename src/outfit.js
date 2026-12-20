@@ -3,7 +3,7 @@
  * Funktioniert für die eigene Figur (3rd-Person & Laden-Vorschau) und Mitflieger.
  */
 import * as THREE from 'three';
-import { OUTFIT_CATALOG } from './profile.js?v=5';
+import { OUTFIT_CATALOG } from './profile.js?v=6';
 
 function findColor(cat, id) {
   const item = (OUTFIT_CATALOG[cat] || []).find((x) => x.id === id);

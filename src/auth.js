@@ -1,4 +1,5 @@
-// Anmeldung mit Google – nur für die Bestenliste. Fliegen geht ohne Konto.
+// Anmeldung mit Google – für Bestenliste, Pinnwand, Chat und den Spielstand auf dem Server (src/spielstand.js).
+// Fliegen geht ohne Konto.
 //
 // Das Google-Skript lädt erst, wenn jemand auf die Anmeldung zugeht (button()), nicht beim Öffnen des Spiels.
 // Der Browser bekommt ein ID-Token (gültig etwa eine Stunde), das beim Eintragen an den Server geht; der prüft es

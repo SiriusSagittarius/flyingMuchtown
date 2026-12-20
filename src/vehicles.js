@@ -1,6 +1,8 @@
 /**
  * Bodenfahrzeuge: 3D-Modelle (Ferrari 458, Enduro, Carbon-Bike, Weihnachtsschlitten) + Fahrphysik.
  * Kompatibel mit groundAt(x, z), collide/pushOutObstacles und WebAudio-Sound.
+ * Steuerung am PC wie beim Besen: Die Maus lenkt, man fährt dahin, wohin man schaut. W Gas, S Bremse/rückwärts,
+ * A/D lenken zusätzlich. Auf dem Handy lenkt der Joystick, Wischen dreht nur die Kamera.
  */
 import * as THREE from 'three';
 import { getSharedGLTFLoader } from './gltf-loader.js?v=1';
@@ -11,6 +13,8 @@ const BIKE_URL = new URL('../assets/models/gallery/vehicles/CarbonFrameBike.glb'
 const SLEIGH_URL = new URL('../assets/models/gallery/vehicles/santa_sleigh.glb', import.meta.url).href;
 // Hoverbike "The Rocket" von TuppsM (Sketchfab, CC-BY-4.0), mit tools/waffen2_bauen.py verkleinert
 const HOVER_URL = new URL('../assets/models/gallery/vehicles/hoverbike.glb', import.meta.url).href;
+
+const MAUS_VOLL = 0.45;   // rad zwischen Blick und Fahrzeug, ab dem die Maus voll einschlägt
 
 const glbCache = new Map();
 let aoTexCache = null;
@@ -682,7 +686,13 @@ export function createVehicleController({ scene, groundAt, audio, onCrash, rende
       if (!active) return;
       const sp = SPECS[active];
       const throttle = (inp.forward ? 1 : 0) - (inp.brake ? 1 : 0);
-      const steerIn = (inp.left ? 1 : 0) - (inp.right ? 1 : 0);
+      const tasten = (inp.left ? 1 : 0) - (inp.right ? 1 : 0);
+      // Maus lenkt wie beim Besen (PC, inp.mausLenkt): Man fährt dahin, wohin man schaut. camLookYaw ist der Winkel
+      // zwischen Blick und Fahrzeug; die Nase dreht dorthin (auch rückwärts), bei MAUS_VOLL ist voll eingeschlagen.
+      // A/D gehen weiter und haben Vorrang, dann dreht der Blick mit dem Fahrzeug.
+      const maus = !!inp.mausLenkt && !tasten;
+      const rueck = speed >= -0.2 ? 1 : -1;
+      const steerIn = maus ? THREE.MathUtils.clamp(camLookYaw / MAUS_VOLL, -1, 1) * rueck : tasten;
       const handbrake = !!inp.handbrake;
       const top = sp.maxSpeed * (inp.boost ? sp.boostMul : 1);
 
@@ -704,7 +714,12 @@ export function createVehicleController({ scene, groundAt, audio, onCrash, rende
       const speedFactor = Math.min(1, Math.abs(speed) / 7);
       const dirSign = speed >= -0.2 ? 1 : -1;
       const highSpeedDamp = 1 - 0.35 * Math.min(1, Math.abs(speed) / sp.maxSpeed);
-      heading += steerIn * sp.turnRate * speedFactor * highSpeedDamp * dirSign * dt;
+      let dHead = steerIn * sp.turnRate * speedFactor * highSpeedDamp * dirSign * dt;
+      if (maus) {
+        if (Math.abs(dHead) > Math.abs(camLookYaw)) dHead = camLookYaw;   // nicht über den Blick hinaus drehen
+        camLookYaw -= dHead;                                             // der Blick bleibt, wo er ist
+      }
+      heading += dHead;
 
       _fwd.set(-Math.sin(heading), 0, -Math.cos(heading));
       pos.addScaledVector(_fwd, speed * dt);
@@ -786,7 +801,7 @@ export function createVehicleController({ scene, groundAt, audio, onCrash, rende
       }
 
       // Verfolgerkamera hinter dem Fahrzeug
-      if (!inp.mouseMovedRecently) camLookYaw *= Math.exp(-2.2 * dt);
+      if (!inp.mouseMovedRecently && !inp.mausLenkt) camLookYaw *= Math.exp(-2.2 * dt);   // Handy: Blick federt zurück
       const camYaw = heading + camLookYaw;
       const dist = sp.camDist + 0.7 * (Math.abs(speed) / sp.maxSpeed);
       const ch = sp.camHeight;

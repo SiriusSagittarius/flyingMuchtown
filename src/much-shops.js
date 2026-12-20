@@ -29,7 +29,7 @@
  * (ein Mesh, ein Draw-Call). Eigene Fotos: siehe photo/photos oben – sie kommen in denselben Atlas.
  */
 
-import { MUCH_HOUSES } from './much-houses.js?v=5';
+import { MUCH_HOUSES } from './much-houses.js?v=27';
 
 export const SHOP_PX = 64;        // Pixel pro Meter im Atlas
 export const SHOP_TOP = 3.4;      // Höhe der Front über Straßenniveau: Erdgeschoss 2,9 m + Schildband

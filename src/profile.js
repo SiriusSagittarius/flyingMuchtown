@@ -1,6 +1,8 @@
 /**
  * Spieler-Profil, Coins, Lebenspunkte, Panzerung, Fahrzeuge & Outfits (gespeichert in localStorage).
- * Als Gast (setGuest(true)) beginnt jeder Besuch mit einem frischen Profil, und nichts davon wird gespeichert.
+ * Mit Google-Konto kommt der Stand zusätzlich vom Spielserver und geht dorthin zurück (setAccount, exportData,
+ * src/spielstand.js). Als Gast (setGuest(true)) beginnt jeder Besuch mit einem frischen Profil, und nichts davon
+ * wird gespeichert.
  */
 
 const STORAGE_KEY = 'rod.profile.v1';
@@ -141,9 +143,17 @@ function defaultData() {
 }
 
 function loadRaw() {
+  try {
+    return normalize(JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null'));
+  } catch {
+    return defaultData();
+  }
+}
+
+/** Gespeicherten Stand (aus dem Browser oder vom Server) mit den Vorgaben auffüllen und auf gültige Werte bringen. */
+function normalize(raw) {
   const def = defaultData();
   try {
-    const raw = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
     if (!raw || typeof raw !== 'object') return def;
     const merged = {
       ...def,
@@ -207,6 +217,18 @@ export function createProfile() {
       guest = !!on;
       d = guest ? defaultData() : loadRaw();
       for (const cb of listeners) cb(api);
+    },
+    /** Stand des Google-Kontos (vom Server, src/spielstand.js) übernehmen. Geisterfahrten bleiben die aus diesem Browser. */
+    setAccount(data) {
+      const ghosts = loadRaw().bestGhosts;
+      guest = false;
+      d = normalize({ ...(data && typeof data === 'object' ? data : {}), bestGhosts: ghosts });
+      save();
+    },
+    /** Stand zum Hochladen auf den Server: alles außer den Geisterfahrten (die sind groß und bleiben im Browser). */
+    exportData() {
+      const { bestGhosts: _g, ...rest } = d;
+      return rest;
     },
     get coins() { return d.coins; },
     get bankBalance() { return d.bankBalance; },

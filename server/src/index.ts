@@ -7,15 +7,17 @@ import { LobbyRoom } from './rooms/LobbyRoom';
 import { DeathmatchRoom } from './rooms/DeathmatchRoom';
 import { handleHighscores } from './highscores';
 import { handleBoard } from './board';
+import { handleProfiles } from './profiles';
 
 const port = Number(process.env.PORT ?? 2567);
 const host = process.env.HOST || undefined;   // z. B. HOST=127.0.0.1 für Tests nur auf diesem Rechner
 
 // Ein HTTP-Server für alles: Colyseus beantwortet /matchmake und die WebSockets, der Rest landet hier
-// (Bestenliste und Pinnwand).
+// (Bestenliste, Pinnwand, Spielstand).
 const httpServer = http.createServer((req, res) => {
   if (handleHighscores(req, res)) return;
   if (handleBoard(req, res)) return;
+  if (handleProfiles(req, res)) return;
   res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
   res.end('Nicht gefunden');
 });

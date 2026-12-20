@@ -1,8 +1,9 @@
 import * as THREE from 'three';
 import { pointInPoly, closestOnPoly } from './poly2d.js';
-import { MUCH_SHOPS, SHOP_TOP, drawShopAtlas, loadShopPhotos, shopPhotoOf, fotoMass, ladenfrontenStand } from './much-shops.js?v=40';
+import { MUCH_SHOPS, SHOP_TOP, drawShopAtlas, loadShopPhotos, shopPhotoOf, fotoMass, ladenfrontenStand } from './much-shops.js?v=62';
 import { buildMuchLandmarks, muchWallTextures } from './much-landmarks.js?v=2';
-import { ARAL, aralLadenHoehen, buildMuchTankstelle } from './much-tankstelle.js?v=2';
+import { ARAL, aralLadenHoehen, buildMuchTankstelle } from './much-tankstelle.js?v=3';
+import { buildSchulstrasse, LOGGIA20, mitTiefgarage, inTiefgarage, tiefgarageLoch, tiefgarageGelaende } from './much-schulstrasse.js?v=21';
 import { loadCTreePack, buildCTreeInstances } from './tree-pack.js?v=1';
 
 /**
@@ -420,6 +421,7 @@ function nahStMartinus(b) {
 }
 /** Farbton für ein Haus aus den Bildern (Adresse oder Straßenmischung), sonst null. */
 function muchTint(b, style, rng) {
+  if (b?.ton) return b.ton;                       // fest gesetzt in applyMuchBuildingFixes (z. B. Carport-Pfosten)
   const cfg = adressEintrag(b);
   if (cfg && typeof cfg === 'object' && cfg.tint) return cfg.tint;
   const kl = parseInt(String(b?.fn || '').split('_')[1], 10);
@@ -1273,7 +1275,8 @@ const FACE_DIR = { N: [0, -1], S: [0, 1], O: [1, 0], E: [1, 0], W: [-1, 0] };   
  * jog = größter Vor- oder Rücksprung (m), bis zu dem anschließende Wandstücke zur Front gehören (Standard 0,6);
  * die Front steht vor dem vordersten Stück, Seitenteile schließen die Lücke.
  * gap = größte Lücke (m) entlang der Front zwischen zwei Stücken (Standard 0,5) – größer, wenn schräge Erkerwände
- * dazwischenliegen.
+ * dazwischenliegen; negativ, wenn eine anschließende Wand derselben Ebene eine eigene Front ist und nicht
+ * dazugehören soll (dann müssen sich die Stücke überlappen).
  */
 function streetFront(b, roads, opt = {}) {
   const jog = opt.jog ?? 0.6, gap = opt.gap ?? 0.5;
@@ -1291,7 +1294,11 @@ function streetFront(b, roads, opt = {}) {
       if (u > u1) { u1 = u; ib = i; }
     }
     const ax = p[ia], az = p[ia + 2], bx = p[ib], bz = p[ib + 2], cx = (ax + bx) / 2, cz = (az + bz) / 2;
-    if (b.g.some(r => pointInPoly(cx + nx * 0.3, cz + nz * 0.3, r))) continue;   // Innenwand zwischen Gebäudeteilen
+    let yLow = Infinity;
+    for (let i = 1; i < p.length; i += 3) yLow = Math.min(yLow, p[i]);
+    // Innenwand zwischen Gebäudeteilen – aber nur, wenn die Wand am Boden steht: eine Wand, die erst über dem
+    // Flachdach eines Vorbaus anfängt (Schulstraße 20, Dachterrasse), steht zwar über dessen Grundfläche, ist aber Außenwand
+    if (yLow < b.y0 + 0.6 && b.g.some(r => pointInPoly(cx + nx * 0.3, cz + nz * 0.3, r))) continue;
     let yl = -Infinity, yr = -Infinity;                       // Traufe = niedrigeres der beiden Wandenden (Giebelspitze zählt nicht)
     for (let i = 0; i < p.length; i += 3) {
       const u = p[i] * rx + p[i + 2] * rz;
@@ -1347,7 +1354,9 @@ function streetFront(b, roads, opt = {}) {
   for (const w of walls) {
     if (w.nx * F.nx + w.nz * F.nz < 0.985 || Math.abs(w.cx * F.nx + w.cz * F.nz - best.off) > jog) continue;
     const ua = w.ax * F.rx + w.az * F.rz, ub = w.bx * F.rx + w.bz * F.rz;
-    if (Math.max(ua, ub) < F.u0 - 0.05 || Math.min(ua, ub) > F.u1 + 0.05) continue;
+    // nur Wände, die wirklich in der Front liegen: eine, die nur mit ihrer Kante an u0 oder u1 stößt
+    // (anschließende Wand derselben Ebene, die eine eigene Front ist), bekäme sonst den Randstreifen des Bildes
+    if (Math.max(ua, ub) <= F.u0 + 0.05 || Math.min(ua, ub) >= F.u1 - 0.05) continue;
     const q = [];
     for (let i = 0; i < w.p.length; i += 3) q.push(w.p[i] * F.rx + w.p[i + 2] * F.rz, w.p[i + 1]);
     F.polys.push(q);
@@ -1398,6 +1407,7 @@ function applyMuchTerrainFixes(D) {
       if (i >= 0 && i < q.length && q[i] > qTarget) q[i] = qTarget;
     }
   }
+  tiefgarageGelaende(D);          // Schulstraße 16: Gelände neben der Tiefgaragen-Rampe eben (much-schulstrasse.js)
 }
 
 /**
@@ -1405,8 +1415,11 @@ function applyMuchTerrainFixes(D) {
  * - Anbau hinter Hauptstraße 28 (DENW46AL1000UqJI): südliche Hälfte eine Etage tiefer (-0,85 m).
  * - Rückseite Hauptstraße 30 (DENW46AL1000UqIa): Erdgeschoss unter dem Süd-Überhang um ca. 4,4 m
  *   als offene 5er-Garage/Parkbucht ins Haus eingerückt (Obergeschoss bleibt darüber bei -4,20..0,06 m).
+ * - Schulstraße 20: Satteldach mit Gauben (fixSchulstrasse20), Carport daneben nur Pfosten (fixCarport20).
  */
 function applyMuchBuildingFixes(buildings) {
+  fixSchulstrasse20(buildings);
+  fixCarport20(buildings);
   const b = buildings.find(x => x.id === 'DENW46AL1000UqJI');
   if (b && !b._terraceSplit) {
     b._terraceSplit = true;
@@ -1457,6 +1470,141 @@ function applyMuchBuildingFixes(buildings) {
       r: [[227.28, 0.04, -18.37, 227.20, -1.14, -13.95, 227.45, -1.14, -14.00, 240.43, -1.14, -15.87, 240.16, 0.06, -20.30]],
     });
   }
+}
+
+/** Höhe auf der Ebene durch drei Punkte [x, y, z] als Funktion (x, z) → y. */
+function ebeneDurch(p, q, r) {
+  const ux = q[0] - p[0], uy = q[1] - p[1], uz = q[2] - p[2], vx = r[0] - p[0], vy = r[1] - p[1], vz = r[2] - p[2];
+  const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+  return (x, z) => p[1] - (nx * (x - p[0]) + nz * (z - p[2])) / ny;
+}
+
+/**
+ * Schulstraße 20 (DENW46AL6u00003B, bei Google „16B“), nach Svens Luftbildern und Street View vom 20.12.2026:
+ * Satteldach mit First Ost–West, Giebel mit roter Einbuchtung zur Eingangsseite (Westen, zum Carport).
+ * Im LoD2 ist die Südhälfte fast flach und ihre Traufe 31,4 m hoch: die Laserdaten sehen dort die zwei großen
+ * Kastengauben als Dach. Hier wird sie eine Dachfläche wie im Norden (Traufe 28,1 m), mit zwei großen Gauben darauf
+ * und einer Gaube im Norden. Der höhere Ostteil (Turm) bleibt wie im LoD2 und bekommt zur neuen Dachfläche eine Westwand.
+ * Die Gauben sind eigene Bauteile (id …_gaube_n, _s1, _s2), ihre Fronten zeichnet much-houses.js.
+ */
+function fixSchulstrasse20(buildings) {
+  const b = buildings.find(x => x.id === 'DENW46AL6u00003B');
+  if (!b || b._dach) return;
+  const alt = b.r.find(p => p.length === 27);                 // Südhälfte (9 Punkte, vom First bis zur Traufe 31,4)
+  if (!alt) return;
+  b._dach = true;
+  const R0 = [-183.42, 128.81], R1 = [-173.98, 131.04], FIRST = 33.14, TRAUFE = 28.1;
+  const tl = Math.hypot(R1[0] - R0[0], R1[1] - R0[1]);
+  const t = [(R1[0] - R0[0]) / tl, (R1[1] - R0[1]) / tl], n = [-t[1], t[0]];          // t nach Osten, n nach Süden
+  const abst = (x, z) => (x - R0[0]) * n[0] + (z - R0[1]) * n[1];                     // vom First nach Süden (m)
+  const NEIGUNG = (FIRST - TRAUFE) / abst(-181.31, 138.93);                            // Mitte der Südwand
+  const sued = (x, z) => FIRST - NEIGUNG * Math.max(0, abst(x, z));
+  const nord = ebeneDurch([-182.88, 28.1, 120.04], [-172.03, 28.1, 122.52], [-184.63, 32.71, 127.94]);
+  const nah = (p, i, x, z) => Math.abs(p[i] - x) < 0.03 && Math.abs(p[i + 2] - z) < 0.03;
+  const hat = (p, x, z) => { for (let i = 0; i < p.length; i += 3) if (nah(p, i, x, z)) return true; return false; };
+
+  // Wandstücke am alten Übergang zum Turm weg, die Südwand neu (ohne den Knick auf 29,24 m)
+  const TA = [-175.97, 140.12], TB = [-174.52, 133.51], SW = [-186.66, 137.73];
+  b.w = b.w.filter(p => !hat(p, -174.8, 134.8) && !(hat(p, SW[0], SW[1]) && hat(p, TA[0], TA[1])));
+  // alle Punkte der alten Südfläche (Dach und Wandoberkanten) auf die neue Dachfläche
+  const altPunkte = [];
+  for (let i = 0; i < alt.length; i += 3) altPunkte.push([alt[i], alt[i + 1], alt[i + 2]]);
+  const anpassen = (p) => {
+    for (let i = 0; i < p.length; i += 3) {
+      if (altPunkte.some(([x, y, z]) => Math.abs(p[i] - x) < 0.03 && Math.abs(p[i + 1] - y) < 0.03 && Math.abs(p[i + 2] - z) < 0.03)) {
+        p[i + 1] = +sued(p[i], p[i + 2]).toFixed(3);
+      }
+    }
+  };
+  for (const p of b.w) anpassen(p);
+  anpassen(alt);
+  const y0 = b.y0;
+  b.w.push([TA[0], sued(...TA), TA[1], SW[0], sued(...SW), SW[1], SW[0], y0, SW[1], TA[0], y0, TA[1]]);          // Südwand
+  b.w.push([TA[0], 29.24, TA[1], TB[0], 33.18, TB[1], TB[0], sued(...TB), TB[1], TA[0], sued(...TA), TA[1]]);  // Turm, Westseite
+
+  // Einbaubalkone links und rechts neben der Einbuchtung (Sven, 20.12.): über dem DG-Boden ist das Giebeldreieck offen,
+  // an der Schräge bleibt nur das Dach (LOGGIA20.decke dick), zur Einbuchtung hin die Wand (LOGGIA20.wand dick). Boden,
+  // Decke, Rückwand, Seitenwand und Geländer baut much-schulstrasse.js. A = Ecke an der Einbuchtung, E = Ende der Wand.
+  const loggiaSchnitt = (A, E, dach, gehoert) => {
+    const alt = b.w.filter(gehoert);
+    if (!alt.length) return;
+    const ref = newell(alt[0]), F = LOGGIA20.boden, D = LOGGIA20.decke, yU = b.y0;
+    b.w = b.w.filter(p => !gehoert(p));
+    const L = Math.hypot(E[0] - A[0], E[1] - A[1]), P = (m) => [A[0] + (E[0] - A[0]) * m, A[1] + (E[1] - A[1]) * m];
+    const aufWand = (f) => {                                    // Punkt auf A → E, an dem f (fällt nach E) die Höhe F hat
+      let lo = 0, hi = 1;
+      for (let k = 0; k < 40; k++) { const m = (lo + hi) / 2; if (f(...P(m)) > F) lo = m; else hi = m; }
+      return P(lo);
+    };
+    const X = aufWand(dach), Xd = aufWand((x, z) => dach(x, z) - D), A2 = P(LOGGIA20.wand / L);
+    const pt = (q, y) => [q[0], y, q[1]];
+    const ausrichten = (pts) => {                                // gleiche Wicklung wie die alte Wand (nach außen)
+      const nn = newell(pts.flat());
+      return (nn[0] * ref[0] + nn[2] * ref[2] < 0 ? pts.slice().reverse() : pts).flat();
+    };
+    b.w.push(
+      ausrichten([pt(A, F), pt(X, F), pt(E, dach(...E)), pt(E, yU), pt(A, yU)]),                         // unter dem Balkon
+      ausrichten([pt(A, dach(...A)), pt(X, F), pt(Xd, F), pt(A2, dach(...A2) - D), pt(A2, F), pt(A, F)])); // Wand und Dachkante
+  };
+  loggiaSchnitt([-185.49, 131.76], [-186.82, 137.69], sued, p => p.length === 12 && hat(p, -185.49, 131.76) && hat(p, -186.82, 137.69));
+  loggiaSchnitt([-184.63, 127.94], [-182.88, 120.04], nord, p => hat(p, -183.32, 122.04) && (hat(p, -184.63, 127.94) || hat(p, -182.88, 120.04)));
+
+  // Kastengauben: Front senkrecht, Flanken als Dreiecke, Dach nach hinten steigend (steig = Anstieg je Meter, sonst
+  // fast flach mit 0,1 m), bis es auf die Dachfläche trifft
+  const P = (s, d) => [R0[0] + t[0] * s + n[0] * d, R0[1] + t[1] * s + n[1] * d];
+  const gaube = (name, s0, s1, dV, yOben, flaeche, nach, steig = 0) => {
+    const sm = (s0 + s1) / 2, dach = (d) => yOben + (steig ? steig * Math.abs(dV - d) : 0.1);
+    let dH = dV;
+    while (Math.abs(dH) > 0.3 && flaeche(...P(sm, dH)) < dach(dH)) dH += nach === 'N' ? 0.05 : -0.05;
+    const yH = dach(dH);
+    const v0 = P(s0, dV), v1 = P(s1, dV), h0 = P(s0, dH), h1 = P(s1, dH);
+    const u0 = flaeche(...v0) - 0.05, u1 = flaeche(...v1) - 0.05;
+    const ring = nach === 'N' ? [v0, v1, h1, h0] : [h0, h1, v1, v0];
+    const w = nach === 'N'
+      ? [[v0[0], yOben, v0[1], v1[0], yOben, v1[1], v1[0], u1, v1[1], v0[0], u0, v0[1]],
+        [v1[0], yOben, v1[1], h1[0], yH, h1[1], v1[0], u1, v1[1]],
+        [h0[0], yH, h0[1], v0[0], yOben, v0[1], v0[0], u0, v0[1]]]
+      : [[v1[0], yOben, v1[1], v0[0], yOben, v0[1], v0[0], u0, v0[1], v1[0], u1, v1[1]],
+        [h1[0], yH, h1[1], v1[0], yOben, v1[1], v1[0], u1, v1[1]],
+        [v0[0], yOben, v0[1], h0[0], yH, h0[1], v0[0], u0, v0[1]]];
+    buildings.push({
+      id: b.id + '_gaube_' + name, fn: '51009_1610', rt: 1000, y0: Math.min(u0, u1), y1: yH,
+      g: [ring.flat()], w,
+      r: [[v0[0], yOben, v0[1], v1[0], yOben, v1[1], h1[0], yH, h1[1], h0[0], yH, h0[1]]],
+    });
+  };
+  gaube('n', 2.75, 5.65, -7.2, 31.15, nord, 'N', 0.22);       // Norden: Dach bis kurz unter den First (Svens Zeichnung)
+  // Süden: zwei gleich große Gauben von nahe der Westwand bis an den Turm, Front 0,5 m hinter der Traufwand, Dach bis
+  // gut 1 m unter den First (Svens Luftbild und die hellen Stellen im Dachfoto; LoD2 sieht hier fast alles als Gaube)
+  gaube('s1', 2.35, 5.6, 8.8, 30.5, sued, 'S', 0.22);          // 0,7 m Abstand dazwischen, Front 2,1 m hoch (Sven)
+  gaube('s2', 6.3, 9.55, 8.8, 30.5, sued, 'S', 0.22);
+}
+
+/** Carport neben Schulstraße 20 (DENW46AL1000UrHX): offen, nur Holzpfosten unter dem Walmdach (Svens Bild von Nr. 22). */
+function fixCarport20(buildings) {
+  const b = buildings.find(x => x.id === 'DENW46AL1000UrHX');
+  if (!b || b._carport) return;
+  b._carport = true;
+  const g = b.g[0], c = [0, 2, 4, 6].map(i => [g[i], g[i + 1]]);
+  const cx = c.reduce((s, p) => s + p[0], 0) / 4, cz = c.reduce((s, p) => s + p[1], 0) / 4;
+  const einheit = (a, e) => { const l = Math.hypot(e[0] - a[0], e[1] - a[1]); return [(e[0] - a[0]) / l, (e[1] - a[1]) / l]; };
+  const [tx, tz] = einheit(c[0], c[1]), [sx, sz] = einheit(c[1], c[2]);     // entlang der Vorderkante, nach hinten
+  const stellen = [];
+  for (let i = 0; i < 4; i++) {
+    const a = c[i], e = c[(i + 1) % 4];
+    stellen.push(a);
+    if (Math.hypot(e[0] - a[0], e[1] - a[1]) > 6) stellen.push([(a[0] + e[0]) / 2, (a[1] + e[1]) / 2]);   // Doppelcarport: Mittelpfosten
+  }
+  const yTop = Math.min(...b.r.flatMap(p => p.filter((_, i) => i % 3 === 1))) - 0.02, h = 0.08;
+  b.g = []; b.w = [];
+  for (const [px, pz] of stellen) {
+    const [ix, iz] = einheit([px, pz], [cx, cz]), mx = px + ix * 0.25, mz = pz + iz * 0.25;
+    const q = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, e]) => [mx + tx * a * h + sx * e * h, mz + tz * a * h + sz * e * h]);
+    b.g.push(q.flat());
+    for (let k = 0; k < 4; k++) b.w.push(quadWall(q[k], q[(k + 1) % 4], b.y0, yTop));
+  }
+  b.fn = '51009_1610';        // kein Wohnhaus: glatte Pfosten ohne Fenster (styleFor → plain)
+  b.ton = '#4a3528';          // dunkles Holz (muchTint)
 }
 
 /**
@@ -1579,7 +1727,7 @@ async function loadPhotoMesh(dir) {
 
 /** Alle Ladenfronten (Much) als ein Mesh, Bilder in einem Atlas → ein Draw-Call. Atlas und Material bleiben im Cache. */
 function shopFrontMesh(D, fronts, gebacken = null) {
-  const list = fronts.filter(f => f.top >= 2.6 && f.width >= 2);
+  const list = fronts.filter(f => f.top >= (f.minTop ?? 2.6) && f.width >= 2);   // minTop: niedrige Fronten (Gauben)
   if (!list.length) return null;
   // Wandumriss je Front in Bildkoordinaten (x ab linkem Rand, h über Straßenniveau) – fürs Zeichnen des Giebels
   for (const f of list) f.outline = f.full ? f.front.polys.map(q => q.map((v, i) => (i % 2 ? v - f.base : v - f.front.u0))) : null;
@@ -1826,7 +1974,9 @@ function pflasterTextur() {
 const GESCHMACK_TREPPE = { a: [339.9, -49.8], b: [339.0, -56.0], f: 0.69, hoch: 1.0, breit: 2.4 };
 const KP_TREPPE = { unten: [359.3, -38.9], oben: [360.6, -36.0], breit: 4.0 };
 const KP_VORPLATZ = [358.3, -40.6];
-const KP_BANKBAEUME = [[359, -14], [360, -19], [360, -25]];   // Bäume auf dem Platz (meta.trees) mit runder Bank
+const KP_BANKBAEUME = [[359, -14], [360, -19], [360, -25]];
+// Bäume aus den Höhendaten, die in Much nicht dort stehen (Sven): Einfahrt Schulstraße 16 direkt hinter dem Tor
+const MUCH_OHNE_BAUM = [[-148.0, 120.0]];   // Bäume auf dem Platz (meta.trees) mit runder Bank
 // Eiscafé Il Paradiso: Kirchplatz 5, Nordseite zum Platz (z ≈ 4,2)
 const KP_EISDIELE = { x: 369.0, z: 2.6, schirme: [[-3.2, -2.0], [3.2, -2.4]] };   // vor dem Eiscafé Il Paradiso (Kirchplatz 5), Sven 18.12.
 function kirchplatzBauen(D, S, hq, teile) {
@@ -2430,6 +2580,10 @@ export async function buildNrwLevel(ctx, loc, osm, U) {
     const ix = gx | 0, iz = gz | 0, fx = gx - ix, fz = gz - iz, i = iz * n + ix;
     return hmin + sc * ((q[i] * (1 - fx) + q[i + 1] * fx) * (1 - fz) + (q[i + n] * (1 - fx) + q[i + n + 1] * fx) * fz);
   };
+  // Höhe fürs Spiel (Laufen, Fahren, Treffer): in Much in der Tiefgaragen-Rampe hinter Schulstraße 16 ihr Boden; das
+  // gezeichnete Gelände bleibt H, ist in der Rampe aber ausgeblendet (tiefgarageLoch)
+  const Hs = meta.name === 'much' ? mitTiefgarage(H) : H;
+  if (meta.name === 'much') { tiefgarageLoch(D.mat.groundNear); tiefgarageLoch(D.mat.groundFar); }
   U.showOsmCredit(`Gelände, Gebäude, Luftbild: Geobasis NRW (dl-de/zero-2-0) · Wege © OpenStreetMap-Mitwirkende (ODbL) · ${loc.label}`);
   const nearDH = meta.dop.near.half, farDH = meta.dop.far.half;
   const disposables = [];            // Geometrien, die nicht direkt an einem Mesh in mapGroup hängen
@@ -2499,13 +2653,13 @@ export async function buildNrwLevel(ctx, loc, osm, U) {
   terrainHit.name = 'terrain';
   terrainHit.raycast = function (raycaster, intersects) {
     const o = raycaster.ray.origin, d = raycaster.ray.direction;
-    if (o.y < H(o.x, o.z)) return;
+    if (o.y < Hs(o.x, o.z)) return;
     const far = Math.min(raycaster.far, 450);
     for (let t = 0.5; t <= far; t += 0.5) {
       const x = o.x + d.x * t, z = o.z + d.z * t;
-      if (o.y + d.y * t < H(x, z)) {
+      if (o.y + d.y * t < Hs(x, z)) {
         let a = t - 0.5, b = t;
-        for (let k = 0; k < 10; k++) { const m = (a + b) / 2; if (o.y + d.y * m < H(o.x + d.x * m, o.z + d.z * m)) b = m; else a = m; }
+        for (let k = 0; k < 10; k++) { const m = (a + b) / 2; if (o.y + d.y * m < Hs(o.x + d.x * m, o.z + d.z * m)) b = m; else a = m; }
         const tt = (a + b) / 2;
         if (tt >= raycaster.near) intersects.push({ distance: tt, point: new THREE.Vector3(o.x + d.x * tt, o.y + d.y * tt, o.z + d.z * tt), object: this });
         return;
@@ -2585,7 +2739,7 @@ export async function buildNrwLevel(ctx, loc, osm, U) {
         let top = Math.min(SHOP_TOP, F.eave - 0.05 - lv.base + (spec.above || 0));   // above: Schild ragt über die Traufe
         if (full) for (const q of F.polys) for (let j = 1; j < q.length; j += 2) top = Math.max(top, q[j] - lv.base);
         shopFronts.push({ shop: { name, draw: spec.draw, tint: spec.tint || shop.tint }, photo, px: spec.px || shop.px, front: F, base: lv.base,
-          plinth: lv.base - lv.bottom, width: F.u1 - F.u0, top, full, eave: F.eave - lv.base });
+          plinth: lv.base - lv.bottom, width: F.u1 - F.u0, top, full, eave: F.eave - lv.base, minTop: spec.minTop });
       });
     }
     const style = shop ? shop.wall : styleFor(b, rng);
@@ -2837,6 +2991,8 @@ export async function buildNrwLevel(ctx, loc, osm, U) {
   };
   const trees = [];
   for (const t of meta.trees || []) {
+    if (meta.name === 'much' && MUCH_OHNE_BAUM.some(([x, z]) => Math.abs(t[0] - x) < 0.5 && Math.abs(t[1] - z) < 0.5)) continue;
+    if (meta.name === 'much' && inTiefgarage(t[0], t[1])) continue;          // Rampe und Blumenbeet hinter Schulstraße 16
     if (!insideBuilding(t[0], t[1], 0.3) && !aufFahrbahn(t[0], t[1], 0.8) && !inMauer(t[0], t[1]) && !aufKirchweg(D._kirchplatz, t[0], t[1])) trees.push(t);   // kein Baum auf der Fahrbahn
     if (!(await luft())) return null;
   }
@@ -2981,6 +3137,13 @@ export async function buildNrwLevel(ctx, loc, osm, U) {
       if (o.poly && U.signedArea(o.poly) > 0) o.poly = U.reverseRing(o.poly);
       obstacles.push(o);
     }
+    // Schulstraße 16–20: Tor mit Mauerpfeilern, grüne Zäune, Balkongeländer und rote Einbuchtung an Nr. 20, Carport-Holz
+    const schul = buildSchulstrasse(H);
+    mapGroup.add(schul.group);
+    for (const o of schul.obstacles) {
+      if (o.poly && U.signedArea(o.poly) > 0) o.poly = U.reverseRing(o.poly);
+      obstacles.push(o);
+    }
   }
 
   // ---------- Foto-Mesh von Geobasis NRW (tools/nrw_mesh_fetch.py), Probe: localStorage rod.mesh = '1' ----------
@@ -2998,7 +3161,7 @@ export async function buildNrwLevel(ctx, loc, osm, U) {
         if (inside) c.m.visible = false; else c.m.position.y = -0.5;
       }
       for (const o of mapGroup.children) {           // gebaute Häuser, Bäume und Ladenfronten zeigt jetzt das Foto
-        if ((o.isMesh && (o.material === D.mat.bNear || o.material === D.mat.bFar || o.material === D.mat.trees || o === shopMesh || o === landmarks?.mesh || o === muchCustom)) || o.userData?.isCTreeGroup || o.name === 'muchTankstelle' || o.name === 'strassenStreifen' || o.name === 'strassenAsphalt' || o.name === 'kreiselInsel' || o.name === 'kreiselBord') o.visible = false;
+        if ((o.isMesh && (o.material === D.mat.bNear || o.material === D.mat.bFar || o.material === D.mat.trees || o === shopMesh || o === landmarks?.mesh || o === muchCustom)) || o.userData?.isCTreeGroup || o.name === 'muchTankstelle' || o.name === 'muchSchulstrasse' || o.name === 'strassenStreifen' || o.name === 'strassenAsphalt' || o.name === 'kreiselInsel' || o.name === 'kreiselBord') o.visible = false;
       }
     }
   }
@@ -3092,11 +3255,11 @@ export async function buildNrwLevel(ctx, loc, osm, U) {
   }
 
   mapGroup.visible = true;                            // erst jetzt: bis hierher war die fertige Karte unsichtbar
-  if (setTerrain) setTerrain(H);
+  if (setTerrain) setTerrain(Hs);
   if (setTick) setTick(tick);
   console.log(`🏔️ NRW-Kulisse "${loc.label}": ${count} LoD2-Gebäude, ${(meta.trees || []).length} Bäume, ${tiles.size} Kacheln, ` +
     `Gelände ±${half} m (fein ±${FINE} m), Spielfläche ${2 * bx} × ${2 * bz} m.`);
-  return { spawn, isFree: (x, z, r = 1) => !blocked(x, z, r), terrainAt: H, tick,
+  return { spawn, isFree: (x, z, r = 1) => !blocked(x, z, r), terrainAt: Hs, tick,
     mapLayers: [{ image: D.tex.far.image, half: farDH, kopfueber: D.kopfueber, karte: loc.karte?.[0] && loc.nrw + loc.karte[0] }, { image: D.tex.near.image, half: nearDH, kopfueber: D.kopfueber, karte: loc.karte?.[1] && loc.nrw + loc.karte[1] }],   // Luftbild für die Karte (N)
     roads: osm.roadLines, kreisel: osm.kreiselInseln || [],
     shops: shopMesh ? shopMesh.userData.shops : [] };

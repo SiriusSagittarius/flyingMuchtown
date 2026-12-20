@@ -155,6 +155,178 @@ function rowHouse(P, nr, o) {
   P.number(nr, o.nr * W, r1 - 0.45, 0.16);
 }
 
+/** Lüftungsgitter: heller Rahmen, dunkle Lamellen (waagerecht, mit upright senkrecht). */
+function vent(P, x0, x1, h0, h1, o = {}) {
+  const fr = o.frame || '#d6d7d5', sl = o.slat || '#5a5e62', step = o.step || 0.075;
+  P.rect(x0 - 0.03, x1 + 0.03, h0 - 0.05, h0, 'rgba(0,0,0,0.15)');
+  P.rect(x0, x1, h0, h1, fr);
+  if (o.upright) for (let x = x0 + 0.04; x < x1 - 0.04; x += step) P.rect(x, Math.min(x1 - 0.04, x + step * 0.45), h0 + 0.04, h1 - 0.04, sl);
+  else for (let h = h0 + 0.04; h < h1 - 0.04; h += step) P.rect(x0 + 0.04, x1 - 0.04, h, Math.min(h1 - 0.04, h + step * 0.45), sl);
+}
+
+/** Balkon von vorn: Platte mit Schatten darunter, Glasbrüstung mit Edelstahlpfosten und Handlauf (Boden auf h). */
+function balcony(P, x0, x1, h, glasH = 1.0) {
+  P.rect(x0 + 0.05, x1 - 0.05, h - 0.42, h - 0.2, 'rgba(0,0,0,0.16)');
+  P.rect(x0, x1, h - 0.2, h + 0.02, '#d9dadb');
+  P.rect(x0 + 0.03, x1 - 0.03, h + 0.05, h + glasH, 'rgba(196,214,222,0.5)');
+  P.rect(x0, x1, h + glasH - 0.02, h + glasH + 0.04, '#a9adb1');
+  const n = Math.max(1, Math.round((x1 - x0) / 1.2));
+  for (let i = 0; i <= n; i++) { const x = x0 + (x1 - x0) * i / n; P.rect(x - 0.025, x + 0.025, h, h + glasH + 0.02, '#a9adb1'); }
+}
+
+// Schulstraße 20 (bei Google „16B“), etwa 4 Jahre alt: weiß, Fenster mit anthrazitfarbenen Rahmen, rote Einbuchtung
+const WEISS20 = '#fbfbf9', ANTH20 = '#3d4046', SOCKEL20 = '#6f7378', ROT20 = '#ad262c';
+
+/**
+ * Eingangsseite von Nr. 20 (Westen, zum Carport), ohne die Einbuchtung in der Mitte (eigene Front, 1,4 m tiefer).
+ * Von links (Norden): Vorbau (x 0–2,95, Flachdach), Nordteil bis x 11,04, Lücke der Einbuchtung, Südteil ab x 14,96.
+ * Nach Sven: EG links Terrassentür und Fenster; OG links Doppelfenster und Fenster; rechts gleich neben der Einbuchtung
+ * in EG und OG je ein gleich großes Fenster, im OG daneben ein Doppelfenster; unter den Dachschrägen links und rechts über die ganze Seite je ein Einbaubalkon (das offene
+ * Giebeldreieck schneidet nrw-level.js aus der Wand, Boden, Rückwand und Glasgeländer baut much-schulstrasse.js; hier nur
+ * die Kante der Bodenplatte).
+ */
+function west20(P) {
+  const { W } = P, fr = ANTH20, T = P.roofAt(3.1), og0 = T - 1.75, og1 = T - 0.45;
+  P.plaster(WEISS20); P.plinthBand(SOCKEL20, 0.3);
+  P.rect(0, 2.95, P.eave - 0.14, P.eave + 0.05, '#55595e');                     // Attika des Vorbaus
+  P.door(3.6, 5.2, 0, 2.25, { frame: fr, glass: true, double: true });           // Terrassentür
+  win(P, 7.3, 8.5, 0.9, 2.2, { frame: fr });
+  win(P, 3.5, 5.3, og0, og1, { frame: fr, mull: 1 });
+  win(P, 7.5, 8.3, og0, og1, { frame: fr, mull: 0 });
+  // Südteil (Svens Zeichnung und Foto 20.12.): gleich neben der Einbuchtung je ein Fenster in EG und OG, beide gleich
+  // groß; unter dem Balkon wie links außerdem ein Doppelfenster
+  win(P, 15.35, 16.55, 0.9, 2.2, { frame: fr });
+  win(P, 15.35, 16.55, og0, og1, { frame: fr });
+  win(P, 17.75, 19.55, og0, og1, { frame: fr, mull: 1 });
+  P.rect(2.95, 11.1, T - 0.22, T - 0.02, 'rgba(0,0,0,0.1)');                    // Bodenplatte des linken Einbaubalkons
+  P.rect(2.95, 11.1, T - 0.02, T + 0.25, '#d9dadb');
+  P.rect(14.9, W, T - 0.22, T - 0.02, 'rgba(0,0,0,0.1)');                       // Bodenplatte des Einbaubalkons
+  P.rect(14.9, W, T - 0.02, T + 0.25, '#d9dadb');
+  pipe(P, 3.02, '#9fa3a6', P.roofAt(3.1) - 0.08);
+  pipe(P, W - 0.12, '#9fa3a6', P.roofAt(W - 0.2) - 0.08);
+  verge(P, '#3a3b3e', 0.18);
+}
+
+/**
+ * Rückwand der Einbuchtung von Nr. 20 (Sven, 20.12.): Türanlage mit dunkelblauen Rahmen, links ein verglastes Seitenteil
+ * mit Briefschlitzen und Klingeln, rechts eine Doppeltür (der schmale Flügel neben den Briefkästen ist ein Drittel breit), jeder Flügel
+ * oben und unten mit einer Scheibe. Darüber Doppelfenster in OG und DG.
+ */
+function einbuchtung20(P) {
+  const { W } = P, fr = ANTH20, T = P.roofAt(0.05) - 4.75, BLAU = '#1f2b46';   // Nordende 32,9 m, Traufe Nord 28,1 m
+  P.plaster(ROT20); P.plinthBand(SOCKEL20, 0.3);
+  const r = W - 0.15, m = r - 1.65, t1 = m + 0.55;                              // rechter Rand, Tür ab m, Flügelfuge t1
+  P.canopy(m - 0.2, W, 2.6, 0.08, '#c9d3d8', true);
+  P.rect(0.1, r, 2.25, 2.35, BLAU);                                              // Rahmen oben
+  P.rect(0.1, 0.2, 0, 2.35, BLAU);                                               // links
+  P.rect(m - 0.08, m, 0, 2.35, BLAU);                                            // zwischen Seitenteil und Tür
+  P.rect(r - 0.08, r, 0, 2.35, BLAU);                                            // rechts
+  // Seitenteil (Svens Zeichnung 20.12.): zwei Spalten, oben und unten je eine Scheibe, dazwischen ein rotes Band mit
+  // links 6 Briefschlitzen (2 × 3) und rechts 6 Klingeln (2 × 3)
+  const c = (0.2 + m - 0.08) / 2, sp = [[0.2, c - 0.04], [c + 0.04, m - 0.08]];
+  P.rect(c - 0.04, c + 0.04, 0, 2.25, BLAU);                                     // Pfosten in der Mitte
+  P.rect(0.2, m - 0.08, 0, 0.12, BLAU);                                          // unten
+  P.rect(0.2, m - 0.08, 1.05, 1.13, BLAU);                                       // Riegel unter dem Band
+  P.rect(0.2, m - 0.08, 1.55, 1.63, BLAU);                                       // Riegel über dem Band
+  for (const [a, b] of sp) {
+    P.glass(a, b, 0.12, 1.05, { light: true });
+    P.glass(a, b, 1.63, 2.25, { light: true });
+    P.rect(a, b, 1.13, 1.55, '#c8202a');
+  }
+  {
+    const [a, b] = sp[0], bw = (b - a - 0.12) / 2;                               // Briefschlitze
+    for (let k = 0; k < 2; k++) for (let j = 0; j < 3; j++) {
+      const x = a + 0.04 + k * (bw + 0.04), y = 1.19 + j * 0.12;
+      P.rect(x, x + bw, y, y + 0.04, '#141416');
+    }
+  }
+  {
+    const [a, b] = sp[1], mx = (a + b) / 2;                                      // Klingeln auf einer Platte
+    P.rect(mx - 0.26, mx + 0.26, 1.17, 1.51, '#a7abae');
+    for (let k = 0; k < 2; k++) for (let j = 0; j < 3; j++) {
+      const x = mx - 0.22 + k * 0.24, y = 1.21 + j * 0.1;
+      P.rect(x, x + 0.13, y, y + 0.06, '#e8e9e6');                               // Namensschild
+      P.rect(x + 0.15, x + 0.2, y + 0.005, y + 0.055, '#4a4e53');                // Knopf
+    }
+  }
+  P.text('20', 0.55, 2.55, 0.18, { color: '#ffffff', weight: '700' });
+  for (const [a, b] of [[m, t1], [t1, r - 0.08]]) {                              // Doppeltür
+    P.rect(a, b, 0, 2.25, BLAU);
+    P.glass(a + 0.08, b - 0.08, 0.15, 1.0, { light: true });
+    P.glass(a + 0.08, b - 0.08, 1.12, 2.15, { light: true });
+  }
+  P.rect(t1 - 0.01, t1 + 0.01, 0, 2.25, '#121a2c');                              // Fuge zwischen den Flügeln
+  P.rect(t1 + 0.1, t1 + 0.13, 0.95, 1.3, '#c9cccf');                             // Griff am breiten Flügel
+  win(P, 0.9, 2.95, T - 1.75, T - 0.45, { frame: fr, mull: 1 });
+  win(P, 0.9, 2.95, T + 0.6, T + 1.95, { frame: fr, mull: 1 });
+  verge(P, '#3a3b3e', 0.15);
+}
+
+/**
+ * Gartenseite von Nr. 20 (Süden), Hauptteil und Turm in einer Front (Turm die letzten 4,2 m, Traufe gut 1 m höher).
+ * Nach Svens Luftbild: EG und OG von links ein kleines Fenster, ein Doppelfenster (unter der linken Gaube), ein Fenster
+ * (unter der rechten Gaube); am Turm unten die Terrasse, darüber der Balkon.
+ */
+function sued20(P) {
+  const { W } = P, fr = ANTH20, E = P.roofAt(1), og0 = E - 1.75, og1 = E - 0.45, t0 = W - 4.2, ogBoden = og0 - 0.9;
+  P.plaster(WEISS20); P.plinthBand(SOCKEL20, 0.3);
+  win(P, 1.0, 1.65, 1.35, 2.2, { frame: fr, mull: 0 });                         // kleines Fenster
+  win(P, 1.0, 1.65, og1 - 0.85, og1, { frame: fr, mull: 0 });
+  win(P, 4.0, 5.8, 0.9, 2.2, { frame: fr, mull: 1 });                            // Doppelfenster
+  win(P, 4.0, 5.8, og0, og1, { frame: fr, mull: 1 });
+  win(P, 8.4, 9.4, 0.9, 2.2, { frame: fr, mull: 0 });                            // Fenster
+  win(P, 8.4, 9.4, og0, og1, { frame: fr, mull: 0 });
+  P.door(t0 + 0.45, t0 + 2.85, 0, 2.25, { frame: fr, glass: true, double: true }); // Terrassentür
+  win(P, t0 + 3.1, W - 0.35, 0.9, 2.2, { frame: fr, mull: 0 });
+  win(P, t0 + 0.55, t0 + 1.55, ogBoden + 0.05, og1, { frame: fr, mull: 0, sill: fr });   // Balkontür
+  win(P, t0 + 1.9, t0 + 3.6, og0, og1, { frame: fr, mull: 1 });
+  balcony(P, t0 + 0.15, W - 0.15, ogBoden);
+  pipe(P, 0.12, '#9fa3a6', P.roofAt(0.2) - 0.08);
+  pipe(P, t0 - 0.12, '#9fa3a6', P.roofAt(t0 - 0.2) - 0.08);
+  verge(P, '#3a3b3e', 0.15);
+}
+
+/**
+ * Ostwand des Turms von Nr. 20 (zum Streifen hinter Nr. 16, Sven, 20.12.): in der Mitte je ein Doppelfenster in EG und
+ * OG, rechts oben ein Einzelfenster im DG; davor die Tiefgarageneinfahrt (Rampe und graues Sektionaltor baut
+ * much-schulstrasse.js in 3D; später die Einfahrt zu „Much Underground“). Höhen über die Traufe des Turms (29,24 m) auf die
+ * Geschosse des Hauses bezogen: EG-Fenster ab 23,45 m, OG 26,35–27,65 m, DG ab 28,95 m.
+ */
+function turmOst20(P) {
+  const { W } = P, fr = ANTH20, h = (y) => y - 29.24 + P.eave;                  // absolute Höhe → Bildhöhe
+  P.plaster(WEISS20); P.plinthBand(SOCKEL20, 0.3);
+  const og0 = h(26.35), og1 = h(27.65), eg0 = h(23.45);                          // Tor und Rampe: much-schulstrasse.js (3D)
+  const m = W / 2;                                                               // Doppelfenster in der Mitte (Sven)
+  win(P, m - 0.9, m + 0.9, eg0, eg0 + 1.3, { frame: fr, mull: 1 });             // Doppelfenster EG
+  win(P, m - 0.9, m + 0.9, og0, og1, { frame: fr, mull: 1 });                   // Doppelfenster OG
+  win(P, 4.85, 5.75, h(28.95), h(30.15), { frame: fr, mull: 0 });                // Einzelfenster DG
+  verge(P, '#3a3b3e', 0.15);
+}
+
+/** Weiße Wand ohne Fenster (Turm Nord und Ostseite von Nr. 20, Sven: „weiß und kein Fenster“). */
+function weiss20(P) {
+  P.plaster(WEISS20); P.plinthBand(SOCKEL20, 0.3);
+  verge(P, '#3a3b3e', 0.15);
+}
+
+/**
+ * Kastengaube von Nr. 20: Zinkblech mit Stehfalz, n breite, flache Doppelfenster unten in der Front (Svens Luftbild von
+ * hinten und seine Zeichnung der Nordgaube: gut drei Viertel der Gaubenbreite, 1,2 m hoch).
+ */
+function gaube20(P, n = 1) {
+  const { W, top } = P;
+  P.rect(0, W, -P.plinth, top + 0.05, '#8e9398');
+  for (let x = 0.22; x < W; x += 0.42) P.rect(x, x + 0.02, -P.plinth, top, 'rgba(0,0,0,0.12)');
+  const fb = Math.min(0.78 * W / n, W / n - 0.4), h0 = 0.45, h1 = Math.min(h0 + 1.2, top - 0.3);
+  for (let i = 0; i < n; i++) {
+    const c = W * (i + 0.5) / n;
+    win(P, c - fb / 2, c + fb / 2, h0, h1, { frame: ANTH20, mull: 1, sill: '#7d8287' });
+  }
+  P.rect(0, W, top - 0.12, top + 0.05, '#6e7378');
+}
+// minTop: die Gaubenfronten sind nur gut 2 m hoch, sonst bemalt das Spiel erst Fronten ab 2,6 m
+const gaubeEintrag = (name, face, n = 1) => H({ name: 'Schulstraße 20 (Gaube ' + name + ')', wall: 'plain', tint: '#8e9398', face, minTop: 1.6, draw: (P) => gaube20(P, n) });
+
 // ---------- Häuser ----------
 
 export const MUCH_HOUSES = {
@@ -392,19 +564,126 @@ export const MUCH_HOUSES = {
   }),
 
   'id:DENW46AL1000Uqo4': H({
+    // Nr. 16a, Wand zur Einfahrt (Sven, 20.12.): EG zwei Türen, ein Einzelfenster, zwei Doppelfenster; OG zwei
+    // Einzelfenster (über den Türen und über dem Einzelfenster) und zwei Doppelfenster
     name: 'Schulstraße, Haus hinter der Einfahrt', raise: 2.6,
     draw(P) {
-      const { W } = P, E = P.eave, fr = '#4b4e52';
+      const { W } = P, E = P.eave, fr = '#4b4e52', og0 = E - 1.85, og1 = E - 0.55;
       P.plaster('#f4f4f2'); P.plinthBand('#9c9ea0', 0.3);
       P.door(0.1 * W, 0.19 * W, 0, 2.15, { frame: fr, panel: '#8e9296' });
       P.door(0.24 * W, 0.33 * W, 0, 2.15, { frame: fr, panel: '#8e9296' });
       lamp(P, 0.215 * W, 2.35);
-      win(P, 0.6 * W, 0.78 * W, 0.95, 2.15, { frame: fr });
-      win(P, 0.2 * W, 0.33 * W, E - 1.85, E - 0.55, { frame: fr });
-      win(P, 0.6 * W, 0.73 * W, E - 1.85, E - 0.55, { frame: fr });
+      win(P, 0.376 * W, 0.453 * W, 0.95, 2.15, { frame: fr, mull: 0 });           // Einzelfenster
+      win(P, 0.535 * W, 0.68 * W, 0.95, 2.15, { frame: fr, mull: 1 });            // Doppelfenster
+      win(P, 0.753 * W, 0.898 * W, 0.95, 2.15, { frame: fr, mull: 1 });
+      win(P, 0.177 * W, 0.254 * W, og0, og1, { frame: fr, mull: 0 });
+      win(P, 0.376 * W, 0.453 * W, og0, og1, { frame: fr, mull: 0 });
+      win(P, 0.535 * W, 0.68 * W, og0, og1, { frame: fr, mull: 1 });
+      win(P, 0.753 * W, 0.898 * W, og0, og1, { frame: fr, mull: 1 });
       soffit(P);
     },
   }),
+
+  'Schulstraße 16': H({
+    // Westnetz-Gebäude (Sven, 20.12.): ganz weiß, unten keine Fenster, nur Lüftungsgitter; oben zwei Fenster mit
+    // Rollläden und ein kleines Fenster. Die anderen Wände bleiben glatt (wall plain).
+    name: 'Schulstraße 16', wall: 'plain', tint: '#f5f5f3',
+    draw(P) {
+      const { W } = P, k = P.eave / 7.0, fr = '#4b4e52';
+      P.plaster('#f5f5f3'); P.plinthBand('#a9aba8', 0.3);
+      for (const c of [0.12, 0.42, 0.72]) vent(P, c * W - 0.5, c * W + 0.5, 1.1 * k, 1.75 * k);
+      win(P, 0.155 * W, 0.2 * W, 5.3 * k, 5.85 * k, { frame: fr });
+      // Sven, 21.12.: in derselben Reihe fehlten noch zwei Fenster zwischen dem kleinen Fenster und den Rollläden
+      for (const [a, b] of [[0.273, 0.363], [0.435, 0.525]]) win(P, a * W, b * W, 4.6 * k, 6.0 * k, { frame: fr });
+      for (const [a, b] of [[0.615, 0.705], [0.81, 0.9]]) win(P, a * W, b * W, 4.6 * k, 6.0 * k, { frame: fr, roller: 1, rcol: '#dcdcd8', box: true });
+      pipe(P, 0.012 * W, '#e6e6e4'); soffit(P);
+    },
+    more: [{
+      // Giebel zur Einfahrt (Osten), nach Sven: in der Mitte eine Treppe mit 3 Stufen zur Doppelglastür mit Vordach
+      // (Treppe und Vordach baut much-schulstrasse.js, Tür dort TUER16 = x 4,4–6,0 ab der Südecke), rechts davon je
+      // zwei Fenster in EG und OG, im OG auch eins über der Tür; sonst glatt (die Lüftungsgitter hat Sven gestrichen)
+      name: 'Schulstraße 16 (Einfahrt)', full: true, face: 'O', near: [-150.6, 133.65],
+      draw(P) {
+        const { W } = P, k = P.eave / 7.0, fr = '#4b4e52';
+        P.plaster('#f5f5f3'); P.plinthBand('#a9aba8', 0.3);
+        P.rect(4.0, 6.4, 2.72, 3.0, 'rgba(0,0,0,0.12)');                            // Schatten unter dem Vordach
+        P.door(4.4, 6.0, 0.51, 2.76, { frame: fr, glass: true, double: true });       // über 3 Stufen (0,51 m)
+        for (const [a, b] of [[7.0, 8.0], [8.9, 9.9]]) {
+          win(P, a, b, 1.3, 2.55, { frame: fr });
+          win(P, a, b, 4.2 * k, 5.45 * k, { frame: fr });
+        }
+        win(P, 4.7, 5.7, 4.2 * k, 5.45 * k, { frame: fr });                         // OG über der Tür
+        verge(P, '#3b3c3f', 0.18);
+      },
+    }],
+  }),
+
+  'Schulstraße 16b': H({
+    // niedriger Teil vor Nr. 16 (Sven, 20.12.): ohne Fenster und Türen, nur ein Lüftungsgitter und ein paar Schlitze
+    name: 'Schulstraße 16b', wall: 'plain', tint: '#f5f5f3',
+    draw(P) {
+      const { W } = P, k = P.eave / 3.85;
+      P.plaster('#f5f5f3'); P.plinthBand('#a9aba8', 0.3);
+      vent(P, 0.44 * W, 0.56 * W, 2.55 * k, 3.15 * k);
+      for (const c of [0.16, 0.76]) vent(P, c * W - 0.3, c * W + 0.3, 2.75 * k, 2.95 * k, { step: 0.06 });
+      pipe(P, 0.985 * W, '#e6e6e4'); soffit(P);
+    },
+  }),
+
+  'Schulstraße 20': H({
+    // Neubau (Sven: ca. 4 Jahre alt, weiß, kein Fachwerk), bei Google „16B“, Schild „16 – 20“. Hauptfront hier: Vorbau
+    // zur Straße mit Balkon darauf (Glasbrüstung in much-schulstrasse.js). Eingang an der Westseite zum Carport.
+    name: 'Schulstraße 20', tint: WEISS20, near: [-178.88, 117.91],
+    draw(P) {
+      const { W } = P, E = P.eave, fr = ANTH20;
+      P.plaster(WEISS20); P.plinthBand(SOCKEL20, 0.3);
+      // Sven, 20.12.: unten zwei große Terrassentüren vom Boden fast bis unter die Attika, je 2,1 m breit und
+      // gleich weit vom Rand, dazwischen Lampe und Hausnummer
+      const dh = Math.min(2.7, E - 0.45), dw = Math.min(2.1, (W - 1.9) / 2), m = W / 2;
+      P.door(0.5, 0.5 + dw, 0, dh, { frame: fr, glass: true, double: true });
+      P.door(W - 0.5 - dw, W - 0.5, 0, dh, { frame: fr, glass: true, double: true });
+      lamp(P, m, 2.0);
+      P.text('16 – 20', m, 2.62, 0.17, { color: '#33373c', weight: '600' });
+      P.rect(0, W, E - 0.14, E + 0.05, '#55595e');                               // Attika
+    },
+    more: [
+      { name: 'Schulstraße 20 (Westseite)', full: true, face: 'W', near: [-183.97, 124.99], gap: 4.5, draw: west20 },
+      { name: 'Schulstraße 20 (Einbuchtung)', full: true, face: 'W', near: [-183.78, 130.43], draw: einbuchtung20 },
+      {
+        // Nordwand östlich vom Vorbau, neben Nr. 16b (Sven, 20.12.): unten und oben je ein Doppelfenster, mittig übereinander
+        // gap -0,1: diese Wand und die Wand zur Dachterrasse liegen in derselben Ebene und stoßen aneinander –
+        // ohne das würden beide zu einer 11 m breiten Front zusammenwachsen und übereinander gemalt
+        name: 'Schulstraße 20 (Nord, Ostteil)', full: true, near: [-174.11, 122.04], gap: -0.1,
+        draw(P) {
+          const fr = ANTH20, E = P.eave;
+          P.plaster(WEISS20); P.plinthBand(SOCKEL20, 0.3);
+          const m = P.W / 2;                                                        // beide in der Mitte der Wand
+          win(P, m - 0.7, m + 0.7, 0.9, 2.2, { frame: fr, mull: 1 });
+          win(P, m - 0.7, m + 0.7, E - 1.75, E - 0.45, { frame: fr, mull: 1 });
+          pipe(P, 0.08, '#9fa3a6'); soffit(P);
+        },
+      },
+      {
+        // Wand über dem Vorbau zur Dachterrasse (nur 2,3 m hoch, ab 25,8 m): links außen ein Doppelfenster, rechts außen die
+        // Terrassentür (Sven)
+        name: 'Schulstraße 20 (Dachterrasse)', full: true, face: 'N', near: [-179.53, 120.8], minTop: 2.0, gap: -0.1,
+        draw(P) {
+          const fr = ANTH20, F0 = P.eave - 2.3;                                     // Terrassenboden (Dach des Vorbaus)
+          P.plaster(WEISS20);
+          win(P, 0.9, 2.4, F0 + 0.9, F0 + 2.15, { frame: fr, mull: 1 });
+          P.door(5.0, 6.5, F0, F0 + 2.15, { frame: fr, glass: true, double: true });
+          soffit(P);
+        },
+      },
+      { name: 'Schulstraße 20 (Turm Nord)', full: true, near: [-172.44, 133.99], draw: weiss20 },
+      { name: 'Schulstraße 20 (Turm Ost)', full: true, face: 'O', near: [-171.12, 137.75], draw: turmOst20 },
+      { name: 'Schulstraße 20 (Ostwand)', full: true, face: 'O', near: [-172.95, 126.56], draw: weiss20 },
+      { name: 'Schulstraße 20 (Süd)', full: true, face: 'S', near: [-181.31, 138.93], draw: sued20 },
+    ],
+  }),
+  'id:DENW46AL6u00003B_gaube_n': gaubeEintrag('Nord', 'N'),
+  'id:DENW46AL6u00003B_gaube_s1': gaubeEintrag('Süd 1', 'S'),
+  'id:DENW46AL6u00003B_gaube_s2': gaubeEintrag('Süd 2', 'S'),
 
   'Schulstraße 17': H({
     // rechte Hälfte des Doppelhauses (Bild „19a“): helle Klappläden mit dunklem Rand, Gesimsband

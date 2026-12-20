@@ -11,7 +11,7 @@ import { createArmory } from './armory.js?v=21';
 import { Arsenal2 } from './arsenal2.js?v=28';
 import { createBroom, BROOM_SPEED, BROOM_BOOST } from './broom.js?v=7';
 import { createAutopilot } from './autopilot.js?v=1';
-import { createGuide } from './guide.js?v=11';
+import { createGuide } from './guide.js?v=12';
 import { createWishlist } from './wishlist.js?v=3';
 import { createPinnwand } from './pinnwand.js?v=3';
 import { createChat } from './chat.js?v=3';
@@ -24,7 +24,7 @@ import { MOVE_ANIM, MOVE_THIRD_PERSON } from './flight-moves.js?v=2';
 import { createExplore } from './explore.js?v=6';
 import { createTouch, isTouchDevice } from './touch.js?v=9';
 import { buildAtriumLevel } from './atrium-level.js?v=3';
-import { buildOsmLevel, showOsmCredit } from './osm-level.js?v=111';
+import { buildOsmLevel, showOsmCredit } from './osm-level.js?v=147';
 import { buildKistenfeldLevel, KISTENFELD_HALB, KISTENFELD_SONNE } from './kistenfeld-level.js?v=1';
 import { pointInPoly, closestOnPoly, segHitsPoly } from './poly2d.js';
 import { NavMap } from './navmap.js?v=11';
@@ -33,17 +33,18 @@ import { createPickups } from './pickups.js?v=1';
 import { fetchTop, submitScore, renderTop } from './highscore.js?v=4';
 import { auth } from './auth.js?v=1';
 import { createPresence } from './presence.js?v=1';
-import { createProfile, VEHICLE_CATALOG, OUTFIT_CATALOG } from './profile.js?v=5';
+import { createProfile, VEHICLE_CATALOG, OUTFIT_CATALOG } from './profile.js?v=6';
+import { spielstand } from './spielstand.js?v=1';
 import { createZimmer } from './zimmer.js?v=7';
 import { buildDrohne } from './drohne.js?v=1';
 import { applyOutfitToFlyer } from './outfit.js?v=5';
-import { createVehicleController, buildHoverModel } from './vehicles.js?v=6';
+import { createVehicleController, buildHoverModel } from './vehicles.js?v=7';
 import { createShopSystem } from './shops-interior.js?v=15';
 import { angebotBei, angeboteSetzen, angebotOeffnen } from './angebote.js?v=3';
-import { buildOverathTrackLevel } from './track-level.js?v=79';
+import { buildOverathTrackLevel } from './track-level.js?v=115';
 import { createRaceManager, RACE_TRACKS } from './race.js?v=2';
 import { createEventBoardSystem, DELIVERY_JOBS } from './events-boards.js?v=6';
-import { createCars } from './cars.js?v=3';
+import { createCars } from './cars.js?v=4';
 
 // 3D-Shooter Soldaten-Template (GLTF-Modell mit Skelett & Animationen)
 let soldierTemplate = null;
@@ -1199,7 +1200,7 @@ const eventBoards = createEventBoardSystem({
   },
 });
 
-// Eigenes Zimmer mit Garage (src/zimmer.js): nur angemeldet, Startmenü → Spielen → Ab in dein Zimmer
+// Eigenes Zimmer mit Garage (src/zimmer.js): nur angemeldet, Startmenü → Spielen → Much erkunden oder Rennen
 let vorhaben = null;   // auf dem weißen Brett gewählt: { art: 'rundflug' | 'rennen' | 'job' | 'deathmatch', id, mode, name }
 let armoryOffen = () => false;   // laeuft die Waffenkammer gerade? (sie treibt dann Waffen 2 selbst)
 let ansprechen = null;           // jemanden ansprechen, der vor mir steht (src/ansprechen.js)
@@ -1436,11 +1437,11 @@ function fussVorlage(){
  * gar nicht zu sehen. Die Kopie teilt Geometrie und Material, kostet also fast nichts.
  */
 function fussWaffe(f){
-  const id = arsenal.currentWeapon?.id || '';
+  const id = zuFussWaffe() ? (arsenal.currentWeapon?.id || '') : '';   // in Much ohne Waffe
   if (id === fuss.waffeId) return;
   if (fuss.waffe) { fuss.waffe.parent?.remove(fuss.waffe); fuss.waffe = null; }
   fuss.waffeId = id;
-  fuss.waffe = waffeInDieHand(f, arsenal.activeSlot?.entry?.group);
+  fuss.waffe = id ? waffeInDieHand(f, arsenal.activeSlot?.entry?.group) : null;
 }
 /** Kopie einer Waffe (Gruppe aus dem Arsenal) in die rechte Hand einer Figur zu Fuss haengen. */
 function waffeInDieHand(f, grp){
@@ -2145,13 +2146,18 @@ const KAMPF_SICHTBAR = false;
 const WAFFEN_TEST = true;
 const WAFFEN_AN = KAMPF_SICHTBAR || WAFFEN_TEST;
 if (!WAFFEN_AN) document.body.classList.add('nokampf');
-if (WAFFEN_TEST) document.body.classList.add('waffentest');
 // Mit dem Mausrad durch ALLE Waffen blaettern: reines Pruefwerkzeug, damit zum Ansehen einer
 // Waffe nicht jedes Mal das Menue aufgehen muss. Laeuft nur lokal von selbst; auf dem Server
 // nur mit ?test=1 in der Adresse, ein normaler Besucher bekommt davon also nie etwas mit.
 const LOKAL = ['localhost', '127.0.0.1', '::1', ''].includes(location.hostname);
 const WAFFEN_BLAETTERN = WAFFEN_TEST
   && (LOKAL || new URLSearchParams(location.search).has('test'));
+// Much erkunden ohne Waffe in der Hand, nur der Besen bleibt bewaffnet (Sven, 20.12.2026). Die Waffen gibt es im
+// Deathmatch (dmActive). Zum Ansehen der Modelle zu Fuß in Much nur lokal oder mit ?test=1 (wie WAFFEN_BLAETTERN).
+const WAFFEN_IN_MUCH = WAFFEN_BLAETTERN;
+/** Hat man zu Fuß gerade eine Waffe? Im Deathmatch ja, in Much nur im Prüfmodus. */
+function zuFussWaffe(){ return WAFFEN_IN_MUCH || dmActive; }
+if (WAFFEN_IN_MUCH) document.body.classList.add('waffentest');
 const MODES_OK = !KAMPF_SICHTBAR ? ['explore'] : SOELDNER_SICHTBAR ? ['classic', 'zombies', 'explore'] : ['zombies', 'explore'];
 let gameMode = (TOUCH || !KAMPF_SICHTBAR) ? 'explore'             // 'classic' | 'zombies' | 'explore'
   : (MODES_OK.includes(localStorage.getItem('rod.gameMode')) ? localStorage.getItem('rod.gameMode') : 'zombies');
@@ -2878,7 +2884,7 @@ addEventListener('keydown', e=>{
   // Auf dem Besen: keine Waffen- und Haltungstasten (C und Strg heißen dort sinken)
   if (broom.active && /^(KeyR|Digit[12]|KeyE|KeyV|KeyC|KeyX|KeyY|KeyZ|ControlLeft|ControlRight)$/.test(e.code)) return;
   // Waffenverbot zu Fuss in Much City - im Waffen-Testmodus aufgehoben, sonst sieht man nichts
-  if (!WAFFEN_TEST && !dmActive && (gameMode === 'explore' || !KAMPF_SICHTBAR || inMuchCityWeaponBan()) && /^(KeyR|Digit[12]|KeyG|KeyE|KeyV|KeyX|KeyY|KeyZ)$/.test(e.code)) return;
+  if (!zuFussWaffe() && (gameMode === 'explore' || !KAMPF_SICHTBAR || inMuchCityWeaponBan()) && /^(KeyR|Digit[12]|KeyG|KeyE|KeyV|KeyX|KeyY|KeyZ)$/.test(e.code)) return;
   if(e.code==='KeyR') arsenal.reload();
   if(e.code==='Digit1') { arsenal.switchSlot('primary'); updateAmmo(); updateWeaponHud(); }
   if(e.code==='Digit2') { arsenal.switchSlot('secondary'); updateAmmo(); updateWeaponHud(); }
@@ -2972,7 +2978,7 @@ addEventListener('mousedown', e=>{
     return;
   }
   if (dmActive && mpFrozen) return;                       // im Kistenfeld erwischt: bis zum Neustart nicht schießen
-  const zuFussBewaffnet = (WAFFEN_TEST || dmActive) && !vehicles.active && !broom.active;
+  const zuFussBewaffnet = zuFussWaffe() && !vehicles.active && !broom.active;
   if ((vehicles.active || gameMode === 'explore') && !zuFussBewaffnet) {
     if (e.button === 0 && !vehicles.active && !broom.active && inMuchCityWeaponBan()) {
       showToast('🚫 Waffenverbot für Personen in Much City (dein Besen [1/B] bleibt bewaffnet!)', 'leave');
@@ -3387,7 +3393,8 @@ function update(dt){
   let speed = 5.2;
   const raceLocked = race.countdownLocked;
   const carInput = { throttle: !!(keys['KeyW'] || keys['ArrowUp']), brake: !!(keys['KeyS'] || keys['ArrowDown']),
-    left: !!(keys['KeyA'] || keys['ArrowLeft']), right: !!(keys['KeyD'] || keys['ArrowRight']), handbrake: !!keys['Space'], boost: sprint };
+    left: !!(keys['KeyA'] || keys['ArrowLeft']), right: !!(keys['KeyD'] || keys['ArrowRight']), handbrake: !!keys['Space'], boost: sprint,
+    mausLenkt: !TOUCH };                      // PC: Maus lenkt wie beim Besen (cars.js)
   if (cars.driving) {
     cars.drive(dt, carInput);                 // Fahrphysik, Gelände, Kollision (src/cars.js)
     player.vy = 0; player.onGround = true;
@@ -3406,6 +3413,7 @@ function update(dt){
       boost: !!(keys['ShiftLeft'] || keys['ShiftRight'] || ti?.boost),
       handbrake: !!(keys['Space'] || ti?.hand),
       mouseMovedRecently: performance.now() - lastVehicleMouseAt < 1100,
+      mausLenkt: !TOUCH,                        // PC: Maus lenkt wie beim Besen (vehicles.js)
     }, camera);
     const vPreX = vehicles.position.x, vPreZ = vehicles.position.z;
     pushOutObstacles(vehicles.position, vehicles.radius);
@@ -3925,6 +3933,9 @@ const radarCanvas = $('radarCanvas');
 const RADAR_RANGE_EXPLORE = 250;   // m bis zum Rand im Erkundungsflug
 const radarCtx = radarCanvas ? radarCanvas.getContext('2d') : null;
 let radarSweep = 0;
+const DM_PING_ALLE = 6;      // s: so oft blinken im Deathmatch die anderen Spieler auf dem Radar auf …
+const DM_PING_ZEIGT = 1.5;   // s: … und so lange sind sie dann zu sehen
+let dmPingT = 0, dmPingPunkte = [];
 
 function updateRadar(dt) {
   if (!radarCtx) return;
@@ -4095,6 +4106,36 @@ function updateRadar(dt) {
         radarCtx.fillText(label, tx, ty);
         radarCtx.restore();
       }
+    }
+  }
+
+  // Deathmatch: Alle DM_PING_ALLE Sekunden blinken die anderen Spieler kurz als rote Punkte auf, an der Stelle, an der
+  // sie beim Aufblinken waren, und verblassen dann. Getroffene und Getarnte (Perk „Fast unsichtbar“) fehlen.
+  if (dmActive && mpActive) {
+    dmPingT -= dt;
+    if (dmPingT <= 0) {
+      dmPingT = DM_PING_ALLE;
+      dmPingPunkte = [];
+      for (const [id, a] of remoteAvatars) {
+        const p = net.getPlayer(id);
+        if (p && !p.dead && p.perk !== 'tarn') dmPingPunkte.push({ x: a.g.position.x, z: a.g.position.z });
+      }
+    }
+    const alter = DM_PING_ALLE - dmPingT;
+    if (alter < DM_PING_ZEIGT && dmPingPunkte.length) {
+      radarCtx.save();
+      radarCtx.globalAlpha = 1 - alter / DM_PING_ZEIGT;
+      radarCtx.fillStyle = '#ff3b3b';
+      radarCtx.shadowColor = '#ff3b3b';
+      radarCtx.shadowBlur = 8;
+      for (const p of dmPingPunkte) {
+        const dx = p.x - camera.position.x, dz = p.z - camera.position.z;
+        let px = cx + (dx * cosY - dz * sinY) * scale, py = cy + (dx * sinY + dz * cosY) * scale;
+        const d = Math.hypot(px - cx, py - cy), maxR = radius - 6;
+        if (d > maxR) { px = cx + (px - cx) / d * maxR; py = cy + (py - cy) / d * maxR; }
+        radarCtx.beginPath(); radarCtx.arc(px, py, 4, 0, Math.PI * 2); radarCtx.fill();
+      }
+      radarCtx.restore();
     }
   }
 
@@ -4368,7 +4409,7 @@ function renderFrame(){
       // sie in der eigenen Figur und ist nicht zu sehen - dort also gar nicht erst zeichnen.
       // Mit O auf Ich-Ansicht umschalten, dann liegt die Waffe in der Hand.
       if (!broom.active && !vehicles.active && !cars.driving && !TOUCH && me.tp < 0.5 && fuss.tp < 0.5
-          && (WAFFEN_TEST || dmActive || (KAMPF_SICHTBAR && !inMuchCityWeaponBan()))) arsenal.render(renderer);
+          && (zuFussWaffe() || (KAMPF_SICHTBAR && !inMuchCityWeaponBan()))) arsenal.render(renderer);
     }
   } finally { gpuTimerEnd(q); }
   adaptResolution();
@@ -5135,7 +5176,7 @@ function figurDaten(){
     mg: MINIGUN_AN && fly.mgFire && broom.active, pt: Math.round(pitch * 100) / 100,
     // zu Fuß: die anderen sehen den laufenden Soldaten (fussBeiMitspieler), mit Haltung, Tempo und Waffe
     fuss: exZuFuss(), gang: exZuFuss() ? haltungAus(fuss.st) : '', gs: Math.round((fuss.st.speed || 0) * 10) / 10,
-    wf: exZuFuss() && (WAFFEN_AN || dmActive) ? (arsenal.currentWeapon?.id || '') : '' };
+    wf: exZuFuss() && zuFussWaffe() ? (arsenal.currentWeapon?.id || '') : '' };
 }
 /** Erkundungsflug im Team: eigene Lage senden, Mitflieger nachziehen, Namensschilder mit Abstand. */
 function exploreNetUpdate(dt){
@@ -5368,8 +5409,11 @@ function paintPlayAccount(){
   const note = document.createElement('div'); note.className = 'sm-note';
   if (auth.signedIn) {
     const ok = document.createElement('div'); ok.className = 'sm-ok'; ok.textContent = '✓ Mit Google angemeldet';
-    const go = document.createElement('button'); go.type = 'button'; go.className = 'btn primary'; go.textContent = '🏠 Ab in dein Zimmer';
+    // Much erkunden und Rennen beginnen beide im eigenen Zimmer; bei Rennen geht gleich das Brett mit den Strecken auf
+    const go = document.createElement('button'); go.type = 'button'; go.className = 'btn primary'; go.textContent = '🏘️ Much erkunden';
     go.addEventListener('click', (e) => { e.stopPropagation(); playAs('konto'); });
+    const rennen = document.createElement('button'); rennen.type = 'button'; rennen.className = 'btn'; rennen.textContent = '🏁 Rennen';
+    rennen.addEventListener('click', (e) => { e.stopPropagation(); playAs('konto', 'rennen'); });
     note.textContent = 'Dein Fortschritt wird gespeichert.';
     // Deathmatch gleich nach dem Anmelden (Kistenfeld, startDeathmatch). Hinweis "ab 16" steht ohne Klick daneben.
     const dm = document.createElement('button'); dm.type = 'button'; dm.className = 'btn'; dm.textContent = '⚔️ Deathmatch';
@@ -5379,7 +5423,7 @@ function paintPlayAccount(){
     if (TOUCH) dm.disabled = true;
     const out = document.createElement('a'); out.textContent = 'Abmelden';
     out.addEventListener('click', (e) => { e.stopPropagation(); auth.signOut(); paintPlayAccount(); });
-    box.replaceChildren(ok, go, note, dm, dmNote, out);
+    box.replaceChildren(ok, go, rennen, note, dm, dmNote, out);
     return;
   }
   const btn = document.createElement('button'); btn.type = 'button'; btn.className = 'btn primary'; btn.textContent = '🔐 Anmelden';
@@ -5399,19 +5443,57 @@ auth.onChange(() => { if (!$('smPlay').hidden) paintPlayAccount(); });
 /** Angemeldet (nur dann gibt es ein eigenes Zimmer): Zimmer im Hintergrund laden, beim Betreten ist es sofort da. */
 function zimmerVorladen(){ if (auth.signedIn) zimmer.vorladen(); }
 auth.onChange((an) => { if (an) setTimeout(zimmerVorladen, 300); });
+/** Spielstand des Google-Kontos vom Spielserver holen (src/spielstand.js). Liegt dort noch nichts, wird der Stand
+ *  aus diesem Browser übernommen, sofern er keinem anderen Konto gehört (rod.profile.owner). Server nicht
+ *  erreichbar: Stand aus dem Browser, gespeichert wird dann nur dort. false: Google-Anmeldung abgelaufen. */
+async function kontoLaden(){
+  $('smMsg').textContent = '☁️ Spielstand wird geladen …';
+  try {
+    const { uid, data } = await spielstand.anmelden(auth.token);
+    const owner = localStorage.getItem('rod.profile.owner');
+    if (data) profile.setAccount(data);
+    else if (!owner || owner === uid) profile.setGuest(false);
+    else profile.setAccount({});                         // Browser-Stand gehört einem anderen Konto: frisch anfangen
+    localStorage.setItem('rod.profile.owner', uid);
+    spielstand.starten(profile, !!data);
+    $('smMsg').textContent = '';
+    return true;
+  } catch (err) {
+    if (err.status === 401) {
+      auth.signOut();
+      $('smMsg').textContent = 'Die Anmeldung ist abgelaufen – bitte noch einmal mit Google anmelden.';
+      return false;
+    }
+    console.warn('[Spielstand]', err);
+    profile.setGuest(false);
+    $('smMsg').textContent = '';
+    setTimeout(() => showToast('☁️ Spielstand gerade nicht erreichbar – gespeichert wird vorerst nur in diesem Browser'), 1500);
+    return true;
+  }
+}
+let playLaedt = false;
 /** Losfliegen als 'konto' (gespeichertes Profil) oder 'gast' (frisches Profil, das nicht gespeichert wird).
- *  ziel 'deathmatch': statt ins Zimmer gleich ins Deathmatch. */
-function playAs(mode, ziel){
+ *  ziel 'deathmatch': statt ins Zimmer gleich ins Deathmatch. ziel 'rennen': ins Zimmer, das Brett zeigt die Strecken. */
+async function playAs(mode, ziel){
+  if (playLaedt) return;
   const name = cleanName($('smName').value);
   if (!name) { $('smMsg').textContent = 'Bitte gib zuerst einen Namen ein.'; $('smName').focus(); return; }
   localStorage.setItem('rod.name', name);
   $('smName').value = name;
   $('exName').value = name;
+  if (mode === 'konto') {
+    playLaedt = true;
+    const ok = await kontoLaden().finally(() => { playLaedt = false; });
+    if (!ok) return;
+  } else {
+    spielstand.stoppen();
+    profile.setGuest(true);
+  }
   playMode = mode;
-  profile.setGuest(mode === 'gast');
   syncProfileUi();
   if (ziel === 'deathmatch') startDeathmatch();
-  else if (mode === 'konto') enterZimmer(); else beginExplore();
+  else if (mode === 'konto') { enterZimmer(); if (ziel === 'rennen') eventBoards.open('Weißes Brett', 'rennen'); }
+  else beginExplore();
 }
 function syncSfxUi(){ $('optSfxBtn').textContent = audio.muted ? '🔇 Sound-FX: AUS' : '🔊 Sound-FX: AN'; }
 function openOptions(){ syncMusicUi(); syncSfxUi(); $('optModal').style.display = 'flex'; }

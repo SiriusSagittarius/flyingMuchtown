@@ -77,7 +77,7 @@ function glasTextur() {
 }
 
 /** Sammelt Dreiecke; dreht jedes so, dass die Vorderseite zur angegebenen Normale zeigt. */
-class Teil {
+export class Teil {
   constructor() { this.p = []; this.n = []; this.uv = []; this.c = []; }
   tri(a, b, c, nrm, col = null, ua = [0, 0], ub = [0, 0], uc = [0, 0]) {
     const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
