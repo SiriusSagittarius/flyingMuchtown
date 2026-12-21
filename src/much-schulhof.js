@@ -1,0 +1,78 @@
+/**
+ * Schulhof der Gesamtschule Much, gegenüber von Schulstraße 16–20 (Sven, 21.12.2026, auf dem Luftbild eingezeichnet):
+ * Hecken, jeweils 1 m hoch, und Treppen, die von der Straße (Norden, oben) hinunter Richtung Schule (Süden) führen.
+ *
+ * Die Lage steht als 1-m-Zellen: jede Zeile ist [z, x0, x1] = die belegten Zellen dieser Reihe in Spielkoordinaten
+ * (x = Osten, z = Süden). Die Höhen holt sich alles aus dem Gelände, die Stufen sind 17 cm hoch.
+ *
+ * buildSchulhof(H) → { group, obstacles }, H(x, z) = Geländehöhe.
+ */
+import * as THREE from 'three';
+import { Teil } from './much-tankstelle.js?v=3';
+
+const HECKEN = [
+  [[173,-178,-176], [174,-178,-171], [175,-179,-169], [176,-175,-165], [177,-171,-165], [178,-169,-164], [179,-166,-164], [180,-166,-164], [181,-166,-164], [182,-166,-164], [183,-166,-164], [184,-166,-163], [185,-166,-163], [186,-165,-163], [187,-165,-162], [188,-164,-162], [189,-164,-162]],
+  [[194,-211,-210], [195,-212,-209], [196,-212,-207], [196,-199,-193], [197,-211,-206], [197,-199,-191], [198,-209,-191], [199,-208,-198], [199,-194,-190], [200,-206,-199], [200,-193,-190]],
+  [[167,-204,-202], [168,-204,-200], [169,-205,-198], [169,-196,-192], [170,-205,-191], [171,-206,-204], [171,-201,-188], [172,-206,-204], [172,-198,-195], [172,-193,-186], [173,-206,-204], [173,-192,-186], [174,-206,-205], [174,-189,-186], [175,-186,-186]],
+  [[186,-173,-171], [187,-173,-171], [188,-173,-171], [189,-173,-171], [190,-173,-171], [191,-173,-171], [192,-174,-171], [193,-174,-172], [194,-175,-173]],
+  [[185,-182,-179], [186,-182,-177], [187,-182,-177], [188,-180,-177]],
+  [[203,-193,-192], [204,-193,-192], [205,-194,-192], [206,-194,-192]],
+];
+
+const TREPPEN = [
+  [[162,-216,-212], [163,-216,-206], [164,-216,-204], [165,-216,-204], [166,-216,-203], [167,-217,-203], [168,-217,-204], [169,-218,-204], [170,-217,-205], [171,-216,-205], [172,-215,-206], [173,-214,-207], [174,-213,-208], [175,-212,-209], [176,-211,-209]],
+  [[193,-173,-171], [194,-175,-171], [195,-192,-188], [195,-175,-171], [196,-192,-187], [196,-175,-172], [197,-191,-186], [197,-176,-172], [198,-191,-180], [198,-177,-172], [199,-190,-172], [200,-188,-172], [201,-186,-173], [202,-183,-175]],
+  [[171,-186,-180], [172,-186,-179], [173,-185,-178], [174,-186,-178], [175,-186,-178], [176,-185,-179]],
+  [[201,-216,-215], [202,-217,-215], [203,-217,-212], [204,-217,-212], [205,-218,-212], [206,-219,-213], [207,-218,-213], [208,-217,-213], [209,-215,-213]],
+];
+
+const HECKE_H = 1.0;          // Sven: die Hecken sind 1 m hoch
+const STUFE = 0.17;           // Höhe einer Treppenstufe
+
+export function buildSchulhof(H) {
+  const laub = new Teil(), beton = new Teil(), obstacles = [];
+  const GRUEN = new THREE.Color('#44703c'), BETON = new THREE.Color('#c2c0b8');
+
+  // ---------- Hecken: je Zeile ein Kasten, 1 m tief, auf dem Gelände ----------
+  for (const teil of HECKEN) {
+    for (const [z, x0, x1] of teil) {
+      const len = x1 - x0 + 1, cx = x0 + len / 2, cz = z + 0.5;
+      let g = Infinity;
+      for (let x = x0; x <= x1 + 1; x++) g = Math.min(g, H(x, cz));
+      laub.box(cx, g - 0.2, cz, len, HECKE_H + 0.2, 1.0, 1, 0, GRUEN);
+      obstacles.push({ minX: x0, maxX: x1 + 1, minZ: z, maxZ: z + 1, minY: g - 1, maxY: g + HECKE_H, top: HECKE_H });
+    }
+  }
+
+  // ---------- Treppen: je Spalte von Norden (oben) nach Süden (unten) in Stufen ----------
+  for (const teil of TREPPEN) {
+    const spalten = new Map();                                   // x → [erste Reihe, letzte Reihe]
+    for (const [z, x0, x1] of teil) {
+      for (let x = x0; x <= x1; x++) {
+        const s = spalten.get(x);
+        if (!s) spalten.set(x, [z, z]);
+        else { s[0] = Math.min(s[0], z); s[1] = Math.max(s[1], z); }
+      }
+    }
+    for (const [x, [z0, z1]] of spalten) {
+      const oben = H(x + 0.5, z0), unten = H(x + 0.5, z1 + 1), tief = oben - unten;
+      const n = Math.max(1, Math.round(Math.abs(tief) / STUFE));
+      for (let z = z0; z <= z1; z++) {
+        const k = Math.min(n - 1, Math.floor((z - z0) / (z1 - z0 + 1) * n));
+        const y = oben - tief * (n > 1 ? k / (n - 1) : 0);        // Höhe dieser Stufe
+        const boden = Math.min(H(x + 0.5, z), H(x + 0.5, z + 1), y) - 0.6;
+        beton.box(x + 0.5, boden, z + 0.5, 1, Math.max(0.05, y - boden), 1, 1, 0, BETON);
+      }
+    }
+  }
+
+  const group = new THREE.Group();
+  group.name = 'muchSchulhof';
+  const mats = [new THREE.MeshLambertMaterial({ vertexColors: true }), new THREE.MeshLambertMaterial({ vertexColors: true })];
+  [laub.mesh(mats[0]), beton.mesh(mats[1])].forEach((m) => { if (m) { m.castShadow = true; m.receiveShadow = true; group.add(m); } });
+  group.userData.dispose = () => {
+    for (const m of group.children) m.geometry.dispose();
+    for (const m of mats) m.dispose();
+  };
+  return { group, obstacles };
+}

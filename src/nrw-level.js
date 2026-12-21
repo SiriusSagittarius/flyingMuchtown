@@ -1,9 +1,10 @@
 import * as THREE from 'three';
 import { pointInPoly, closestOnPoly } from './poly2d.js';
-import { MUCH_SHOPS, SHOP_TOP, drawShopAtlas, loadShopPhotos, shopPhotoOf, fotoMass, ladenfrontenStand } from './much-shops.js?v=62';
+import { MUCH_SHOPS, SHOP_TOP, drawShopAtlas, loadShopPhotos, shopPhotoOf, fotoMass, ladenfrontenStand } from './much-shops.js?v=63';
 import { buildMuchLandmarks, muchWallTextures } from './much-landmarks.js?v=2';
 import { ARAL, aralLadenHoehen, buildMuchTankstelle } from './much-tankstelle.js?v=3';
-import { buildSchulstrasse, LOGGIA20, mitTiefgarage, inTiefgarage, tiefgarageLoch, tiefgarageGelaende } from './much-schulstrasse.js?v=21';
+import { buildSchulstrasse, LOGGIA20, mitTiefgarage, inTiefgarage, tiefgarageLoch, tiefgarageGelaende } from './much-schulstrasse.js?v=23';
+import { buildSchulhof } from './much-schulhof.js?v=1';
 import { loadCTreePack, buildCTreeInstances } from './tree-pack.js?v=1';
 
 /**
@@ -3144,6 +3145,10 @@ export async function buildNrwLevel(ctx, loc, osm, U) {
       if (o.poly && U.signedArea(o.poly) > 0) o.poly = U.reverseRing(o.poly);
       obstacles.push(o);
     }
+    // Schulhof der Gesamtschule gegenüber: Hecken (1 m) und Treppen zur Schule hinunter
+    const hof = buildSchulhof(H);
+    mapGroup.add(hof.group);
+    for (const o of hof.obstacles) obstacles.push(o);
   }
 
   // ---------- Foto-Mesh von Geobasis NRW (tools/nrw_mesh_fetch.py), Probe: localStorage rod.mesh = '1' ----------

@@ -6,8 +6,11 @@
  *   innen offen; links daneben ein grauer Stromkasten.
  * - Grundstücksgrenze nach Svens Zeichnung (20.12.): grüne Doppelstabmattenzäune (2 m hoch) vom rechten Mauerblock
  *   gerade an der Schulstraße entlang bis auf Höhe der Westwand des Vorbaus von Nr. 20 (davor bis zum Carport bleibt der Weg zur
- *   Haustür frei); vom linken Pfeiler am Stromkasten vorbei um die Ecke an der Westseite von „Im Bonnenfeld“ bis neben Nr. 16a; hinten von
- *   der Südwestecke von Nr. 16a bis zur Westgrenze.
+ *   Haustür frei); vom linken Pfeiler am Stromkasten vorbei um die Ecke an der Westseite von „Im Bonnenfeld“ bis hinter
+ *   das hintere Haus; hinten (Svens Zeichnung 21.12., das Grundstück ist ringsum zu) um dessen Südseite herum und
+ *   gerade durch bis zur Westgrenze. Hinter dem hinteren Haus kommt die Terrasse vom Erdgeschoss.
+ *   Namen nach Sven: das hintere Haus (im LoD2 „16a“) ist Nr. 16b, der niedrige Bau zwischen Nr. 20 und Nr. 16
+ *   (im LoD2 „16b“) gehört mit zu Nr. 16.
  * - Alles innerhalb der Zäune gehört zu Schulstraße 16–20 (Sven), auch der Streifen bis „Im Bonnenfeld“.
  * - Von der südlichen Ecke der Einbuchtung von Nr. 20 bis an die Ziegelmauer: grüner Zaun, nur 80 cm hoch.
  * - Neben der Einfahrt: grüner Zaun gleich östlich vom Stromkasten 6 m nach Süden, dann 2,2 m nach Osten; in der Ecke
@@ -51,8 +54,10 @@ const ZAUN_MAUER = [[-184.79, 114.69], [-192.72, 148.83]];
 const MUELL_LANG = 6.0, MUELL_QUER = 2.2;
 // niedriger Zaun (80 cm): von der südlichen Ecke der Einbuchtung von Nr. 20 quer bis an die Ziegelmauer
 const ZAUN_NIEDRIG = [[-185.54, 131.75], [-188.47, 131.07]];
-// hintere Grenze: von der Südwestecke von Nr. 16a bis zum Ende der Mauer
-const ZAUN_SUED = [[-157.45, 151.45], [-192.72, 148.83]];
+// hintere Grenze (Svens Zeichnung im Grundriss, 21.12.): das Grundstück ist ringsum zu – vom Ende des Zauns „Im
+// Bonnenfeld“ nach Süden um die Ecke hinter dem hinteren Haus (im LoD2 „16a“, nach Sven Nr. 16b; dahinter kommt die
+// Terrasse vom Erdgeschoss) und von dort gerade durch bis zum Ende der Mauer im Westen
+const ZAUN_SUED = [[-143.45, 153.0], [-145.4, 159.2], [-192.72, 148.83]];
 const MAUER_H = 0.6, MAUER_ZAUN_H = 1.4;                // weiße Ziegelmauer, Zaun darauf (zusammen gut 2 m)
 const ZAUN_H = 2.0, FELD = 2.5;                        // Doppelstabmatten 2,5 m × 2,0 m
 // Nr. 16, Giebel zur Einfahrt (Osten, LoD2 DENW46AL1000Uqd1): Südecke → Nordecke, Sockelhöhe; Doppelglastür x 4,4–6,0

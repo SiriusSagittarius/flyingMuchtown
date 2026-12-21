@@ -615,6 +615,18 @@ export const MUCH_HOUSES = {
         win(P, 4.7, 5.7, 4.2 * k, 5.45 * k, { frame: fr });                         // OG über der Tür
         verge(P, '#3b3c3f', 0.18);
       },
+    }, {
+      // Rückseite (Süden, Sven 21.12.): im Obergeschoss links die Balkontür, rechts davon drei Fenster.
+      // Maße aus Svens eingezeichneten Kästchen, auf die 14 m breite Wand umgerechnet.
+      name: 'Schulstraße 16 (Rückseite)', full: true, face: 'S', near: [-159.25, 137.55],
+      draw(P) {
+        const { W } = P, E = P.eave, fr = '#4b4e52';
+        P.plaster('#f0eee8'); P.plinthBand('#a9aba8', 0.3);
+        for (let x = 1.2; x < W - 0.2; x += 1.2) P.rect(x - 0.03, x + 0.03, -P.plinth, E, 'rgba(0,0,0,0.05)');   // Fugen der Betonfertigteile
+        P.door(2.1, 3.9, E - 3.3, E - 0.85, { frame: fr, glass: true, double: true });                           // Balkontür
+        for (const [a, b] of [[5.45, 6.85], [8.5, 9.9], [11.5, 12.9]]) win(P, a, b, E - 1.95, E - 0.85, { frame: fr, mull: 1 });
+        soffit(P);
+      },
     }],
   }),
 
