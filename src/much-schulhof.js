@@ -29,6 +29,16 @@ const TREPPEN = [
 const HECKE_H = 1.0;          // Sven: die Hecken sind 1 m hoch
 const STUFE = 0.17;           // Höhe einer Treppenstufe
 
+// Vordach der Pausenhalle an der Nordseite der Schule (LoD2 DENW46AL20000mF8, Svens Fotos 21./22.12.): im LoD2 ein
+// geschlossener Block bis zum Boden. fixSchulVordach in nrw-level.js lässt davon nur das Dach und vier helle Stützen
+// (stuetzen = Abstand ab der Westecke entlang der Vorderkante), hier kommen die breite dunkle Blende vorn und die
+// Untersicht dazu. vorn = Vorderkante West → Ost, hinten = Ecken an der Schulwand von Ost nach West, dach = Dachhöhe.
+export const VORDACH_SCHULE = {
+  vorn: [[-204.9, 214.1], [-179.2, 219.9]],
+  hinten: [[-181.1, 228.3], [-186.9, 227.1], [-186.4, 224.7], [-200.6, 221.7], [-201.1, 224.0], [-206.9, 222.8]],
+  dach: 23.17, blende: 1.9, stuetzen: [0.35, 8.78, 17.57, 26.0],
+};
+
 export function buildSchulhof(H) {
   const laub = new Teil(), beton = new Teil(), obstacles = [];
   const GRUEN = new THREE.Color('#44703c'), BETON = new THREE.Color('#c2c0b8');
@@ -64,6 +74,28 @@ export function buildSchulhof(H) {
         beton.box(x + 0.5, boden, z + 0.5, 1, Math.max(0.05, y - boden), 1, 1, 0, BETON);
       }
     }
+  }
+
+  // ---------- Vordach der Pausenhalle: breite dunkle Blende vorn, heller Streifen darunter, Untersicht ----------
+  {
+    const { vorn: [W, O], hinten, dach, blende } = VORDACH_SCHULE;
+    const l = Math.hypot(O[0] - W[0], O[1] - W[1]), tx = (O[0] - W[0]) / l, tz = (O[1] - W[1]) / l;
+    const ix = -tz, iz = tx;                                     // von der Vorderkante nach innen (Süden)
+    const BLENDE = new THREE.Color('#56595e'), HELL = new THREE.Color('#cfcec9'), UNTER = new THREE.Color('#b9b9b4');
+    const mx = (W[0] + O[0]) / 2, mz = (W[1] + O[1]) / 2;
+    beton.box(mx + ix * 0.15, dach - blende, mz + iz * 0.15, l + 0.06, blende + 0.05, 0.3, tx, tz, BLENDE);
+    beton.box(mx + ix * 0.16, dach - blende - 0.04, mz + iz * 0.16, l + 0.02, 0.04, 0.32, tx, tz, HELL);
+    // Untersicht: Fächer von der Mitte der Vorderkante zu den Ecken an der Schulwand (alle von dort aus sichtbar)
+    const yU = dach - 0.35, ring = [O, ...hinten, W], P = (p) => [p[0], yU, p[1]];
+    for (let i = 0; i + 1 < ring.length; i++) beton.tri(P([mx, mz]), P(ring[i]), P(ring[i + 1]), [0, -1, 0], UNTER);
+    // Hindernisse: Blende und Dachplatte (die Stützen kommen über ihren Grundriss aus nrw-level.js)
+    const hindernis = (pts, y0, y1) => {
+      const xs = pts.map(p => p[0]), zs = pts.map(p => p[1]);
+      obstacles.push({ minX: Math.min(...xs), maxX: Math.max(...xs), minZ: Math.min(...zs), maxZ: Math.max(...zs),
+        minY: y0, maxY: y1, top: y1 - y0, poly: pts.flat() });
+    };
+    hindernis([W, O, [O[0] + ix * 0.3, O[1] + iz * 0.3], [W[0] + ix * 0.3, W[1] + iz * 0.3]], dach - blende, dach + 0.05);
+    hindernis([W, O, ...hinten], yU, dach + 0.05);
   }
 
   const group = new THREE.Group();

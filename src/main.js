@@ -24,7 +24,7 @@ import { MOVE_ANIM, MOVE_THIRD_PERSON } from './flight-moves.js?v=2';
 import { createExplore } from './explore.js?v=6';
 import { createTouch, isTouchDevice } from './touch.js?v=9';
 import { buildAtriumLevel } from './atrium-level.js?v=3';
-import { buildOsmLevel, showOsmCredit } from './osm-level.js?v=151';
+import { buildOsmLevel, showOsmCredit } from './osm-level.js?v=159';
 import { buildKistenfeldLevel, KISTENFELD_HALB, KISTENFELD_SONNE } from './kistenfeld-level.js?v=1';
 import { pointInPoly, closestOnPoly, segHitsPoly } from './poly2d.js';
 import { NavMap } from './navmap.js?v=11';
@@ -41,10 +41,11 @@ import { applyOutfitToFlyer } from './outfit.js?v=5';
 import { createVehicleController, buildHoverModel } from './vehicles.js?v=7';
 import { createShopSystem } from './shops-interior.js?v=15';
 import { angebotBei, angeboteSetzen, angebotOeffnen } from './angebote.js?v=3';
-import { buildOverathTrackLevel } from './track-level.js?v=119';
+import { buildOverathTrackLevel } from './track-level.js?v=127';
 import { createRaceManager, RACE_TRACKS } from './race.js?v=2';
 import { createEventBoardSystem, DELIVERY_JOBS } from './events-boards.js?v=6';
 import { createCars } from './cars.js?v=4';
+import { createMalbesen, MALBESEN_AN } from './malbesen.js?v=4';
 
 // 3D-Shooter Soldaten-Template (GLTF-Modell mit Skelett & Animationen)
 let soldierTemplate = null;
@@ -1096,7 +1097,7 @@ const explore = createExplore({ scene, groundAt, banner: showBanner, chime: () =
 let exploreTeam = false;                     // im Erkundungsraum des Servers (statt Deathmatch-Arena)
 let chat = null;                             // Chat im Teamflug (src/chat.js), angelegt bei den Netz-Ereignissen
 const BROOM_HELP = $('broomHelp')?.textContent || '';
-const BROOM_HELP_EXPLORE = 'W/Rechte Maus: Schub · Shift: Boost · Maus lenkt · S: bremsen · Leertaste/C: hoch/runter · 0–6: Zu Fuß / Fahrzeuge (6: Hoverbike) · U: Läden · T: Event-Tafel · F: Interagieren · Enter: Chat im Team';
+const BROOM_HELP_EXPLORE = 'W/Rechte Maus: Schub · Shift: Boost · Maus lenkt · S: bremsen · Leertaste/C: hoch/runter · 0–6: Zu Fuß / Fahrzeuge (6: Hoverbike)' + (MALBESEN_AN ? ' · 7: Mal-Besen' : '') + ' · U: Läden · T: Event-Tafel · F: Interagieren · Enter: Chat im Team';
 // Vor dem ersten loadMap() anlegen: loadMap, resetRun und gameOver räumen den Besen auf.
 // Flugbesen (Taste B, siehe broom.js). In der Ich-Ansicht sieht man die eigene 3D-Figur (selfUpdate).
 const broom = createBroom({
@@ -1105,6 +1106,13 @@ const broom = createBroom({
   onCast: (from) => hitscanShot(34, { from, color: '#8fe3ff', thick: 1.8, worldColor: '#8fe3ff', life: 0.14 }),
   // Manöver gestartet: die Mitflieger spielen dieselbe Kurve und Animation nach (flyer.js)
   onMove: (m) => { const a = MOVE_ANIM[m.move]; if (ONCE.includes(a)) me.f?.playOnce(a); sendFlyFx({ type: 'move', move: m.move, dir: m.dir, startTime: Date.now(), pitch: +m.pitch.toFixed(3) }); },
+});
+// Mal-Besen (src/malbesen.js): Taste 7 im Erkundungsflug, dann Fenster (8) und Türen (9) als Rechtecke auf Hauswände
+// malen, nochmal 7 speichert die Liste als Datei. Schießt nicht. Vom Besen runter oder 0–6 = aus.
+// Nur für Sven im Lokalmodus (MALBESEN_AN); auf dem Live-Server gibt es ihn nicht.
+const malbesen = createMalbesen({
+  scene, camera, colliders: worldColliders, groundAt, toast: showToast,
+  istAufBesen: () => broom.active && !hoverFlug.active,
 });
 // Hoverbike im Flug: nutzt die Besen-Physik (Tricks, Looping, alles), das 3D-Modell folgt der Kamera.
 // active = ob der Hover gerade fliegt (dann ist auch broom.active true)
@@ -2862,6 +2870,16 @@ addEventListener('keydown', e=>{
     return;
   }
   if (gameMode === 'explore' && state === 'playing' && !e.repeat && !dmActive) {   // Kistenfeld: 1/2 sind Waffen, keine Fahrzeuge
+    // Mal-Besen: 7 = an (setzt auf den Besen), nochmal 7 = speichern, 8 = Fenster, 9 = Tür, Rücktaste = letztes weg
+    if (MALBESEN_AN && e.code === 'Digit7') {
+      if (malbesen.aktiv) malbesen.speichern();
+      else { switchVehicle('broom'); if (broom.active && !hoverFlug.active) malbesen.an(); }
+      return;
+    }
+    if (malbesen.aktiv && e.code === 'Digit8') { malbesen.typ('fenster'); return; }
+    if (malbesen.aktiv && e.code === 'Digit9') { malbesen.typ('tuer'); return; }
+    if (malbesen.aktiv && e.code === 'Backspace') { e.preventDefault(); malbesen.zurueck(); return; }
+    if (/^Digit[0-6]$/.test(e.code)) malbesen.aus();
     if (e.code === 'Digit0') { switchVehicle('foot'); return; }
     if (e.code === 'Digit1') { switchVehicle('broom'); return; }
     if (e.code === 'Digit2') { switchVehicle('moto'); return; }
@@ -2971,6 +2989,12 @@ addEventListener('mousedown', e=>{
   if(document.pointerLockElement!==canvas) return;
   if (cars.driving) return;
   if (broom.active) {                     // Besen: links = Zauber, rechts = Schub, Mitte (Mausrad-Klick) = Energieball
+    if (malbesen.aktiv) {                 // Mal-Besen: links = Rechteck ziehen, rechts = Schub, kein Schuss
+      if (e.button === 0) malbesen.start();
+      if (e.button === 2) broom.setThrust(true);
+      if (e.button === 1) e.preventDefault();
+      return;
+    }
     if (e.button === 0 && gameMode !== 'explore') broom.fire(true);   // Erkundungsflug: keine Zauber, dafür die Minigun
     if (e.button === 0 && gameMode === 'explore' && MINIGUN_AN) fly.mgFire = true;
     if (e.button === 2) broom.setThrust(true);
@@ -2996,7 +3020,7 @@ addEventListener('mousedown', e=>{
   if(e.button===2) ads=true;
 });
 addEventListener('mouseup', e=>{
-  if(e.button===0) { firing=false; arsenal.setTrigger(false); broom.fire(false); fly.mgFire = false; }
+  if(e.button===0) { firing=false; arsenal.setTrigger(false); broom.fire(false); fly.mgFire = false; malbesen.ende(); }
   if(e.button===2) { ads=false; broom.setThrust(false); }
 });
 addEventListener('contextmenu', e=>e.preventDefault());
@@ -4370,6 +4394,7 @@ function frame(now){
   selfUpdate(state === 'playing' && !shops.active && !zimmer.active && !vehicles.active ? dt : 0);
   if (drohne.aktiv) drohneUpdate(state === 'playing' ? dt : 0);
   fussUpdate(state === 'playing' && !shops.active && !zimmer.active ? dt : 0);
+  if (malbesen.aktiv && state === 'playing') malbesen.update();   // Rechteck beim Ziehen nachführen
   updateRadar(dt);
   const currentWpn = arsenal.currentWeapon;
   const isSniper = Boolean(currentWpn?.scope);

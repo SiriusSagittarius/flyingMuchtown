@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<base href="../" />
+<meta charset="utf-8" />
+<title>Haeuser in Much pruefen</title>
+</head>
+<body>
+<!-- Nur lokal: baut die Much-Kulisse und macht Standbilder von festen Stellen (Schulstrasse 16-20, Schule).
+     Speichert pruef/haus_<name>.png. ?nur=name1,name2 waehlt einzelne Bilder. Wird nicht hochgeladen. -->
+<div id="log">start…</div>
+<script type="importmap">
+{ "imports": { "three": "./vendor/three/three.module.js",
+               "three/examples/jsm/": "./vendor/three/examples/jsm/",
+               "three/addons/": "./vendor/three/examples/jsm/" } }
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { buildOsmLevel } from './src/osm-level.js?v=159';
+const logEl = document.getElementById('log');
+const log = (t) => { logEl.textContent += '\n' + t; };
+addEventListener('error', (e) => log('FEHLER: ' + e.message));
+addEventListener('unhandledrejection', (e) => log('FEHLER: ' + (e.reason?.message || e.reason)));
+
+// Stellen: [Name, Kamera x, z, Hoehe ueber Grund, Blickziel x, z, Zielhoehe ueber Grund]
+const STELLEN = [
+  ['16_giebel',    -143.5, 130.5, 2.0,  -151.0, 133.8, 3.0],
+  ['16a_einfahrt', -150.0, 136.0, 2.0,  -150.1, 144.7, 3.5],
+  ['16a_rueck',    -152.5, 161.0, 2.0,  -151.9, 152.5, 3.5],
+  ['16a_terrasse', -134.0, 152.0, 8.0,  -145.6, 149.9, 3.0],
+  ['16a_oben',     -138.0, 149.0, 18.0, -149.0, 149.0, 2.0],
+  ['16a_west',     -166.0, 149.0, 9.0,  -156.4, 147.5, 2.5],
+  ['16a_west_nah', -163.0, 152.0, 3.0,  -156.4, 148.5, 2.0],
+  ['16a_foto',     -167.0, 142.5, 7.5,  -156.6, 148.6, 2.6],
+  ['20_klofenster',-172.0, 121.0, 8.0,  -172.4, 134.0, 4.0],
+  ['20_dach',      -194.0, 126.0, 16.0, -183.0, 128.5, 7.0],
+  ['schule',       -205.0, 184.0, 3.0,  -222.1, 184.9, 4.0],
+];
+const q = new URLSearchParams(location.search);
+const nur = q.get('nur') ? new Set(q.get('nur').split(',')) : null;
+
+const W = 1280, H = 800;
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setSize(W, H);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+document.body.appendChild(renderer.domElement);
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(70, W / H, 0.1, 3000);
+const mapGroup = new THREE.Group(); scene.add(mapGroup);
+const hemi = new THREE.HemisphereLight(0xffffff, 0x444444, 1); scene.add(hemi);
+const amb = new THREE.AmbientLight(0xffffff, 0.5); scene.add(amb);
+const sun = new THREE.DirectionalLight(0xffffff, 1.2); scene.add(sun);
+const sunSprite = new THREE.Sprite(new THREE.SpriteMaterial({ color: 0xffffff })); scene.add(sunSprite);
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(10, 10), new THREE.MeshStandardMaterial());
+ground.rotation.x = -Math.PI / 2; scene.add(ground);
+const sky = { material: { uniforms: {
+  sunDir: { value: new THREE.Vector3() }, sunCol: { value: new THREE.Color() },
+  top: { value: new THREE.Color() }, mid: { value: new THREE.Color() },
+  bot: { value: new THREE.Color() } } } };
+let terrainAt = () => 0;
+const ctx = {
+  scene, mapGroup, obstacles: [], worldColliders: [], floorPlates: [],
+  hemi, amb, sun, sunSprite, sky, ground, camera,
+  player: { height: 1.7 },
+  ARENA: 675, bounds: { x: 675, z: 600, minX: -595, maxX: 675, minZ: -600, maxZ: 275 },
+  isActive: () => true,
+  setTerrain: (fn) => { terrainAt = fn; },
+  setTick: () => {},
+};
+log('baue Much…');
+const info = await buildOsmLevel(ctx, 'much');
+if (!info) { log('FEHLER: keine Kulisse'); throw new Error('keine Kulisse'); }
+if (info.terrainAt) terrainAt = info.terrainAt;
+window.__terrainAt = terrainAt;
+log('Kulisse fertig.');
+
+const speichern = async (name, canvas) => {
+  const blob = await new Promise((r) => canvas.toBlob(r, 'image/png'));
+  const res = await fetch('/__save?path=pruef/haus_' + name + '.png', { method: 'POST', body: blob });
+  log(name + ' -> ' + (res.ok ? 'pruef/haus_' + name + '.png' : 'Fehler ' + res.status));
+};
+for (const [name, cx, cz, ch, tx, tz, th] of STELLEN) {
+  if (nur && !nur.has(name)) continue;
+  camera.position.set(cx, terrainAt(cx, cz) + ch, cz);
+  camera.lookAt(tx, terrainAt(tx, tz) + th, tz);
+  camera.updateMatrixWorld(true);
+  if (info.tick) info.tick(camera);
+  sun.target.position.set(camera.position.x, 0, camera.position.z);
+  sun.target.updateMatrixWorld(true);
+  renderer.render(scene, camera);
+  await speichern(name, renderer.domElement);
+}
+log('ALLES FERTIG');
+</script>
+</body>
+</html>

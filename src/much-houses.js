@@ -174,6 +174,94 @@ function balcony(P, x0, x1, h, glasH = 1.0) {
   for (let i = 0; i <= n; i++) { const x = x0 + (x1 - x0) * i / n; P.rect(x - 0.025, x + 0.025, h, h + glasH + 0.02, '#a9adb1'); }
 }
 
+/*
+ * Gesamtschule Much (LoD2 DENW46AL20000mFM, Svens Fotos 21./22.12. von der Schulstraße): langer Flachbau, oben rundum
+ * eine breite dunkle Blende. Nordseite zum Schulhof von links (Osten): Nische mit Treppenhausglas, besprühte Wand,
+ * Pausenhalle unter dem Vordach (hinten eine Glasfront; Stützen, Blende und Untersicht des Vordachs: much-schulhof.js
+ * und fixSchulVordach in nrw-level.js), rechts eine Fensterreihe. Links auf dem Foto der Ostflügel mit Fensterbändern.
+ */
+const SCHULE_BLENDE = '#56595e', SCHULE_HELL = '#cfcec9', SCHULE_RAHMEN = '#b4b8bb';
+
+/** Breite dunkle Blende unter der Dachkante, 1,9 m hoch wie vorn am Vordach. */
+function schulBlende(P, h = 1.9) {
+  const E = P.eave;
+  P.rect(0, P.W, E - h, E + 0.05, SCHULE_BLENDE);
+  P.rect(0, P.W, E - h - 0.05, E - h, 'rgba(0,0,0,0.25)');
+}
+
+/** Besprühte Wand links von der Pausenhalle: dunkel, bunt besprüht, darüber ein heller Streifen und die Blende. */
+function schulGraffiti(P) {
+  const { W } = P, bunt = ['#f3c623', '#ee5a2f', '#ea4c9b', '#38a8e0', '#7dc142', '#9b59c4', '#ffffff'];
+  P.plaster('#2a2c30');
+  let s = 7;                                                       // feste Zufallsfolge: sieht jedes Mal gleich aus
+  const r = () => { s = (s * 9301 + 49297) % 233280; return s / 233280; };
+  for (let x = 0.2; x < W - 0.5; x += 0.3 + r() * 0.3) {          // Figuren und Flächen unten
+    const h0 = 0.15 + r() * 0.45, h1 = Math.min(1.5, h0 + 0.45 + r() * 0.8), w = 0.25 + r() * 0.55;
+    P.rect(x, Math.min(W - 0.2, x + w), h0, h1, bunt[Math.floor(r() * bunt.length)]);
+    if (r() < 0.5) P.rect(x + 0.06, Math.min(W - 0.26, x + w - 0.06), h0 + 0.08, h1 - 0.08, 'rgba(255,255,255,0.25)');
+  }
+  const zeichen = 'AKRSTMWEZNBO';                                 // Schriftzug oben: dicke Buchstaben mit Schatten
+  for (let x = 0.45; x < W - 0.3; x += 0.42) {
+    const c = zeichen[Math.floor(r() * zeichen.length)], f = bunt[Math.floor(r() * 6)];
+    P.text(c, x + 0.03, 1.83, 0.52, { color: '#111214', weight: '900' });
+    P.text(c, x, 1.86, 0.5, { color: f, weight: '900' });
+  }
+  P.rect(0, W, 2.45, 2.95, SCHULE_HELL);
+  schulBlende(P);
+}
+
+/** Fensterreihe rechts von der Pausenhalle: helle Platten, sieben Fenster mit hellen Rahmen, darüber die Blende. */
+function schulFensterreihe(P) {
+  const { W } = P;
+  P.plaster(SCHULE_HELL);
+  for (let x = 0.6; x < W - 0.1; x += 0.6) P.rect(x - 0.012, x + 0.012, -P.plinth, 0.85, 'rgba(0,0,0,0.14)');
+  P.rect(0, W, 0.83, 0.88, 'rgba(0,0,0,0.18)');
+  const a = 0.45, b = W - 0.2, n = 7, w = (b - a) / n;
+  for (let i = 0; i < n; i++) win(P, a + i * w, a + (i + 1) * w, 0.88, 2.25, { frame: '#e6e6e2', mull: 0, t: 0.07 });
+  P.rect(0, 0.4, -P.plinth, 2.95, '#dcdcd8');                     // heller Pfosten an der Pausenhalle
+  schulBlende(P);
+}
+
+/** Glasfront hinten in der Pausenhalle (unter dem Vordach): Pfosten alle gut 1,3 m, Kämpfer, darüber geschlossen. */
+function schulGlasfront(P, o = {}) {
+  const { W } = P, E = P.eave, fr = SCHULE_RAHMEN, g1 = Math.min(2.75, E - 0.6);
+  P.plaster('#7f8287');
+  P.glass(0.08, W - 0.08, 0.08, g1, {});
+  if (o.bunt) for (const [x0, x1, c] of o.bunt) P.rect(x0, x1, 0.08, 1.0, c);   // bunte Brüstungsplatten
+  const n = Math.max(1, Math.round((W - 0.16) / 1.35)), st = (W - 0.16) / n;
+  for (let i = 0; i <= n; i++) { const x = 0.08 + i * st; P.rect(x - 0.045, x + 0.045, 0, g1 + 0.05, fr); }
+  P.rect(0.08, W - 0.08, 0, 0.1, fr);
+  P.rect(0.08, W - 0.08, 2.08, 2.14, fr);
+  P.rect(0.08, W - 0.08, g1, g1 + 0.06, fr);
+  if (o.tuer != null) P.door(o.tuer, o.tuer + 2.0, 0, 2.08, { frame: fr, glass: true, double: true });
+}
+
+/** Rückwand der Nische zwischen besprühter Wand und Ostflügel: zwei hohe Glasfelder (Treppenhaus), dazwischen grau. */
+function schulNische(P) {
+  const { W } = P, E = P.eave, fr = SCHULE_RAHMEN, g1 = Math.max(2.4, E - 2.0);
+  P.plaster('#a2a4a6'); P.plinthBand('#6e7175', 0.4);
+  for (const [a, b] of [[0.4, 3.0], [W - 3.0, W - 0.4]]) {
+    P.glass(a, b, 0.1, g1, {});
+    for (let k = 0; k <= 3; k++) { const h = 0.1 + (g1 - 0.1) * k / 3; P.rect(a, b, h - 0.04, h + 0.04, fr); }
+    for (const x of [a, (a + b) / 2, b]) P.rect(x - 0.05, x + 0.05, 0.1, g1, fr);
+  }
+  schulBlende(P);
+}
+
+/** Ostflügel (links auf Svens Foto): je Geschoss ein Fensterband mit weißen Rahmen, dazwischen dunkle Platten. */
+function schulBaender(P) {
+  const { W } = P, E = P.eave, n = Math.max(1, Math.round((E - 2.4) / 3.4));
+  P.plaster('#5f6368');
+  P.rect(0, W, -P.plinth, 0.5, '#4c4f54');
+  for (let k = 0; k < n; k++) {
+    const h0 = 0.9 + k * 3.4, h1 = Math.min(h0 + 1.6, E - 2.1);
+    if (h1 - h0 < 0.8) break;
+    P.rect(0, W, h0 - 0.12, h1 + 0.12, '#d9d9d5');                 // helles Band um die Fenster
+    for (let x = 0.3; x + 1.1 < W - 0.2; x += 1.25) win(P, x, x + 1.1, h0, h1, { frame: '#f1f1ee', mull: 0, t: 0.07 });
+  }
+  schulBlende(P);
+}
+
 // Schulstraße 20 (bei Google „16B“), etwa 4 Jahre alt: weiß, Fenster mit anthrazitfarbenen Rahmen, rote Einbuchtung
 const WEISS20 = '#fbfbf9', ANTH20 = '#3d4046', SOCKEL20 = '#6f7378', ROT20 = '#ad262c';
 
@@ -307,6 +395,14 @@ function turmOst20(P) {
 function weiss20(P) {
   P.plaster(WEISS20); P.plinthBand(SOCKEL20, 0.3);
   verge(P, '#3a3b3e', 0.15);
+}
+
+// Nr. 16a (Sven, 22.12.): ganz weiß, Fenster- und Türrahmen dunkelblau (wie auf seinem Foto der Terrassentür hinten);
+// dasselbe Blau nimmt much-schulstrasse.js für die Türen und das Fenster an der Westseite
+const WEISS16A = '#f4f4f2', BLAU16A = '#334060';
+/** Giebel von 16a: nur weiß, ohne Fenster (vorher wall 'plain' mit grauen Schlieren). */
+function weiss16a(P) {
+  P.plaster(WEISS16A);
 }
 
 /**
@@ -564,24 +660,75 @@ export const MUCH_HOUSES = {
   }),
 
   'id:DENW46AL1000Uqo4': H({
-    // Nr. 16a, Wand zur Einfahrt (Sven, 20.12.): EG zwei Türen, ein Einzelfenster, zwei Doppelfenster; OG zwei
-    // Einzelfenster (über den Türen und über dem Einzelfenster) und zwei Doppelfenster
-    name: 'Schulstraße, Haus hinter der Einfahrt', raise: 2.6,
+    // Nr. 16a, Wand zur Einfahrt (Svens Foto 21.12.): EG links zwei dunkle Türen mit je einer Wandlampe, rechts ein
+    // breites Fenster und eins mit halb heruntergelassenem Rollladen; dazwischen ein anthrazitfarbenes Gesimsband über
+    // die ganze Wand, unten ein heller Sockelstreifen. OG fünf Fenster: links ein breites, dann vier schmale, drei
+    // davon mit Rollladen. Die Giebel sind weiß ohne Fenster (Sven, 21.12.) und haben eigene weiße Fronten (22.12.:
+    // „komplett weiß“, wall 'plain' zeigte graue Schlieren). Alle Fenster- und Türrahmen dunkelblau (Sven, 22.12.).
+    name: 'Schulstraße, Haus hinter der Einfahrt', raise: 2.6, wall: 'plain', tint: WEISS16A,
     draw(P) {
-      const { W } = P, E = P.eave, fr = '#4b4e52', og0 = E - 1.85, og1 = E - 0.55;
-      P.plaster('#f4f4f2'); P.plinthBand('#9c9ea0', 0.3);
-      P.door(0.1 * W, 0.19 * W, 0, 2.15, { frame: fr, panel: '#8e9296' });
-      P.door(0.24 * W, 0.33 * W, 0, 2.15, { frame: fr, panel: '#8e9296' });
-      lamp(P, 0.215 * W, 2.35);
-      win(P, 0.376 * W, 0.453 * W, 0.95, 2.15, { frame: fr, mull: 0 });           // Einzelfenster
-      win(P, 0.535 * W, 0.68 * W, 0.95, 2.15, { frame: fr, mull: 1 });            // Doppelfenster
-      win(P, 0.753 * W, 0.898 * W, 0.95, 2.15, { frame: fr, mull: 1 });
-      win(P, 0.177 * W, 0.254 * W, og0, og1, { frame: fr, mull: 0 });
-      win(P, 0.376 * W, 0.453 * W, og0, og1, { frame: fr, mull: 0 });
-      win(P, 0.535 * W, 0.68 * W, og0, og1, { frame: fr, mull: 1 });
-      win(P, 0.753 * W, 0.898 * W, og0, og1, { frame: fr, mull: 1 });
+      const { W } = P, E = P.eave, fr = BLAU16A, og0 = E - 1.75, og1 = E - 0.45;
+      P.plaster(WEISS16A); P.plinthBand('#cfccc4', 0.35);
+      P.rect(0, W, 2.72, 3.33, '#3b3f44');                                        // Gesimsband zwischen den Geschossen
+      // Türen über einer Treppe mit 3 Stufen wie bei Nr. 16 (Sven, 22.12.; die Treppe baut much-schulstrasse.js)
+      P.door(0.098 * W, 0.207 * W, 0.51, 2.66, { frame: fr, panel: '#2e3135' });
+      P.door(0.229 * W, 0.317 * W, 0.51, 2.66, { frame: fr, panel: '#2e3135' });
+      lamp(P, 0.046 * W, 2.4); lamp(P, 0.962 * W, 2.05);
+      win(P, 0.427 * W, 0.616 * W, 0.7, 1.9, { frame: fr, mull: 1 });             // breites Fenster
+      win(P, 0.799 * W, 0.951 * W, 0.7, 1.9, { frame: fr, mull: 1, roller: 0.6, rcol: '#e0ddd6' });
+      win(P, 0.110 * W, 0.232 * W, og0, og1, { frame: fr, mull: 1, roller: 0.2, rcol: '#d8d5cd' });
+      win(P, 0.418 * W, 0.518 * W, og0, og1, { frame: fr, mull: 0 });
+      win(P, 0.583 * W, 0.677 * W, og0, og1, { frame: fr, mull: 0, roller: 0.75, rcol: '#e0ddd6' });
+      win(P, 0.707 * W, 0.799 * W, og0, og1, { frame: fr, mull: 0 });
+      win(P, 0.862 * W, 0.951 * W, og0, og1, { frame: fr, mull: 0, roller: 0.45, rcol: '#e0ddd6' });
+      pipe(P, 0.985 * W, '#b9bcbf');
       soffit(P);
     },
+    more: [{
+      // Rückseite von 16a (Svens Fotos 21.12.): weiß mit anthrazitfarbenem Sockelband, dunkelblaue Fensterrahmen.
+      // EG von links: kleines Fenster, breites Fenster, runde Wandlampe, Terrassentür aus Glas, rechts noch ein
+      // Fenster. OG: kleines Fenster an der linken Ecke, ein Fenster mit halbem Rollladen, rechts ein großes
+      // Fenster mit Kreuz (vier Scheiben). Fallrohr an der linken Ecke, Dachüberstand mit Sparrenköpfen.
+      name: 'Schulstraße 16a (Rückseite)', full: true, face: 'S', near: [-151.9, 153.9],
+      draw(P) {
+        const { W } = P, E = P.eave, fr = BLAU16A, og0 = E - 1.75, og1 = E - 0.45;
+        P.plaster(WEISS16A); P.plinthBand('#3b3f44', 0.55);
+        win(P, 0.07 * W, 0.16 * W, 1.05, 1.85, { frame: fr, mull: 0 });            // Fenster 4
+        win(P, 0.26 * W, 0.35 * W, 1.05, 1.85, { frame: fr, mull: 0 });            // Fenster 5, genau wie 4
+        lamp(P, 0.77 * W, 2.1);
+        P.door(0.775 * W, 0.955 * W, 0, 2.35, { frame: fr, glass: true, double: true });  // Terrassentür rechts außen
+        P.rect(0.77 * W, 0.96 * W, -0.05, 0.06, '#cfccc4');                        // heller Anschlag unter der Tür
+        win(P, 0.07 * W, 0.16 * W, og0 + 0.25, og1, { frame: fr, mull: 0, roller: 0.35, rcol: '#dcd9d2' });  // Fenster 1
+        win(P, 0.26 * W, 0.35 * W, og0 + 0.25, og1, { frame: fr, mull: 0, roller: 0.35, rcol: '#dcd9d2' });  // Fenster 2, wie 1
+        win(P, 0.6 * W, 0.84 * W, og0 - 0.15, og1, { frame: fr, mull: 1, transom: true });   // Fenster 3, großes Kreuzfenster
+        pipe(P, 0.025 * W, '#b9bcbf');
+        soffit(P, P.eave, 0.45);
+      },
+    },
+    // Giebel nur weiß; die Front liegt 4 cm vor der Wand, Treppe, Türen und Lampen davor baut much-schulstrasse.js
+    { name: 'Schulstraße 16a (Westgiebel)', full: true, face: 'W', near: [-156.38, 147.43], draw: weiss16a },
+    { name: 'Schulstraße 16a (Ostgiebel)', full: true, face: 'O', near: [-145.62, 149.85], draw: weiss16a }],
+  }),
+
+  'id:DENW46AL20000mFM': H({
+    // Gesamtschule Much (Svens Fotos 21./22.12. von der Schulstraße). Hauptfront: die besprühte Wand links neben der
+    // Pausenhalle; dazu die Glasfront in der Pausenhalle, die Fensterreihe rechts, die Nische links und der Ostflügel.
+    // Die übrigen Wandstücke bleiben grau (wall 'plain').
+    name: 'Gesamtschule Much', wall: 'plain', tint: '#9a9ca0', px: 24,
+    face: 'N', near: [-175.0, 220.85], draw: schulGraffiti,
+    more: [
+      { name: 'Gesamtschule Much (Fensterreihe)', full: true, face: 'N', near: [-209.15, 213.15], draw: schulFensterreihe },
+      { name: 'Gesamtschule Much (Pausenhalle Ost)', full: true, face: 'N', near: [-184.0, 227.7], draw: (P) => schulGlasfront(P) },
+      {
+        // bunte Brüstungsplatten (lila, rot) und die Eingangstür wie auf den Fotos
+        name: 'Gesamtschule Much (Pausenhalle Mitte)', full: true, face: 'N', near: [-193.5, 223.2],
+        draw: (P) => schulGlasfront(P, { tuer: 9.6, bunt: [[3.85, 6.1, '#6b4fa0'], [6.1, 8.3, '#cf4a2e']] }),
+      },
+      { name: 'Gesamtschule Much (Pausenhalle West)', full: true, face: 'N', near: [-204.0, 223.4], draw: (P) => schulGlasfront(P) },
+      { name: 'Gesamtschule Much (Nische)', full: true, face: 'N', near: [-166.2, 231.4], draw: schulNische },
+      { name: 'Gesamtschule Much (Ostflügel West)', full: true, face: 'W', near: [-156.55, 218.45], draw: schulBaender },
+      { name: 'Gesamtschule Much (Ostflügel Nord)', full: true, face: 'N', near: [-146.65, 205.6], draw: schulBaender },
+    ],
   }),
 
   'Schulstraße 16': H({
@@ -604,15 +751,18 @@ export const MUCH_HOUSES = {
       // zwei Fenster in EG und OG, im OG auch eins über der Tür; sonst glatt (die Lüftungsgitter hat Sven gestrichen)
       name: 'Schulstraße 16 (Einfahrt)', full: true, face: 'O', near: [-150.6, 133.65],
       draw(P) {
-        const { W } = P, k = P.eave / 7.0, fr = '#4b4e52';
+        const { W } = P, k = P.eave / 7.0, fr = '#f1f0ec';                          // Sven, 21.12.: weiße Fensterrahmen
         P.plaster('#f5f5f3'); P.plinthBand('#a9aba8', 0.3);
         P.rect(4.0, 6.4, 2.72, 3.0, 'rgba(0,0,0,0.12)');                            // Schatten unter dem Vordach
-        P.door(4.4, 6.0, 0.51, 2.76, { frame: fr, glass: true, double: true });       // über 3 Stufen (0,51 m)
-        for (const [a, b] of [[7.0, 8.0], [8.9, 9.9]]) {
-          win(P, a, b, 1.3, 2.55, { frame: fr });
-          win(P, a, b, 4.2 * k, 5.45 * k, { frame: fr });
-        }
-        win(P, 4.7, 5.7, 4.2 * k, 5.45 * k, { frame: fr });                         // OG über der Tür
+        P.door(4.4, 6.0, 0.51, 2.76, { frame: fr, panel: '#26282b', glass: true, double: true });   // über 3 Stufen
+        lamp(P, 4.0, 2.05);                                                         // Außenlampe links neben der Tür
+        P.rect(3.42, 3.86, 1.33, 1.63, '#9b9e9f');                                  // Briefkasten
+        P.rect(3.42, 3.86, 1.57, 1.61, '#74777a');
+        for (const [a, b, r] of [[7.0, 8.0, 0.55], [8.9, 9.9, 0]])                  // EG rechts der Tür
+          win(P, a, b, 1.3, 2.55, { frame: fr, roller: r, rcol: '#e2e0da', box: true });
+        for (const [a, b, r] of [[4.7, 5.7, 0.3], [7.0, 8.0, 0.5]])                 // OG: nur zwei Fenster (Foto 21.12.)
+          win(P, a, b, 4.2 * k, 5.45 * k, { frame: fr, roller: r, rcol: '#e2e0da', box: true });
+        pipe(P, W - 0.3, '#dcdcd8', P.roofAt(W - 0.3));                             // Fallrohr an der rechten Ecke
         verge(P, '#3b3c3f', 0.18);
       },
     }, {

@@ -1,10 +1,10 @@
 import * as THREE from 'three';
 import { pointInPoly, closestOnPoly } from './poly2d.js';
-import { MUCH_SHOPS, SHOP_TOP, drawShopAtlas, loadShopPhotos, shopPhotoOf, fotoMass, ladenfrontenStand } from './much-shops.js?v=63';
+import { MUCH_SHOPS, SHOP_TOP, drawShopAtlas, loadShopPhotos, shopPhotoOf, fotoMass, ladenfrontenStand } from './much-shops.js?v=67';
 import { buildMuchLandmarks, muchWallTextures } from './much-landmarks.js?v=2';
 import { ARAL, aralLadenHoehen, buildMuchTankstelle } from './much-tankstelle.js?v=3';
-import { buildSchulstrasse, LOGGIA20, mitTiefgarage, inTiefgarage, tiefgarageLoch, tiefgarageGelaende } from './much-schulstrasse.js?v=23';
-import { buildSchulhof } from './much-schulhof.js?v=1';
+import { buildSchulstrasse, LOGGIA20, mitTiefgarage, inTiefgarage, tiefgarageLoch, tiefgarageGelaende, dach16aPunkte, einbuchtungDach20 } from './much-schulstrasse.js?v=31';
+import { buildSchulhof, VORDACH_SCHULE } from './much-schulhof.js?v=2';
 import { loadCTreePack, buildCTreeInstances } from './tree-pack.js?v=1';
 
 /**
@@ -1421,6 +1421,8 @@ function applyMuchTerrainFixes(D) {
 function applyMuchBuildingFixes(buildings) {
   fixSchulstrasse20(buildings);
   fixCarport20(buildings);
+  fixDach16a(buildings);
+  fixSchulVordach(buildings);
   const b = buildings.find(x => x.id === 'DENW46AL1000UqJI');
   if (b && !b._terraceSplit) {
     b._terraceSplit = true;
@@ -1522,6 +1524,10 @@ function fixSchulstrasse20(buildings) {
   const y0 = b.y0;
   b.w.push([TA[0], sued(...TA), TA[1], SW[0], sued(...SW), SW[1], SW[0], y0, SW[1], TA[0], y0, TA[1]]);          // Südwand
   b.w.push([TA[0], 29.24, TA[1], TB[0], 33.18, TB[1], TB[0], sued(...TB), TB[1], TA[0], sued(...TA), TA[1]]);  // Turm, Westseite
+  // Dach über der Einbuchtung (Sven, 22.12.: „das Dach fehlt“): im LoD2 endet die Dachfläche an der roten Rückwand,
+  // von oben sah man in den Schlitz. Zwei Flächen nördlich und südlich vom First bis vorn an die Giebelwand.
+  const ed = einbuchtungDach20();
+  b.r.push(ed.nord.flat(), ed.sued.flat());
 
   // Einbaubalkone links und rechts neben der Einbuchtung (Sven, 20.12.): über dem DG-Boden ist das Giebeldreieck offen,
   // an der Schräge bleibt nur das Dach (LOGGIA20.decke dick), zur Einbuchtung hin die Wand (LOGGIA20.wand dick). Boden,
@@ -1579,6 +1585,46 @@ function fixSchulstrasse20(buildings) {
   // gut 1 m unter den First (Svens Luftbild und die hellen Stellen im Dachfoto; LoD2 sieht hier fast alles als Gaube)
   gaube('s1', 2.35, 5.6, 8.8, 30.5, sued, 'S', 0.22);          // 0,7 m Abstand dazwischen, Front 2,1 m hoch (Sven)
   gaube('s2', 6.3, 9.55, 8.8, 30.5, sued, 'S', 0.22);
+}
+
+/**
+ * Schulstraße 16a (DENW46AL1000Uqo4): das Dach steht vor (Svens Foto 22.12.). Die vier Dachdreiecke aus dem LoD2
+ * werden in ihrer Ebene nach außen verlängert (Punkte aus dach16aPunkte, much-schulstrasse.js); Ortgangbretter und
+ * die Untersicht baut buildSchulstrasse.
+ */
+function fixDach16a(buildings) {
+  const b = buildings.find(x => x.id === 'DENW46AL1000Uqo4');
+  if (!b || b._dach16a) return;
+  b._dach16a = true;
+  const paare = dach16aPunkte();
+  for (const p of b.r) {
+    for (let i = 0; i < p.length; i += 3) {
+      const q = paare.find(([alt]) => Math.abs(alt[0] - p[i]) < 0.03 && Math.abs(alt[1] - p[i + 1]) < 0.03 && Math.abs(alt[2] - p[i + 2]) < 0.03);
+      if (q) { p[i] = q[1][0]; p[i + 1] = q[1][1]; p[i + 2] = q[1][2]; }
+    }
+  }
+}
+
+/**
+ * Vordach der Pausenhalle an der Gesamtschule (DENW46AL20000mF8, „Überdachung“, Svens Fotos 21./22.12.): im LoD2 ein
+ * geschlossener Block bis zum Boden. Hier bleiben das Dach und vier helle Stützen an der Vorderkante (wie beim
+ * Carport); die breite dunkle Blende und die Untersicht baut much-schulhof.js (VORDACH_SCHULE).
+ */
+function fixSchulVordach(buildings) {
+  const b = buildings.find(x => x.id === 'DENW46AL20000mF8');
+  if (!b || b._offen) return;
+  b._offen = true;
+  const [W, O] = VORDACH_SCHULE.vorn, l = Math.hypot(O[0] - W[0], O[1] - W[1]);
+  const tx = (O[0] - W[0]) / l, tz = (O[1] - W[1]) / l, ix = -tz, iz = tx, h = 0.225;   // nach Osten, nach innen
+  const yTop = VORDACH_SCHULE.dach - 0.3;
+  b.g = []; b.w = [];
+  for (const s of VORDACH_SCHULE.stuetzen) {
+    const mx = W[0] + tx * s + ix * 0.3, mz = W[1] + tz * s + iz * 0.3;
+    const q = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, e]) => [mx + tx * a * h + ix * e * h, mz + tz * a * h + iz * e * h]);
+    b.g.push(q.flat());
+    for (let k = 0; k < 4; k++) b.w.push(quadWall(q[k], q[(k + 1) % 4], b.y0, yTop));
+  }
+  b.ton = '#d3d3cf';          // helle Betonstützen (muchTint)
 }
 
 /** Carport neben Schulstraße 20 (DENW46AL1000UrHX): offen, nur Holzpfosten unter dem Walmdach (Svens Bild von Nr. 22). */
