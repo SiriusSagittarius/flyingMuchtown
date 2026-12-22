@@ -353,7 +353,8 @@ function einbuchtung20(P) {
 /**
  * Gartenseite von Nr. 20 (Süden), Hauptteil und Turm in einer Front (Turm die letzten 4,2 m, Traufe gut 1 m höher).
  * Nach Svens Luftbild: EG und OG von links ein kleines Fenster, ein Doppelfenster (unter der linken Gaube), ein Fenster
- * (unter der rechten Gaube); am Turm unten die Terrasse, darüber der Balkon.
+ * (unter der rechten Gaube); am Turm unten die Terrassentür, darüber die Balkontür. Balkon mit Glasgeländer und
+ * Terrasse baut much-schulstrasse.js in 3D (Sven, 22.12.).
  */
 function sued20(P) {
   const { W } = P, fr = ANTH20, E = P.roofAt(1), og0 = E - 1.75, og1 = E - 0.45, t0 = W - 4.2, ogBoden = og0 - 0.9;
@@ -368,7 +369,6 @@ function sued20(P) {
   win(P, t0 + 3.1, W - 0.35, 0.9, 2.2, { frame: fr, mull: 0 });
   win(P, t0 + 0.55, t0 + 1.55, ogBoden + 0.05, og1, { frame: fr, mull: 0, sill: fr });   // Balkontür
   win(P, t0 + 1.9, t0 + 3.6, og0, og1, { frame: fr, mull: 1 });
-  balcony(P, t0 + 0.15, W - 0.15, ogBoden);
   pipe(P, 0.12, '#9fa3a6', P.roofAt(0.2) - 0.08);
   pipe(P, t0 - 0.12, '#9fa3a6', P.roofAt(t0 - 0.2) - 0.08);
   verge(P, '#3a3b3e', 0.15);

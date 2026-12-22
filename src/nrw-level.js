@@ -1,9 +1,9 @@
 import * as THREE from 'three';
 import { pointInPoly, closestOnPoly } from './poly2d.js';
-import { MUCH_SHOPS, SHOP_TOP, drawShopAtlas, loadShopPhotos, shopPhotoOf, fotoMass, ladenfrontenStand } from './much-shops.js?v=67';
+import { MUCH_SHOPS, SHOP_TOP, drawShopAtlas, loadShopPhotos, shopPhotoOf, fotoMass, ladenfrontenStand } from './much-shops.js?v=68';
 import { buildMuchLandmarks, muchWallTextures } from './much-landmarks.js?v=2';
 import { ARAL, aralLadenHoehen, buildMuchTankstelle } from './much-tankstelle.js?v=3';
-import { buildSchulstrasse, LOGGIA20, mitTiefgarage, inTiefgarage, tiefgarageLoch, tiefgarageGelaende, dach16aPunkte, einbuchtungDach20 } from './much-schulstrasse.js?v=31';
+import { buildSchulstrasse, LOGGIA20, mitTiefgarage, inTiefgarage, tiefgarageLoch, tiefgarageGelaende, dach16aPunkte, einbuchtungDach20 } from './much-schulstrasse.js?v=32';
 import { buildSchulhof, VORDACH_SCHULE } from './much-schulhof.js?v=2';
 import { loadCTreePack, buildCTreeInstances } from './tree-pack.js?v=1';
 

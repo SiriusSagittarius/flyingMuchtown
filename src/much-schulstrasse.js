@@ -19,16 +19,19 @@
  *   Ziegelmauer 60 cm, darauf 5 cm schwarze Abdeckplatte und der grüne Zaun.
  * - Nr. 16, Giebel zur Einfahrt: Treppe mit 3 Stufen und Vordach vor der Doppelglastür (Tür und Fenster zeichnet
  *   much-houses.js). Genauso eine Treppe vor den zwei Türen von 16a zur Einfahrt (Sven, 22.12.).
- * - Pflaster (Sven, 22.12.): der Hof zwischen Nr. 16, 16a und den Zäunen grau (rote Linie), weiter zwischen den Häusern
- *   bis zur Tiefgaragenrampe und die Rampe hinunter bis ans Tor; an der Westseite von 16a Kleinpflaster von der
- *   Rampenmauer bis an den Zaun, 6 m breit (weiße Linie), und hinter dem ganzen Haus.
- * - Grauer Zaun, 60 cm, auf der Torwand der Tiefgarage und auf ihrer Stützwand zum Garten (Sven, 22.12.); oben bleibt
- *   die Einfahrt frei.
+ * - Pflaster (Sven, 22.12.): der Hof zwischen Nr. 16, 16a und den Zäunen grau (rote Linie), auch neben der Ostseite von
+ *   16a bis an den Zaun, weiter zwischen den Häusern bis zur Tiefgaragenrampe und die Rampe hinunter bis ans Tor; an der
+ *   Westseite von 16a Kleinpflaster von der Rampenmauer bis an den Zaun, 4,5 m breit (schwarze Linie), und hinter dem
+ *   ganzen Haus.
+ * - Grauer Zaun, 60 cm, auf der Torwand der Tiefgarage samt ihren Verlängerungen und auf beiden Stützwänden (Sven,
+ *   22.12.); oben bleibt die Einfahrt frei.
  * - Tiefgarage hinter Nr. 16: Blumenbeet an der Südwand, daneben die Rampe zwischen grauen Stützwänden hinunter zum
- *   Sektionaltor direkt an der Westecke von Nr. 16, dahinter Wiese bis zum Turm von Nr. 20. Das Gelände daneben wird
- *   eben (tiefgarageGelaende), in der Rampe nicht gezeichnet (tiefgarageLoch); Laufen und Fahren nehmen den Rampenboden
- *   (mitTiefgarage). Später die Zufahrt zu „Much Underground“
- *   (Svens Idee), deshalb hier nichts verbauen.
+ *   Sektionaltor direkt an der Westecke von Nr. 16, dahinter Rasen auf der Garage bis zum Turm von Nr. 20. Beet,
+ *   Mauerkronen und Garten neben der Rampe eben, die Stützwände Dreiecke (tiefgarageGelaende, gartenHoehe), in der Rampe
+ *   kein Gelände (tiefgarageLoch); Laufen und Fahren nehmen Rampenboden und Gartenhöhe (mitTiefgarage). Später die
+ *   Zufahrt zu „Much Underground“ (Svens Idee), deshalb hier nichts verbauen.
+ * - Garten hinter Nr. 20 bis an Mauer und Zäune: grüne Wiese; am Turm von Nr. 20 ein Balkon mit Glasgeländer und
+ *   darunter eine Terrasse (Sven, 22.12.).
  * - Nr. 20: Einbaubalkone links und rechts neben der Einbuchtung (Boden, Decke, Rückwand mit Balkontür, weiße
  *   Seitenwand, Glasgeländer); den Ausschnitt in der Giebelwand macht nrw-level.js.
  * - Nr. 20: Glasbrüstung auf dem Vorbau (Balkon) und die weißen Seitenwände der Einbuchtung an der Eingangsseite
@@ -142,79 +145,149 @@ const HAUS20_Y0 = 22.55;
 // so breit wie sein EG-Rechteck; Höhen (absolut) wie gemalt.
 const KLOWAND20 = [[-174.52, 133.51], [-173.98, 131.04]];
 const KLOFENSTER20 = { fenster: [[0.975, 1.425], [1.755, 2.205]], etagen: [[23.85, 25.45], [26.88, 27.79], [28.83, 29.78]] };
-// Tiefgarage (Sven, 20.12.): an der Südwand von Nr. 16 ein Blumenbeet (1,2 m), daneben die Rampe zwischen zwei grauen
-// Stützwänden (zum Tor hin immer höher, also dreieckig). Sie fängt gut 9 m vor dem Westende von Nr. 16 an (Svens weiße
-// Linie) und endet direkt an der Hauskante (Westende von Nr. 16, dort fängt auch das Beet an) am Sektionaltor; dahinter
-// bis zum Turm von Nr. 20 Wiese über der Garage. Im Gelände (DGM) liegt der Rampenboden bei gut 20,1 m, der Garten daneben bis 23 m.
-// Maße entlang der Südwand von Nr. 16: u ab ihrer Westecke nach Osten, v von der Wand nach Süden (m).
+// Nr. 20, Gartenseite (Sven, 22.12., ins Bild gemalt: Balkon weiß mit Glasgeländer, darunter die Terrasse, daneben nur
+// Wiese): Südwand des Turms (LoD2) West → Ost. Balkonboden auf Höhe des Obergeschosses (Südtraufe 28,1 m − 2,65 m wie
+// sued20 in much-houses.js), 1,6 m tief über die ganze Turmbreite; Terrasse von 1,3 m westlich vom Turm bis an seine
+// Ostkante, 3,5 m tief.
+const TURM20_SUED = [[-175.97, 140.12], [-171.86, 141.04]], TURM20_NO = [-170.37, 134.47];   // NO: Nordostecke des Turms
+const BALKON20 = { boden: 25.45, tief: 1.6 };
+const TERRASSE20 = { west: 1.3, tief: 3.5 };
+// Kleinpflaster an der Westseite von 16a: so weit (m) vor die Giebelwand (Sven, 22.12.: erst bis zur weißen Linie, dann
+// „vielleicht nur bis zur schwarzen Linie“)
+const PFLASTER16A_D = 4.5;
+// Außentreppe an der Westseite von 16a (m ab der Nordecke der Giebelwand nach Süden, von der Wand nach Westen):
+// Zwischenpodest uP0 … uP1, je Lauf n Stufen à lauf, oberer Lauf an der Wand bis vO1, weiße Brüstung bis vW, unterer
+// Lauf außen daneben (breit); das Kleinpflaster davor fängt bei uS an der Rampenmauer an (1–3 cm darunter, keine Fuge)
+const TREPPE16A = { uP0: 0.1, uP1: 1.25, lauf: 0.25, n: 12, vO0: 0.05, vO1: 1.25, vW: 1.45, breit: 1.15, uS: 1.0 };
+const treppe16a = () => {
+  const T = TREPPE16A, uL = T.uP1 + T.n * T.lauf, vU0 = T.vW + 0.05;   // uL: oben an der Treppe, dort fängt der Anbau an
+  return { ...T, uL, vU0, vU1: vU0 + T.breit };
+};
+// Tiefgarage (Sven, 20.12. und 22.12.): an der Südwand von Nr. 16 ein Blumenbeet (1,2 m), daneben die Rampe zwischen zwei
+// grauen Stützwänden. Sie fängt gut 9 m vor dem Westende von Nr. 16 an (Svens weiße Linie) und endet direkt an der
+// Hauskante (Westende von Nr. 16, dort fängt auch das Beet an) am Sektionaltor. Beet, Mauerkronen und Garten neben der
+// Rampe liegen eben auf oben (Sven, 22.12.: „in echt wäre das braune Beet grade und die Rampe müsste tiefer sein in den
+// Boden und links und rechts je eine Dreieckfläche mit grader Oberfläche“): der Boden kommt oben genau auf diese Höhe
+// und geht zum Tor tief hinunter, die Stützwände sind Dreiecke. Hinter der Torwand liegt der Rasen auf der Garage höher
+// (dach, im DGM gut 22,9 m); die Torwand hält ihn als Stützmauer auch neben der Rampe, nach Norden bis an Nr. 16, nach
+// Süden bis mauerS. Maße entlang der Südwand von Nr. 16: u ab ihrer Westecke nach Osten, v von der Wand nach Süden (m).
 const RAMPE = {
   A: [-166.11, 136.0], e: [0.9758, 0.2187],      // Westecke der Südwand von Nr. 16, Richtung nach Osten
-  u0: 0.25, u1: 9.5, uFlach: 2.0,                // Torwand (Rückseite an der Hauskante) … oberes Ende (weiße Linie); bis uFlach eben
+  u0: 0.25, u1: 9.5, uFlach: 1.5,                // Torwand (Rückseite an der Hauskante) … oberes Ende (weiße Linie); bis uFlach eben
   v0: 1.45, v1: 5.75, wand: 0.25,                // Rampe zwischen den Innenseiten der Stützwände, Wanddicke
-  boden: 20.2, tor: [1.75, 5.45], torH: 2.45,   // Boden am Tor, Tor (v, fast so breit wie die Rampe) und Torhöhe
-  rasenU: -2.0, rasenMass: -2.5,                 // Wiese über der Garage bis hierher (u) eben, gemessen bei rasenMass
+  boden: 19.7, tor: [1.75, 5.45], torH: 2.45,   // Boden am Tor, Tor (v, fast so breit wie die Rampe) und Torhöhe
+  oben: 21.5,                                    // Beet, Garten neben der Rampe, Mauerkronen (+6 cm), oberes Ende des Bodens
+  dach: 22.92,                                   // Rasen auf der Garage hinter der Torwand
+  mauerS: 11.5,                                  // so weit (v) geht die Torwand als Stützmauer nach Süden
   beetU: [0, 14.04],                             // Blumenbeet an der ganzen Südwand von Nr. 16 (v 0 … 1,2)
-  garten: 10.5,                                  // bis hierher (v) liegt der Garten südlich der Rampe eben auf Mauerhöhe
 };
 const rampeUV = (x, z) => {
   const dx = x - RAMPE.A[0], dz = z - RAMPE.A[1], [ex, ez] = RAMPE.e;
   return [dx * ex + dz * ez, -dx * ez + dz * ex];
 };
 const rampeP = (u, v) => { const [ex, ez] = RAMPE.e; return [RAMPE.A[0] + ex * u - ez * v, RAMPE.A[1] + ez * u + ex * v]; };
-/** Rampenboden bei (u, v): am Tor eben, dann gerade hinauf, am oberen Ende genau auf dem Gelände. */
+/** Rampenboden bei (u, v): am Tor eben, dann gerade hinauf bis genau auf RAMPE.oben am oberen Ende. */
 const rampeBoden = (H, u, v) => {
   const t = Math.max(0, Math.min(1, (u - RAMPE.uFlach) / (RAMPE.u1 - RAMPE.uFlach)));
-  return RAMPE.boden + (H(...rampeP(RAMPE.u1, v)) - RAMPE.boden) * t;
+  return RAMPE.boden + (RAMPE.oben - RAMPE.boden) * t;
 };
-/** Geländehöhe fürs Spiel (Laufen, Fahren, Treffer): in der Rampe ihr Boden, sonst das Gelände. */
+const glatt = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
+// Bereich (u, v), in dem tiefgarageGelaende das Gelände umbaut und gartenHoehe gilt
+const GARTEN_BEREICH = { u0: -8, u1: 17.1, v0: -3.6, v1: 14 };
+/**
+ * Soll-Höhe um die Rampe als { w, y }: Gewicht w (1 = ganz y, 0 = Gelände bleibt) und Höhe y. Westlich der Mauerflucht
+ * (west, sonst u < 0) der Rasen auf der Garage eben auf RAMPE.dach; östlich Beet, Rampe, ein Streifen südlich daneben
+ * bis an 16a und der Durchgang eben auf RAMPE.oben. Nach außen läuft beides über 2 bzw. 3 m ins Gelände aus.
+ */
+function gartenZiel(u, v, west = u < 0) {
+  const { u0, u1, v0, v1, beetU, oben, dach } = RAMPE;
+  if (west) return { w: 1 - glatt(Math.max(0, -6 - u, -0.6 - v, v - 12) / 2), y: dach };
+  const ab = (a0, a1, b0, b1) => Math.hypot(Math.max(0, a0 - u, u - a1), Math.max(0, b0 - v, v - b1));
+  const d = Math.min(ab(0, beetU[1], -0.6, v0), ab(u0, u1, v0, v1), ab(u0, 12.5, v1, 8.5));
+  return { w: 1 - glatt(d / 3), y: oben };
+}
+let ORIG = null;      // Geländehöhen im Bereich vor dem Umbau (tiefgarageGelaende): { x0, z0, w, h, werte }
+/** Ursprüngliche Geländehöhe (vor tiefgarageGelaende); außerhalb des gemerkten Bereichs H. */
+function hOrig(x, z, H) {
+  const O = ORIG;
+  if (O) {
+    const gx = x - O.x0, gz = z - O.z0;
+    if (gx >= 0 && gz >= 0 && gx < O.w - 1 && gz < O.h - 1) {
+      const ix = gx | 0, iz = gz | 0, fx = gx - ix, fz = gz - iz, i = iz * O.w + ix, a = O.werte;
+      return (a[i] * (1 - fx) + a[i + 1] * fx) * (1 - fz) + (a[i + O.w] * (1 - fx) + a[i + O.w + 1] * fx) * fz;
+    }
+  }
+  return H(x, z);
+}
+/**
+ * Genaue Bodenhöhe um die Rampe (darauf liegen Rasen, Beet und Pflaster, darauf läuft man); außerhalb H. Das
+ * gezeichnete Gelände liegt dort etwas tiefer (tiefgarageGelaende). An der Mauerflucht (u = 0) springt die Höhe vom
+ * Rasen auf der Garage auf den Garten: west sagt dort, welche Seite gemeint ist.
+ */
+function gartenHoehe(x, z, H, west) {
+  const [u, v] = rampeUV(x, z), B = GARTEN_BEREICH;
+  if (u < B.u0 || u > B.u1 || v < B.v0 || v > B.v1) return H(x, z);
+  const h0 = hOrig(x, z, H), { w, y } = gartenZiel(u, v, west ?? (u < 0));
+  return w > 0 ? y * w + h0 * (1 - w) : h0;
+}
+/** Geländehöhe fürs Spiel (Laufen, Fahren, Treffer): in der Rampe ihr Boden, daneben die Höhe von gartenHoehe. */
 export function mitTiefgarage(H) {
   return (x, z) => {
     const [u, v] = rampeUV(x, z);
-    return u > RAMPE.u0 - 0.05 && u < RAMPE.u1 && v > RAMPE.v0 && v < RAMPE.v1 ? rampeBoden(H, u, v) : H(x, z);
+    return u > RAMPE.u0 - 0.05 && u < RAMPE.u1 && v > RAMPE.v0 && v < RAMPE.v1 ? rampeBoden(H, u, v) : gartenHoehe(x, z, H);
   };
 }
 /**
- * Gelände an der Rampe (vor dem Bau der Geländekacheln, einmal je Datensatz): Im DGM sind die Stützwände weiche Hänge.
- * Daneben wird es eben angehoben (Beet- und Gartenseite gleich hoch, Gartenseite bis RAMPE.garten, hinter der
- * Torwand auf Rasenhöhe), auch die Punkte in der Rampe selbst (die zeichnet der Shader nicht), damit an den Mauerkronen
- * keine Mulde bleibt. Zum oberen Ende hin läuft das aus.
+ * Gelände um die Rampe (vor dem Bau der Geländekacheln, einmal je Datensatz) nach gartenZiel umbauen, östlich der
+ * Mauerflucht 15 cm unter der Soll-Höhe: Rasen, Beet und Pflaster liegen darüber und decken es, so sticht das grobe
+ * 1-m-Gitter nicht durch (Beet und Rampe zeichnet der Shader gar nicht, tiefgarageLoch). Hinter der Torwand neben dem
+ * Garten 1,3 m breit auf die niedrige Seite graben, sonst stiege das Gelände vor der Mauer an; der Rasen auf der Garage
+ * liegt über dem Graben. In Nr. 16 bleibt es, wie es war, nur am Westgiebel so hoch wie der Rasen daneben (sonst
+ * bekäme der Hof zwischen Nr. 16 und Nr. 20 an der Hausecke eine Mulde). Die alten Höhen merkt sich ORIG.
  */
 export function tiefgarageGelaende(D) {
-  const T = D.meta.terrain, n = T.n, half = T.half, q = D.q, sc = T.scale, hmin = T.hmin;
-  const H0 = (x, z) => {
+  const T = D.meta.terrain, n = T.n, half = T.half, q = D.q, sc = T.scale, hmin = T.hmin, B = GARTEN_BEREICH;
+  const ecken = [[B.u0, B.v0], [B.u1, B.v0], [B.u1, B.v1], [B.u0, B.v1]].map(([u, v]) => rampeP(u, v));
+  const xs = ecken.map(p => p[0]), zs = ecken.map(p => p[1]);
+  const x0 = Math.floor(Math.min(...xs)), x1 = Math.ceil(Math.max(...xs)), z0 = Math.floor(Math.min(...zs)), z1 = Math.ceil(Math.max(...zs));
+  const w = x1 - x0 + 1, h = z1 - z0 + 1, werte = new Float32Array(w * h);
+  for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) werte[(z - z0) * w + (x - x0)] = hmin + sc * q[(z + half) * n + (x + half)];
+  ORIG = { x0, z0, w, h, werte };
+  const Hq = (x, z) => {                                                         // altes Gelände (q ist hier noch unverändert)
     const gx = x + half, gz = z + half, ix = gx | 0, iz = gz | 0, fx = gx - ix, fz = gz - iz, i = iz * n + ix;
     return hmin + sc * ((q[i] * (1 - fx) + q[i + 1] * fx) * (1 - fz) + (q[i + n] * (1 - fx) + q[i + n + 1] * fx) * fz);
   };
-  const { u0, u1, v0, v1, garten } = RAMPE, mid = (v0 + v1) / 2;
-  const LN = (u) => H0(...rampeP(u, 0.6)), LS = (u) => H0(...rampeP(u, garten)), LW = (v) => H0(...rampeP(RAMPE.rasenMass, v));
-  const uW = RAMPE.rasenU, ecken = [[uW, -1], [u1, -1], [u1, garten], [uW, garten]].map(([u, v]) => rampeP(u, v));
-  const xs = ecken.map(p => p[0]), zs = ecken.map(p => p[1]), neu = [];
-  for (let z = Math.floor(Math.min(...zs)); z <= Math.ceil(Math.max(...zs)); z++) {
-    for (let x = Math.floor(Math.min(...xs)); x <= Math.ceil(Math.max(...xs)); x++) {
-      const [u, v] = rampeUV(x, z);
-      if (u < uW || u > u1 || v < -0.8 || v > garten) continue;
-      const uu = Math.max(u, u0);                                                 // Beetseite wie die Gartenseite (Sven)
-      let ziel = v < mid ? Math.max(LN(uu), LS(uu)) : LS(uu);
-      if (u < u0 + 1.5 && v > v0 - 0.1) ziel = Math.max(ziel, LW(v));           // Rasen über der Garage
-      const i = (z + half) * n + (x + half), alt = hmin + sc * q[i], k = Math.max(0, Math.min(1, (u1 - u) / 1.5));
-      if (ziel > alt) neu.push([i, alt + (ziel - alt) * k]);
-    }
+  const gelaende = (u, v, west = u < 0) => {                                     // Soll-Höhe, östlich der Mauer 15 cm tiefer
+    const [x, z] = rampeP(u, v), y = gartenHoehe(x, z, Hq, west);
+    return west ? y : y - 0.15 * gartenZiel(u, v, false).w;
+  };
+  const neu = [];
+  for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) {
+    const [u, v] = rampeUV(x, z);
+    if (u < B.u0 || u > B.u1 || v < B.v0 || v > B.v1) continue;
+    const alt = werte[(z - z0) * w + (x - x0)];
+    let y;
+    if (u >= 0 && u < RAMPE.beetU[1] && v < -0.02) y = u < 1.5 ? gelaende(u, v, true) : alt;              // in Nr. 16
+    else y = gelaende(u, v);
+    if (u > -1.3 && u < 0 && v > 5 && v < RAMPE.mauerS + 0.3) y = Math.min(y, gelaende(0.35, v, false));  // Graben hinter der Mauer
+    if (Math.abs(y - alt) > 0.004) neu.push([(z + half) * n + (x + half), y]);
   }
-  for (const [i, h] of neu) q[i] = Math.max(0, Math.min(65535, Math.round((h - hmin) / sc)));
+  for (const [i, y] of neu) q[i] = Math.max(0, Math.min(65535, Math.round((y - hmin) / sc)));
 }
-/** Steht (x, z) in Rampe oder Blumenbeet? (dort keine Bäume aus den Daten) */
+/** Steht (x, z) in Rampe, Blumenbeet oder hinter der Torwand? (dort keine Bäume aus den Daten) */
 export function inTiefgarage(x, z) {
   const [u, v] = rampeUV(x, z);
+  if (u > -1.5 && u < 0.5 && v > -0.3 && v < RAMPE.mauerS + 0.5) return true;
   return u > RAMPE.u0 - 0.5 && u < RAMPE.beetU[1] + 0.5 && v > -0.3 && v < RAMPE.v1 + RAMPE.wand + 0.5;
 }
 /**
- * Das Gelände in der Rampe nicht zeichnen (Shader verwirft es), dort liegen Boden und Wände aus buildSchulstrasse.
- * Für die Geländematerialien von Much, einmal je Material.
+ * Das Gelände in Rampe und Blumenbeet nicht zeichnen (Shader verwirft es), dort liegen Boden, Erde und Wände aus
+ * buildSchulstrasse. Für die Geländematerialien von Much, einmal je Material.
  */
 export function tiefgarageLoch(mat) {
   if (mat.userData.tiefgarage) return;
   mat.userData.tiefgarage = true;
-  const f = (n) => n.toFixed(4), { A, e, u0, u1, v0, v1 } = RAMPE;
+  const f = (n) => n.toFixed(4), { A, e, u0, u1, v0, v1, beetU } = RAMPE;
   mat.onBeforeCompile = (sh) => {
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec2 vTgXZ;')
@@ -225,10 +298,11 @@ export function tiefgarageLoch(mat) {
   {
     vec2 tgD = vTgXZ - vec2(${f(A[0])}, ${f(A[1])});
     float tgU = dot(tgD, vec2(${f(e[0])}, ${f(e[1])})), tgV = dot(tgD, vec2(${f(-e[1])}, ${f(e[0])}));
-    if (tgU > ${f(u0 - 0.1)} && tgU < ${f(u1)} && tgV > ${f(v0)} && tgV < ${f(v1)}) discard;
+    if (tgU > ${f(u0 - 0.3)} && tgU < ${f(u1)} && tgV > ${f(v0)} && tgV < ${f(v1)}) discard;
+    if (tgU > -0.05 && tgU < ${f(beetU[1])} && tgV > -0.05 && tgV <= ${f(v0)}) discard;
   }`);
   };
-  mat.customProgramCacheKey = () => 'tiefgarage16';
+  mat.customProgramCacheKey = () => 'tiefgarage16-2';
   mat.needsUpdate = true;
 }
 const CARPORT =[[-191.86, 113.12], [-184.94, 114.66], [-186.16, 119.91], [-192.99, 118.28]];
@@ -277,6 +351,37 @@ function hofTextur() {
     const l = 146 + ((r * 7 + ((k + 4) % 4) * 3) % 5) * 7;                                 // leicht verschieden hell
     g.fillStyle = `rgb(${l},${l},${l - 4})`;
     g.fillRect(k * 32 + (r % 2) * 16 + 1, r * 16 + 1, 30, 14);
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+  return t;
+}
+
+/** Wiese: frisches Grün mit dunklen und hellen Halmen (nahtlos), Kachel 2 × 2 m. */
+function rasenTextur() {
+  const c = document.createElement('canvas'); c.width = c.height = 128;
+  const g = c.getContext('2d');
+  g.fillStyle = '#5f9a3f'; g.fillRect(0, 0, 128, 128);
+  let s = 12345;
+  const zufall = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  for (let i = 0; i < 1500; i++) {
+    const x = zufall() * 128, y = zufall() * 128, l = zufall();
+    g.fillStyle = l < 0.55 ? `rgba(46,92,32,${(0.3 + l * 0.6).toFixed(2)})` : `rgba(146,192,96,${(0.25 + (l - 0.55) * 0.9).toFixed(2)})`;
+    for (const ox of [0, -128]) for (const oy of [0, -128]) g.fillRect(x + ox, y + oy, 1.5, 3);
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+  return t;
+}
+
+/** Terrassenplatten: anthrazit, 60 × 60 cm mit schmalen Fugen; Kachel 1,2 m (2 × 2 Platten). */
+function plattenTextur() {
+  const c = document.createElement('canvas'); c.width = c.height = 128;
+  const g = c.getContext('2d');
+  g.fillStyle = '#2a2b2e'; g.fillRect(0, 0, 128, 128);                                     // Fugen
+  for (const [x, y, l] of [[0, 0, 62], [64, 0, 56], [0, 64, 54], [64, 64, 66]]) {
+    g.fillStyle = `rgb(${l},${l + 1},${l + 4})`;
+    g.fillRect(x + 1, y + 1, 62, 62);
   }
   const t = new THREE.CanvasTexture(c);
   t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
@@ -333,8 +438,8 @@ function schnitt(p, r, a, b) {
 
 /**
  * Pflaster im Umriss rand ([a, b] in einem ebenen Raster, Meter): Zellen von T, je Zelle der Teil des Umrisses darin
- * (Sutherland-Hodgman an den vier Zellkanten) als Dreiecke. welt(a, b) → [x, y, z] legt die Ecken aufs Gelände,
- * Texturkoordinaten [a, b] / kachel.
+ * (Sutherland-Hodgman an den vier Zellkanten) als Dreiecke. welt(a, b, ma, mb) → [x, y, z] legt die Ecken aufs Gelände
+ * (ma, mb = Mitte der Zelle), Texturkoordinaten [a, b] / kachel.
  */
 function pflastern(teil, rand, welt, kachel, T = 0.5) {
   const kappen = (poly, k, w, s) => {                  // behält die Seite mit s·p[k] ≤ s·w
@@ -355,15 +460,20 @@ function pflastern(teil, rand, welt, kachel, T = 0.5) {
     poly = kappen(kappen(poly, 1, j * T, -1), 1, (j + 1) * T, 1);
     poly = poly.filter((p, k) => { const q = poly[(k + 1) % poly.length]; return Math.abs(p[0] - q[0]) + Math.abs(p[1] - q[1]) > 1e-4; });
     if (poly.length < 3) continue;
+    const ma = (i + 0.5) * T, mb = (j + 0.5) * T;
     for (const [ka, kb, kc] of THREE.ShapeUtils.triangulateShape(poly.map(([a, b]) => new THREE.Vector2(a, b)), [])) {
       const A = poly[ka], B = poly[kb], Cc = poly[kc];
-      teil.tri(welt(...A), welt(...B), welt(...Cc), [0, 1, 0], null, uv(A), uv(B), uv(Cc));
+      teil.tri(welt(A[0], A[1], ma, mb), welt(B[0], B[1], ma, mb), welt(Cc[0], Cc[1], ma, mb), [0, 1, 0], null, uv(A), uv(B), uv(Cc));
     }
   }
 }
 
-export function buildSchulstrasse(H) {
-  const farbe = new Teil(), stein = new Teil(), zaun = new Teil(), glas = new Teil(), pflaster = new Teil(), hof = new Teil(), obstacles = [];
+export function buildSchulstrasse(H0) {
+  // H: um die Tiefgarage die genaue Bodenhöhe (gartenHoehe, darauf liegen Rasen und Pflaster), sonst das Gelände H0.
+  // Bezugshöhen der gemalten Hausfronten (streetLevel in nrw-level.js) nehmen H0 wie dort.
+  const H = (x, z) => gartenHoehe(x, z, H0);
+  const farbe = new Teil(), stein = new Teil(), zaun = new Teil(), glas = new Teil(), pflaster = new Teil(), hof = new Teil();
+  const rasen = new Teil(), platten = new Teil(), obstacles = [];
   const C = (hex) => new THREE.Color(hex);
 
   // ---------- Einfahrt: Torlinie parallel zur Schulstraße ----------
@@ -628,7 +738,7 @@ export function buildSchulstrasse(H) {
     const auf = (u, d) => [S[0] + tx * u + nx * d, S[1] + tz * u + nz * d];
     // Bezugshöhe wie streetLevel in nrw-level.js, darauf steht die gezeichnete Tür: Gelände 0,8 m vor der Wand
     const hs = [];
-    for (let i = 0; i < 9; i++) hs.push(H(...auf(0.4 + (L - 0.8) * i / 8, 0.8)));
+    for (let i = 0; i < 9; i++) hs.push(H0(...auf(0.4 + (L - 0.8) * i / 8, 0.8)));
     hs.sort((a, b) => a - b);
     const base = Math.max(GIEBEL16_Y0, hs[3]), um = (TUER16[0] + TUER16[1]) / 2, BETON = C('#b8b7b1');
     let boden = Infinity;
@@ -660,7 +770,7 @@ export function buildSchulstrasse(H) {
     const [tx, tz] = norm(Wk[0] - O[0], Wk[1] - O[1]), nx = -tz, nz = tx;                // t nach Westen, n nach Norden
     const auf = (u, d) => [O[0] + tx * u + nx * d, O[1] + tz * u + nz * d];
     const hs = [];                                                                       // Bezugshöhe wie streetLevel
-    for (let i = 0; i < 9; i++) hs.push(H(...auf(0.4 + (L - 0.8) * i / 8, 0.8)));
+    for (let i = 0; i < 9; i++) hs.push(H0(...auf(0.4 + (L - 0.8) * i / 8, 0.8)));
     hs.sort((a, b) => a - b);
     const base = Math.max(NORD16A_Y0, hs[3]), BETON = C('#b8b7b1');
     const um = (TUEREN16A[0] + TUEREN16A[1]) / 2, B = TUEREN16A[1] - TUEREN16A[0] + 0.5;  // beide Türen, je 25 cm Rand
@@ -674,13 +784,14 @@ export function buildSchulstrasse(H) {
   }
 
   // ---------- Hof gepflastert (Svens rote Linie, 22.12.) ----------
-  // Graues Rechteckpflaster zwischen Nr. 16, 16a und den Zäunen: an der Wand von 16a entlang bis an den Zaun „Im
-  // Bonnenfeld“, an dem nach Norden bis auf Höhe der Ecke hinter den Mülltonnen, quer zu deren Zaun, an dem nach
-  // Norden bis zur Torlinie, durch das Tor, vom rechten Mauerblock zur Nordecke von Nr. 16 (dahinter der Vorgarten)
-  // und am Giebel von Nr. 16 entlang. Zwischen den Hausecken weiter nach Westen bis zur Tiefgaragenrampe (am Beet
-  // entlang, bis an die Treppe von 16a) und die Rampe hinunter bis ans Tor (Sven, 22.12.: „den Rest des Platzes bis zum
-  // Garagentor“), alles im selben Raster. Unter den Treppen und Pfeilern liegt es mit (verdeckt). Die Ränder ohne Wand
-  // oder Zaun bekommen einen hellen Kantenstein.
+  // Graues Rechteckpflaster zwischen Nr. 16, 16a und den Zäunen: von der Nordwand von 16a um ihre Ostecke herum zwischen
+  // Hauswand und Zaun „Im Bonnenfeld“ bis auf die Flucht der Südwand (dahinter das Kleinpflaster; Sven, 22.12.: „da wo
+  // ich hinziele bitte auch pflastern“), am Zaun nach Norden bis auf Höhe der Ecke hinter den Mülltonnen, quer zu deren
+  // Zaun, an dem nach Norden bis zur Torlinie, durch das Tor, vom rechten Mauerblock zur Nordecke von Nr. 16 (dahinter
+  // der Vorgarten) und am Giebel von Nr. 16 entlang. Zwischen den Hausecken weiter nach Westen bis zur Tiefgaragenrampe
+  // (am Beet entlang), unter der Außentreppe von 16a bis an ihren unteren Lauf und den Anbau, und die Rampe hinunter
+  // bis ans Tor (Sven, 22.12.: „den Rest des Platzes bis zum Garagentor“), alles im selben Raster. Unter den Treppen und
+  // Pfeilern liegt es mit (verdeckt). Die Ränder ohne Wand oder Zaun bekommen einen hellen Kantenstein.
   {
     const T = 0.5, KACHEL = 0.8, AUF = 0.04, KANTE = C('#c9c8c2');
     const Ex = -ux, Ez = -uz;                                                            // Rasterachsen: Osten entlang der Torlinie, Süden
@@ -691,18 +802,24 @@ export function buildSchulstrasse(H) {
     const [NW, NO] = [NORD16A[1], NORD16A[0]], [S16, N16] = GIEBEL16;
     const w16a = norm(NO[0] - NW[0], NO[1] - NW[1]), in16a = [-w16a[1], w16a[0]];         // entlang der Wand nach Osten, ins Haus
     const g16 = norm(N16[0] - S16[0], N16[1] - S16[1]), in16 = [g16[1], -g16[0]];         // Giebel nach Norden, ins Haus (Westen)
-    const [ZB0, ZB1, ZB2] = ZAUN_BONNENFELD;
-    const F1 = schnitt(NO, w16a, ZB1, ZB2);                                              // Wandflucht von 16a am Zaun
+    const [ZB0, ZB1, ZB2] = ZAUN_BONNENFELD, [Z0, Z1] = ZAUN_SUED, west16a = [-w16a[0], -w16a[1]];
+    const SO16a = [DACH16A.SO[0], DACH16A.SO[2]], SW16a = [DACH16A.SW[0], DACH16A.SW[2]];
+    const SF = schnitt(SO16a, norm(SO16a[0] - SW16a[0], SO16a[1] - SW16a[1]), Z0, Z1);   // Flucht der Südwand von 16a am Zaun
     const M1 = plus(muell1, 0.05, [ux, uz], 0.05, [dx, dz]);                              // Ecke hinter den Mülltonnen, außen
     const F2 = schnitt(M1, [-ux, -uz], ZB0, ZB1);                                        // deren Flucht am Zaun
     const { u0: r0, u1: r1, v0: s0, v1: s1, wand } = RAMPE, beetS = s0 - wand;           // Rampe (u, v), Südkante des Beets
+    // Außentreppe an der Westseite von 16a: Punkt u m südlich der Nordecke der Giebelwand, d m westlich davor
+    const [WN, WS] = WEST16A, [wtx, wtz] = norm(WS[0] - WN[0], WS[1] - WN[1]);
+    const w16 = (u, d) => [WN[0] + wtx * u - wtz * d, WN[1] + wtz * u + wtx * d];
+    const { uS, uL, vU1 } = treppe16a();
     const rand = [
-      plus(NW, 0.1, in16a), plus(NO, 0.1, in16a), F1, ZB1, F2, M1,
+      plus(NW, 0.1, in16a), plus(NO, 0.1, in16a, 0.1, west16a), plus(SO16a, 0.1, west16a), SF, ZB2, ZB1, F2, M1,
       plus(muell0, 0.05, [ux, uz]), an(TOR_HALB + 0.3), plus(N16, 0.1, in16), plus(S16, 0.1, in16),
       rampeP(RAMPE.beetU[1] - 0.04, beetS), rampeP(r1, beetS), rampeP(r1, s1 + wand),    // am Beet entlang, oben an der Rampe
+      w16(uS, vU1), w16(uL, vU1), w16(uL, -0.1),                                         // unter der Außentreppe von 16a
     ].map(lokal);
     pflastern(hof, rand, welt, KACHEL, T);
-    // Rampenboden: dasselbe Raster, Höhe vom Rampenboden (oben genau auf dem Gelände, also nahtlos)
+    // Rampenboden: dasselbe Raster, Höhe vom Rampenboden (oben genau so hoch wie der Durchgang davor, also nahtlos)
     pflastern(hof, [rampeP(r0, s0), rampeP(r1, s0), rampeP(r1, s1), rampeP(r0, s1)].map(lokal), (a, b) => {
       const [x, z] = xz(a, b), [u, v] = rampeUV(x, z);
       return [x, rampeBoden(H, u, v) + AUF, z];
@@ -720,97 +837,73 @@ export function buildSchulstrasse(H) {
         farbe.quad(tief(a1), tief(b1), b1, a1, [qx, 0, qz], KANTE);
       }
     };
-    kante(NO, F1);                                                                       // neben 16a bis an den Zaun
     kante(F2, M1);                                                                       // vor der Ecke der Mülltonnen
     kante(an(TOR_HALB), an(-TOR_HALB));                                                  // im Tor
     kante(plus(an(TOR_HALB + 0.05), 0.21, [dx, dz]), N16);                               // zum Vorgarten von Nr. 16
   }
 
-  // ---------- Tiefgarage: Blumenbeet, Rampe mit Stützwänden, Sektionaltor ----------
+  // ---------- Tiefgarage: Blumenbeet, Rampe mit Stützwänden, Torwand mit Sektionaltor, Zaun ----------
   {
-    const { u0, u1, v0, v1, wand, tor, torH, beetU } = RAMPE;
+    const { u0, u1, v0, v1, wand, tor, torH, beetU, oben, dach, mauerS } = RAMPE;
     const V = (u, v, y) => { const [x, z] = rampeP(u, v); return [x, y, z]; };
     const Hp = (u, v) => H(...rampeP(u, v)), boden = (u, v) => rampeBoden(H, u, v);
     const [ex, ez] = RAMPE.e, sx = -ez, sz = ex;                                      // e nach Osten, s nach Süden
-    const BETON = C('#a7a8a4'), KRONE = C('#bebdb8');
+    const BETON = C('#a7a8a4'), KRONE = C('#bebdb8'), KRONE_Y = oben + 0.06;          // Kronen der Stützwände waagerecht
     const us = [u0];
     for (let u = Math.ceil(u0); u < u1; u++) if (u - u0 > 0.3 && u1 - u > 0.3) us.push(u);
     if (!us.includes(RAMPE.uFlach)) us.push(RAMPE.uFlach);
     us.push(u1); us.sort((a, b) => a - b);
-    let torKrone = 0;                                                                 // Oberkante der Torwand (unten gesetzt)
     // Den Boden pflastert der Hof-Abschnitt oben (4 cm über dem Rampenboden)
     {   // Entwässerungsrinne quer vor dem Tor, auf dem Pflaster
       const a = u0 + 0.6, b = a + 0.18, y = boden(a, v0) + 0.05;
       farbe.quad(V(a, v0, y), V(b, v0, y), V(b, v1, y), V(a, v1, y), [0, 1, 0], C('#3b3d3f'));
     }
-    // Stützwände: Oberkante knapp über dem Gelände daneben, unten bis unter den Rampenboden → zum Tor hin dreieckig
-    const wandZug = (vi, vo, ueber) => {
-      const krone = (u) => Math.max(Hp(u, vi), Hp(u, vo), Hp(u, vo + Math.sign(vo - vi) * 0.3)) + ueber;
+    // Stützwände: Krone waagerecht 6 cm über Beet und Garten, unten bis unter den Rampenboden → Dreiecke (Sven, 22.12.:
+    // „links und rechts je eine Dreieckfläche mit grader Oberfläche“)
+    const wandZug = (vi, vo) => {
+      const nI = Math.sign(vi - vo), k = KRONE_Y;                                     // Innenseite zeigt zur Rampe
       for (let i = 0; i + 1 < us.length; i++) {
-        const a = us[i], b = us[i + 1], ka = krone(a), kb = krone(b);
+        const a = us[i], b = us[i + 1];
         const fa = boden(a, vi) - 0.2, fb = boden(b, vi) - 0.2, oa = Hp(a, vo) - 0.4, ob = Hp(b, vo) - 0.4;
-        const nI = Math.sign(vi - vo);                                                // Innenseite zeigt zur Rampe
-        farbe.quad(V(a, vi, fa), V(b, vi, fb), V(b, vi, kb), V(a, vi, ka), [sx * nI, 0, sz * nI], BETON);
-        farbe.quad(V(a, vo, oa), V(b, vo, ob), V(b, vo, kb), V(a, vo, ka), [-sx * nI, 0, -sz * nI], BETON);
-        farbe.quad(V(a, vi, ka), V(b, vi, kb), V(b, vo, kb), V(a, vo, ka), [0, 1, 0], KRONE);
-        const m = (a + b) / 2, km = krone(m);
-        obstacles.push({ ...linie(rampeP(a, (vi + vo) / 2), rampeP(b, (vi + vo) / 2), Math.min(fa, fb) - 1, km - 0.25, wand + 0.1), top: 1.0 });
+        farbe.quad(V(a, vi, fa), V(b, vi, fb), V(b, vi, k), V(a, vi, k), [sx * nI, 0, sz * nI], BETON);
+        farbe.quad(V(a, vo, oa), V(b, vo, ob), V(b, vo, k), V(a, vo, k), [-sx * nI, 0, -sz * nI], BETON);
+        farbe.quad(V(a, vi, k), V(b, vi, k), V(b, vo, k), V(a, vo, k), [0, 1, 0], KRONE);
+        obstacles.push({ ...linie(rampeP(a, (vi + vo) / 2), rampeP(b, (vi + vo) / 2), Math.min(fa, fb) - 1, k - 0.25, wand + 0.1), top: 1.0 });
       }
-      const b = u1, kb = krone(b), fb = boden(b, vi) - 0.2;                           // Stirnseite oben
-      farbe.quad(V(b, vi, fb), V(b, vo, fb), V(b, vo, kb), V(b, vi, kb), [ex, 0, ez], BETON);
+      const b = u1, fb = boden(b, vi) - 0.2;                                          // Stirnseite oben
+      farbe.quad(V(b, vi, fb), V(b, vo, fb), V(b, vo, k), V(b, vi, k), [ex, 0, ez], BETON);
     };
-    wandZug(v0, v0 - wand, 0.1);                                                      // Beetseite
-    wandZug(v1, v1 + wand, 0.1);                                                      // Gartenseite
-    if (u0 - 0.25 > beetU[0] + 0.2) {   // niedrige Mauer westlich vom Tor (falls das Tor weiter östlich steht als das Beet anfängt)
-      const vi = v0, vo = v0 - wand, ws = [beetU[0]];
-      for (let u = Math.ceil(beetU[0] + 0.3); u < u0 - 0.55; u++) ws.push(u);
-      ws.push(u0 - 0.25);
-      const krone = (u) => Math.max(Hp(u, vi), Hp(u, vi + 0.3), Hp(u, vo), Hp(u, vo - 0.3)) + 0.1;
-      const fuss = (u) => Math.min(Hp(u, vi), Hp(u, vo - 0.3)) - 0.3;
-      for (let i = 0; i + 1 < ws.length; i++) {
-        const a = ws[i], b = ws[i + 1], ka = krone(a), kb = krone(b), la = fuss(a), lb = fuss(b);
-        farbe.quad(V(a, vo, la), V(b, vo, lb), V(b, vo, kb), V(a, vo, ka), [-sx, 0, -sz], BETON);
-        farbe.quad(V(a, vi, la), V(b, vi, lb), V(b, vi, kb), V(a, vi, ka), [sx, 0, sz], BETON);
-        farbe.quad(V(a, vi, ka), V(b, vi, kb), V(b, vo, kb), V(a, vo, ka), [0, 1, 0], KRONE);
-      }
-      const a = ws[0], ka = krone(a), la = fuss(a);
-      farbe.quad(V(a, vo, la), V(a, vi, la), V(a, vi, ka), V(a, vo, ka), [-ex, 0, -ez], BETON);
-    }
-    // Blumenbeet an der Südwand von Nr. 16: dunkle Erde, Kante aus Beton am Ostende und neben dem oberen Rampenende
+    wandZug(v0, v0 - wand);                                                           // Beetseite
+    wandZug(v1, v1 + wand);                                                           // Gartenseite
+    // Blumenbeet an der Südwand von Nr. 16 (Sven: „in echt wäre das braune Beet grade“): dunkle Erde eben, 3 cm unter der
+    // Mauerkrone, von der Torwand bis ans Ostende; Kante aus Beton am Ostende und neben dem oberen Rampenende
     {
-      const b0 = 0.02, b1 = v0 - wand, ERDE = C('#4a3527');
-      const ub = [beetU[0]];
-      for (let u = Math.ceil(beetU[0] + 0.01); u < beetU[1]; u++) ub.push(u);
-      ub.push(beetU[1]);
-      // Erde dem Gelände nach (es fällt zur Rampe hin ab), quer in zwei Streifen
-      const bv = [b0, (b0 + b1) / 2, b1], E = (u, v) => V(u, v, Hp(u, v) + 0.08);
-      for (let i = 0; i + 1 < ub.length; i++) for (let j = 0; j < 2; j++) {
-        const a = ub[i], b = ub[i + 1], c = bv[j], d = bv[j + 1];
-        farbe.quad(E(a, c), E(b, c), E(b, d), E(a, d), [0, 1, 0], ERDE);
-      }
-      const kante = (ua, ub2, va, vb) => {
-        const [cx, cz] = rampeP((ua + ub2) / 2, (va + vb) / 2), y = Math.min(Hp(ua, va), Hp(ub2, vb)) - 0.2;
-        const lu = Math.abs(ub2 - ua), lv = Math.abs(vb - va);
-        if (lu >= lv) farbe.box(cx, y, cz, lu, Math.max(Hp(ua, va), Hp(ub2, vb)) + 0.15 - y, Math.max(lv, 0.08), ex, ez, KRONE);
-        else farbe.box(cx, y, cz, lv, Math.max(Hp(ua, va), Hp(ub2, vb)) + 0.15 - y, Math.max(lu, 0.08), sx, sz, KRONE);
+      const b1 = v0 - wand, y = oben + 0.03, ERDE = C('#4a3527');
+      farbe.quad(V(u0, 0, y), V(beetU[1], 0, y), V(beetU[1], b1, y), V(u0, b1, y), [0, 1, 0], ERDE);
+      const kante = (ua, ub, va, vb) => {
+        const [cx, cz] = rampeP((ua + ub) / 2, (va + vb) / 2), lu = ub - ua, lv = vb - va, yu = oben - 0.3;
+        if (lu >= lv) farbe.box(cx, yu, cz, lu, KRONE_Y - yu, Math.max(lv, 0.08), ex, ez, KRONE);
+        else farbe.box(cx, yu, cz, lv, KRONE_Y - yu, Math.max(lu, 0.08), sx, sz, KRONE);
       };
-      kante(beetU[1] - 0.08, beetU[1], b0, b1);                                       // Ostende
+      kante(beetU[1] - 0.08, beetU[1], 0, b1);                                        // Ostende
       kante(u1, beetU[1], b1 - 0.08, b1);                                             // Süden, wo die Stützwand schon aufhört
     }
-    // Torwand an der Westecke von Nr. 16: Beton (0,25 m) über die ganze Breite samt Stützwänden, oben knapp über
-    // dem Rasen dahinter; darin das graue Sektionaltor (Paneele mit Fugen), etwas zurückgesetzt
+    // Torwand an der Westecke von Nr. 16: Beton (0,25 m), zugleich Stützmauer für den Rasen auf der Garage von der
+    // Hausecke bis mauerS im Süden, oben knapp über dem Rasen (dach); darin das graue Sektionaltor (Paneele mit Fugen),
+    // etwas zurückgesetzt. Neben Beet und Garten reicht sie bis unter die Erde, neben dem Tor bis unter den Rampenboden.
+    let torKrone = 0;
     {
-      const D_ = 0.25, uc = u0 - D_ / 2, va = v0 - wand, vb = v1 + wand;
-      const rasen = Math.max(Hp(u0 - 0.5, v0), Hp(u0 - 0.5, (v0 + v1) / 2), Hp(u0 - 0.5, v1));
-      const kN = Math.max(Hp(u0, v0), Hp(u0, va)) + 0.15, kS = Math.max(Hp(u0, v1), Hp(u0, vb)) + 0.1;
-      const top = Math.max(kN, kS, rasen + 0.1), f0 = boden(u0, v0) - 0.2, y0 = boden(u0, tor[0]), y1 = y0 + torH;
+      const D_ = 0.25, uc = u0 - D_ / 2, va = 0, vb = mauerS, top = dach + 0.1, fuss = oben - 0.5;
+      const f0 = boden(u0, v0) - 0.2, y0 = boden(u0, tor[0]), y1 = y0 + torH;
       const block = (vA, vB, yA, yB) => {
         const [cx, cz] = rampeP(uc, (vA + vB) / 2);
         farbe.box(cx, yA, cz, vB - vA, yB - yA, D_, sx, sz, BETON);
       };
-      block(va, tor[0], f0, top);                                                     // links und rechts vom Tor
-      block(tor[1], vb, f0, top);
+      block(va, v0 - wand, fuss, top);                                                // neben dem Beet
+      block(v0 - wand, tor[0], f0, top);                                              // links und rechts vom Tor
+      block(tor[1], v1 + wand, f0, top);
       block(tor[0], tor[1], y1, top);                                                 // Sturz
+      block(v1 + wand, vb, fuss, top);                                                // neben dem Garten
       const [kx, kz] = rampeP(uc, (va + vb) / 2);
       farbe.box(kx, top, kz, vb - va + 0.04, 0.04, D_ + 0.04, sx, sz, KRONE);         // Abdeckung
       const ut = u0 - 0.17, nO = [ex, 0, ez];
@@ -824,34 +917,41 @@ export function buildSchulstrasse(H) {
       obstacles.push({ ...linie(rampeP(uc, va), rampeP(uc, vb), f0 - 1, top, D_), top: 2.0 });
       torKrone = top + 0.04;
     }
-    // Grauer Zaun, 60 cm (Sven, 22.12., rote Linie): auf der Torwand und auf der Stützwand zum Garten, bis dorthin, wo das
-    // Pflaster vor 16a anfängt; die Einfahrt oben bleibt frei. Pfosten je Meter, Unter- und Obergurt, Stäbe alle 12 cm.
+    // Grauer Zaun, 60 cm (Sven, 22.12.: rote Linie, „da auch noch Stück Zaun“): auf der ganzen Torwand und auf beiden
+    // Stützwänden bis kurz vor das obere Rampenende, die Einfahrt bleibt frei. Pfosten etwa je Meter, Unter- und
+    // Obergurt, Stäbe alle 12 cm.
     {
-      const GRAU = C('#8e9297'), va0 = v0 - wand / 2, vz = v1 + wand / 2, uEnde = 6.0, uc = u0 - 0.125;   // Kronenmitten
-      const kS = (u) => Math.max(Hp(u, v1), Hp(u, v1 + wand), Hp(u, v1 + wand + 0.3)) + 0.1;   // Krone wie wandZug
-      const pkt = [];
-      for (let k = 0; k <= 4; k++) pkt.push(V(uc, va0 + (vz - va0) * k / 4, torKrone));            // Torwand, von Norden
-      for (const u of us) if (u > uc + 0.5 && u < uEnde - 0.3) pkt.push(V(u, vz, kS(u)));
-      pkt.push(V(uEnde, vz, kS(uEnde)));
-      for (let k = 0; k + 1 < pkt.length; k++) {
-        const a = pkt[k], b = pkt[k + 1], len = Math.hypot(b[0] - a[0], b[2] - a[2]), [lx, lz] = norm(b[0] - a[0], b[2] - a[2]);
-        const n = Math.max(1, Math.round(len / 0.12)), ox = -lz * 0.02, oz = lx * 0.02;
-        for (let i = 1; i < n; i++) {
-          const m = i / n;
-          farbe.box(a[0] + (b[0] - a[0]) * m, a[1] + (b[1] - a[1]) * m + 0.06, a[2] + (b[2] - a[2]) * m, 0.02, 0.5, 0.02, lx, lz, GRAU);
+      const GRAU = C('#8e9297'), uEnde = 7.5;
+      const zaunGrau = (pkt) => {
+        for (let k = 0; k + 1 < pkt.length; k++) {
+          const a = pkt[k], b = pkt[k + 1], len = Math.hypot(b[0] - a[0], b[2] - a[2]), [lx, lz] = norm(b[0] - a[0], b[2] - a[2]);
+          const n = Math.max(1, Math.round(len / 0.12)), ox = -lz * 0.02, oz = lx * 0.02;
+          for (let i = 1; i < n; i++) {
+            const m = i / n;
+            farbe.box(a[0] + (b[0] - a[0]) * m, a[1] + (b[1] - a[1]) * m + 0.06, a[2] + (b[2] - a[2]) * m, 0.02, 0.5, 0.02, lx, lz, GRAU);
+          }
+          for (const h of [0.06, 0.56]) {                                              // Gurte 4 × 4 cm
+            const A = [a[0], a[1] + h, a[2]], B = [b[0], b[1] + h, b[2]], o = (P, s, dy) => [P[0] + ox * s, P[1] + dy, P[2] + oz * s];
+            farbe.quad(o(A, 1, 0.04), o(B, 1, 0.04), o(B, -1, 0.04), o(A, -1, 0.04), [0, 1, 0], GRAU);
+            farbe.quad(o(A, 1, 0), o(B, 1, 0), o(B, 1, 0.04), o(A, 1, 0.04), [-lz, 0, lx], GRAU);
+            farbe.quad(o(A, -1, 0), o(B, -1, 0), o(B, -1, 0.04), o(A, -1, 0.04), [lz, 0, -lx], GRAU);
+          }
+          obstacles.push({ ...linie([a[0], a[2]], [b[0], b[2]], Math.min(a[1], b[1]) - 0.3, Math.max(a[1], b[1]) + 0.6, 0.1), top: 0.2 });
         }
-        for (const h of [0.06, 0.56]) {                                                // Gurte 4 × 4 cm
-          const A = [a[0], a[1] + h, a[2]], B = [b[0], b[1] + h, b[2]], o = (P, s, dy) => [P[0] + ox * s, P[1] + dy, P[2] + oz * s];
-          farbe.quad(o(A, 1, 0.04), o(B, 1, 0.04), o(B, -1, 0.04), o(A, -1, 0.04), [0, 1, 0], GRAU);
-          farbe.quad(o(A, 1, 0), o(B, 1, 0), o(B, 1, 0.04), o(A, 1, 0.04), [-lz, 0, lx], GRAU);
-          farbe.quad(o(A, -1, 0), o(B, -1, 0), o(B, -1, 0.04), o(A, -1, 0.04), [lz, 0, -lx], GRAU);
-        }
-        obstacles.push({ ...linie([a[0], a[2]], [b[0], b[2]], Math.min(a[1], b[1]) - 0.3, Math.max(a[1], b[1]) + 0.6, 0.1), top: 0.2 });
+        pkt.forEach((p, k) => {                                                         // Pfosten 5 × 5 cm
+          const q = pkt[Math.min(k + 1, pkt.length - 1)], r = pkt[Math.max(k - 1, 0)], [lx, lz] = norm(q[0] - r[0], q[2] - r[2]);
+          farbe.box(p[0], p[1] - 0.02, p[2], 0.05, 0.64, 0.05, lx, lz, GRAU);
+        });
+      };
+      const tw = [];                                                                    // Kronenmitte der Torwand, von Norden
+      for (let k = 0; k <= 11; k++) tw.push(V(u0 - 0.125, 0.15 + (mauerS - 0.3) * k / 11, torKrone));
+      zaunGrau(tw);
+      for (const vm of [v0 - wand / 2, v1 + wand / 2]) {                               // Kronenmitten der Stützwände
+        const p = [V(u0 + 0.03, vm, KRONE_Y)];
+        for (let u = 1; u < uEnde - 0.3; u++) p.push(V(u, vm, KRONE_Y));
+        p.push(V(uEnde, vm, KRONE_Y));
+        zaunGrau(p);
       }
-      pkt.forEach((p, k) => {                                                           // Pfosten 5 × 5 cm
-        const q = pkt[Math.min(k + 1, pkt.length - 1)], r = pkt[Math.max(k - 1, 0)], [lx, lz] = norm(q[0] - r[0], q[2] - r[2]);
-        farbe.box(p[0], p[1] - 0.02, p[2], 0.05, 0.64, 0.05, lx, lz, GRAU);
-      });
     }
   }
 
@@ -873,11 +973,9 @@ export function buildSchulstrasse(H) {
     const BETON = C('#c5c2bb'), WEISS = C('#f4f4f2'), SOCKEL = C('#3b3f44'), STAHL = C('#a6aaae');
     const DUNKEL = C('#2e3135'), KANTE = C('#3a3d42'), LAMPE = C('#ecebe4');
     const BLAU = C('#334060'), SCHEIBE = C('#26303a');                   // Rahmen dunkelblau wie BLAU16A in much-houses.js (Sven, 22.12.)
-    const Y = TERR16A_Y, lauf = 0.25, n2 = 12;                           // je Lauf 12 Stufen
-    const uP0 = 0.1, uP1 = 1.25;                                         // Zwischenpodest an der Nordecke
-    const uL = uP1 + n2 * lauf;                                          // oben an der Treppe: hier fängt die Terrasse an
-    const vO0 = 0.05, vO1 = 1.25, vW = 1.45;                             // oberer Lauf an der Wand, weiße Brüstung bis vW
-    const vU0 = vW + 0.05, vU1 = vU0 + 1.15;                             // unterer Lauf außen daneben
+    // je Lauf 12 Stufen, Zwischenpodest an der Nordecke, oben an der Treppe (uL) fängt die Terrasse an; oberer Lauf an
+    // der Wand, weiße Brüstung bis vW, unterer Lauf außen daneben (TREPPE16A)
+    const Y = TERR16A_Y, { lauf, n: n2, uP0, uP1, uL, vO0, vO1, vW, vU0, vU1 } = treppe16a();
     const aS = L - 0.2, aW = vW;                                         // Anbau von uL bis zur Südwand, Westwand bündig mit der Brüstung
     const tS = L + 0.02, tW = 3.3;                                       // Terrassenplatte: Süd- und Westkante (Nordkante bei uL)
     const tuer = [uL + 0.5, uL + 1.45];                                  // obere Tür im Giebel
@@ -1007,11 +1105,12 @@ export function buildSchulstrasse(H) {
     gelaender(uL + 0.02, ra, su, ra, [nx, nz]);                                            // Westseite
     gelaender(su, ra, su, 0.1, [tx, tz]);                                                  // Südseite
     // Weg und Platz (Svens Fotos 22.12.: erst der kleine Weg unter seiner roten Linie, dann „bis zur weißen Linie
-    // pflastern“, dann „auch hinter dem Haus“): Kleinpflaster auf dem Gelände von der Mauer der Tiefgaragenrampe (dort
-    // stand Sven) außen an der Treppe vorbei, vor dem Anbau unter der Terrasse durch und hinter dem ganzen Haus bis an
-    // die Zäune; außen bis 6 m vor die Giebelwand (seine weiße Linie). Dort und neben der Ostecke ein heller Betonbord.
+    // pflastern“, dann „auch hinter dem Haus“, dann „vielleicht nur bis zur schwarzen Linie … mit dem Boden gleich“):
+    // Kleinpflaster auf dem Boden von der Mauer der Tiefgaragenrampe (dort stand Sven) außen an der Treppe vorbei, vor
+    // dem Anbau unter der Terrasse durch und hinter dem ganzen Haus bis an die Zäune; außen bis PFLASTER16A_D vor die
+    // Giebelwand, daneben bündig die Wiese. Dort und neben der Ostecke ein heller Betonbord, kaum höher als das Pflaster.
     {
-      const uS = 1.05, D = 6.0, T = 0.5, AUF = 0.04, BORD = C('#c9c8c2');      // Anfang an der Rampenmauer, Außenkante
+      const { uS } = TREPPE16A, D = PFLASTER16A_D, T = 0.5, AUF = 0.04, BORD = C('#c9c8c2');   // Anfang an der Rampenmauer, Außenkante
       const hoch = (u, d) => H(...auf(u, d));
       const lok = (p) => { const qx = p[0] - N[0], qz = p[1] - N[1]; return [qx * tx + qz * tz, qx * nx + qz * nz]; };
       const [Z0, Z1, Z2] = ZAUN_SUED, SO = [DACH16A.SO[0], DACH16A.SO[2]];
@@ -1023,7 +1122,7 @@ export function buildSchulstrasse(H) {
       const ost = lok(schnitt(S, norm(SO[0] - S[0], SO[1] - S[1]), Z0, Z1));    // Flucht der Südwand am Zaun im Osten
       pflastern(pflaster, [[uS, vU1], [uS, D], [uZaun(D) - 0.05, D], [ecke[0] - 0.05, ecke[1] + 0.05], [ost[0], ost[1] + 0.05],
         so, [L, 0], [aS, 0], [aS, aW], [uL, aW], [uL, vU1]], (u, d) => P3(u, d, hoch(u, d) + AUF), 0.5, T);
-      // Bord 8 cm breit, 6 cm über dem Pflaster, 10 cm im Boden; Mittellinie von a nach b, je [u, d]
+      // Bord 8 cm breit, 1 cm über dem Pflaster, 20 cm im Boden; Mittellinie von a nach b, je [u, d]
       const bord = (a, b) => {
         const len = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(1, Math.ceil(len / T));
         const eu = (b[0] - a[0]) / len, ed = (b[1] - a[1]) / len;
@@ -1031,19 +1130,87 @@ export function buildSchulstrasse(H) {
         const at = (m, s) => [a[0] + (b[0] - a[0]) * m - ed * 0.04 * s, a[1] + (b[1] - a[1]) * m + eu * 0.04 * s];
         for (let i = 0; i < n; i++) {
           const [a0, a1, b0, b1] = [at(i / n, -1), at(i / n, 1), at((i + 1) / n, -1), at((i + 1) / n, 1)];
-          const y = (p) => hoch(...p) + AUF + 0.06;
+          const y = (p) => hoch(...p) + AUF + 0.01;
           farbe.quad(P3(...a0, y(a0)), P3(...b0, y(b0)), P3(...b1, y(b1)), P3(...a1, y(a1)), [0, 1, 0], BORD);
           farbe.quad(P3(...a0, y(a0) - 0.2), P3(...b0, y(b0) - 0.2), P3(...b0, y(b0)), P3(...a0, y(a0)), [-qx, 0, -qz], BORD);
           farbe.quad(P3(...a1, y(a1) - 0.2), P3(...b1, y(b1) - 0.2), P3(...b1, y(b1)), P3(...a1, y(a1)), [qx, 0, qz], BORD);
         }
       };
-      bord([uS, D + 0.04], [uZaun(D + 0.04) - 0.05, D + 0.04]);                  // außen an Svens weißer Linie bis zum Zaun
+      bord([uS, D - 0.04], [uZaun(D - 0.04) - 0.05, D - 0.04]);                  // außen an Svens schwarzer Linie bis zum Zaun
       bord([so[0] - 0.04, so[1] + 0.04], [ost[0] - 0.04, ost[1] + 0.05]);        // neben der Ostecke bis an den Zaun
     }
     // Lampen: über dem oberen Lauf, neben der oberen Tür, außen an der Brüstung über dem unteren Lauf
     for (const [lu, lv, ly] of [[uP1 + 1.3, 0.05, Y + 0.8], [tuer[1] + 0.35, 0.05, Y + 1.85], [uL - 1.3, vW + 0.05, g + 2.8]]) {
       const [lx, lz] = auf(lu, lv);
       farbe.box(lx, ly, lz, 0.24, 0.24, 0.1, tx, tz, LAMPE);
+    }
+  }
+
+  // ---------- Garten: grüne Wiese (Sven, 22.12.: „den ganzen Rest vom Garten, der quasi hinter Schulstr. 20 Rückseite
+  // ist, mit einer schönen grünen Wiese“, „neben der Terrasse ist alles nur schöne grüne Wiese“) ----------
+  // Vom Turm von Nr. 20 über die Garage bis an die Torwand, südlich der Rampe bis ans Kleinpflaster vor 16a, an Zaun und
+  // Mauer entlang, um die Westecke von Nr. 20 bis an den niedrigen Zaun und vor seiner Südseite um die Terrasse herum.
+  // Raster im Rahmen der Rampe: die Zellen enden an der Mauerflucht (u = 0), westlich liegt die Wiese auf dem Rasen über
+  // der Garage, östlich auf dem Garten (gartenHoehe); 4 cm über dem Boden wie das Pflaster, also bündig damit.
+  {
+    const [SW, SE] = TURM20_SUED, B = Math.hypot(SE[0] - SW[0], SE[1] - SW[1]);
+    const [tx, tz] = norm(SE[0] - SW[0], SE[1] - SW[1]), nx = -tz, nz = tx;           // an der Südwand nach Osten, nach Süden
+    const vorTurm = (t, d) => [SW[0] + tx * t + nx * d, SW[1] + tz * t + nz * d];
+    const { west: TW, tief: TT } = TERRASSE20, D = PFLASTER16A_D, [, Z1, Z2] = ZAUN_SUED;
+    const [WN, WS] = WEST16A, [wtx, wtz] = norm(WS[0] - WN[0], WS[1] - WN[1]);
+    const w16 = (u, d) => [WN[0] + wtx * u - wtz * d, WN[1] + wtz * u + wtx * d];   // wie im Abschnitt Nr. 16a
+    const rand = [
+      ZAUN_NIEDRIG[0], ZAUN_NIEDRIG[1], Z2,                                              // niedriger Zaun, Mauer
+      schnitt(w16(0, D), [wtx, wtz], Z1, Z2),                                            // am Zaun bis zum Kleinpflaster vor 16a
+      w16(TREPPE16A.uS, D), rampeP(0, RAMPE.v1 + RAMPE.wand),                            // daran und an der Rampenmauer entlang
+      rampeP(0, -0.56), TURM20_NO,                                                       // an der Torwand, an Nr. 16, zum Turm
+      SE, vorTurm(B, TT), vorTurm(-TW, TT), vorTurm(-TW, 0),                              // am Turm und um die Terrasse
+      LOGGIEN20[0].vorn[1],                                                              // Südwestecke von Nr. 20
+    ].map(([x, z]) => rampeUV(x, z));
+    pflastern(rasen, rand, (u, v, mu) => {
+      const [x, z] = rampeP(u, v);
+      return [x, gartenHoehe(x, z, H0, mu < 0) + 0.04, z];
+    }, 2.0, 0.5);
+  }
+
+  // ---------- Nr. 20: Balkon mit Glasgeländer am Turm, darunter die Terrasse (Sven, 22.12., ins Bild gemalt) ----------
+  {
+    const [SW, SE] = TURM20_SUED, B = Math.hypot(SE[0] - SW[0], SE[1] - SW[1]);
+    const [tx, tz] = norm(SE[0] - SW[0], SE[1] - SW[1]), nx = -tz, nz = tx;           // an der Südwand nach Osten, nach Süden
+    const auf = (t, d) => [SW[0] + tx * t + nx * d, SW[1] + tz * t + nz * d];
+    const P3 = (t, d, y) => { const [x, z] = auf(t, d); return [x, y, z]; };
+    const WEISS = C('#f6f6f4'), STAHL = C('#b7bbbe'), { boden: F, tief: BT } = BALKON20;
+    // Balkon: weiße Platte, 20 cm dick, über die ganze Turmbreite; Glasgeländer mit Handlauf an den drei freien Seiten
+    {
+      const [cx, cz] = auf(B / 2, BT / 2);
+      farbe.box(cx, F - 0.2, cz, B, 0.2, BT, tx, tz, WEISS);
+      obstacles.push({ ...linie(auf(0, BT / 2), auf(B, BT / 2), F - 0.2, F, BT), top: 0.3 });
+      const R = 0.06, ecken = [[R, 0.05], [R, BT - R], [B - R, BT - R], [B - R, 0.05]].map(([t, d]) => auf(t, d));
+      for (let i = 0; i < 3; i++) {
+        const a = ecken[i], b = ecken[i + 1], L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+        const [lx, lz] = norm(b[0] - a[0], b[1] - a[1]), nrm = [-lz, 0, lx];
+        glas.quad([a[0], F + 0.1, a[1]], [b[0], F + 0.1, b[1]], [b[0], F + 0.98, b[1]], [a[0], F + 0.98, a[1]], nrm);
+        farbe.box((a[0] + b[0]) / 2, F + 0.98, (a[1] + b[1]) / 2, L + 0.05, 0.05, 0.06, lx, lz, STAHL);       // Handlauf
+        const k = Math.max(1, Math.round(L / 1.25));
+        for (let j = 0; j <= k; j++) {
+          const x = a[0] + (b[0] - a[0]) * j / k, z = a[1] + (b[1] - a[1]) * j / k;
+          farbe.box(x, F, z, 0.04, 1.0, 0.04, lx, lz, STAHL);                                                 // Pfosten
+        }
+        obstacles.push(linie(a, b, F, F + 1.05, 0.12));
+      }
+    }
+    // Terrasse: anthrazitfarbene Platten, eben, von TERRASSE20.west westlich vom Turm bis an seine Ostkante; ringsum Wiese
+    {
+      const { west: TW, tief: TT } = TERRASSE20, t0 = -TW, t1 = B;
+      let y = -Infinity;
+      for (let i = 0; i <= 6; i++) for (let j = 0; j <= 4; j++) y = Math.max(y, H(...auf(t0 + (t1 - t0) * i / 6, TT * j / 4)));
+      y += 0.05;
+      const uv = (t, d) => [t / 1.2, d / 1.2], yu = y - 0.3, KANTE = C('#2e3033');
+      platten.quad(P3(t0, 0, y), P3(t1, 0, y), P3(t1, TT, y), P3(t0, TT, y), [0, 1, 0], null, uv(t0, 0), uv(t1, 0), uv(t1, TT), uv(t0, TT));
+      farbe.quad(P3(t0, TT, yu), P3(t1, TT, yu), P3(t1, TT, y), P3(t0, TT, y), [nx, 0, nz], KANTE);           // Kanten
+      farbe.quad(P3(t0, 0, yu), P3(t0, TT, yu), P3(t0, TT, y), P3(t0, 0, y), [-tx, 0, -tz], KANTE);
+      farbe.quad(P3(t1, TT, yu), P3(t1, 0, yu), P3(t1, 0, y), P3(t1, TT, y), [tx, 0, tz], KANTE);
+      obstacles.push(linie(auf(t0, TT / 2), auf(t1, TT / 2), yu, y, TT));
     }
   }
 
@@ -1071,17 +1238,20 @@ export function buildSchulstrasse(H) {
   // ---------- Zusammenbauen ----------
   const group = new THREE.Group();
   group.name = 'muchSchulstrasse';
-  const texS = steinTextur(), texZ = zaunTextur(), texP = pflasterTextur(), texH = hofTextur();
+  const texS = steinTextur(), texZ = zaunTextur(), texP = pflasterTextur(), texH = hofTextur(), texR = rasenTextur(), texT = plattenTextur();
   const mats = [
     new THREE.MeshLambertMaterial({ vertexColors: true }),
     new THREE.MeshLambertMaterial({ map: texS }),
     new THREE.MeshLambertMaterial({ map: texZ, transparent: true, alphaTest: 0.02, depthWrite: false, side: THREE.DoubleSide }),
     new THREE.MeshLambertMaterial({ color: '#cfe0e6', transparent: true, opacity: 0.32, depthWrite: false, side: THREE.DoubleSide }),
-    // Pflaster liegt 4 cm über dem Gelände; polygonOffset, damit es auch auf schrägen Geländedreiecken vorn bleibt
+    // Pflaster und Wiese liegen 4 cm über dem Boden; polygonOffset, damit sie auch auf schrägen Geländedreiecken vorn bleiben
     new THREE.MeshLambertMaterial({ map: texP, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
     new THREE.MeshLambertMaterial({ map: texH, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
+    new THREE.MeshLambertMaterial({ map: texR, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
+    new THREE.MeshLambertMaterial({ map: texT }),
   ];
-  [farbe.mesh(mats[0]), stein.mesh(mats[1]), zaun.mesh(mats[2]), glas.mesh(mats[3]), pflaster.mesh(mats[4]), hof.mesh(mats[5])].forEach((m, i) => {
+  [farbe.mesh(mats[0]), stein.mesh(mats[1]), zaun.mesh(mats[2]), glas.mesh(mats[3]), pflaster.mesh(mats[4]), hof.mesh(mats[5]),
+    rasen.mesh(mats[6]), platten.mesh(mats[7])].forEach((m, i) => {
     if (!m) return;
     if (i < 2) m.castShadow = true;
     if (i >= 4) m.receiveShadow = true;
@@ -1090,7 +1260,7 @@ export function buildSchulstrasse(H) {
   group.userData.dispose = () => {
     for (const m of group.children) m.geometry.dispose();
     for (const m of mats) m.dispose();
-    texS.dispose(); texZ.dispose(); texP.dispose(); texH.dispose();
+    texS.dispose(); texZ.dispose(); texP.dispose(); texH.dispose(); texR.dispose(); texT.dispose();
   };
   return { group, obstacles };
 }
