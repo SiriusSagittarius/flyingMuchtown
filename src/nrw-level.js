@@ -6,7 +6,7 @@ import { ARAL, aralLadenHoehen, buildMuchTankstelle } from './much-tankstelle.js
 import { buildSchulstrasse, LOGGIA20, mitTiefgarage, inTiefgarage, tiefgarageLoch, tiefgarageGelaende, dach16aPunkte, einbuchtungDach20 } from './much-schulstrasse.js?v=34';
 import { buildSchulhof, VORDACH_SCHULE } from './much-schulhof.js?v=2';
 import { loadCTreePack, buildCTreeInstances } from './tree-pack.js?v=1';
-import { bildTextur, Luftbild, WELT, dachLage, abstandZu, gelaendeLesen, hoehenFunktion, gelaendeKacheln, wiesenRand, gelaendeRing, CHUNK } from './nrw-boden.js?v=3';
+import { bildTextur, Luftbild, WELT, dachLage, abstandZu, gelaendeLesen, hoehenFunktion, belagRaster, gelaendeKacheln, wiesenRand, gelaendeRing, CHUNK } from './nrw-boden.js?v=4';
 
 /**
  * NRW-Geobasisdaten → echte Kulisse (Ordner assets/nrw/<ort>/, Daten aus tools/nrw_fetch.py, für Much aus tools/much_bauen.py):
@@ -124,7 +124,7 @@ function kirchplatzNah(b) {
 export { WALL_LAYERS, styleFor, wallArrayTexture, buildingMaterial, TBuf, addWall, addBuildingWalls, addRoof, facesOut, seedOf, frontHeights };
 
 /** Stand der Luftbilder: bei neuen Bildern hochzählen, sonst zeigt der Browser die alten aus dem Zwischenspeicher. */
-export const LUFTBILD_V = '?v=5';
+export const LUFTBILD_V = '?v=6';
 /** Stand von Gelände, Häusern und Anbauten der großen Karte (tools/much_bauen.py, daecher_richten.py, anbaudaecher_finden.py). */
 const MUCH_V = '?v=2';
 
@@ -152,7 +152,7 @@ async function ladeGauben(dir) {
  * Spielplätze, Bushaltestellen, den Heldweg, Bäche und Brücken. Jedes Teil für sich: klappt eines nicht, fehlt nur das. GEH_V nach dem
  * Neuschreiben der Bürgersteig-Liste hochzählen.
  */
-const GEH_V = '?v=2';
+const GEH_V = '?v=3';
 const WASSER_V = '?v=1';       // wasser.json (tools/much_bach.py); ändert sich mit ihr auch das Gelände, MUCH_V hochzählen
 async function ladeAusstattung(dir) {
   const versuch = async (name, f) => { try { return await f(); } catch (err) { console.warn(name + ' nicht ladbar:', err); return null; } };
@@ -160,7 +160,7 @@ async function ladeAusstattung(dir) {
     versuch('Bürgersteige', async () => {
       const [daten, m] = await Promise.all([
         fetch(dir + 'buergersteige.json' + GEH_V).then((r) => { if (!r.ok) throw new Error(`buergersteige.json: HTTP ${r.status}`); return r.json(); }),
-        import('./much-buergersteig.js?v=2'),
+        import('./much-buergersteig.js?v=3'),
       ]);
       return m.buergersteige(daten);
     }),
@@ -2033,6 +2033,31 @@ function gebackenAblegen({ canvas, rects }, schluessel) {
   document.body.appendChild(el);
 }
 
+/**
+ * Knicke einer Straßenlinie [x, z, …] werden Bögen, höchstens 0,5 m neben dem Knick. Dieselbe Rechnung steht in
+ * tools/buergersteige_finden.py (glaetten), damit Asphalt und Bürgersteige aneinander passen.
+ */
+export function glaetten(p) {
+  if (p.length < 6) return p;
+  const aus = [p[0], p[1]];
+  for (let i = 2; i + 3 < p.length; i += 2) {
+    const bx = p[i], bz = p[i + 1];
+    let ux = bx - p[i - 2], uz = bz - p[i - 1], vx = p[i + 2] - bx, vz = p[i + 3] - bz;
+    const l1 = Math.hypot(ux, uz), l2 = Math.hypot(vx, vz);
+    if (l1 < 0.05 || l2 < 0.05) continue;
+    ux /= l1; uz /= l1; vx /= l2; vz /= l2;
+    const w = Math.acos(Math.max(-1, Math.min(1, ux * vx + uz * vz)));
+    if (w < 0.05 || w > 1.3) { aus.push(bx, bz); continue; }
+    const d = Math.min(l1 * 0.45, l2 * 0.45, 12, 1 / Math.sin(w / 2)), n = Math.max(2, Math.ceil(w / 0.12));
+    for (let k = 0; k <= n; k++) {
+      const s = k / n, a = (1 - s) * (1 - s), b = 2 * s * (1 - s), c = s * s;
+      aus.push((bx - ux * d) * a + bx * b + (bx + vx * d) * c, (bz - uz * d) * a + bz * b + (bz + vz * d) * c);
+    }
+  }
+  aus.push(p[p.length - 2], p[p.length - 1]);
+  return aus;
+}
+
 /** Kreisverkehre aus den Straßenlinien: Bögen mit kreisel=true, die sich berühren, bilden einen Kreisel.
  *  Ergebnis: Mitte x/z und Radius der Mittelinsel (Fahrbahnmitte minus halbe Breite). */
 export function kreiselInseln(roadLines) {
@@ -2439,6 +2464,44 @@ function aufKirchweg(K, x, z) {
   }
   return false;
 }
+/** Gepflasterte Flächen am Kirchplatz als Dreiecke: [Ecken x, y, z, …], [Texturkoordinaten …]. */
+function kirchplatzPflaster(K) {
+  const tri = (P, U, a, b, c, ua, ub, uc) => { P.push(...a, ...b, ...c); U.push(...ua, ...ub, ...uc); };
+  // Pflaster: Weg (Band 0–2 m hinter der unteren Mauer) und Vorplatz
+  const pp = [], pu = [];
+  for (let i = 0; i + 1 < K.weg.length; i++) {
+    const a = K.weg[i], b = K.weg[i + 1], o0 = 0.02, o1 = 2.72;
+    const A0 = [a.x + a.nx * o0, a.y + 0.03, a.z + a.nz * o0], A1 = [a.x + a.nx * o1, a.y + 0.03, a.z + a.nz * o1];
+    const B0 = [b.x + b.nx * o0, b.y + 0.03, b.z + b.nz * o0], B1 = [b.x + b.nx * o1, b.y + 0.03, b.z + b.nz * o1];
+    tri(pp, pu, A0, A1, B1, [A0[0], A0[2]], [A1[0], A1[2]], [B1[0], B1[2]]);
+    tri(pp, pu, A0, B1, B0, [A0[0], A0[2]], [B1[0], B1[2]], [B0[0], B0[2]]);
+  }
+  for (const R of K.rampen || []) for (let i = 0; i + 1 < R.length; i++) {   // Rollstuhlrampe: zwei Läufe und Podest
+    const a = R[i], b = R[i + 1];
+    const P4 = [[a, a.o0], [a, a.o1], [b, b.o1], [b, b.o0]].map(([c, o]) => [c.x + c.nx * o, c.y + 0.06, c.z + c.nz * o]);
+    const U4 = P4.map((p) => [p[0], p[2]]);
+    tri(pp, pu, P4[0], P4[1], P4[2], U4[0], U4[1], U4[2]);
+    tri(pp, pu, P4[0], P4[2], P4[3], U4[0], U4[2], U4[3]);
+  }
+  const v = K.vorplatz, yv = v.F + 0.03;
+  for (let k = 0; k < 24; k++) {
+    const a0 = k / 24 * Math.PI * 2, a1 = (k + 1) / 24 * Math.PI * 2;
+    const p0 = [v.x, yv, v.z], p1 = [v.x + Math.cos(a0) * v.r, yv, v.z + Math.sin(a0) * v.r], p2 = [v.x + Math.cos(a1) * v.r, yv, v.z + Math.sin(a1) * v.r];
+    tri(pp, pu, p0, p2, p1, [p0[0], p0[2]], [p2[0], p2[2]], [p1[0], p1[2]]);
+  }
+  {
+    const dx = v.x - v.ex, dz = v.z - v.ez, L = Math.hypot(dx, dz) || 1, nx = -dz / L * 1.5, nz = dx / L * 1.5;
+    const q = [[v.ex - nx, v.ez - nz], [v.x - nx, v.z - nz], [v.x + nx, v.z + nz], [v.ex + nx, v.ez + nz]].map(([x, z]) => [x, yv, z]);
+    tri(pp, pu, q[0], q[2], q[1], [q[0][0], q[0][2]], [q[2][0], q[2][2]], [q[1][0], q[1][2]]);
+    tri(pp, pu, q[0], q[3], q[2], [q[0][0], q[0][2]], [q[3][0], q[3][2]], [q[2][0], q[2][2]]);
+  }
+  for (const c of K.terrasse.teile) {                          // Terrasse vor Haus 12: Pflaster obendrauf
+    const q = c.map(([x, z]) => [x, K.terrasse.y + 0.015, z]);
+    tri(pp, pu, q[0], q[1], q[2], [q[0][0], q[0][2]], [q[1][0], q[1][2]], [q[2][0], q[2][2]]);
+    tri(pp, pu, q[0], q[2], q[3], [q[0][0], q[0][2]], [q[2][0], q[2][2]], [q[3][0], q[3][2]]);
+  }
+  return [pp, pu];
+}
 /** Kirchplatz: Pflaster auf Weg und Vorplatz, Stufen, Geländer, Fahnen (ein Mesh je Material). */
 /** Blumenbeet von oben: dunkle Erde, grüne Blätter, rote und ein paar rosa Blüten (kachelbar). */
 function beetTextur() {
@@ -2474,34 +2537,7 @@ function kirchplatzMeshes(K, H, mapGroup) {
     const t = e.map(([x, z]) => [x, y1, z]);
     tri(P, null, t[0], t[2], t[1]); tri(P, null, t[0], t[3], t[2]);
   };
-  // Pflaster: Weg (Band 0–2 m hinter der unteren Mauer) und Vorplatz
-  const pp = [], pu = [];
-  for (let i = 0; i + 1 < K.weg.length; i++) {
-    const a = K.weg[i], b = K.weg[i + 1], o0 = 0.02, o1 = 2.72;
-    const A0 = [a.x + a.nx * o0, a.y + 0.03, a.z + a.nz * o0], A1 = [a.x + a.nx * o1, a.y + 0.03, a.z + a.nz * o1];
-    const B0 = [b.x + b.nx * o0, b.y + 0.03, b.z + b.nz * o0], B1 = [b.x + b.nx * o1, b.y + 0.03, b.z + b.nz * o1];
-    tri(pp, pu, A0, A1, B1, [A0[0], A0[2]], [A1[0], A1[2]], [B1[0], B1[2]]);
-    tri(pp, pu, A0, B1, B0, [A0[0], A0[2]], [B1[0], B1[2]], [B0[0], B0[2]]);
-  }
-  for (const R of K.rampen || []) for (let i = 0; i + 1 < R.length; i++) {   // Rollstuhlrampe: zwei Läufe und Podest
-    const a = R[i], b = R[i + 1];
-    const P4 = [[a, a.o0], [a, a.o1], [b, b.o1], [b, b.o0]].map(([c, o]) => [c.x + c.nx * o, c.y + 0.06, c.z + c.nz * o]);
-    const U4 = P4.map((p) => [p[0], p[2]]);
-    tri(pp, pu, P4[0], P4[1], P4[2], U4[0], U4[1], U4[2]);
-    tri(pp, pu, P4[0], P4[2], P4[3], U4[0], U4[2], U4[3]);
-  }
-  const v = K.vorplatz, yv = v.F + 0.03;
-  for (let k = 0; k < 24; k++) {
-    const a0 = k / 24 * Math.PI * 2, a1 = (k + 1) / 24 * Math.PI * 2;
-    const p0 = [v.x, yv, v.z], p1 = [v.x + Math.cos(a0) * v.r, yv, v.z + Math.sin(a0) * v.r], p2 = [v.x + Math.cos(a1) * v.r, yv, v.z + Math.sin(a1) * v.r];
-    tri(pp, pu, p0, p2, p1, [p0[0], p0[2]], [p2[0], p2[2]], [p1[0], p1[2]]);
-  }
-  {
-    const dx = v.x - v.ex, dz = v.z - v.ez, L = Math.hypot(dx, dz) || 1, nx = -dz / L * 1.5, nz = dx / L * 1.5;
-    const q = [[v.ex - nx, v.ez - nz], [v.x - nx, v.z - nz], [v.x + nx, v.z + nz], [v.ex + nx, v.ez + nz]].map(([x, z]) => [x, yv, z]);
-    tri(pp, pu, q[0], q[2], q[1], [q[0][0], q[0][2]], [q[2][0], q[2][2]], [q[1][0], q[1][2]]);
-    tri(pp, pu, q[0], q[3], q[2], [q[0][0], q[0][2]], [q[3][0], q[3][2]], [q[2][0], q[2][2]]);
-  }
+  const [pp, pu] = kirchplatzPflaster(K);
   const rp = [];
   for (const r of K.rasen) { tri(rp, null, r[0], r[1], r[2]); tri(rp, null, r[0], r[2], r[3]); }
   const bp = [], bu = [];                                     // Blumenbeet: Erde mit roten Blumen
@@ -2512,11 +2548,6 @@ function kirchplatzMeshes(K, H, mapGroup) {
   add('kirchBeet', bp, bu, new THREE.MeshLambertMaterial({ map: beetTextur(), side: THREE.DoubleSide }));
   add('kirchRasen', rp, null, new THREE.MeshLambertMaterial({ color: '#66784a', side: THREE.DoubleSide,
     polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }));
-  for (const c of K.terrasse.teile) {                          // Terrasse vor Haus 12: Pflaster obendrauf
-    const q = c.map(([x, z]) => [x, K.terrasse.y + 0.015, z]);
-    tri(pp, pu, q[0], q[1], q[2], [q[0][0], q[0][2]], [q[1][0], q[1][2]], [q[2][0], q[2][2]]);
-    tri(pp, pu, q[0], q[2], q[3], [q[0][0], q[0][2]], [q[2][0], q[2][2]], [q[3][0], q[3][2]]);
-  }
   add('kirchPflaster', pp, pu, new THREE.MeshLambertMaterial({ map: pflasterTextur(), side: THREE.DoubleSide,
     polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }));
   // Stufen (heller Beton) und Geländer (dunkles Metall)
@@ -2759,6 +2790,7 @@ export async function buildNrwLevel(ctx, loc, osm, U) {
   const Hd = wasser ? wasser.aufBruecken(H) : H;
   const Hs = lauf ? lauf.hoehe : geh ? (x, z) => Ht(x, z) + geh.hoehe(x, z) : Ht;
   if (geh) for (const l of osm.roadLines) { const w = geh.strassen[l.id]; if (w) { l.breitAlt = l.width; l.width = w; } }   // Hauptstraße: gemessene Fahrbahnbreite
+  for (const l of osm.roadLines) l.linie = geh ? glaetten(l.pts) : l.pts;       // so wird sie gezeichnet; geh heißt Much
   for (const l of osm.roadLines) l.pflaster = !!D.ausstattung?.gepflastert.includes(l.id);       // Heldweg: Pflaster statt Asphalt (much-heldweg.js)
   U.showOsmCredit(`Gelände, Gebäude, Luftbild: Geobasis NRW (dl-de/zero-2-0) · Wege © OpenStreetMap-Mitwirkende (ODbL) · ${loc.label}`);
   const aufraeumen = [() => lb.loesen()], halter = new THREE.Object3D();      // beim Kartenwechsel: was nicht direkt an einem Mesh in mapGroup hängt
@@ -2795,7 +2827,8 @@ export async function buildNrwLevel(ctx, loc, osm, U) {
       Math.max(Math.ceil((bound + 6) / CHUNK) * CHUNK, Math.floor(meta.dop.near.half / CHUNK) * CHUNK));
     F = { x0: -fein, z0: -fein, x1: fein, z1: fein };
   }
-  const boden = await gelaendeKacheln(T, q, lb, F, luft, wasser?.nass);
+  const boden = await gelaendeKacheln(T, q, lb, F, luft, wasser?.nass,
+    belagRaster(T, H, Hd, osm.roadLines.filter((l) => l.width >= 2.9 && !l.fuss), geh?.umrisse, D._kirchplatz ? kirchplatzPflaster(D._kirchplatz)[0] : []));
   if (!boden) return null;
   mapGroup.add(boden.group);
   festsetzen(boden.group);
@@ -3032,7 +3065,7 @@ export async function buildNrwLevel(ctx, loc, osm, U) {
   const CELL = 24, strGrid = new Map();
   osm.roadLines.forEach((l, li) => {
     if (l.width < 2.9 || l.fuss) return;          // Fußwege und Fußgängerzonen (Kirchplatz): kein Asphalt, unterbrechen keine Linie
-    const p = l.pts;
+    const p = l.linie;
     for (let i = 0; i + 3 < p.length; i += 2) {
       const sg = { li, ax: p[i], az: p[i + 1], bx: p[i + 2], bz: p[i + 3], hw: l.width / 2, baum: (l.breitAlt || l.width) / 2 };
       const x0 = Math.floor((Math.min(sg.ax, sg.bx) - 8) / CELL), x1 = Math.floor((Math.max(sg.ax, sg.bx) + 8) / CELL);
@@ -3042,11 +3075,11 @@ export async function buildNrwLevel(ctx, loc, osm, U) {
       }
     }
   });
-  /** Liegt x/z auf einer Fahrbahn (Rand + pad)? ohne = Index einer Straße, die nicht zählt; baum = mit Parkbuchten. */
-  const aufFahrbahn = (x, z, pad, ohne = -1, baum = false) => {
+  /** Liegt x/z auf einer Fahrbahn (Rand + pad)? ohne = Index einer Straße, die nicht zählt; baum = mit Parkbuchten; auch = weitere Straßen, die nicht zählen. */
+  const aufFahrbahn = (x, z, pad, ohne = -1, baum = false, auch = null) => {
     const a = strGrid.get(Math.floor(x / CELL) + ',' + Math.floor(z / CELL)); if (!a) return false;
     for (const sg of a) {
-      if (sg.li === ohne) continue;
+      if (sg.li === ohne || auch?.has(sg.li)) continue;
       const ex = sg.bx - sg.ax, ez = sg.bz - sg.az, l2 = ex * ex + ez * ez; if (l2 < 1e-6) continue;
       let t = ((x - sg.ax) * ex + (z - sg.az) * ez) / l2; t = t < 0 ? 0 : t > 1 ? 1 : t;
       const dx = x - sg.ax - ex * t, dz = z - sg.az - ez * t, r = (baum ? sg.baum : sg.hw) + pad;
@@ -3058,12 +3091,13 @@ export async function buildNrwLevel(ctx, loc, osm, U) {
   {
     const MARK_MIN_W = 5;                         // Linien auf allen Fahrstraßen ab Wohnstraße (Sven: „überall“), Zufahrten ohne
     const STEP = 1.5;
-    // Band der Breite w, seitlich um off versetzt, von s0 bis s1 auf einem Stück (ax,az)->(bx,bz)
-    const band = (B, lift, ax, az, ux, uz, s0, s1, off, w) => {
-      const nx = -uz, nz = ux, h = w / 2, cols = Math.max(1, Math.ceil(w / 1.2));   // quer fein unterteilt: folgt Buckeln im Gelände
+    // Band der Breite w, seitlich um off versetzt, von s0 bis s1 auf einem Stück (ax,az)->(bx,bz). na, nb: wohin „quer“ an seinen
+    // Enden zeigt; in Kurven haben zwei Stücke dort dieselbe Richtung, so schließen sie ohne Lücke aneinander an
+    const band = (B, lift, { ax, az, ux, uz, len, na, nb }, s0, s1, off, w) => {
+      const h = w / 2, cols = Math.max(1, Math.ceil(w / 1.2));                      // quer fein unterteilt: folgt Buckeln im Gelände
       let prev = -1;
       for (let s = s0; ; s = Math.min(s1, s + STEP)) {
-        const cx = ax + ux * s + nx * off, cz = az + uz * s + nz * off;
+        const m = s / len, nx = na[0] + (nb[0] - na[0]) * m, nz = na[1] + (nb[1] - na[1]) * m, cx = ax + ux * s + nx * off, cz = az + uz * s + nz * off;
         const v = B.pos.length / 3;
         for (let k = 0; k <= cols; k++) {
           const q = h - (k / cols) * w, x = cx + nx * q, z = cz + nz * q;
@@ -3077,7 +3111,35 @@ export async function buildNrwLevel(ctx, loc, osm, U) {
         if (s >= s1) break;
       }
     };
-    // runde Scheibe an jedem Knickpunkt: keine Lücken in Kurven, runde Enden
+    // Markierung auf der Straße t: liegt auf den Dreiecken, die band aus dem Asphalt macht, sonst verschwände sie stellenweise darunter
+    const linieAuf = (B, t, s0, s1, off, w) => {
+      const W = t.l.width, cols = Math.max(1, Math.ceil(W / 1.2)), g = W / cols, reihen = Math.ceil(t.len / STEP - 1e-9);
+      const eck = (r, k) => {                                                      // Eckpunkt des Asphalts: Reihe r, Spalte k
+        const s = Math.min(t.len, r * STEP), m = s / t.len, q = W / 2 - k * g;
+        return Hd(t.ax + t.ux * s + (t.na[0] + (t.nb[0] - t.na[0]) * m) * q, t.az + t.uz * s + (t.na[1] + (t.nb[1] - t.na[1]) * m) * q);
+      };
+      const punkt = (s, q) => {
+        const r = Math.max(0, Math.min(reihen - 1, Math.floor(s / STEP + 1e-6))), k = Math.max(0, Math.min(cols - 1, Math.floor((W / 2 - q) / g)));
+        const l = Math.min(t.len, (r + 1) * STEP) - r * STEP, u = Math.max(0, Math.min(1, (s - r * STEP) / l)), v = Math.max(0, Math.min(1, (W / 2 - q) / g - k));
+        const b = eck(r + 1, k), c = eck(r, k + 1), m = s / t.len;
+        let y;
+        if (u + v <= 1) { const a = eck(r, k); y = a + u * (b - a) + v * (c - a); }
+        else { const d = eck(r + 1, k + 1); y = d + (1 - u) * (c - d) + (1 - v) * (b - d); }
+        B.pos.push(t.ax + t.ux * s + (t.na[0] + (t.nb[0] - t.na[0]) * m) * q, y + M_LIFT, t.az + t.uz * s + (t.na[1] + (t.nb[1] - t.na[1]) * m) * q);
+      };
+      // quer dort teilen, wo der Asphalt eine Spalte hat; längs an seinen Reihen
+      const Q = [off + w / 2, off - w / 2];
+      for (let k = 1; k < cols; k++) { const q = W / 2 - k * g; if (q < Q[0] - 0.02 && q > Q[Q.length - 1] + 0.02) Q.splice(Q.length - 1, 0, q); }
+      let prev = -1;
+      for (let s = s0; ; s = Math.min(s1, (Math.floor(s / STEP + 1e-6) + 1) * STEP)) {
+        const v = B.pos.length / 3;
+        for (const q of Q) punkt(s, q);
+        if (prev >= 0) for (let k = 0; k + 1 < Q.length; k++) B.idx.push(prev + k, v + k, prev + k + 1, prev + k + 1, v + k, v + k + 1);
+        prev = v;
+        if (s >= s1) break;
+      }
+    };
+    // runde Scheibe an den Enden und an scharfen Knicken
     const scheibeRund = (B, lift, cx, cz, r) => {
       const n = 12, c0 = B.pos.length / 3;       // Mitte, halber Ring, äußerer Ring
       B.pos.push(cx, Hd(cx, cz) + lift, cz);
@@ -3115,45 +3177,86 @@ export async function buildNrwLevel(ctx, loc, osm, U) {
       if (!f) felder.set(key, f = { teile: [], x0: Infinity, z0: Infinity, x1: -Infinity, z1: -Infinity });
       return f;
     };
+    // Welche Straßen gehen am Ende einer anderen geradeaus weiter? OpenStreetMap teilt eine Straße in viele Stücke; dort sollen die
+    // Linien nicht abreißen. enden: Ort → [Straße, Richtung aus dem Stück heraus]
+    const enden = new Map(), ortVon = (x, z) => Math.round(x * 4) + ',' + Math.round(z * 4);
+    osm.roadLines.forEach((l, li) => {
+      if (l.width < 2.9 || l.fuss) return;
+      const p = l.linie, n = p.length;
+      [[p[0], p[1], p[2], p[3]], [p[n - 2], p[n - 1], p[n - 4], p[n - 3]]].forEach(([x, z, qx, qz], ende) => {
+        const w = Math.hypot(x - qx, z - qz) || 1, k = ortVon(x, z);
+        if (!enden.has(k)) enden.set(k, []);
+        enden.get(k).push([li, (x - qx) / w, (z - qz) / w, ende]);
+      });
+    });
+    const weiter = osm.roadLines.map(() => null), naht = new Map();        // naht: Straße und Ende → Richtung, aus der dort die andere kommt
+    for (const L of enden.values()) {
+      const paare = [];
+      for (let i = 0; i < L.length; i++) for (let j = i + 1; j < L.length; j++) {
+        const [a, ux, uz] = L[i], [b, vx, vz] = L[j], c = ux * vx + uz * vz;
+        if (a !== b && c < -0.8 && Math.abs(osm.roadLines[a].width - osm.roadLines[b].width) < 2.6) { (weiter[a] ||= new Set()).add(b); (weiter[b] ||= new Set()).add(a); paare.push([c, L[i], L[j]]); }
+      }
+      for (const [, A, B] of paare.sort((a, b) => a[0] - b[0])) {
+        const ka = A[0] * 2 + A[3], kb = B[0] * 2 + B[3];
+        if (!naht.has(ka) && !naht.has(kb)) { naht.set(ka, B); naht.set(kb, A); }
+      }
+    }
+    const gehrung = (vx, vz, ux, uz) => { const nx = -vz - uz, nz = vx + ux, f = 1 / (nx * -uz + nz * ux); return [nx * f, nz * f]; };   // „quer“ auf der Winkelhalbierenden zwischen zwei Richtungen
     osm.roadLines.forEach((l, li) => {
       if (l.width < 2.9 || l.fuss || l.pflaster) return;
-      const p = l.pts, r = l.width / 2;
+      const p = l.linie, r = l.width / 2, stuecke = [];
+      for (let i = 0; i + 3 < p.length; i += 2) {
+        const len = Math.hypot(p[i + 2] - p[i], p[i + 3] - p[i + 1]);
+        if (len >= 0.05) stuecke.push({ l, li, ax: p[i], az: p[i + 1], bx: p[i + 2], bz: p[i + 3], len, ux: (p[i + 2] - p[i]) / len, uz: (p[i + 3] - p[i + 1]) / len, na: null, nb: null, dash: 0, rundA: false, rundB: false });
+      }
       let dash = 0;                               // Strichmuster läuft über Knickpunkte weiter: 3 m Strich, 6 m Lücke
-      for (let i = 0; i + 1 < p.length; i += 2) {
-        const ax = p[i], az = p[i + 1], ende = i + 3 >= p.length, bx = ende ? ax : p[i + 2], bz = ende ? az : p[i + 3];
-        const f = feldAn((ax + bx) / 2, (az + bz) / 2), len = Math.hypot(bx - ax, bz - az);
-        f.teile.push({ l, li, ax, az, bx, bz, len, dash, ende });
-        f.x0 = Math.min(f.x0, ax - r, bx - r); f.x1 = Math.max(f.x1, ax + r, bx + r);
-        f.z0 = Math.min(f.z0, az - r, bz - r); f.z1 = Math.max(f.z1, az + r, bz + r);
-        if (len >= 0.05) dash = (dash + len) % 9;
-      }
+      stuecke.forEach((t, i) => {
+        const v = stuecke[i - 1], c = v ? v.ux * t.ux + v.uz * t.uz : -1;
+        t.na = [-t.uz, t.ux]; t.nb = [-t.uz, t.ux]; t.dash = dash;
+        const vor = i ? null : naht.get(li * 2), nach = i === stuecke.length - 1 ? naht.get(li * 2 + 1) : null;
+        if (c > 0.8) t.na = v.nb = gehrung(v.ux, v.uz, t.ux, t.uz);              // Kurve: beide Stücke treffen sich auf der Winkelhalbierenden
+        else if (vor) t.na = gehrung(vor[1], vor[2], t.ux, t.uz);                // hier geht eine andere Straße nahtlos in diese über
+        else t.rundA = true;
+        if (nach) t.nb = gehrung(t.ux, t.uz, -nach[1], -nach[2]);
+        else if (i === stuecke.length - 1) t.rundB = true;
+        dash = (dash + t.len) % 9;
+        const f = feldAn((t.ax + t.bx) / 2, (t.az + t.bz) / 2);
+        f.teile.push(t);
+        f.x0 = Math.min(f.x0, t.ax - r, t.bx - r); f.x1 = Math.max(f.x1, t.ax + r, t.bx + r);
+        f.z0 = Math.min(f.z0, t.az - r, t.bz - r); f.z1 = Math.max(f.z1, t.az + r, t.bz + r);
+      });
     });
-    const strasseBauen = ({ l, li, ax, az, bx, bz, len, dash, ende }, asph, mark) => {
-      scheibeRund(asph, A_LIFT, ax, az, l.width / 2);
-      if (ende || len < 0.05) return;
-      const ux = (bx - ax) / len, uz = (bz - az) / len, edge = l.width / 2 - 0.35;
-      band(asph, A_LIFT, ax, az, ux, uz, 0, len, 0, l.width);
-      if (l.width < MARK_MIN_W) return;
-      // Abschnitte ohne Kreuzung (in 1-m-Schritten geprüft)
-      let von = null;
-      for (let s = 0; ; s = Math.min(len, s + 1)) {
-        const frei = !aufFahrbahn(ax + ux * s, az + uz * s, 0.6, li);
-        if (frei && von === null) von = s;
-        if ((!frei || s >= len) && von !== null) {
-          const end = frei ? s : Math.max(von, s - 1);
-          if (end - von > 0.5) {
-            band(mark, M_LIFT, ax, az, ux, uz, von, end, edge, 0.12);
-            band(mark, M_LIFT, ax, az, ux, uz, von, end, -edge, 0.12);
-            if (!l.kreisel) for (let m = von; m < end;) {     // Mittellinie gestrichelt (im Kreisel keine)
-              const ph = (dash + m) % 9;
-              if (ph < 3) { const e = Math.min(end, m + (3 - ph)); if (e - m > 0.2) band(mark, M_LIFT, ax, az, ux, uz, m, e, 0, 0.12); m = e; }
-              else m = Math.min(end, m + (9 - ph));
-            }
-          }
-          von = null;
-        }
-        if (s >= len) break;
+    const strasseBauen = (t, asph, mark) => {
+      const { l, li, ax, az, bx, bz, len, ux, uz, dash } = t, hw = l.width / 2, mit = weiter[li];
+      if (t.rundA) scheibeRund(asph, A_LIFT, ax, az, hw);
+      if (t.rundB) scheibeRund(asph, A_LIFT, bx, bz, hw);
+      band(asph, A_LIFT, t, 0, len, 0, l.width);
+      // Zebrastreifen: Balken von 50 cm in Fahrtrichtung, quer über die Fahrbahn
+      for (const [zx, zz, dx, dz, w, lang] of geh?.zebra || []) {
+        const s = (zx - ax) * ux + (zz - az) * uz, q = Math.abs((zz - az) * ux - (zx - ax) * uz), von = Math.max(0, s - lang / 2), bis = Math.min(len, s + lang / 2), n = Math.floor(w - 0.3);
+        if (q > 0.6 || Math.abs(dx * ux + dz * uz) < 0.9 || bis - von < 0.02) continue;
+        for (let i = 0; i < n; i++) linieAuf(mark, t, von, bis, i + 0.5 - n / 2, 0.5);
       }
+      if (l.width < MARK_MIN_W) return;
+      // Randlinien und Mittellinie für sich, jede nur, wo sie nicht in eine Kreuzung, einen Kreisel oder einen Zebrastreifen läuft (in 0,5-m-Schritten geprüft)
+      const punkt = (s, off) => { const m = s / len; return [ax + ux * s + (t.na[0] + (t.nb[0] - t.na[0]) * m) * off, az + uz * s + (t.na[1] + (t.nb[1] - t.na[1]) * m) * off]; };
+      const linie = (test, pad, malen) => {
+        const n = Math.max(1, Math.ceil(len / 0.5));
+        let von = null;
+        for (let i = 0; i <= n; i++) {
+          const s = len * i / n, [x, z] = punkt(s, test), frei = !aufFahrbahn(x, z, pad, li, false, mit) && !geh?.ohneLinie(x, z);
+          if (frei && von === null) von = s;
+          if ((!frei || i === n) && von !== null) { const bis = frei ? s : len * (i - 1) / n; if (bis - von > 0.05) malen(von, bis); von = null; }
+        }
+      };
+      for (const seite of [1, -1]) linie(seite * (hw + 0.3), 0.15, (von, bis) => linieAuf(mark, t, von, bis, seite * (hw - 0.35), 0.12));
+      if (!l.kreisel) linie(0, 0.6, (von, bis) => {                    // Mittellinie gestrichelt (im Kreisel keine)
+        for (let m = von; m < bis - 1e-6;) {
+          const ph = (dash + m) % 9;
+          if (ph < 3) { const e = Math.min(bis, m + (3 - ph)); if (e - m > 0.05) linieAuf(mark, t, m, e, 0, 0.12); m = e + 1e-6; }
+          else m = Math.min(bis, m + (9 - ph));
+        }
+      });
     };
     for (const f of felder.values()) {
       auftraege.push({ x0: f.x0, z0: f.z0, x1: f.x1, z1: f.z1, bauen: async () => {
@@ -3239,17 +3342,30 @@ export async function buildNrwLevel(ctx, loc, osm, U) {
     trunk: new THREE.CylinderGeometry(0.14, 0.22, 1, 5, 1, true).translate(0, 0.5, 0),
     trunkHit: new THREE.CylinderGeometry(0.2, 0.25, 1, 5).translate(0, 0.5, 0),
   };
-  /** Steht ein Stamm mitten auf dem Bürgersteig, rückt er an dessen Rand (höchstens 2 m, nicht auf die Straße). */
+  /**
+   * Bäume stehen nicht auf Bürgersteig, gepflastertem Vorplatz oder Straße, auch nicht mit dem Fuß des Stamms (der ist bei den
+   * Laubbäumen von tree-pack.js rund ein Zehntel der Höhe dick): sie rücken bis zu 3 m zur Seite, sonst fallen sie weg (→ null).
+   * (Sven, 23.12.2026: „die bäume sind auch nicht auf den bürgersteigen oder auf der straße“)
+   */
   const vomGehweg = (t) => {
-    if (!geh || !geh.hoehe(t[0], t[1])) return t;
-    for (let r = 0.5; r <= 2; r += 0.5) for (let k = 0; k < 12; k++) {
-      const x = t[0] + Math.cos(k / 12 * Math.PI * 2) * r, z = t[1] + Math.sin(k / 12 * Math.PI * 2) * r;
-      if (!geh.hoehe(x, z) && !aufFahrbahn(x, z, 1.2, -1, true) && !insideBuilding(x, z, 0.4)) return [x, z, ...t.slice(2)];
+    if (!geh) return t;
+    const fuss = (t[3] < 0.24 * t[2] ? 0.04 : 0.09) * Math.max(2.8, t[2]) + 0.15;
+    const steht = (x, z) => {
+      if (geh.hoehe(x, z) || aufFahrbahn(x, z, fuss, -1, true)) return false;
+      for (let k = 0; k < 8; k++) { const a = k * Math.PI / 4, px = x + Math.cos(a) * fuss, pz = z + Math.sin(a) * fuss; if (geh.hoehe(px, pz) || geh.ohneLinie(px, pz)) return false; }
+      return true;
+    };
+    if (steht(t[0], t[1])) return t;
+    for (let r = 0.5; r <= 3; r += 0.5) for (let k = 0; k < 16; k++) {
+      const x = t[0] + Math.cos(k / 16 * Math.PI * 2) * r, z = t[1] + Math.sin(k / 16 * Math.PI * 2) * r;
+      if (steht(x, z) && !insideBuilding(x, z, 0.4 + fuss * 0.5)) return [x, z, ...t.slice(2)];
     }
-    return t;
+    return null;
   };
   for (const roh of meta.trees || []) {
-    const t = much ? vomGehweg(roh) : roh, [x, z, h] = t;
+    const t = much ? vomGehweg(roh) : roh;
+    if (!t) continue;
+    const [x, z, h] = t;
     if (much && MUCH_OHNE_BAUM.some(([a, b]) => Math.abs(roh[0] - a) < 0.5 && Math.abs(roh[1] - b) < 0.5)) continue;
     if (much && inTiefgarage(x, z)) continue;          // Rampe und Blumenbeet hinter Schulstraße 16
     if (wasser?.ohneBaum(roh[0], roh[1])) continue;    // Stämme im Bach und auf Brücken

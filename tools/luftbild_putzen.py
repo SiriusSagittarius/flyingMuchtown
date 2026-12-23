@@ -293,6 +293,25 @@ def spielstrassen(wege, orte):
     return [a for a in aus if len(a[0]) > 1]
 
 
+# Baustellenlager und Ähnliches, was nur beim Bildflug da lag: Umriss (Spielkoordinaten) und Farbe des Belags daneben
+FLICKEN = [
+    ([(-251.0, -87.0), (-243.0, -84.5), (-233.0, -85.5), (-232.0, -93.5), (-225.5, -93.5), (-225.0, -86.0), (-228.5, -76.8), (-238.0, -75.6), (-246.5, -79.0)], (164, 163, 160)),      # Rohre am Ende der Zanderstraße
+]
+
+
+def flicken(img, x0, z0):
+    size = img.shape[0]
+    for p, farbe in FLICKEN:
+        if max(q[0] for q in p) < x0 or min(q[0] for q in p) > x0 + size / PPM or max(q[1] for q in p) < z0 or min(q[1] for q in p) > z0 + size / PPM:
+            continue
+        m = Image.new('L', (size, size), 0)
+        ImageDraw.Draw(m).polygon([((x - x0) * PPM, (z - z0) * PPM) for x, z in p], fill=255)
+        a = np.clip(blur((np.asarray(m) > 0).astype(np.float32), 2), 0, 1)[..., None]
+        korn = np.random.default_rng(7).normal(0, 4, img.shape[:2]).astype(np.float32)[..., None]
+        img = img * (1 - a) + (np.float32(farbe) + korn) * a
+    return img
+
+
 def kachel(auf):
     ix, iz, grenze = auf
     orte, wege, haeuser, baeume, wald = daten()
@@ -303,15 +322,16 @@ def kachel(auf):
     bw = [t for t in baeume if x0 - 9 < t[0] < x1 + 9 and z0 - 9 < t[1] < z1 + 9]
     lager = os.environ.get('PUTZ_LAGER')
     lager = lager and f'{lager}/{ix}_{iz}.png'
+    roh = np.asarray(quelle(x0, z0, x1, z1, PPM)).astype(np.float32)
     if lager and os.path.exists(lager):
         img, autos, kronen = np.asarray(Image.open(lager)).astype(np.float32), 0.0, 0.0
     else:
-        img = np.asarray(quelle(x0, z0, x1, z1, PPM)).astype(np.float32)
-        img, autos, kronen = putzen(img, x0, z0, nah(wege, 8), orte, nah(haeuser), bw, wald, grenze, np.random.default_rng((ix + 50) * 100 + iz + 50))
+        img, autos, kronen = putzen(roh, x0, z0, nah(wege, 8), orte, nah(haeuser), bw, wald, grenze, np.random.default_rng((ix + 50) * 100 + iz + 50))
         if lager:
             Image.fromarray(np.clip(img + 0.5, 0, 255).astype(np.uint8)).save(lager, compress_level=1)
+    img, roh = flicken(img, x0, z0), flicken(roh, x0, z0)
     _, haus, baum, tief = masken(x0, z0, size, [], orte, nah(haeuser), bw, wald)
-    img, halme, gras = wiesen.wiese(img, x0, z0, spielstrassen(nah(wege, 8), orte), haus, baum, tief)
+    img, halme, gras = wiesen.wiese(img, x0, z0, spielstrassen(nah(wege, 8), orte), haus, baum, tief, roh)
     bild = Image.fromarray(np.clip(img + 0.5, 0, 255).astype(np.uint8))
     innen = lambda b, d: b.crop((d * PPM, d * PPM, size - d * PPM, size - d * PPM))
     os.makedirs(MUCH + 'foto', exist_ok=True)

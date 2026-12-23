@@ -112,6 +112,58 @@ export function hoehenFunktion(T, q) {
   };
 }
 
+/**
+ * Welche Rasterpunkte des Geländes liegen unter Asphalt oder Pflaster (mit 70 cm Rand)? linien = [{ linie: [x, z, …], width }],
+ * umrisse = [[[x, z], …], …]; tris = Dreiecke [x, y, z, …] von Pflaster mit eigener Höhe (Kirchplatz).
+ * → { raster (wie das Höhenraster), oben(x, z, k) = so hoch darf das gezeichnete Gelände dort höchstens stehen, deckel }.
+ * gelaendeKacheln drückt es dort unter den Belag.
+ */
+export function belagRaster(T, H, Hd, linien, umrisse = [], tris = []) {
+  const { x0, z0, nx, nz } = T, B = new Uint8Array(nx * nz), RAND = 0.7;
+  for (const { linie: p, width } of linien) {
+    const r = width / 2 + RAND, r2 = r * r;
+    for (let n = 0; n + 3 < p.length; n += 2) {
+      const ax = p[n], az = p[n + 1], ex = p[n + 2] - ax, ez = p[n + 3] - az, l2 = ex * ex + ez * ez || 1e-9;
+      const i0 = Math.max(0, Math.ceil(Math.min(ax, ax + ex) - r - x0)), i1 = Math.min(nx - 1, Math.floor(Math.max(ax, ax + ex) + r - x0));
+      const j0 = Math.max(0, Math.ceil(Math.min(az, az + ez) - r - z0)), j1 = Math.min(nz - 1, Math.floor(Math.max(az, az + ez) + r - z0));
+      for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+        const x = x0 + i - ax, z = z0 + j - az, t = Math.max(0, Math.min(1, (x * ex + z * ez) / l2)), dx = x - ex * t, dz = z - ez * t;
+        if (dx * dx + dz * dz < r2) B[j * nx + i] = 1;
+      }
+    }
+  }
+  for (const r of umrisse) {
+    let u = Infinity, o = -Infinity;
+    for (const p of r) { u = Math.min(u, p[1]); o = Math.max(o, p[1]); }
+    for (let j = Math.max(0, Math.ceil(u - z0)); j <= Math.min(nz - 1, Math.floor(o - z0)); j++) {
+      const z = z0 + j + 1e-4, xs = [];
+      for (let n = 0; n < r.length; n++) { const [ax, az] = r[n], [bx, bz] = r[(n + 1) % r.length]; if ((az > z) !== (bz > z)) xs.push(ax + (bx - ax) * (z - az) / (bz - az)); }
+      xs.sort((a, b) => a - b);
+      for (let n = 0; n + 1 < xs.length; n += 2) for (let i = Math.max(0, Math.ceil(xs[n] - RAND - x0)); i <= Math.min(nx - 1, Math.floor(xs[n + 1] + RAND - x0)); i++) B[j * nx + i] = 1;
+    }
+  }
+  // Pflaster mit eigener Höhe: 6 cm darunter, auch im Raster gleich neben seinem Rand; was mehr als einen halben Meter höher liegt, ist
+  // schon das Gelände hinter der nächsten Mauer und bleibt
+  const deckel = new Map();
+  for (let n = 0; n < tris.length; n += 9) {
+    const [ax, ay, az, bx, by, bz, cx, cy, cz] = tris.slice(n, n + 9), det = (bx - ax) * (cz - az) - (cx - ax) * (bz - az);
+    if (Math.abs(det) < 1e-4) continue;
+    for (let z = Math.ceil(Math.min(az, bz, cz) - RAND); z <= Math.max(az, bz, cz) + RAND; z++) for (let x = Math.ceil(Math.min(ax, bx, cx) - RAND); x <= Math.max(ax, bx, cx) + RAND; x++) {
+      let d2 = Infinity, y = 0;
+      const u = ((x - ax) * (cz - az) - (cx - ax) * (z - az)) / det, v = ((bx - ax) * (z - az) - (x - ax) * (bz - az)) / det;
+      if (u >= 0 && v >= 0 && u + v <= 1) { d2 = 0; y = ay + u * (by - ay) + v * (cy - ay); }
+      else for (const [px, py, pz, qx, qy, qz] of [[ax, ay, az, bx, by, bz], [bx, by, bz, cx, cy, cz], [cx, cy, cz, ax, ay, az]]) {
+        const ex = qx - px, ez = qz - pz, t = Math.max(0, Math.min(1, ((x - px) * ex + (z - pz) * ez) / (ex * ex + ez * ez || 1))), d = (x - px - ex * t) ** 2 + (z - pz - ez * t) ** 2;
+        if (d < d2) { d2 = d; y = py + (qy - py) * t; }
+      }
+      const k = (z - z0) * nx + x - x0;
+      if (d2 > RAND * RAND || H(x, z) > y + 0.5) continue;
+      B[k] = 1; deckel.set(k, Math.min(deckel.get(k) ?? Infinity, y - 0.06));
+    }
+  }
+  return { raster: B, deckel, oben: (x, z, k) => Math.min(Hd(x, z), deckel.get(k) ?? Infinity) };
+}
+
 // ---------------------------------------------------------------------------------------------------------------
 // Luftbild
 // ---------------------------------------------------------------------------------------------------------------
@@ -296,7 +348,7 @@ function chunkIndex(s) {
  * → { group, tick(x, z, alles) }: tick wählt je Bild die Stufen rund um den Spieler und baut fehlende, höchstens gut 3 ms je Bild;
  * alles = ohne Grenze (vor dem ersten Bild). nass(x0, z0, x1, z1) = Wasser in der Kachel? luft = Pause für den Browser (nrw-level.js); null, wenn die Karte gewechselt wurde.
  */
-export async function gelaendeKacheln(T, q, lb, F, luft, nass = null) {
+export async function gelaendeKacheln(T, q, lb, F, luft, nass = null, belag = null) {
   const { x0: X0, z0: Z0, nx, nz, hmin, scale } = T;
   const hoehe = (x, z) => {                                       // ganze Meter
     let i = x - X0, j = z - Z0;
@@ -304,9 +356,43 @@ export async function gelaendeKacheln(T, q, lb, F, luft, nass = null) {
     return hmin + scale * q[j * nx + i];
   };
   const index = LOD_STEP.map((st) => chunkIndex(CHUNK / st));
+  /**
+   * Asphalt und Pflaster liegen ein paar Zentimeter über dem Gelände und sind zwischen ihren Eckpunkten gerade. Wo das Gelände auf
+   * einem Meter einen Buckel oder eine Kante hat, käme es trotzdem durch. In der feinsten Stufe werden solche Punkte unter dem Belag
+   * deshalb gekappt: so weit, wie der Punkt über die Verbindung seiner Nachbarn ragt.
+   */
+  const kappen = (x, z) => {
+    const i = x - X0, j = z - Z0, k = j * nx + i;
+    if (i < 1 || j < 1 || i > nx - 2 || j > nz - 2 || !belag.raster[k]) return 0;
+    const h = q[k], o = q[k - nx], u = q[k + nx], l = q[k - 1], r = q[k + 1], or = q[k - nx + 1], ul = q[k + nx - 1];
+    const e = scale * Math.max(h - (l + r) / 2, h - (o + u) / 2, h - (q[k - nx - 1] + q[k + nx + 1]) / 2, h - (or + ul) / 2, (or + h - o - r) / 2, (h + ul - l - u) / 2) - 0.035;
+    return Math.max(0, Math.min(0.4, e), belag.deckel.has(k) ? hoehe(x, z) - belag.deckel.get(k) : 0);
+  };
+  /**
+   * In den groben Stufen läuft das Gelände gerade von Punkt zu Punkt (alle 2, 4, 8 m) und deckte so Straßen zu, die in einer Mulde
+   * liegen. Wie weit müssen seine Eckpunkte herunter, damit es überall unter dem Belag bleibt? So wenig wie nötig, auf die drei Ecken
+   * des Dreiecks verteilt. Eine Zelle Rand rundum, damit Nachbarkacheln am gemeinsamen Rand auf dasselbe kommen.
+   */
+  const druecken = (x0, z0, st) => {
+    const s = CHUNK / st, b = s + 3, ab = new Float32Array(b * b), P = [];
+    const eck = (i, j) => hoehe(x0 + (i - 1) * st, z0 + (j - 1) * st);
+    for (let z = Math.max(Z0, z0 - st); z <= Math.min(Z0 + nz - 1, z0 + CHUNK + st); z++) for (let x = Math.max(X0, x0 - st); x <= Math.min(X0 + nx - 1, x0 + CHUNK + st); x++) {
+      const n = (z - Z0) * nx + x - X0;
+      if (!belag.raster[n]) continue;
+      const i = Math.min(s + 1, Math.floor((x - x0) / st) + 1), j = Math.min(s + 1, Math.floor((z - z0) / st) + 1), u = (x - x0) / st + 1 - i, v = (z - z0) / st + 1 - j;
+      const B = eck(i + 1, j), C = eck(i, j + 1), vorn = u + v <= 1, A = vorn ? eck(i, j) : eck(i + 1, j + 1);
+      const wA = vorn ? 1 - u - v : u + v - 1, wB = vorn ? u : 1 - v, wC = vorn ? v : 1 - u, zuviel = A * wA + B * wB + C * wC - belag.oben(x, z, n) - 0.02;
+      if (zuviel > 0) P.push(vorn ? j * b + i : (j + 1) * b + i + 1, j * b + i + 1, (j + 1) * b + i, wA, wB, wC, zuviel, wA * wA + wB * wB + wC * wC);
+    }
+    for (let runde = 0; runde < 5; runde++) for (let k = 0; k < P.length; k += 8) {
+      const a = P[k], c = P[k + 1], d = P[k + 2], f = (P[k + 6] - ab[a] * P[k + 3] - ab[c] * P[k + 4] - ab[d] * P[k + 5]) / P[k + 7];
+      if (f > 0.002) { ab[a] += f * P[k + 3]; ab[c] += f * P[k + 4]; ab[d] += f * P[k + 5]; }
+    }
+    return (i, j) => ab[(j + 1) * b + i + 1];
+  };
   // Die Normalen kommen in allen Stufen aus den Nachbarn im 1-m-Raster: beim Wechsel der Stufe springt das Licht nicht
   const geometrie = (x0, z0, stufe) => {
-    const st = LOD_STEP[stufe], s = CHUNK / st, cnt = s + 1, nv = cnt * cnt + 4 * s;
+    const st = LOD_STEP[stufe], s = CHUNK / st, cnt = s + 1, nv = cnt * cnt + 4 * s, ab = !belag ? null : st > 1 ? druecken(x0, z0, st) : (i, j) => kappen(x0 + i, z0 + j);
     const pos = new Float32Array(nv * 3), nor = new Float32Array(nv * 3), uv = new Float32Array(nv * 2);
     const put = (k, x, z, ab) => {
       const nX = hoehe(x - 1, z) - hoehe(x + 1, z), nZ = hoehe(x, z - 1) - hoehe(x, z + 1), l = Math.hypot(nX, 2, nZ);
@@ -314,7 +400,7 @@ export async function gelaendeKacheln(T, q, lb, F, luft, nass = null) {
       nor[k * 3] = nX / l; nor[k * 3 + 1] = 2 / l; nor[k * 3 + 2] = nZ / l;
       uv[k * 2] = x; uv[k * 2 + 1] = z;
     };
-    for (let j = 0; j < cnt; j++) for (let i = 0; i < cnt; i++) put(j * cnt + i, x0 + i * st, z0 + j * st, 0);
+    for (let j = 0; j < cnt; j++) for (let i = 0; i < cnt; i++) put(j * cnt + i, x0 + i * st, z0 + j * st, ab ? ab(i, j) : 0);
     let k = cnt * cnt;                // Schürze: Randpunkte in derselben Reihenfolge wie chunkIndex, abgesenkt
     for (let i = 0; i < s; i++) put(k++, x0 + i * st, z0, SKIRT);
     for (let j = 0; j < s; j++) put(k++, x0 + CHUNK, z0 + j * st, SKIRT);
