@@ -45,7 +45,7 @@ function makeCrate() {
  * @param {THREE.Scene} o.scene
  * @param {(x:number,z:number)=>number} o.groundAt   Bodenhöhe
  * @param {(x:number,z:number,r:number)=>boolean} o.blocked   Stelle von Hindernissen belegt?
- * @param {()=>{x:number,z:number}} o.bounds         halbe Kantenlängen der Karte
+ * @param {()=>{x:number,z:number}} o.bounds         halbe Kantenlängen der Karte, bei schiefer Lage dazu minX, maxX, minZ, maxZ
  * @param {()=>boolean} o.small                      kleine Halle (kürzere Wege)?
  * @param {()=>void} o.onPickup
  */
@@ -59,12 +59,12 @@ export function createPickups({ scene, groundAt, blocked, bounds, small, onPicku
   }
 
   function spawnNear(px, pz, py) {
-    const B = bounds(), bx = B.x - 3, bz = B.z - 3;
+    const B = bounds(), x0 = (B.minX ?? -B.x) + 3, x1 = (B.maxX ?? B.x) - 3, z0 = (B.minZ ?? -B.z) + 3, z1 = (B.maxZ ?? B.z) - 3;
     const minR = small() ? 4 : 9, maxR = small() ? 14 : 28;
     for (let t = 0; t < 30; t++) {
       const a = Math.random() * Math.PI * 2, r = minR + Math.random() * (maxR - minR);
       const x = px + Math.cos(a) * r, z = pz + Math.sin(a) * r;
-      if (Math.abs(x) > bx || Math.abs(z) > bz || blocked(x, z, 0.8)) continue;
+      if (x < x0 || x > x1 || z < z0 || z > z1 || blocked(x, z, 0.8)) continue;
       const y = groundAt(x, z);
       if (Math.abs(y - py) > 4) continue;              // nicht weit über oder unter dem Spieler (Hänge, Etagen)
       const g = makeCrate();

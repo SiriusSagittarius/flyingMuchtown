@@ -3,8 +3,8 @@
  * neuen Tab. Stand der Links: 15.12.2026 (REWE mit der Seite des Markts in Much, Penny, Norma und ALDI mit ihrer
  * Angebotsseite, dort wählt man den Markt).
  *
- * ORTE: Punkt in Spielkoordinaten der Karte „much“ mit Umkreis r (Supermärkte wie die Erkundungstour in explore.js,
- * REWE und ALDI teilen sich das Haus Wahnbachtalstraße 3; Tankstelle wie die Lieferfahrt in events-boards.js).
+ * ORTE: Punkt in Spielkoordinaten der Karte „much“ mit Umkreis r (Penny und Norma wie die Erkundungstour in explore.js,
+ * REWE und ALDI vor ihren Eingängen am Parkplatz, much-maerkte.js; Tankstelle wie die Lieferfahrt in events-boards.js).
  * LAEDEN: Läden an der Hauptstraße, erkannt am Namen der Ladenfront (much-shops.js). Ihr Punkt liegt vor der Front,
  * wie der Eingangs-Marker in shops-interior.js.
  * Davor bietet der Hinweis unten [F] an (main.js). Begehbare Läden zeigen dort „betreten“, der Link steht dann im
@@ -12,9 +12,9 @@
  */
 
 export const ORTE = [
-  { name: 'REWE Dornseifer', was: 'Wochenangebote', icon: '🛒', x: 590, z: 65, r: 22,
+  { name: 'REWE Dornseifer', was: 'Wochenangebote', icon: '🛒', x: 596, z: 128, r: 20,
     url: 'https://www.rewe.de/angebote/much/1761622/rewe-dornseifer-wahnbachtalstr-3/' },
-  { name: 'ALDI SÜD', was: 'Angebote', icon: '🛒', x: 632, z: 105, r: 22, url: 'https://www.aldi-sued.de/angebote' },
+  { name: 'ALDI SÜD', was: 'Angebote', icon: '🛒', x: 607, z: 140, r: 16, url: 'https://www.aldi-sued.de/angebote' },
   { name: 'PENNY', was: 'Angebote & Prospekt', icon: '🛒', x: -458, z: 65, r: 22, url: 'https://www.penny.de/angebote' },
   { name: 'NORMA', was: 'Wochenangebote', icon: '🛒', x: -526, z: 88, r: 22, url: 'https://www.norma-online.de/de/angebote/' },
   { name: 'Aral-Tankstelle', was: 'Website', icon: '⛽', x: 630, z: -6, r: 20,

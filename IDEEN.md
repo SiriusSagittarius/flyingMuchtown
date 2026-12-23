@@ -1,0 +1,112 @@
+# Flying Much – Ideen-Liste
+
+Stand: 23.12.2026. Alles hier ist noch **nicht** gebaut, außer es steht dabei.
+Diese Datei wird nicht mit auf die Server geladen.
+
+## Much echter machen
+
+1. **Briefkasten an jedem Haus**
+   - Spieler gehen zu einem Haus und werfen dort Fotos ein. Du musst dann nicht jedes Haus selbst fotografieren.
+   - Die Fotos kommen bei dir nach Straße und Hausnummer sortiert an. Du schaust sie durch, danach kommt das Haus ins Spiel.
+   - Vorschlag: Wer Fotos einwirft, bekommt Coins.
+
+2. **Dächer mit Gauben** – am 23.12. gebaut, steht unten bei „Gebaut und ausprobiert“.
+
+3. **Mehr echte Hausfassaden**
+   - Die nächsten Straßen so nachbauen wie die Schulstraße. Für die Klosterstraße und den Rest der Schulstraße liegen schon
+     25 Bilder von dir (23.12.) im Ordner vonmir, die sind noch nicht verbaut.
+   - Von dir für weitere Straßen: Fotos gerade von vorne, ohne Personen und Kennzeichen (oder später aus den Briefkästen).
+
+4. **Bau-Besen mit Vorlagen**
+   - Fertige Teile im Spiel an einen Punkt setzen, statt Rechtecke zu malen: Fenster, Türen, Treppen, Zäune, Wiese, Bordstein,
+     Bushaltestellen, Sitzbänke, Poller, Zebrastreifen.
+   - Noch offen: Machst du die Vorlagen als Bild oder als 3D-Modell, oder baue ich sie?
+
+5. **Größere Much-Karte** – am 23.12. gebaut, steht unten bei „Gebaut und ausprobiert“.
+
+## Häuser kaufen
+
+6. **Grundstücke kaufen und verkaufen**
+   - Spieler kaufen mit Coins ihr eigenes Haus oder das vom Nachbarn.
+
+7. **Gekauftes Haus einrichten und umbauen**
+   - Zum Beispiel Möbel hineinstellen oder einen Parkplatz daraus machen.
+
+8. **Vorkaufsrecht für echte Eigentümer**
+   - Wer nachweist, dass ihm das Grundstück in echt gehört, bekommt es im Spiel zurück, auch nachträglich.
+
+9. **Später Geld verdienen**
+   - Mit Werbung, Coins gegen Geld oder Verkauf des Spiels. Bis dahin fließt kein echtes Geld.
+
+## Rennen
+
+10. **Much Underground**
+    - Ganz Much untertunnelt, zweispurig, mit vielen Tunnel-Rennstrecken.
+    - Die Einfahrt ist die Tiefgarage hinter der Schulstraße 16/20. Sie steht schon und bleibt frei.
+
+11. **Mehr Rennstrecken**
+    - Es gibt schon den Sprint in der Hauptstraße, den Rundkurs durch Much und Much–Overath.
+    - Von dir: die Karten für die neuen Strecken.
+
+12. **Bestenliste für Rennen**
+    - Die schnellsten Zeiten je Strecke. Im Menü steht dort bisher nur „bald“.
+
+## Deathmatch
+
+13. **Karte Golfplatz Much**
+14. **Karte Bövingen/Tillinghausen**
+    - Von dir für beide: der Mittelpunkt auf der Karte.
+
+15. **Bestenliste für Deathmatch**
+    - Auch hier ist im Menü bisher nur ein Platzhalter.
+
+16. **Geschütze**
+    - Du hattest Modelle dafür besorgt und auf später verschoben.
+
+## Handy und Spieler
+
+17. **Leichte Handy-Stufe**
+    - Weniger Häuser in der Ferne, kleinere Bilder, keine Schatten. So soll es auch auf deinem Ulefone Armor 7 laufen.
+    - Von dir: Was ist dort passiert? Blieb es schwarz, hat die Seite neu geladen oder hat es geruckelt?
+
+18. **Altersprüfung für den Chat**
+    - Damit beim Anschreiben kein Mist passiert. Wie genau, wolltest du später entscheiden.
+
+19. **Abstimmen, was zuerst kommt**
+    - Spieler stimmen über die Wunschliste ab. Der Punkt steht dort schon.
+
+## Gebaut und ausprobiert, noch nicht auf den Servern
+
+Alles hier ist auf deinem Rechner drin (Version 361) und am 23.12. im Spiel ausprobiert. Es liegt nicht auf den Servern und
+ist nicht committet. Online läuft noch Version 345.
+
+- **Spiel aufnehmen** (F9 oder Knopf im Pause-Menü), danach teilen, speichern oder bei YouTube/Facebook hochladen.
+- **Große Much-Karte** nach deinem Google-Maps-Ausschnitt: rund 3,0 × 1,7 km statt 1,3 × 0,9 km. Sie reicht von Hohr und
+  Gippenstein bis Berghausen und Niederwahn, im Süden bis Reichenstein und Loßkittel. 1210 Häuser mit Hausnummer sind
+  erreichbar, vorher 694. Rund um den Startpunkt wird zuerst gebaut, der Rest während des Spielens.
+- **Startpunkt wählen mit Zoom:** Mausrad oder ＋/− zum Näherkommen, ziehen zum Verschieben, dann auf das eigene Haus klicken.
+- **Gauben und Schornsteine:** 670 Gauben an 406 Häusern und 1139 Schornsteine, gemessen aus den kostenlosen Laserdaten vom
+  Land NRW und am Luftbild verglichen. Schulstraße 16–20 ist unverändert.
+- **Dächer:** Falsche Dächer im amtlichen Modell repariert, Anbauten reichen bis ans Hauptdach, rund 20 abgerissene kleine
+  Gebäude sind weg.
+- **Fenster, Türen, Garagentore, Carports und Hausfarben** an 2369 Gebäuden, gemessen aus dem
+  3D-Fotomodell vom Land NRW.
+- **REWE, ALDI und Rossmann** nach deinen Bildern.
+- **Bürgersteige, zehn Spielplätze und die Bushaltestellen**, auch in den neuen Ortsteilen. Das Wartehäuschen an der Ecke
+  Klosterstraße ist nach deinem Bild gebaut.
+
+Beim Ausprobieren gefunden und behoben:
+
+- **Schwarze Häuser:** Der Treiber deiner AMD-Grafikkarte stürzte manchmal beim Laden der Wandbilder ab.
+- **Handy:** Oben lagen Anzeigen über den Knöpfen, viele Knöpfe ließen sich nicht antippen. Das ist online noch so.
+- **Schwarzes Aufblitzen**, wenn das Spiel die Bildschärfe anpasst. Das war auch in Aufnahmen zu sehen und ist online noch so.
+- **Startpunkt:** Was man im Menü wählt, zählt jetzt auch ohne Anmeldung.
+- **Hoverbike:** Oben stand „Hexenbesen“ und der falsche Knopf leuchtete. Das ist online noch so.
+- **Kaputte Wand am Kirchplatz** und **weiße Löcher am Horizont**.
+
+Noch nicht ausprobiert: Anmelden mit Google, Zimmer und Garage, ein echtes Handy.
+
+## Womit ich anfangen würde
+
+1. **Briefkasten:** Er bringt dir die Fotos für die Fassaden.
+2. **Handy-Stufe:** Dann können viel mehr Leute mitspielen.

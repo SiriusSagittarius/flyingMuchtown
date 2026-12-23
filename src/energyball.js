@@ -82,7 +82,7 @@ export function createEnergyBalls({ scene, groundAt, solidAt, onImpact }) {
           if (hit) { b.pos.copy(p); hits.push({ id: hit.id, ball: b.id, point: p.clone() }); kill(b, false); continue; }
         }
         if (b.age > LIFE) { kill(b, false); continue; }
-        if (b.pos.y < groundAt(b.pos.x, b.pos.z) + 0.05 || solidAt(b.pos.x, b.pos.y, b.pos.z)) kill(b, true);
+        if (b.pos.y < groundAt(b.pos.x, b.pos.z, b.pos.y - 0.5) + 0.05 || solidAt(b.pos.x, b.pos.y, b.pos.z)) kill(b, true);
       }
       return hits;
     },

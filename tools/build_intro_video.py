@@ -18,7 +18,8 @@ import bmesh
 from mathutils import Euler, Vector, geometry
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
-NRW_DIR = os.path.join(ROOT, 'assets', 'nrw', 'much')
+# Das Intro zeigt die erste, kleine Much-Karte (bis 23.12.2026); ihre Dateien liegen seit der großen Karte bei den Originalen
+NRW_DIR = os.path.join(ROOT, '..', 'flying_aussortiert', 'stand_vor_grosser_karte_2026-12-23', 'assets', 'nrw', 'much')
 OUT_MP4 = os.path.join(ROOT, 'assets', 'intro.mp4')
 FRAMES_DIR = os.path.join(os.path.dirname(__file__), '_intro_frames')
 

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { pointInPoly, closestOnPoly } from './poly2d.js';
-import { buildNrwLevel } from './nrw-level.js?v=158';
+import { buildNrwLevel } from './nrw-level.js?v=177';
 import { makeLocalFrame } from './geo.js';
 
 /**
@@ -23,9 +23,9 @@ export const OSM_LOCATIONS = {
     style: 'city',
   },
   much: {
-    label: 'Much, Hauptstraße bis Schulstraße',
-    file: './assets/osm/much.json',
-    center: [50.904981, 7.402773],      // Mitte des Ausschnitts: Zanderstraße (N) – Schulstraße (S), Zeitstraße-Kreisel (W) – Kirchplatz (O)
+    label: 'Much',
+    file: './assets/osm/much.json?v=2',  // Ort von Hohr und Gippenstein (W) bis Berghausen und Niederwahn (O), Reichenstein und Loßkittel (S)
+    center: [50.904981, 7.402773],      // Nullpunkt der Spielkoordinaten (Ortsmitte)
     // Start auf der Hauptstraße am Westende der Ladenzeile, vor Hazal (Nr. 34) und der Tourist-Info (Nr. 33).
     // Blick nach Osten die Straße entlang, an allen 18 Ladenfronten vorbei. Vorher stand hier das Rathaus.
     // Die Startsuche nahm dann die nächstbeste Straße, und das war eine namenlose Zufahrt bei der Zanderstraße.
@@ -33,10 +33,11 @@ export const OSM_LOCATIONS = {
     spawnStreet: 'Hauptstraße',         // Startpunkt nur auf Straßen dieses Namens (OSM name) suchen
     spawnLook: [50.9054101, 7.407452],  // Blickziel x 330, z -41: Ostende der Ladenzeile
     style: 'village',
-    nrw: './assets/nrw/much/',          // echtes Gelände + LoD2-Gebäude + Luftbild (tools/nrw_fetch.py)
-    kreisel: './assets/osm/much_kreisel.json',   // Weg-IDs der Kreisverkehre (tools/kreisel_fetch.py)
+    nrw: './assets/nrw/much/',          // echtes Gelände + LoD2-Gebäude + Luftbild (tools/much_holen.py, tools/much_bauen.py)
+    gelaende: 'gelaende.bin',           // Höhenraster 1 m, gepackt (src/nrw-boden.js)
+    kreisel: './assets/osm/much_kreisel.json?v=2',   // Weg-IDs der Kreisverkehre (tools/kreisel_fetch.py)
     fronten: 'ladenfronten',            // gespeichertes Bild aller Ladenfronten (tools/ladenfronten_backen.mjs)
-    karte: ['karte_far.jpg?v=1', 'karte_near.jpg?v=1'],   // Luftbild mit Bäumen nur für die Karte (N); im Spiel ist es geputzt
+    karte: 'karte.jpg?v=1',             // Luftbild mit Bäumen nur für die Karte (N); im Spiel ist es geputzt
   },
   // Deathmatch-Karte (ab 16): Wald und Höfe um Wersch, Picture Point, Germana-Kapelle. Mitte Marienfelder/Berghausener Straße.
   wersch: {
@@ -790,6 +791,9 @@ export async function buildOsmLevel(ctx, locationId = 'potsdamer') {
   sky.material.uniforms.top.value.set(S.sky[0]);
   sky.material.uniforms.mid.value.set(S.sky[1]);
   sky.material.uniforms.bot.value.set(S.sky[2]);
+  // Der Himmel gibt seine Farben ohne Umrechnung aus. Auf den Karten mit echtem Gelände unten genau die Farbe des Nebels, wie sie
+  // auf dem Bildschirm ankommt: sonst stehen ferne Hügel und Bäume als heller Scherenschnitt vor dem Himmel
+  if (loc.nrw) sky.material.uniforms.bot.value.set(S.fog[0]).convertLinearToSRGB();
   const flatFloor = () => floorPlates.push({ minX: -bound, maxX: bound, minZ: -bound, maxZ: bound, y: 0, label: 'Straße / Platz' });
   if (!loc.nrw) flatFloor();        // mit NRW-Gelände liefert das Höhenraster den Boden
 
@@ -823,6 +827,15 @@ export async function buildOsmLevel(ctx, locationId = 'potsdamer') {
     for (const id of w.nodes) { const p = nodes.get(id); if (p) pts.push(p[0], p[1]); }
     return pts;
   };
+  /** Wie lineOf, aber an Punkten, die in der Datei fehlen (Weg läuft über den Rand hinaus), in Teile zerlegt */
+  const teileVon = (w) => {
+    const teile = [[]];
+    for (const id of w.nodes) {
+      const p = nodes.get(id), t = teile[teile.length - 1];
+      if (p) t.push(p[0], p[1]); else if (t.length) teile.push([]);
+    }
+    return teile.filter((t) => t.length >= 4);
+  };
   const ringOf = (w) => {
     const ids = w.nodes;
     if (ids.length < 4 || ids[0] !== ids[ids.length - 1]) return null;
@@ -850,8 +863,7 @@ export async function buildOsmLevel(ctx, locationId = 'potsdamer') {
       const hw = w.tags.highway;
       if (!hw || w.tags.tunnel === 'yes' || w.tags.area === 'yes') continue;
       const width = ROAD_W[hw] || PATH_W[hw]; if (!width) continue;
-      const pts = lineOf(w);
-      if (pts.length >= 4) roadLines.push({ pts, width, main: !!ROAD_W[hw] && hw !== 'pedestrian', name: w.tags.name || '', kreisel: kreiselIds.has(w.id), fuss: hw === 'pedestrian' });   // fuss: Fußgängerzone, kein Asphalt
+      for (const pts of teileVon(w)) roadLines.push({ id: w.id, pts, width, main: !!ROAD_W[hw] && hw !== 'pedestrian', name: w.tags.name || '', kreisel: kreiselIds.has(w.id), fuss: hw === 'pedestrian' });   // fuss: Fußgängerzone, kein Asphalt
     }
     // Stützmauern (barrier=retaining_wall): werden in nrw-level.js als Steinmauer gebaut, das Gelände wird dahinter aufgefüllt
     const mauern = ways.filter(w => w.tags.barrier === 'retaining_wall').map(w => ({ id: w.id, pts: lineOf(w) })).filter(m => m.pts.length >= 4);

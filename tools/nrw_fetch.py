@@ -2,7 +2,9 @@
 """
 NRW-Geobasisdaten -> 3D-Kulisse für einen Ort in Nordrhein-Westfalen.
 
-    python tools/nrw_fetch.py much 50.905265 7.407934
+    python tools/nrw_fetch.py wersch 50.901004 7.418264
+
+Für kleine Karten. Much selbst ist größer und wird mit tools/much_holen.py und tools/much_bauen.py gebaut.
 
 Erzeugt assets/nrw/<name>/:
   meta.json       Mittelpunkt, Geländeraster-Info, Luftbild-Ausschnitte, Bäume
@@ -291,6 +293,8 @@ def main():
     ap.add_argument("--dop-only", action="store_true",
                     help="nur die Luftbilder neu holen (vorhandene meta.json wird aktualisiert)")
     a = ap.parse_args()
+    if a.name == "much":
+        sys.exit("Much wird mit tools/much_holen.py und tools/much_bauen.py gebaut; dieses Werkzeug würde die große Karte überschreiben.")
 
     E0, N0 = utm32(a.lat, a.lon)
     out_dir = os.path.join(ROOT, "assets", "nrw", a.name)

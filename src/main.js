@@ -1,35 +1,37 @@
 // Flying Much — Flugspiel über Muchtown (Three.js). Die Kampfmodi stecken noch im Code, siehe KAMPF_SICHTBAR.
 // Forward-Renderer + gebackenes-Look-Licht + billige FX = läuft auch auf schwacher GPU.
+import './leinwand.js?v=1';                 // muss zuerst kommen (Zeichenflächen für Texturen)
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 import { Net } from './net.js?v=8';
-import { AudioManager } from './audio.js?v=11';
+import { AudioManager } from './audio.js?v=12';
 import { Music } from './music.js?v=4';
 import { Arsenal, buildGrenadeMesh, makeMuzzleFlash } from './arsenal.js?v=87';
 import { createArmory } from './armory.js?v=21';
 import { Arsenal2 } from './arsenal2.js?v=28';
-import { createBroom, BROOM_SPEED, BROOM_BOOST } from './broom.js?v=7';
+import { createBroom, BROOM_SPEED, BROOM_BOOST } from './broom.js?v=8';
 import { createAutopilot } from './autopilot.js?v=1';
 import { createGuide } from './guide.js?v=12';
 import { createWishlist } from './wishlist.js?v=3';
 import { createPinnwand } from './pinnwand.js?v=3';
 import { createChat } from './chat.js?v=3';
 import { createAnsprechen } from './ansprechen.js?v=1';
-import { createEnergyBalls } from './energyball.js?v=1';
+import { createAufnahme } from './aufnahme.js?v=1';
+import { createEnergyBalls } from './energyball.js?v=2';
 import { createProjectiles } from './projectiles.js?v=1';
 import { loadFlyerTemplate, createFlyer, createMuzzleFlash, flickerFlash, CHARACTERS, CHAR_IDS, charId, FIDGETS, ONCE, SPIN_MAX, SPIN_UP, SPIN_DOWN } from './flyer.js?v=11';
 import { loadWalker, createWalker, backeFigur, haltungAus, zustandAus } from './walker.js?v=4';
 import { MOVE_ANIM, MOVE_THIRD_PERSON } from './flight-moves.js?v=2';
-import { createExplore } from './explore.js?v=6';
+import { createExplore } from './explore.js?v=7';
 import { createTouch, isTouchDevice } from './touch.js?v=9';
 import { buildAtriumLevel } from './atrium-level.js?v=3';
-import { buildOsmLevel, showOsmCredit } from './osm-level.js?v=160';
+import { buildOsmLevel, showOsmCredit } from './osm-level.js?v=178';
 import { buildKistenfeldLevel, KISTENFELD_HALB, KISTENFELD_SONNE } from './kistenfeld-level.js?v=1';
 import { pointInPoly, closestOnPoly, segHitsPoly } from './poly2d.js';
-import { NavMap } from './navmap.js?v=11';
+import { NavMap } from './navmap.js?v=13';
 import { loadPak } from './zombie-pak.js?v=1';
-import { createPickups } from './pickups.js?v=1';
+import { createPickups } from './pickups.js?v=2';
 import { fetchTop, submitScore, renderTop } from './highscore.js?v=4';
 import { auth } from './auth.js?v=1';
 import { createPresence } from './presence.js?v=1';
@@ -39,12 +41,12 @@ import { createZimmer } from './zimmer.js?v=7';
 import { buildDrohne } from './drohne.js?v=1';
 import { applyOutfitToFlyer } from './outfit.js?v=5';
 import { createVehicleController, buildHoverModel } from './vehicles.js?v=7';
-import { createShopSystem } from './shops-interior.js?v=15';
-import { angebotBei, angeboteSetzen, angebotOeffnen } from './angebote.js?v=3';
-import { buildOverathTrackLevel } from './track-level.js?v=128';
+import { createShopSystem } from './shops-interior.js?v=16';
+import { angebotBei, angeboteSetzen, angebotOeffnen } from './angebote.js?v=4';
+import { buildOverathTrackLevel } from './track-level.js?v=146';
 import { createRaceManager, RACE_TRACKS } from './race.js?v=2';
 import { createEventBoardSystem, DELIVERY_JOBS } from './events-boards.js?v=6';
-import { createCars } from './cars.js?v=4';
+import { createCars } from './cars.js?v=5';
 import { createMalbesen, MALBESEN_AN } from './malbesen.js?v=4';
 
 // 3D-Shooter Soldaten-Template (GLTF-Modell mit Skelett & Animationen)
@@ -340,10 +342,10 @@ const PRONE_HEIGHT = 0.45;
 const player = { hp: 100, maxHp: 100, vy: 0, onGround: true, height: STAND_HEIGHT, targetHeight: STAND_HEIGHT, radius: 0.4 };
 let mapSpawn = { x: 0, z: 8, yaw: Math.PI };   // Startpunkt der aktuellen Karte (auch für Neustart)
 let mapLoadToken = 0;
-let terrainAt = null;                         // (x,z) => Geländehöhe der aktuellen Karte (NRW-Kulissen), null = flach
+let terrainAt = null;                         // (x,z,fuss) => Geländehöhe der aktuellen Karte (NRW-Kulissen), null = flach; fuss = eigene Fußhöhe, damit unter Brücken der Boden darunter zählt
 let trackData = null;                         // { roads, shops, checkpoints, clampToTrack } der aktuellen Karte
 let pendingRaceId = null;                     // nach Kartenwechsel automatisch Rennen starten
-function groundAt(x, z) { return terrainAt ? terrainAt(x, z) : 0; }
+function groundAt(x, z, fuss) { return terrainAt ? terrainAt(x, z, fuss) : 0; }
 let mapTick = null;                           // (camera) => void, z. B. Detailstufen der Much-Kulisse, je Bild
 let kistenfeld = null;                        // Deathmatch-Karte (src/kistenfeld-level.js): Farbkleckse, Zielscheiben
 // Deathmatch im Kistenfeld: läuft gerade? Zielscheiben-Treffer, eigene Klecksfarbe, Takt der Punktetafel
@@ -407,9 +409,10 @@ const liftZones = []; // {minX,maxX,minZ,maxZ,minY,maxY,liftForce,label} — Ant
 const ARENA = 70;
 const LOS_MIN_H = 1.4; // Hindernisse ab ~Schulterhöhe blocken die Sichtlinie; kleine Kisten nicht
 
-// Spielflächen: Much City umfasst Norma & Penny (West), Schulstraße (Süd), REWE & Aldi (Ost) bis Fatimakapelle & Schmerbachstraße (Nord)
+// Spielflächen: Much City reicht von Hohr und Gippenstein (West) bis Berghausen und Niederwahn (Ost), von der Fatimakapelle (Nord)
+// bis Reichenstein und Loßkittel (Süd). gipfel: Fläche, in der die Rundflüge ihren höchsten Punkt suchen (explore.js).
 const BIG_BOUND = {
-  much: { x: 675, z: 600, minX: -595, maxX: 675, minZ: -600, maxZ: 275 },
+  much: { x: 1900, z: 1065, minX: -1080, maxX: 1900, minZ: -600, maxZ: 1065, gipfel: { minX: -595, maxX: 675, minZ: -600, maxZ: 275 } },
   much_overath: { x: 10000, z: 5000 },
   wersch: { x: 330, z: 330 },                           // Deathmatch-Karte, Rand wie assets/nrw/wersch/dm.json
 };
@@ -422,7 +425,7 @@ function getMapBounds() {
 function getMapBound() { const b = getMapBounds(); return Math.max(b.x, b.z); }   // größere Halbkante (z. B. für „große Karte?“)
 
 function getFloorHeight(x, z, footY) {
-  let highest = groundAt(x, z);
+  let highest = groundAt(x, z, footY);
   for (const f of floorPlates) {
     if (x >= f.minX && x <= f.maxX && z >= f.minZ && z <= f.maxZ) {
       if (f.y <= footY + 0.45) {
@@ -576,6 +579,8 @@ function loadMap(mapId = 'much') {
       isActive: () => loadToken === mapLoadToken,
       setTerrain: (fn) => { if (loadToken === mapLoadToken) terrainAt = fn; },
       setTick: (fn) => { if (loadToken === mapLoadToken) mapTick = fn; },
+      startPunkt: mapId === 'much' ? (profile.spawnPoint || DEFAULT_SPAWN) : null,   // rund um diesen Punkt wird zuerst gebaut
+      imSpiel: () => state === 'playing',                 // läuft das Spiel, baut die Karte in kleineren Häppchen weiter
     }, mapId === 'osm' ? 'potsdamer' : mapId).then(info => {
       if (!info || loadToken !== mapLoadToken) return;
       trackData = info;
@@ -898,7 +903,7 @@ function syncProfileUi() {
 
   const shopBtn = $('shopToggleBtn');
   if (shopBtn) {
-    shopBtn.textContent = profile.showShops ? '🛍️ Läden: AN [U]' : '🛍️ Läden: AUS [U]';
+    shopBtn.textContent = ohneTaste(profile.showShops ? '🛍️ Läden: AN [U]' : '🛍️ Läden: AUS [U]');
     shopBtn.classList.toggle('on', profile.showShops);
   }
 
@@ -915,7 +920,8 @@ function syncProfileUi() {
       return;
     }
     const owned = profile.ownsVehicle(id);
-    const activeVeh = (vehicles?.active === id) || (id === 'broom' && broom?.active);
+    // Das Hoverbike fliegt mit der Besen-Technik: broom.active ist dann auch an, gemeint ist aber der Hoverbike-Knopf
+    const activeVeh = (vehicles?.active === id) || (broom?.active && id === (hoverFlug.active ? 'hover' : 'broom'));
     btn.classList.toggle('on', activeVeh);
     btn.classList.toggle('locked', !owned);
     const cat = VEHICLE_CATALOG.find((x) => x.id === id);
@@ -1073,7 +1079,10 @@ function startRaceTrack(trackId, customCheckpoints = null, customSpawn = null, o
 // Handy/Tablet: Touch-Knöpfe und Neigungssteuerung für den Erkundungsflug (src/touch.js). Auf dem Handy gibt es nur
 // diesen Modus, Zombies brauchen Maus und Tastatur.
 const TOUCH = isTouchDevice();
-if (TOUCH) document.body.classList.add('touch');
+if (TOUCH) {
+  document.body.classList.add('touch');
+  $('hud').before($('vignette'));       // die Anzeige liegt auf dem Handy über den Tasten (index.html), die Randabdunklung soll darunter bleiben
+}
 const TOUCH_TURN = 1.9;          // rad/s: Drehung bei vollem Joystick-Ausschlag auf dem Besen
 const TOUCH_PITCH = 1.1;         // rad/s: Neigen der Nase per Joystick
 let jumpArmed = true;            // ✕ (Springen) soll je Antippen einmal auslösen, nicht im Halten dauernd
@@ -1530,7 +1539,7 @@ function camBackFree(from, dir, want){
   for (let t = 0.8; t <= want + 0.001; t += 0.4) {
     const x = from.x - dir.x * t, z = from.z - dir.z * t;
     const y = from.y - dir.y * t + CAM3.up * (t / want);
-    if (solidAt(x, y, z) || y < groundAt(x, z) + CAM3.pad) { d = t - 0.4; break; }
+    if (solidAt(x, y, z) || y < groundAt(x, z, y - 1) + CAM3.pad) { d = t - 0.4; break; }
   }
   return Math.max(CAM3.min, d);
 }
@@ -1546,7 +1555,7 @@ function schulterKamera(anker, dist, up, slot){
   const d = camBackFree(anker, _sv3, dist);
   slot.camD = slot.camD > 0 ? slot.camD + (d - slot.camD) * 0.2 : d;   // weich nachziehen, kein Springen an Kanten
   _sv.copy(anker).addScaledVector(_sv3, -slot.camD); _sv.y += up;
-  const gy = groundAt(_sv.x, _sv.z) + CAM3.pad;
+  const gy = groundAt(_sv.x, _sv.z, _sv.y - 1) + CAM3.pad;
   if (_sv.y < gy) _sv.y = gy;
 }
 /** Vor dem Rendern: zu Fuss in der 3. Person die Kamera hinter die eigene Figur schieben. */
@@ -2576,12 +2585,12 @@ function startWave(){
 }
 /** Freier Spawnpunkt im Ring 36–60 m (kleine Hallen: 8–20 m) um (cx, cz), innerhalb der Karte. */
 function freeSpotNear(cx, cz){
-  const B = getMapBounds(), bx = B.x - 4, bz = B.z - 4;
+  const B = getMapBounds(), x0 = (B.minX ?? -B.x) + 4, x1 = (B.maxX ?? B.x) - 4, z0 = (B.minZ ?? -B.z) + 4, z1 = (B.maxZ ?? B.z) - 4;
   const minR = (currentMapId === 'warehouse' || currentMapId === 'atrium' ? 8 : 36);
   const maxR = (currentMapId === 'warehouse' || currentMapId === 'atrium' ? 20 : 60);
   let x,z,tries=0; do{ const a=Math.random()*Math.PI*2, r=minR+Math.random()*(maxR-minR); x=cx+Math.cos(a)*r; z=cz+Math.sin(a)*r; }
-  while((Math.abs(x)>bx || Math.abs(z)>bz || pointBlocked(x,z,1.2)) && ++tries<40);
-  return { x: THREE.MathUtils.clamp(x,-bx,bx), z: THREE.MathUtils.clamp(z,-bz,bz) };
+  while((x<x0 || x>x1 || z<z0 || z>z1 || pointBlocked(x,z,1.2)) && ++tries<40);
+  return { x: THREE.MathUtils.clamp(x,x0,x1), z: THREE.MathUtils.clamp(z,z0,z1) };
 }
 
 // ----------------------------------------------------------------------------
@@ -2810,6 +2819,8 @@ let score=0, kills=0, combo=1, comboT=0, highscore = +(localStorage.getItem('rod
 let activePromptAction = null;
 let lastVehicleMouseAt = 0;
 
+/** Auf dem Handy gibt es keine Tastatur: „[F] “ und „ [U]“ weglassen, der Knopf wird angetippt. */
+function ohneTaste(text) { return isTouchDevice() ? text.replace(/^\[\w+\] | \[\w+\]$/g, '') : text; }   // wird schon beim Laden gebraucht
 function setPrompt(cfg) {
   const el = $('interactPrompt');
   if (!el) return;
@@ -2818,7 +2829,7 @@ function setPrompt(cfg) {
     activePromptAction = null;
     return;
   }
-  el.textContent = cfg.text;
+  el.textContent = ohneTaste(cfg.text);
   el.style.display = 'block';
   activePromptAction = cfg.action;
 }
@@ -2833,6 +2844,7 @@ const keys = {};
 addEventListener('keydown', e=>{
   const tag = e.target && e.target.tagName;
   if (tag === 'INPUT' || tag === 'TEXTAREA') return;      // Tippen (z. B. Name für die Bestenliste) steuert nicht das Spiel
+  if (e.code === 'F9') { e.preventDefault(); if (!e.repeat) aufnahmeTaste(); return; }   // Spiel aufnehmen an/aus (src/aufnahme.js)
   if (nav?.isOpen) { navMapKey(e); return; }            // Karte offen: nur Kartentasten
   // Chat im Teamflug (src/chat.js): Enter öffnet das Eingabefeld (und schließt es, falls es ohne Anmeldung gesperrt ist)
   if ((e.code === 'Enter' || e.code === 'NumpadEnter') && state === 'playing' && chat?.active && !shops.active && !e.repeat) {
@@ -3238,6 +3250,33 @@ ui.pause.addEventListener('click', e=>{
   else if(act==='quit') quit();
 });
 ui.gameover.addEventListener('click', e=>{ if(e.target.getAttribute('data-act')==='restart') restart(); });
+
+// Spiel aufnehmen (src/aufnahme.js): F9 oder Pause-Menü; danach Vorschau mit Teilen, YouTube, Facebook, Speichern
+function aufnahmeKnopf(an){
+  const b = $('pauseRecBtn'); if (!b) return;
+  b.textContent = (an ? '⏹ Aufnahme beenden' : '🔴 Spiel aufnehmen') + (TOUCH ? '' : ' (F9)');
+}
+const aufnahme = createAufnahme({
+  quelle: renderer.domElement,
+  ton: () => (audio.ctx && audio.ausgang ? { ctx: audio.ctx, ausgang: audio.ausgang } : null),
+  touch: TOUCH,
+  meldung: (t) => showToast(t),
+  beimWechsel: aufnahmeKnopf,
+  beimZeigen: () => {                                   // fertiges Video: Spiel anhalten, Maus frei für die Knöpfe
+    document.exitPointerLock?.();
+    if (state === 'playing' && !shops.active) { state = 'paused'; setOverlay(); showPauseButtons(); }
+  },
+});
+aufnahmeKnopf(false);
+function aufnahmeTaste(){
+  if (aufnahme.offen) return;
+  if (aufnahme.aktiv) aufnahme.stoppen();
+  else if (state === 'playing' || state === 'paused') aufnahme.starten();
+}
+$('pauseRecBtn')?.addEventListener('click', () => {      // aus der Pause: starten und gleich weiterspielen
+  if (aufnahme.aktiv) aufnahme.stoppen();
+  else if (aufnahme.starten()) lock();
+});
 /** Mehrspieler, Teamflug und Chat beenden (Hauptmenü oder ab ins eigene Zimmer). */
 function leaveWorld(){
   chat?.stop();
@@ -3337,6 +3376,7 @@ function pushOutObstacles(pos, radius){   // Kreis vs. AABB — für Spieler UND
 function collide(pos){
   pushOutObstacles(pos, player.radius);
   trackData?.clampToTrack?.(pos, player.radius);
+  trackData?.decke?.(pos);                                        // unter einer Brücke: Kopf bleibt unter der Platte
   const B = getMapBounds();
   const minX = (B.minX ?? -B.x) + 1, maxX = (B.maxX ?? B.x) - 1;
   const minZ = (B.minZ ?? -B.z) + 1, maxZ = (B.maxZ ?? B.z) - 1;
@@ -3580,7 +3620,8 @@ function update(dt){
   if ($('speedVal')) $('speedVal').textContent = String(kmh);
   if ($('speedBarFill')) $('speedBarFill').style.width = `${Math.min(100, (kmh / 215) * 100)}%`;
   if ($('speedVeh')) {
-    const vSpec = vehicles.active ? VEHICLE_CATALOG.find((v) => v.id === vehicles.active) : null;
+    const vId = vehicles.active || (hoverFlug.active && 'hover');
+    const vSpec = vId ? VEHICLE_CATALOG.find((v) => v.id === vId) : null;
     $('speedVeh').textContent = vSpec ? `${vSpec.icon} ${vSpec.name}` : broom.active ? '🧹 Hexenbesen' : '🚶 Zu Fuß';
   }
 
@@ -3731,8 +3772,8 @@ function update(dt){
       pushOutObstacles(e.g.position, 0.5);      // Hindernis-Kollision (R2 #4)
     }
     const EB = getMapBounds();
-    e.g.position.x = THREE.MathUtils.clamp(e.g.position.x, -(EB.x - 2), EB.x - 2);
-    e.g.position.z = THREE.MathUtils.clamp(e.g.position.z, -(EB.z - 2), EB.z - 2);
+    e.g.position.x = THREE.MathUtils.clamp(e.g.position.x, (EB.minX ?? -EB.x) + 2, (EB.maxX ?? EB.x) - 2);
+    e.g.position.z = THREE.MathUtils.clamp(e.g.position.z, (EB.minZ ?? -EB.z) + 2, (EB.maxZ ?? EB.z) - 2);
 
     if (!e.mixer) {
       e.g.position.y = groundAt(e.g.position.x, e.g.position.z) + (walking ? Math.abs(Math.sin(e.walk))*0.06 : 0) + Math.sin(performance.now()*0.003+e.bob)*0.03;
@@ -4417,8 +4458,10 @@ function frame(now){
   if ((state === 'ready' || state === 'paused') && now - lastMenuBild < 66) return;
   lastMenuBild = now;
   renderFrame();
+  aufnahme.bild(state === 'playing');                    // Aufnahme: Bild übernehmen, steht das Spiel, hält sie an
 }
 function renderFrame(){
+  adaptResolution();                                     // vor dem Zeichnen: Eine neue Auflösung leert das Bild, danach blitzte es schwarz auf
   const q = gpuTimerBegin();
   try {
     renderer.clear();
@@ -4437,7 +4480,6 @@ function renderFrame(){
           && (zuFussWaffe() || (KAMPF_SICHTBAR && !inMuchCityWeaponBan()))) arsenal.render(renderer);
     }
   } finally { gpuTimerEnd(q); }
-  adaptResolution();
 }
 
 // ----------------------------------------------------------------------------
@@ -4616,7 +4658,13 @@ addEventListener('resize', ()=>{
 // WebGL-Context-Lost absichern (schwache Ziel-GPU / 2 GB VRAM) — Fix #1
 canvas.addEventListener('webglcontextlost', e => { e.preventDefault();
   if(state==='playing'){ state='paused'; setOverlay(); showPauseButtons(); } document.exitPointerLock?.(); });
-canvas.addEventListener('webglcontextrestored', () => { /* Three.js baut GL-Ressourcen beim nächsten Frame neu auf */ });
+canvas.addEventListener('webglcontextrestored', () => {
+  // Texturen, Geometrie und Shader baut Three.js beim nächsten Bild von selbst neu auf. Die Messung der Grafikzeit hängt
+  // aber am alten Kontext: neu beginnen, sonst regelt adaptResolution() nie mehr nach.
+  resCtl.ext = resCtl.gl.getExtension('EXT_disjoint_timer_query_webgl2');
+  resCtl.pending.length = resCtl.free.length = resCtl.samples.length = 0;
+  warmUpGpu(true);
+});
 
 // ----------------------------------------------------------------------------
 // Waffenkammer UI
@@ -5256,26 +5304,62 @@ function loginBox(box, { note, okText, onDone } = {}){
 }
 
 // ---------- Erlebe den Ort: Name, Wohnort-Spawnpunkt auf Much-Karte, nahtloses Online-Treffen ----------
-const SPAWN_MAP_RECT = { minX: -605, maxX: 685, minZ: -610, maxZ: 285 };
-const SPAWN_LANDMARKS = [
-  ['Norma', -526, 97], ['Penny', -458, 75], ['Schulstr.', 72, 149],
-  ['Rathaus', 2, -98], ['Hauptstr.', 245, -44], ['Kirchplatz', 368, -60],
-  ['Fatima', 366, -469], ['Schmerbach', -50, -455], ['REWE/Aldi', 610, 95],
+const SPAWN_MAP_RECT = { minX: -1090, maxX: 1910, minZ: -611, maxZ: 1076 };   // ganze Karte; das Luftbild foto_weit.jpg deckt SPAWN_BILD ab
+const SPAWN_BILD = { minX: -1216, maxX: 2048, minZ: -768, maxZ: 1216 };
+const SPAWN_LANDMARKS = [                  // Name, x, z, ab diesem Zoom beschriftet
+  ['Norma', -526, 97, 3], ['Penny', -458, 75, 3], ['Schulstr.', 72, 149, 2],
+  ['Rathaus', 2, -98, 1], ['Hauptstr.', 245, -44, 2], ['Kirchplatz', 368, -60, 1],
+  ['Fatima', 366, -469, 1], ['Schmerbach', -50, -455, 1], ['REWE/Aldi', 610, 95, 1],
+  ['Gippenstein', -600, -300, 1], ['Krahm', -500, 150, 1], ['Hohr', -950, 430, 1], ['Eltersbach', -560, 400, 1], ['Dörrenbitze', -370, 590, 1],
+  ['Klosterberg', 240, 350, 1], ['Reichenstein', 50, 690, 1], ['Loßkittel', 200, 930, 1], ['Bernsauelerberg', 770, 390, 1], ['Bockemsweg', 880, 120, 2],
+  ['Freibad', 790, 215, 2], ['Sportplatz', 1010, -270, 1], ['Niederwahn', 1300, -620, 1], ['Berghausen', 1420, 130, 1], ['Hotel FIT', 1440, 440, 1],
 ];
+const SPAWN_ZOOM_MAX = 12;
+const spawnView = { x: 410, z: 232, f: 1 };   // Kartenmitte und Zoom (1 = ganze Karte)
+/** Gezeigter Ausschnitt; hält die Mitte so, dass er nicht über den Kartenrand hinausragt. */
+function spawnRect() {
+  const R = SPAWN_MAP_RECT, w = (R.maxX - R.minX) / spawnView.f, h = (R.maxZ - R.minZ) / spawnView.f;
+  spawnView.x = THREE.MathUtils.clamp(spawnView.x, R.minX + w / 2, R.maxX - w / 2);
+  spawnView.z = THREE.MathUtils.clamp(spawnView.z, R.minZ + h / 2, R.maxZ - h / 2);
+  return { minX: spawnView.x - w / 2, maxX: spawnView.x + w / 2, minZ: spawnView.z - h / 2, maxZ: spawnView.z + h / 2 };
+}
+/** Um den Faktor k zoomen; Punkt (x, z) bleibt an der Stelle (fx, fy) des Bilds stehen (0…1). */
+function spawnZoom(k, x, z, fx = 0.5, fy = 0.5) {
+  const R = SPAWN_MAP_RECT;
+  spawnView.f = THREE.MathUtils.clamp(spawnView.f * k, 1, SPAWN_ZOOM_MAX);
+  spawnView.x = x - (fx - 0.5) * (R.maxX - R.minX) / spawnView.f;
+  spawnView.z = z - (fy - 0.5) * (R.maxZ - R.minZ) / spawnView.f;
+  drawSpawnPickerMap();
+}
+/** Name der nächsten Straße (höchstens 60 m entfernt) oder '' */
+function strasseBei(x, z) {
+  let best = 60, name = '';
+  if (currentMapId !== 'much') return name;   // im Kistenfeld usw. sind die Straßen von Much nicht geladen
+  for (const r of trackData?.roads || []) {
+    if (!r.name) continue;
+    for (let i = 0; i + 3 < r.pts.length; i += 2) {
+      const ax = r.pts[i], az = r.pts[i + 1], dx = r.pts[i + 2] - ax, dz = r.pts[i + 3] - az;
+      const t = THREE.MathUtils.clamp(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1), 0, 1), d = Math.hypot(ax + dx * t - x, az + dz * t - z);
+      if (d < best) { best = d; name = r.name; }
+    }
+  }
+  return name;
+}
 let spawnBgImg = null;
 function loadSpawnBg() {
   if (spawnBgImg) return spawnBgImg;
   const img = new Image();
   img.onload = () => drawSpawnPickerMap();
-  img.src = './assets/nrw/much/dop_far.jpg?v=3';
+  img.src = './assets/nrw/much/foto_weit.jpg?v=5';
   spawnBgImg = img;
   return img;
 }
 function drawSpawnPickerMap() {
   const cv = $('spawnMapCanvas');
   if (!cv) return;
-  const g = cv.getContext('2d'), W = cv.width, H = cv.height;
-  const { minX, maxX, minZ, maxZ } = SPAWN_MAP_RECT;
+  const g = cv.getContext('2d'), W = cv.width / 2, H = cv.height / 2;      // doppelt so fein wie angezeigt
+  g.setTransform(2, 0, 0, 2, 0, 0);
+  const { minX, maxX, minZ, maxZ } = spawnRect();
   const rw = maxX - minX, rh = maxZ - minZ;
   const toX = (x) => ((x - minX) / rw) * W;
   const toY = (z) => ((z - minZ) / rh) * H;
@@ -5283,10 +5367,8 @@ function drawSpawnPickerMap() {
   g.fillRect(0, 0, W, H);
   const img = loadSpawnBg();
   if (img.complete && img.naturalWidth) {
-    const sx = ((minX + 720) / 1440) * img.naturalWidth;
-    const sy = ((minZ + 720) / 1440) * img.naturalHeight;
-    const sw = (rw / 1440) * img.naturalWidth;
-    const sh = (rh / 1440) * img.naturalHeight;
+    const mx = img.naturalWidth / (SPAWN_BILD.maxX - SPAWN_BILD.minX), my = img.naturalHeight / (SPAWN_BILD.maxZ - SPAWN_BILD.minZ);
+    const sx = (minX - SPAWN_BILD.minX) * mx, sy = (minZ - SPAWN_BILD.minZ) * my, sw = rw * mx, sh = rh * my;
     g.drawImage(img, sx, sy, sw, sh, 0, 0, W, H);
     g.fillStyle = 'rgba(6,12,18,0.22)';
     g.fillRect(0, 0, W, H);
@@ -5296,8 +5378,9 @@ function drawSpawnPickerMap() {
   g.strokeRect(2, 2, W - 4, H - 4);
   g.font = '700 10.5px system-ui, sans-serif';
   g.textAlign = 'center';
-  for (const [label, lx, lz] of SPAWN_LANDMARKS) {
+  for (const [label, lx, lz, ab] of SPAWN_LANDMARKS) {
     const px = toX(lx), py = toY(lz);
+    if (spawnView.f < ab || px < 0 || px > W || py < 0 || py > H) continue;
     g.fillStyle = 'rgba(8,14,20,0.82)';
     g.beginPath(); g.arc(px, py, 3.5, 0, Math.PI * 2); g.fill();
     g.lineWidth = 3; g.strokeStyle = 'rgba(5,10,16,0.92)'; g.strokeText(label, px, py - 6);
@@ -5312,7 +5395,7 @@ function drawSpawnPickerMap() {
     g.font = '14px system-ui'; g.fillText('🏠', sxp, syp - 11);
     if (lblEl) lblEl.textContent = `🏠 Startpunkt gewählt: ${sp.label} (${Math.round(sp.x)}, ${Math.round(sp.z)})`;
   } else if (lblEl) {
-    lblEl.textContent = '📍 Klicke auf deine Wohnung / deinen Startpunkt auf der Much-Karte';
+    lblEl.textContent = '📍 Mit dem Mausrad oder ＋ näher heran, dann auf dein Haus klicken';
   }
 }
 
@@ -5383,25 +5466,53 @@ function paintCharTiles(){ document.querySelectorAll('#exChars .char-tile').forE
 document.querySelectorAll('#exChars .char-tile').forEach((b) => b.addEventListener('click', (e) => {
   e.stopPropagation(); selChar = charId(b.dataset.char); localStorage.setItem('rod.char', selChar); paintCharTiles();
 }));
-$('spawnMapCanvas')?.addEventListener('click', (e) => {
-  e.stopPropagation();
-  const cv = $('spawnMapCanvas'), r = cv.getBoundingClientRect();
-  const fx = (e.clientX - r.left) / r.width, fy = (e.clientY - r.top) / r.height;
-  const wx = SPAWN_MAP_RECT.minX + fx * (SPAWN_MAP_RECT.maxX - SPAWN_MAP_RECT.minX);
-  const wz = SPAWN_MAP_RECT.minZ + fy * (SPAWN_MAP_RECT.maxZ - SPAWN_MAP_RECT.minZ);
-  let nearest = 'Wohnung in Much', bestD = Infinity;
-  for (const [name, lx, lz] of SPAWN_LANDMARKS) {
-    const d = Math.hypot(wx - lx, wz - lz);
-    if (d < bestD && d < 95) { bestD = d; nearest = `Bei ${name}`; }
-  }
-  profile.setSpawnPoint({ x: wx, z: wz, yaw: Math.PI, label: nearest });
-  $('exMsg').textContent = '';
-  drawSpawnPickerMap();
-});
+// Startpunkt-Karte: Klick setzt den Punkt, Ziehen verschiebt, Mausrad und ＋/− zoomen
+let startWahl = null;                         // in diesem Besuch gewählt: gilt auch, wenn danach als Gast oder mit Konto (eigenes Profil) gespielt wird
+function setzeStartpunkt(sp){ profile.setSpawnPoint(sp); startWahl = profile.spawnPoint; }
+{
+  const cv = $('spawnMapCanvas');
+  /** Zeiger → Stelle im Bild (0…1) und Ort im Spiel */
+  const ort = (e) => {
+    const r = cv.getBoundingClientRect(), R = spawnRect(), fx = (e.clientX - r.left) / r.width, fy = (e.clientY - r.top) / r.height;
+    return { fx, fy, x: R.minX + fx * (R.maxX - R.minX), z: R.minZ + fy * (R.maxZ - R.minZ) };
+  };
+  let zug = null;                             // beginnt beim Drücken: Ort unter dem Zeiger, bewegt?
+  cv?.addEventListener('pointerdown', (e) => { zug = { ...ort(e), sx: e.clientX, sy: e.clientY, bewegt: false }; cv.setPointerCapture?.(e.pointerId); });
+  cv?.addEventListener('pointermove', (e) => {
+    if (!zug || !e.buttons) return;
+    if (Math.hypot(e.clientX - zug.sx, e.clientY - zug.sy) > 6) zug.bewegt = true;
+    if (!zug.bewegt || spawnView.f <= 1) return;
+    const o = ort(e);
+    spawnView.x += zug.x - o.x; spawnView.z += zug.z - o.z;
+    drawSpawnPickerMap();
+  });
+  cv?.addEventListener('pointercancel', () => { zug = null; });
+  cv?.addEventListener('wheel', (e) => { e.preventDefault(); e.stopPropagation(); const o = ort(e); spawnZoom(Math.exp(-e.deltaY * 0.0016), o.x, o.z, o.fx, o.fy); }, { passive: false });
+  cv?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const gezogen = zug?.bewegt; zug = null;
+    if (gezogen) return;
+    const { x, z } = ort(e);
+    let label = '', bestD = 40;
+    for (const [name, lx, lz] of SPAWN_LANDMARKS) {
+      const d = Math.hypot(x - lx, z - lz);
+      if (d < bestD) { bestD = d; label = `Bei ${name}`; }
+    }
+    setzeStartpunkt({ x, z, yaw: Math.PI, label: label || strasseBei(x, z) || 'Wohnung in Much' });
+    $('exMsg').textContent = '';
+    drawSpawnPickerMap();
+  });
+  for (const [id, k] of [['spawnZoomRein', 2], ['spawnZoomRaus', 0.5]]) $(id)?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const sp = profile.spawnPoint;            // näher heran: auf den gewählten Punkt zu, sonst auf die Mitte
+    if (k > 1 && sp) spawnZoom(k, sp.x, sp.z); else spawnZoom(k, spawnView.x, spawnView.z);
+  });
+}
 document.querySelectorAll('[data-sp]').forEach((btn) => btn.addEventListener('click', (e) => {
   e.stopPropagation();
   const [sx, sz, lbl] = btn.dataset.sp.split(',');
-  profile.setSpawnPoint({ x: Number(sx), z: Number(sz), yaw: Math.PI, label: lbl });
+  setzeStartpunkt({ x: Number(sx), z: Number(sz), yaw: Math.PI, label: lbl });
+  spawnView.x = Number(sx); spawnView.z = Number(sz);
   $('exMsg').textContent = '';
   drawSpawnPickerMap();
 }));
@@ -5514,6 +5625,7 @@ async function playAs(mode, ziel){
     spielstand.stoppen();
     profile.setGuest(true);
   }
+  if (startWahl) profile.setSpawnPoint(startWahl);
   playMode = mode;
   syncProfileUi();
   if (ziel === 'deathmatch') startDeathmatch();
@@ -5695,7 +5807,7 @@ function drohneUpdate(dt){
     balken.style.width = `${Math.round(p * 100)}%`;
     balken.style.background = p < 0.2 ? '#ff5a4a' : p < 0.45 ? '#ffd24a' : '#7dff9a';
     el.querySelector('.dh-prozent').textContent = `${Math.ceil(p * 100)} %`;
-    el.querySelector('.dh-hoehe').textContent = `H ${Math.max(0, Math.round(camera.position.y - groundAt(camera.position.x, camera.position.z)))} m`;
+    el.querySelector('.dh-hoehe').textContent = `H ${Math.max(0, Math.round(camera.position.y - groundAt(camera.position.x, camera.position.z, camera.position.y - player.height)))} m`;
     el.querySelector('.dh-tempo').textContent = `${Math.round((broom.speed || 0) * 3.6)} km/h`;
     d.blink += dt;
     el.querySelector('.dh-rec').style.opacity = Math.sin(d.blink * 5) > 0 ? '1' : '0.25';
@@ -6157,7 +6269,7 @@ window.__ROD__ = {
   get currentMap() { return currentMapId; },
   get trackData() { return trackData; },
   get mapConfigs() { return MAP_CONFIGS; },
-  groundAt: (x, z) => groundAt(x, z),          // Geländehöhe (Tests)
+  groundAt: (x, z, fuss) => groundAt(x, z, fuss),          // Geländehöhe (Tests)
   deathmatch: () => startDeathmatch(),          // Deathmatch ohne Anmeldung starten (lokale Tests)
   get renderScale() { return renderer.getPixelRatio(); },   // aktuelle Pixelratio (adaptive Auflösung)
   get gpuMs() { return resCtl.avg; },                        // zuletzt gemessene GPU-Zeit je Bild (80-%-Wert)

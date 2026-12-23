@@ -1,39 +1,57 @@
-"""Putzt das Luftbild von Much: Autos auf Straßen/Parkplätzen und die flachen Baumkronen kommen weg.
+"""Luftbild für die Much-Karte: Autos auf Straßen/Parkplätzen und die flachen Baumkronen kommen weg, Wiesen werden grün,
+dann in Kacheln schneiden.
 
-Im Spiel liegt das Luftbild (Geobasis NRW, 25 cm bzw. 70 cm je Bildpunkt) auf dem Boden. Autos und Baumkronen
-sind darin nur flach gemalt – von oben sieht das echt aus, aus der Nähe nicht (Sven, 16.12.2026).
+Im Spiel liegt das Luftbild (Geobasis NRW) auf dem Boden. Autos und Baumkronen sind darin nur flach gemalt – von oben sieht
+das echt aus, aus der Nähe nicht (Sven, 16.12.2026). Seit der großen Karte (23.12.2026) lädt das Spiel nur die scharfen
+Kacheln rund um den Spieler, der Rest kommt aus einem groben Bild.
 
 - Autos: in Straßen (OpenStreetMap, Breite wie im Spiel + Parkstreifen) und Parkplätzen wird alles, was deutlich
   vom Asphalt ringsum abweicht, durch den Asphalt ringsum ersetzt (plus feine Körnung).
 - Bäume: an jedem Baum aus meta.json (dort steht schon ein 3D-Baum) wird die Krone mit dem Boden ringsum
-  übermalt und leicht abgedunkelt (Schatten unter dem Baum).
+  übermalt und leicht abgedunkelt (Schatten unter dem Baum); mitten im Wald kommt Waldboden hin.
+- Wiesen: überall, wo in echt Gras wächst, frische grüne Wiese (Sven, 23.12.2026), siehe wiesen.py. Der Alphakanal der
+  Kacheln sagt dem Spiel, wo der Boden aus der Nähe Halme bekommt: 255 = kein Gras, 128 = dichte Wiese.
 - Dächer (Gebäudegrundrisse) bleiben immer, wie sie sind: ihre Farbe kommt im Spiel aus dem Luftbild.
-- Die Kronenfarbe jedes Baums wird vorher aus dem Original gelesen und als 5. Wert (0xRRGGBB) in meta.json
-  geschrieben; nrw-level.js nimmt sie statt des Luftbilds.
 
-Originale: C:/Users/adm/Desktop/flying_aussortiert/luftbild_original/ (beim ersten Lauf dorthin verschoben).
-Aufruf aus dem Projektordner:  python tools/luftbild_putzen.py
+    python tools/luftbild_putzen.py             alles neu (rund fünf Minuten, vier Kacheln gleichzeitig)
+    python tools/luftbild_putzen.py 0_0 1_-2    nur diese Kacheln (danach stimmen foto_weit.jpg und gras.bin dort nicht mehr ganz)
+Umgebungsvariable PUTZ_LAGER = Ordner: geputzte Kacheln vor dem Malen der Wiese dort ablegen und beim nächsten Mal von dort nehmen
+(schnell, wenn nur an den Wiesen gearbeitet wird). Ohne die Variable wird immer alles neu gerechnet.
+Ergebnis in assets/nrw/much/:
+    foto/<ix>_<iz>.webp   256 × 256 m ab x = ix·256, z = iz·256 und ringsum 16 m mehr, 25 cm je Bildpunkt (1152 × 1152), mit Alpha
+    foto_weit.jpg         das ganze Gebiet, 1 m je Bildpunkt
+    karte.jpg             das ganze Gebiet ungeputzt (mit Bäumen) für die Karte (Taste N), 50 cm je Bildpunkt
+    gras.bin              welches Gras je Quadratmeter wächst (src/much-wiese.js stellt dort Halme auf)
+Danach LUFTBILD_V in src/nrw-level.js hochzählen. Quelle: ../flying_aussortiert/much_quellen/luftbild_10cm und infrarot_25cm
+(tools/much_holen.py luftbild infrarot).
+Braucht numpy, pillow, scipy.
 """
 import json
 import math
-import shutil
+import os
 import sys
-from pathlib import Path
+import time
+from multiprocessing import Pool
 
 import numpy as np
 from PIL import Image, ImageDraw
+from scipy import ndimage as ndi
 
-PROJEKT = Path(__file__).resolve().parent.parent
-DIR = PROJEKT / 'assets' / 'nrw' / 'much'
-ORIG = PROJEKT.parent / 'flying_aussortiert' / 'luftbild_original'
-OSM = PROJEKT / 'assets' / 'osm' / 'much.json'
-CENTER = (50.904981, 7.402773)          # loc.center von Much in src/osm-level.js
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import wiesen
+from much_holen import E0, GEBIET, MUCH, N0, OSM, Q, utm
+
+M = 256                  # Kachelbreite (m)
+PPM = 4                  # Bildpunkte je Meter
+RAND = 32                # m Überstand beim Putzen, damit an den Kachelgrenzen keine Nähte entstehen
+UEBER = 16               # m davon bleiben im Bild: ein Dach an der Kachelgrenze liegt so ganz in einem Bild
 
 # Straßenbreiten wie src/osm-level.js (ROAD_W); Fußwege bleiben, dort parken keine Autos
 ROAD_W = {'motorway': 12, 'trunk': 10, 'primary': 7.5, 'secondary': 6.8, 'tertiary': 6.2, 'unclassified': 5.2,
           'residential': 5.2, 'living_street': 4.6, 'service': 3.6, 'pedestrian': 4.5, 'track': 3, 'busway': 6,
           'road': 5, 'motorway_link': 6, 'trunk_link': 6, 'primary_link': 6, 'secondary_link': 5.5,
           'tertiary_link': 5}
+PATH_W = {'footway': 1.8, 'path': 1.5, 'cycleway': 2, 'bridleway': 1.6, 'steps': 1.8, 'platform': 2.5}      # Fußwege, ebenso
 PARKSTREIFEN = 4.0       # m zusätzlich zur Fahrbahn (zwei Parkstreifen à 2 m)
 ABWEICHUNG = 26.0        # Farbabstand (0–255) ab dem ein Bildpunkt nicht mehr Asphalt ist
 
@@ -49,35 +67,11 @@ KEINE_BAEUME = [
 KEINE_BAEUME_RAND = 1.5  # m um die Flächen herum
 
 
-def utm32(lat, lon):
-    """Wie src/geo.js utm32."""
-    a, f, k0 = 6378137.0, 1 / 298.257222101, 0.9996
-    e2 = f * (2 - f)
-    lon0, phi, lam = math.radians(9), math.radians(lat), math.radians(lon)
-    ep2 = e2 / (1 - e2)
-    N = a / math.sqrt(1 - e2 * math.sin(phi) ** 2)
-    T, C, A = math.tan(phi) ** 2, ep2 * math.cos(phi) ** 2, math.cos(phi) * (lam - lon0)
-    M = a * ((1 - e2 / 4 - 3 * e2 ** 2 / 64 - 5 * e2 ** 3 / 256) * phi
-             - (3 * e2 / 8 + 3 * e2 ** 2 / 32 + 45 * e2 ** 3 / 1024) * math.sin(2 * phi)
-             + (15 * e2 ** 2 / 256 + 45 * e2 ** 3 / 1024) * math.sin(4 * phi)
-             - (35 * e2 ** 3 / 3072) * math.sin(6 * phi))
-    E = k0 * N * (A + (1 - T + C) * A ** 3 / 6 + (5 - 18 * T + T * T + 72 * C - 58 * ep2) * A ** 5 / 120) + 500000
-    Nn = k0 * (M + N * math.tan(phi) * (A * A / 2 + (5 - T + 9 * C + 4 * C * C) * A ** 4 / 24
-                                       + (61 - 58 * T + T * T + 600 * C - 330 * ep2) * A ** 6 / 720))
-    return E, Nn
-
-
-# ---------- Unschärfe über Summenbilder (dreimal Kastenfilter ≈ Gauß) ----------
+# ---------- Unschärfe (dreimal Kastenfilter ≈ Gauß) ----------
 
 def box(a, r):
     """Kastenfilter (2r+1)², Ränder durch Wiederholen."""
-    if r < 1:
-        return a
-    p = np.pad(a, ((r + 1, r), (r + 1, r)), mode='edge').astype(np.float64)
-    s = p.cumsum(0).cumsum(1)
-    k = 2 * r + 1
-    out = s[k:, k:] - s[:-k, k:] - s[k:, :-k] + s[:-k, :-k]
-    return (out / (k * k)).astype(np.float32)
+    return a if r < 1 else ndi.uniform_filter(a.astype(np.float32), 2 * r + 1, mode='nearest')
 
 
 def blur(a, r):
@@ -94,7 +88,7 @@ def nc(img, w, r):
     return out, ws
 
 
-def fuellen(img, w, radien):
+def fuellen(img, w, radien, sonst=(96, 96, 96)):
     """Für jeden Bildpunkt das Mittel der gültigen Punkte (w=1) ringsum, vom feinsten Radius mit genug Daten."""
     out = np.zeros_like(img)
     fertig = np.zeros(img.shape[:2], bool)
@@ -103,9 +97,10 @@ def fuellen(img, w, radien):
         neu = (~fertig) & (ws > 0.25)
         out[neu] = m[neu]
         fertig |= neu
-    if not fertig.all():
-        m, ws = nc(img, w, radien[-1] * 4)
-        out[~fertig] = m[~fertig]
+    if not fertig.all():                                 # weit und breit nichts Gültiges (mitten im Wald): langsam zur Ersatzfarbe
+        m, ws = nc(img, w, radien[-1] * 2)
+        k = np.clip(ws * 4, 0, 1)[..., None]
+        out[~fertig] = (m * k + np.float32(sonst) * (1 - k))[~fertig]
     return out
 
 
@@ -118,34 +113,33 @@ def koernung(shape, std, rng):
 
 # ---------- Masken ----------
 
-def masken(size, half, osm_ways, nodes, buildings, trees):
-    ppm = size / (2 * half)
-
+def masken(x0, z0, size, wege, orte, haeuser, baeume, wald):
+    """Straße, Haus, Krone, Wald als Bildmasken für das Fenster ab (x0, z0)"""
     def px(x, z):
-        return ((x + half) * ppm, (z + half) * ppm)
+        return ((x - x0) * PPM, (z - z0) * PPM)
 
     road = Image.new('L', (size, size), 0)
     dr = ImageDraw.Draw(road)
-    for w in osm_ways:
+    for w in wege:
         t = w.get('tags', {})
         hw = t.get('highway')
-        pts = [nodes[n] for n in w['nodes'] if n in nodes]
+        pts = [orte[n] for n in w['nodes'] if n in orte]
         if len(pts) < 2:
             continue
-        if t.get('amenity') == 'parking' and pts[0] == pts[-1] and len(pts) > 3:
+        if t.get('amenity') == 'parking' and w['nodes'][0] == w['nodes'][-1] and len(pts) > 3:
             dr.polygon([px(*p) for p in pts], fill=255)
-            dr.line([px(*p) for p in pts], fill=255, width=max(1, int(2 * ppm)))
+            dr.line([px(*p) for p in pts], fill=255, width=2 * PPM)
             continue
         if not hw or hw not in ROAD_W or t.get('tunnel') == 'yes' or t.get('area') == 'yes':
             continue
         breite = ROAD_W[hw] + (0 if hw == 'pedestrian' else PARKSTREIFEN)
         if hw == 'service' and t.get('service') in ('parking_aisle', 'driveway'):
             breite = 2.9 + PARKSTREIFEN
-        dr.line([px(*p) for p in pts], fill=255, width=max(1, int(round(breite * ppm))), joint='curve')
+        dr.line([px(*p) for p in pts], fill=255, width=max(1, int(round(breite * PPM))), joint='curve')
 
     haus = Image.new('L', (size, size), 0)
     dh = ImageDraw.Draw(haus)
-    for b in buildings:
+    for b in haeuser:
         for g in b['g']:
             ring = [px(g[i], g[i + 1]) for i in range(0, len(g) - 1, 2)]
             if len(ring) >= 3:
@@ -153,14 +147,18 @@ def masken(size, half, osm_ways, nodes, buildings, trees):
 
     baum = Image.new('L', (size, size), 0)
     db = ImageDraw.Draw(baum)
-    for t in trees:
+    for t in baeume:
         x, z, r = t[0], t[1], t[3]
         cx, cy = px(x, z)
-        rr = (r * 1.15 + 0.4) * ppm
+        rr = (r * 1.15 + 0.4) * PPM
         db.ellipse((cx - rr, cy - rr, cx + rr, cy + rr), fill=255)
 
     haus = np.asarray(haus) > 0
-    return np.asarray(road) > 0, haus, (np.asarray(baum) > 0) & ~haus, ppm
+    # Kronendach mitten im Wald: 1-m-Raster aus wald.npy
+    i = np.clip(np.floor(x0 + (np.arange(size) + 0.5) / PPM - GEBIET[0]).astype(int), 0, wald.shape[1] - 1)
+    k = np.clip(np.floor(z0 + (np.arange(size) + 0.5) / PPM - GEBIET[1]).astype(int), 0, wald.shape[0] - 1)
+    dach = blur(wald[np.ix_(k, i)].astype(np.float32), PPM) > 0.4
+    return np.asarray(road) > 0, haus, ((np.asarray(baum) > 0) | dach) & ~haus, dach & ~haus
 
 
 def dilate(m, r):
@@ -173,50 +171,71 @@ def erode(m, r):
 
 # ---------- Putzen ----------
 
-def putzen(name, half, osm_ways, nodes, buildings, trees, rng):
-    src = ORIG / name
-    img = np.asarray(Image.open(src).convert('RGB')).astype(np.float32)
+def quelle(x0, z0, x1, z1, ppm):
+    """Ausschnitt des 10-cm-Luftbilds in ppm Bildpunkten je Meter"""
+    b = Image.new('RGB', (round((x1 - x0) * 10), round((z1 - z0) * 10)))
+    for ix in range(math.floor(x0 / 200), math.floor((x1 - 1e-6) / 200) + 1):
+        for iz in range(math.floor(z0 / 200), math.floor((z1 - 1e-6) / 200) + 1):
+            f = Q + f'luftbild_10cm/{ix}_{iz}.jpg'
+            if os.path.exists(f):
+                b.paste(Image.open(f), (round((ix * 200 - x0) * 10), round((iz * 200 - z0) * 10)))
+    return b.resize((round((x1 - x0) * ppm), round((z1 - z0) * ppm)), Image.LANCZOS)
+
+
+WALDBODEN = (92, 95, 66)       # Laub und Moos, wo ringsum kein freier Boden zu sehen ist
+WIESE = (112, 134, 84)         # Ersatz, wenn ringsum nichts Grünes liegt
+
+
+def putzen(img, x0, z0, wege, orte, haeuser, baeume, wald, grenze, rng):
     size = img.shape[0]
-    road, haus, baum, ppm = masken(size, half, osm_ways, nodes, buildings, trees)
+    road, haus, baum, tief = masken(x0, z0, size, wege, orte, haeuser, baeume, wald)
     road &= ~haus
 
     # Autos: Asphalt ringsum schätzen, Ausreißer zweimal herausnehmen, was übrig bleibt ersetzen
-    r_bg = max(2, int(round(3.0 * ppm)))
-    w = road.astype(np.float32)
-    for _ in range(3):
-        bg = fuellen(img, w, [r_bg, r_bg * 3])
-        d = np.sqrt(((img - bg) ** 2).sum(-1))
-        w = (road & (d < ABWEICHUNG)).astype(np.float32)
-    auto = road & (d >= ABWEICHUNG)
-    auto = dilate(erode(auto, 1), 1)                       # einzelne Punkte und dünne Linien weg
-    auto = dilate(auto, max(1, int(round(0.5 * ppm)))) & road & ~haus   # Kanten und Schatten mitnehmen
-    rest = (img - bg)[w > 0]
-    std = rest.std(0) if len(rest) else np.array([5, 5, 5], np.float32)
-    neu = bg + koernung(img.shape, std.astype(np.float32), rng)
-    a = np.clip(blur(auto.astype(np.float32), 1) * 1.5, 0, 1)[..., None]
-    a[haus] = 0
-    img = img * (1 - a) + neu * a
+    anteil = 0.0
+    if road.any():
+        r_bg = int(round(3.0 * PPM))
+        w = road.astype(np.float32)
+        for _ in range(3):
+            bg = fuellen(img, w, [r_bg, r_bg * 3])
+            d = np.sqrt(((img - bg) ** 2).sum(-1))
+            w = (road & (d < ABWEICHUNG)).astype(np.float32)
+        auto = road & (d >= ABWEICHUNG)
+        auto = dilate(erode(auto, 1), 1)                       # einzelne Punkte und dünne Linien weg
+        auto = dilate(auto, int(round(0.5 * PPM))) & road & ~haus   # Kanten und Schatten mitnehmen
+        rest = (img - bg)[w > 0]
+        std = rest.std(0) if len(rest) else np.array([5, 5, 5], np.float32)
+        neu = bg + koernung(img.shape, std.astype(np.float32), rng)
+        a = np.clip(blur(auto.astype(np.float32), 1) * 1.5, 0, 1)[..., None]
+        a[haus] = 0
+        img = img * (1 - a) + neu * a
+        anteil = float(auto.mean())
 
-    # Bäume: heller Boden ringsum (ohne Kronen, Dächer und Schatten) einsetzen, weich und kaum gekörnt
-    hell = img @ np.array([0.299, 0.587, 0.114], np.float32)
-    frei_b = ~baum & ~haus
-    grenze = np.percentile(hell[frei_b], 35) if frei_b.any() else 0
-    frei = (frei_b & (hell > grenze)).astype(np.float32)   # Schatten und dunkles Grün nicht hineinmischen
-    r0 = max(2, int(round(1.0 * ppm)))
-    boden = fuellen(img, frei, [r0, r0 * 3, r0 * 9, r0 * 27])
-    boden = blur_rgb(boden, max(1, int(round(0.8 * ppm))))   # keine Ringe und Flecken
-    fein = max(1, int(round(0.3 * ppm)))
-    rest = (img - blur_rgb(img, fein))[frei > 0]
-    std = rest.std(0) * 0.45 if len(rest) else np.array([3, 3, 3], np.float32)
-    boden = boden * 0.97 + koernung(img.shape, std.astype(np.float32), rng)
-    a = np.clip(blur(baum.astype(np.float32), max(1, int(round(0.6 * ppm)))) * 1.4, 0, 1)[..., None]
-    a[haus] = 0
-    img = img * (1 - a) + boden * a
-
-    out = Image.fromarray(np.clip(img + 0.5, 0, 255).astype(np.uint8))
-    out.save(DIR / name, quality=90, optimize=True)
-    print(f'{name}: {size} px, {ppm:.2f} px/m, Autos {auto.mean() * 100:.2f} % der Fläche, '
-          f'Kronen {baum.mean() * 100:.1f} %')
+    # Bäume: Boden ringsum (ohne Kronen, Dächer und Schatten) einsetzen, weich und kaum gekörnt. Auf Straßen und Plätzen ist das
+    # Asphalt, sonst Wiese: nur grüne Bildpunkte zählen, sonst mischen sich Wege und Terrassen zu grauen Scheiben
+    if baum.any():
+        hell = img @ np.array([0.299, 0.587, 0.114], np.float32)
+        frei = ~baum & ~haus & (hell > grenze)
+        gruen = frei & ~road & (img[..., 1] > img[..., 0] + 5) & (img[..., 1] > img[..., 2] + 9)
+        r0 = PPM
+        boden = fuellen(img, gruen.astype(np.float32), [r0 * 2, r0 * 6, r0 * 18, r0 * 27], WIESE) * 0.9
+        belag = baum & dilate(road, 1)
+        if belag.any():
+            grau = fuellen(img, (frei & road).astype(np.float32), [r0 * 2, r0 * 6, r0 * 18], (128, 128, 126)) * 0.96
+            m = blur(road.astype(np.float32), 2)[..., None]
+            boden = boden * (1 - m) + grau * m
+        boden = blur_rgb(boden, max(1, int(round(0.8 * PPM))))   # keine Ringe und Flecken
+        # im Wald überwiegt nach wenigen Metern der Waldboden, mit weichen helleren und dunkleren Stellen
+        t = np.clip(blur(tief.astype(np.float32), 6 * PPM) * 1.6 - 0.5, 0, 0.8)[..., None]
+        fleck = ndi.zoom(rng.normal(0, 1, (size // (5 * PPM) + 2,) * 2).astype(np.float32), 5 * PPM, order=1)[:size, :size]
+        boden = boden * (1 - t) + np.float32(WALDBODEN) * (1 + 0.09 * fleck[..., None]) * t
+        rest = (img - blur_rgb(img, 1))[gruen]
+        std = rest.std(0) * 0.6 if len(rest) > 50 else np.array([4, 4, 4], np.float32)
+        boden = boden + koernung(img.shape, np.clip(std, 3, 7).astype(np.float32), rng)
+        a = np.clip(blur(baum.astype(np.float32), PPM) * 1.4, 0, 1)[..., None]
+        a[haus] = 0
+        img = img * (1 - a) + boden * a
+    return img, anteil, float(baum.mean())
 
 
 def blur_rgb(img, r):
@@ -241,64 +260,118 @@ def in_flaeche(x, z, poly, rand):
     return drin
 
 
-def baumfarben(meta, trees):
-    """Kronenfarbe je Baum aus dem Original (Mittel über die Kronenmitte) → 0xRRGGBB."""
-    bilder = {}
-    for key in ('near', 'far'):
-        d = meta['dop'][key]
-        bilder[key] = (np.asarray(Image.open(ORIG / d['file']).convert('RGB')).astype(np.float32), d['half'])
-    out = []
-    for t in trees:
-        x, z, r = t[0], t[1], t[3]
-        key = 'near' if abs(x) < bilder['near'][1] and abs(z) < bilder['near'][1] else 'far'
-        img, half = bilder[key]
-        size = img.shape[0]
-        ppm = size / (2 * half)
-        cx, cy = (x + half) * ppm, (z + half) * ppm
-        rr = max(1.0, min(r * 0.5, 1.5) * ppm)
-        x0, x1 = int(max(0, cx - rr)), int(min(size, cx + rr + 1))
-        y0, y1 = int(max(0, cy - rr)), int(min(size, cy + rr + 1))
-        if x1 <= x0 or y1 <= y0:
-            out.append(list(t[:4]))
-            continue
-        c = img[y0:y1, x0:x1].reshape(-1, 3).mean(0)
-        rgb = (int(c[0] + 0.5) << 16) | (int(c[1] + 0.5) << 8) | int(c[2] + 0.5)
-        out.append(list(t[:4]) + [rgb])
-    return out
+_D = None
+
+
+def daten():
+    """Straßen, Häuser und Bäume einmal je Prozess laden, mit ihren Umfängen zum schnellen Aussuchen"""
+    global _D
+    if _D is None:
+        lies = lambda f: json.load(open(f, encoding='utf-8'))
+        orte, wege = {}, []
+        for e in lies(OSM)['elements']:
+            if e['type'] == 'node':
+                a, b = utm(e['lat'], e['lon'])
+                orte[e['id']] = (a - E0, N0 - b)
+            elif e['type'] == 'way' and ('highway' in e.get('tags', {}) or e.get('tags', {}).get('amenity') == 'parking'):
+                wege.append(e)
+        um = lambda p: (min(q[0] for q in p), min(q[1] for q in p), max(q[0] for q in p), max(q[1] for q in p))
+        wege = [(w, um([orte[n] for n in w['nodes'] if n in orte])) for w in wege if any(n in orte for n in w['nodes'])]
+        haeuser = [(b, um([(g[i], g[i + 1]) for g in b['g'] for i in range(0, len(g) - 1, 2)])) for b in lies(MUCH + 'buildings.json')['b']]
+        _D = orte, wege, haeuser, lies(MUCH + 'meta.json')['trees'], np.load(Q + 'wald.npy')
+    return _D
+
+
+def spielstrassen(wege, orte):
+    """[(Punkte, Breite)] aller Straßen und Wege, so breit wie im Spiel: dort bleibt das Luftbild, wie es ist"""
+    aus = []
+    for w in wege:
+        t = w.get('tags', {})
+        b = ROAD_W.get(t.get('highway')) or PATH_W.get(t.get('highway'))
+        if b and t.get('tunnel') != 'yes':
+            aus.append(([orte[n] for n in w['nodes'] if n in orte], b))
+    return [a for a in aus if len(a[0]) > 1]
+
+
+def kachel(auf):
+    ix, iz, grenze = auf
+    orte, wege, haeuser, baeume, wald = daten()
+    x0, z0 = ix * M - RAND, iz * M - RAND
+    size = (M + 2 * RAND) * PPM
+    x1, z1 = x0 + M + 2 * RAND, z0 + M + 2 * RAND
+    nah = lambda L, r=0: [o for o, b in L if b[0] < x1 + r and b[2] > x0 - r and b[1] < z1 + r and b[3] > z0 - r]
+    bw = [t for t in baeume if x0 - 9 < t[0] < x1 + 9 and z0 - 9 < t[1] < z1 + 9]
+    lager = os.environ.get('PUTZ_LAGER')
+    lager = lager and f'{lager}/{ix}_{iz}.png'
+    if lager and os.path.exists(lager):
+        img, autos, kronen = np.asarray(Image.open(lager)).astype(np.float32), 0.0, 0.0
+    else:
+        img = np.asarray(quelle(x0, z0, x1, z1, PPM)).astype(np.float32)
+        img, autos, kronen = putzen(img, x0, z0, nah(wege, 8), orte, nah(haeuser), bw, wald, grenze, np.random.default_rng((ix + 50) * 100 + iz + 50))
+        if lager:
+            Image.fromarray(np.clip(img + 0.5, 0, 255).astype(np.uint8)).save(lager, compress_level=1)
+    _, haus, baum, tief = masken(x0, z0, size, [], orte, nah(haeuser), bw, wald)
+    img, halme, gras = wiesen.wiese(img, x0, z0, spielstrassen(nah(wege, 8), orte), haus, baum, tief)
+    bild = Image.fromarray(np.clip(img + 0.5, 0, 255).astype(np.uint8))
+    innen = lambda b, d: b.crop((d * PPM, d * PPM, size - d * PPM, size - d * PPM))
+    os.makedirs(MUCH + 'foto', exist_ok=True)
+    kach = bild.copy()
+    kach.putalpha(Image.fromarray((255.5 - 127 * np.clip(halme, 0, 1)).astype(np.uint8)))       # nie unter 128: sonst leiden beim Entpacken die Farben
+    innen(kach, RAND - UEBER).save(MUCH + f'foto/{ix}_{iz}.webp', quality=84, method=5, alpha_quality=80, exact=True)
+    return ix, iz, np.asarray(innen(bild, RAND).resize((M, M), Image.BOX)), autos, kronen, gras[RAND:RAND + M, RAND:RAND + M]
+
+
+def helligkeitsgrenze():
+    """35 % des freien Bodens sind dunkler: Schatten und dunkles Grün. Gemessen im Ort, gilt für alle Kacheln"""
+    orte, wege, haeuser, baeume, wald = daten()
+    h = []
+    for x0, z0 in ((-300, -300), (0, 0), (300, -100), (-200, 300)):
+        img = np.asarray(quelle(x0, z0, x0 + 128, z0 + 128, PPM)).astype(np.float32)
+        _, haus, baum, _ = masken(x0, z0, 128 * PPM, [], orte, [b for b, _ in haeuser], baeume, wald)
+        h.append((img @ np.array([0.299, 0.587, 0.114], np.float32))[~haus & ~baum])
+    return float(np.percentile(np.concatenate(h), 35))
+
+
+def karte():
+    """Ungeputztes Bild des ganzen Gebiets für die Karte"""
+    x0, z0, x1, z1 = GEBIET
+    b = Image.new('RGB', ((x1 - x0) * 2, (z1 - z0) * 2))
+    for ix in range(math.floor(x0 / 200), math.floor((x1 - 1) / 200) + 1):
+        for iz in range(math.floor(z0 / 200), math.floor((z1 - 1) / 200) + 1):
+            t = Image.open(Q + f'luftbild_10cm/{ix}_{iz}.jpg')
+            t.draft('RGB', (1000, 1000))
+            b.paste(t.convert('RGB').resize((400, 400), Image.LANCZOS), ((ix * 200 - x0) * 2, (iz * 200 - z0) * 2))
+    b.save(MUCH + 'karte.jpg', quality=80, optimize=True, progressive=True)
+    return f'karte.jpg {b.size[0]} × {b.size[1]}, {os.path.getsize(MUCH + "karte.jpg") / 1e6:.1f} MB'
 
 
 def main():
-    meta_pfad = DIR / 'meta.json'
-    meta = json.loads(meta_pfad.read_text(encoding='utf-8'))
-    namen = [meta['dop']['near']['file'], meta['dop']['far']['file']]
-
-    ORIG.mkdir(parents=True, exist_ok=True)
-    for n in namen:
-        if not (ORIG / n).exists():
-            shutil.move(str(DIR / n), str(ORIG / n))
-            print('Original gesichert:', ORIG / n)
-
-    osm = json.loads(OSM.read_text(encoding='utf-8'))
-    E0, N0 = utm32(*CENTER)
-    nodes, ways = {}, []
-    for e in osm['elements']:
-        if e['type'] == 'node':
-            E, N = utm32(e['lat'], e['lon'])
-            nodes[e['id']] = (E - E0, -(N - N0))
-        elif e['type'] == 'way':
-            ways.append(e)
-    buildings = json.loads((DIR / 'buildings.json').read_text(encoding='utf-8'))['b']
-    trees = [t for t in meta['trees'] if not any(in_flaeche(t[0], t[1], p, KEINE_BAEUME_RAND) for p in KEINE_BAEUME)]
-    if len(trees) < len(meta['trees']):
-        print(f'{len(meta["trees"]) - len(trees)} Bäume auf Dächern entfernt')
-
-    meta['trees'] = baumfarben(meta, trees)
-    rng = np.random.default_rng(16122026)
-    putzen(meta['dop']['near']['file'], meta['dop']['near']['half'], ways, nodes, buildings, trees, rng)
-    putzen(meta['dop']['far']['file'], meta['dop']['far']['half'], ways, nodes, buildings, trees, rng)
-
-    meta_pfad.write_text(json.dumps(meta, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
-    print(f'meta.json: {len(meta["trees"])} Bäume mit Kronenfarbe')
+    t0 = time.time()
+    x0, z0, x1, z1 = GEBIET
+    alle = [(ix, iz) for ix in range(math.floor(x0 / M), math.floor((x1 - 1) / M) + 1) for iz in range(math.floor(z0 / M), math.floor((z1 - 1) / M) + 1)]
+    wahl = [tuple(int(v) for v in a.split('_')) for a in sys.argv[1:]] or alle
+    grenze = helligkeitsgrenze()
+    weit = Image.new('RGB', (x1 - x0, z1 - z0))
+    gras = Image.new('L', weit.size)
+    wiesen.hoehe_ueber_boden()                                   # einmal rechnen, die Kacheln lesen es dann nur noch
+    with Pool(int(os.environ.get('PUTZ_ZUGLEICH', 4))) as pool:
+        k = pool.apply_async(karte) if len(wahl) == len(alle) and not os.environ.get('PUTZ_LAGER') else None
+        a, kr = [], []
+        for ix, iz, klein, autos, kronen, g in pool.imap_unordered(kachel, [(*w, grenze) for w in wahl]):
+            weit.paste(Image.fromarray(klein), (ix * M - x0, iz * M - z0))
+            gras.paste(Image.fromarray(g), (ix * M - x0, iz * M - z0))
+            a.append(autos)
+            kr.append(kronen)
+        print(f'{len(wahl)} Kacheln, Autos {np.mean(a) * 100:.2f} % der Fläche, Kronen {np.mean(kr) * 100:.1f} %, '
+              f'{sum(os.path.getsize(MUCH + f"foto/{x}_{z}.webp") for x, z in wahl) / 1e6:.1f} MB, {time.time() - t0:.0f} s')
+        if len(wahl) == len(alle):
+            weit.save(MUCH + 'foto_weit.jpg', quality=84, optimize=True, progressive=True)
+            g = np.asarray(gras)
+            print(f'foto_weit.jpg {os.path.getsize(MUCH + "foto_weit.jpg") / 1e6:.1f} MB; gras.bin {wiesen.gras_schreiben(g) / 1e3:.0f} kB, '
+                  f'Gras mit Halmen auf {(g > 0).mean() * 100:.0f} % der Karte;', k.get() if k else 'karte.jpg bleibt')
+            m = json.load(open(MUCH + 'meta.json', encoding='utf-8'))
+            m['dop'] = {'weit': {'file': 'foto_weit.jpg', 'x0': x0, 'z0': z0, 'x1': x1, 'z1': z1}, 'kacheln': {'ordner': 'foto/', 'm': M, 'rand': UEBER, 'da': sorted(alle)}}
+            json.dump(m, open(MUCH + 'meta.json', 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
     return 0
 
 

@@ -184,7 +184,7 @@ export function createCars({ scene, camera, renderer, audio, groundAt, pushOut, 
       if (Math.abs(groundAt(x + fx * 1.4, z + fz * 1.4) - groundAt(x - fx * 1.4, z - fz * 1.4)) > 0.7) return false;
       if (Math.hypot(x - spawn.x, z - spawn.z) < 6) return false;
       for (const p of placed) if (Math.hypot(x - p.x, z - p.z) < 6) return false;
-      const B = bounds(); if (Math.abs(x) > B.x - 6 || Math.abs(z) > B.z - 6) return false;
+      const B = bounds(); if (x < (B.minX ?? -B.x) + 6 || x > (B.maxX ?? B.x) - 6 || z < (B.minZ ?? -B.z) + 6 || z > (B.maxZ ?? B.z) - 6) return false;
       return true;
     };
     const cands = [];
@@ -400,9 +400,9 @@ export function createCars({ scene, camera, renderer, audio, groundAt, pushOut, 
       const fx = Math.sin(car.heading), fz = Math.cos(car.heading);
       car.vF = car.vel.x * fx + car.vel.y * fz;
     }
-    const mx = B.x - 2, mz = B.z - 2;
-    if (Math.abs(car.pos.x) > mx) { car.pos.x = Math.sign(car.pos.x) * mx; car.vel.x *= -0.3; }
-    if (Math.abs(car.pos.z) > mz) { car.pos.z = Math.sign(car.pos.z) * mz; car.vel.y *= -0.3; }
+    const rx = Math.max((B.minX ?? -B.x) + 2, Math.min((B.maxX ?? B.x) - 2, car.pos.x)), rz = Math.max((B.minZ ?? -B.z) + 2, Math.min((B.maxZ ?? B.z) - 2, car.pos.z));
+    if (rx !== car.pos.x) { car.pos.x = rx; car.vel.x *= -0.3; }
+    if (rz !== car.pos.z) { car.pos.z = rz; car.vel.y *= -0.3; }
   }
 
   // ---------- Darstellung eines Autos ----------

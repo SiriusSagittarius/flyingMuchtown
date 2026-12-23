@@ -3,21 +3,31 @@ import { pointInPoly, closestOnPoly } from './poly2d.js';
 import { MUCH_SHOPS, SHOP_TOP, drawShopAtlas, loadShopPhotos, shopPhotoOf, fotoMass, ladenfrontenStand } from './much-shops.js?v=68';
 import { buildMuchLandmarks, muchWallTextures } from './much-landmarks.js?v=2';
 import { ARAL, aralLadenHoehen, buildMuchTankstelle } from './much-tankstelle.js?v=3';
-import { buildSchulstrasse, LOGGIA20, mitTiefgarage, inTiefgarage, tiefgarageLoch, tiefgarageGelaende, dach16aPunkte, einbuchtungDach20 } from './much-schulstrasse.js?v=32';
+import { buildSchulstrasse, LOGGIA20, mitTiefgarage, inTiefgarage, tiefgarageLoch, tiefgarageGelaende, dach16aPunkte, einbuchtungDach20 } from './much-schulstrasse.js?v=34';
 import { buildSchulhof, VORDACH_SCHULE } from './much-schulhof.js?v=2';
 import { loadCTreePack, buildCTreeInstances } from './tree-pack.js?v=1';
+import { bildTextur, Luftbild, WELT, dachLage, abstandZu, gelaendeLesen, hoehenFunktion, gelaendeKacheln, wiesenRand, gelaendeRing, CHUNK } from './nrw-boden.js?v=3';
 
 /**
- * NRW-Geobasisdaten → echte Kulisse (Daten aus tools/nrw_fetch.py, Ordner assets/nrw/<ort>/):
- *  - Gelände aus DGM1 (1-m-Raster), belegt mit dem Luftbild (DOP)
+ * NRW-Geobasisdaten → echte Kulisse (Ordner assets/nrw/<ort>/, Daten aus tools/nrw_fetch.py, für Much aus tools/much_bauen.py):
+ *  - Gelände aus DGM1 (1-m-Raster), belegt mit dem Luftbild (DOP), beides in nrw-boden.js
  *  - Gebäude aus dem 3D-Gebäudemodell LoD2: echte Grundrisse, Höhen und Dachformen;
  *    Dächer zeigen das echte Luftbild, Fassaden sind stilisiert (Gebäudefunktion → Fassadentyp)
+ *  - Gauben (nur Much): das LoD2 kennt keine; gemessen aus den Laserpunkten (tools/gauben_finden.py → gauben.json),
+ *    gezeichnet von much-gauben.js. Schulstraße 16–20 ist ausgenommen (von Hand gebaut)
+ *  - Anbauten, Erker und Quergiebel (nur Much): ihre Dächer enden im LoD2 an der Hauswand; anbaudaecher.json
+ *    (tools/anbaudaecher_finden.py) verlängert sie bis zur Kehle im Hauptdach
+ *  - Bürgersteige, Spielplätze, Bushaltestellen (nur Much): ladeAusstattung (much-buergersteig.js, much-spielplatz.js,
+ *    much-haltestellen.js), jedes Teil für sich abgesichert
+ *  - REWE, ALDI und Rossmann (nur Much): nachgebaut in much-maerkte.js, ersetzen dort die Klötze aus dem LoD2
+ *  - Schornsteine (nur Much): genauso gemessen (tools/kamine_finden.py → kamine.json), gezeichnet von much-gauben.js
  *  - Bäume an den echten Standorten (DOM1 − DGM1), Kronenfarbe aus dem Luftbild
  * Daten: Geobasis NRW, Datenlizenz Deutschland – Zero – 2.0.
  *
  * Leistung (große Spielfläche, schwache GPUs – dort kostet jeder Draw-Call spürbar GPU-Zeit):
- *  - Gelände in 64-m-Kacheln mit 4 Detailstufen (1/2/4/8 m) je nach Abstand; Schürzen verdecken Risse
- *  - Häuser (Wände + Dächer) je 128-m-Kachel in EINEM Mesh: Fassaden aus einem Textur-Array,
+ *  - Die Karte wird in Stücken gebaut (Häuser und Bäume je 128-m-Kachel, Straßen, Bürgersteige): bis NAHBAU rund um den Start
+ *    vor dem ersten Bild, der Rest im Hintergrund, vom Spieler aus nach außen. Hindernisse stehen von Anfang an überall
+ *  - Häuser (Wände + Dächer) je Kachel in EINEM Mesh: Fassaden aus einem Textur-Array,
  *    Dächer aus dem Luftbild, beides im selben Shader → 1 Draw-Call pro Kachel
  *  - Bäume (Kronen + Stämme) je Kachel zu einem Mesh gebacken, ferne Kacheln mit groben Kronen ohne Stämme
  *  - Lambert- statt PBR-Material für Boden, Häuser, Bäume (matte Flächen sehen gleich aus, kosten weniger)
@@ -31,11 +41,10 @@ const LOKAL = ['localhost', '127.0.0.1', '::1', ''].includes(location.hostname);
 const BACKEN = LOKAL && new URLSearchParams(location.search).get('backen') === '1';
 const CACHE = new Map();          // pro Datenordner: Rohdaten, Texturen, Materialien
 
-const CHUNK = 64;                         // Geländekachel (m)
-const LOD_STEP = [1, 2, 4, 8];            // Rasterweite je Detailstufe (m)
-const LOD_DIST = [40, 110, 220];          // Abstand Kamera → Kachelrand, ab dem die nächste Stufe gilt
-const SKIRT = 3;                          // Schürzentiefe (m) gegen Risse zwischen Detailstufen
-// Haus-/Baum-Kacheln: ~110–130 m (Teiler des Feinrasters) → wenige Meshes, trotzdem gutes Wegschneiden außerhalb des Blickfelds
+const KACHEL = 128;                       // Haus- und Baumkacheln (m), Teiler der Luftbild-Bögen: wenige Meshes, trotzdem gutes Wegschneiden
+const NAHBAU = 320;                       // so weit um den Start steht alles schon vor dem ersten Bild (dahinter ist der Nebel gut 90 % dicht)
+const BOGEN_START = 130;                  // so weit um den Start ist das Luftbild vor dem ersten Bild scharf
+const SICHT = 480;                        // weiter weg wird nichts gezeichnet (Nebel)
 const TREE_HI = 250;                      // (vorher 120: Sven sah zu viele runde Kugelbäume) Bäume mit Stämmen + feinen Kronen bis zu diesem Kachelabstand (m)
 const WALL_LAYERS = [
   'house',           // 0
@@ -62,7 +71,23 @@ const WALL_LAYERS = [
   'brick_door',      // 20 (zu 10 Klinker)
   'klinker',         // 21 (gelber Klinker, Dr.-Wirtz-/Schmerbachstraße)
   'klinker_door',    // 22 (zu 21)
+  // Gauben (src/much-gauben.js, nur Much): Wände in Metern gekachelt, die Fenster füllen ihre Kachel ganz
+  'gaube_schiefer', 'gaube_putz', 'gaube_brett', 'gaube_zink',              // 23–26
+  'gaube_fenster', 'gaube_sprossen', 'gaube_fenster_dunkel',                // 27–29
+  // Mauerwerk ohne Fenster, 2 m je Kachel (src/much-gauben.js)
+  'wand_ziegel', 'wand_klinker', 'wand_bruchstein',                         // 30–32
+  // Gemessene Fassaden (src/much-fassaden.js, nur Much): Fachwerkwand 3 m × ein Geschoss, danach die Öffnungen. Alles von
+  // L_OEFF bis zum Ende der Liste zeichnet der Shader mit Tiefe, Einfassung und Glas (OEFFNUNG): hier nichts anderes anhängen.
+  'wand_fachwerk',                                                          // 33
+  // REWE, ALDI, Rossmann (src/much-maerkte.js): Blechdach, Dachgrün und Solarmodule; die Module müssen vor L_OEFF die letzten sein
+  'dach_blech', 'dach_gras', 'dach_solar',                                  // 34–36
+  'oeff_fenster1', 'oeff_fenster1g', 'oeff_fenster2', 'oeff_fenster2g', 'oeff_fenster2h', 'oeff_fenster2r', 'oeff_fenster2s',
+  'oeff_fenster3', 'oeff_fenster3g', 'oeff_klein', 'oeff_glastuer1', 'oeff_glastuer2', 'oeff_gitter',
+  'oeff_haustuer1', 'oeff_haustuer2', 'oeff_haustuer3', 'oeff_tor1', 'oeff_tor2', 'oeff_tor3',
+  'oeff_band', 'oeff_bandmilch', 'oeff_schlitz', 'oeff_hoch', 'oeff_raster', 'oeff_schau', 'oeff_schaumilch', 'oeff_ladentuer',   // much-maerkte.js
 ];
+const L_OEFF = WALL_LAYERS.indexOf('oeff_fenster1');
+const L_VOR = WALL_LAYERS.indexOf('dach_solar');       // ab hier liegt etwas auf Wand oder Dach auf (Solarmodule, Öffnungen)
 const L_CHURCH = WALL_LAYERS.indexOf('church'), L_BANK = WALL_LAYERS.indexOf('bank_eg'), L_BANK_OG = WALL_LAYERS.indexOf('bank_og');
 const L_FW_GABLE = WALL_LAYERS.indexOf('fachwerk_gable'), L_SL_GABLE = WALL_LAYERS.indexOf('slate_gable'), L_HS_GABLE = WALL_LAYERS.indexOf('house_gable');
 /** Geschosshöhe (Texturhöhe) und Achsbreite je Fassadenebene in Metern. */
@@ -98,81 +123,124 @@ function kirchplatzNah(b) {
 
 export { WALL_LAYERS, styleFor, wallArrayTexture, buildingMaterial, TBuf, addWall, addBuildingWalls, addRoof, facesOut, seedOf, frontHeights };
 
-/**
- * Bilder als ImageBitmap laden: der Browser entpackt sie neben dem Hauptfaden. Ein <img> entpackt er für WebGL
- * beim Hochladen noch einmal, mitten im Bild (beim 4096er-Luftbild und dem Ladenfronten-Bild spürbar). Wie in
- * three.js' GLTFLoader: Safari vor 17 und Firefox vor 98 nehmen weiter <img>.
- * flipY wirkt bei ImageBitmap nicht: die Bitmap wird schon kopfüber entpackt (kopfueber = true).
- */
-const BITMAP = (() => {
-  if (typeof createImageBitmap === 'undefined') return false;
-  const ua = navigator.userAgent || '';
-  const safari = /^((?!chrome|android).)*safari/i.test(ua), sv = +(ua.match(/Version\/(\d+)/)?.[1] ?? -1);
-  const ff = ua.indexOf('Firefox') > -1, fv = +(ua.match(/Firefox\/([0-9]+)\./)?.[1] ?? -1);
-  return !(safari && sv < 17) && !(ff && fv < 98);
-})();
-async function bildTextur(url) {
-  if (BITMAP) {
-    const blob = await fetch(url).then((r) => { if (!r.ok) throw new Error(`${url}: HTTP ${r.status}`); return r.blob(); });
-    const bmp = await createImageBitmap(blob, { imageOrientation: 'flipY', premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
-    const tex = new THREE.Texture(bmp);
-    tex.flipY = false;
-    tex.needsUpdate = true;
-    return { tex, blob, kopfueber: true };
-  }
-  const img = new Image();
-  img.src = url;
-  await img.decode();
-  const tex = new THREE.Texture(img);
-  tex.needsUpdate = true;
-  return { tex, blob: null, kopfueber: false };
-}
-async function loadTex(url, aniso) {
-  const b = await bildTextur(url);
-  const t = b.tex;
-  t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = aniso;
-  t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
-  return b;
-}
-/** Kleiner Farb-Sampler über ein Luftbild (für Baumkronen). b: Ergebnis von loadTex. */
-async function samplerFrom(b, size = 512) {
-  const c = document.createElement('canvas'); c.width = c.height = size;
-  const g = c.getContext('2d', { willReadFrequently: true });
-  // aufrecht und schon verkleinert entpacken lassen (neben dem Hauptfaden), sonst das Bild selbst
-  const klein = b.blob ? await createImageBitmap(b.blob, { resizeWidth: size, resizeHeight: size, resizeQuality: 'medium' }) : b.tex.image;
-  g.drawImage(klein, 0, 0, size, size);
-  if (b.blob) klein.close();
-  const d = g.getImageData(0, 0, size, size).data;
-  return (u, v, out) => {
-    const x = Math.min(size - 1, Math.max(0, (u * size) | 0)), y = Math.min(size - 1, Math.max(0, (v * size) | 0));
-    const i = (y * size + x) * 4;
-    return out.setRGB(d[i] / 255, d[i + 1] / 255, d[i + 2] / 255, THREE.SRGBColorSpace);
-  };
-}
-
 /** Stand der Luftbilder: bei neuen Bildern hochzählen, sonst zeigt der Browser die alten aus dem Zwischenspeicher. */
-export const LUFTBILD_V = '?v=3';
+export const LUFTBILD_V = '?v=5';
+/** Stand von Gelände, Häusern und Anbauten der großen Karte (tools/much_bauen.py, daecher_richten.py, anbaudaecher_finden.py). */
+const MUCH_V = '?v=2';
 
-async function loadData(dir) {
-  if (CACHE.has(dir)) return CACHE.get(dir);
-  const ok = (r) => { if (!r.ok) throw new Error(`${r.url}: HTTP ${r.status}`); return r; };
-  const [meta, terrain, bj] = await Promise.all([
-    fetch(dir + 'meta.json' + LUFTBILD_V).then(ok).then(r => r.json()),
-    fetch(dir + 'terrain.bin').then(ok).then(r => r.arrayBuffer()),
-    fetch(dir + 'buildings.json').then(ok).then(r => r.json()),
+/**
+ * Gauben für Much: gemessene Liste (tools/gauben_finden.py) und Zeichner (much-gauben.js). Klappt etwas nicht, bleiben
+ * die Dächer glatt und der Rest der Karte lädt normal weiter. GAUBEN_V nach dem Neuschreiben der Liste hochzählen.
+ */
+const GAUBEN_V = '?v=3';
+async function ladeGauben(dir) {
+  try {
+    const [liste, zeichner, kamine] = await Promise.all([
+      fetch(dir + 'gauben.json' + GAUBEN_V).then((r) => { if (!r.ok) throw new Error(`gauben.json: HTTP ${r.status}`); return r.json(); }),
+      import('./much-gauben.js?v=4'),
+      fetch(dir + 'kamine.json' + GAUBEN_V).then((r) => (r.ok ? r.json() : null)).catch(() => null),    // Schornsteine (tools/kamine_finden.py)
+    ]);
+    return { haus: liste.g, bauen: zeichner.gaubenBauen, texturen: zeichner.gaubenTexturen(), kamine: kamine?.k || {}, kamineBauen: zeichner.kamineBauen, wangenBauen: zeichner.wangenBauen };
+  } catch (err) {
+    console.warn('Gauben nicht ladbar – die Dächer bleiben glatt:', err);
+    return null;
+  }
+}
+
+/**
+ * Ausstattung für Much: Bürgersteige (much-buergersteig.js mit tools/buergersteige_finden.py → buergersteige.json),
+ * Spielplätze, Bushaltestellen, den Heldweg, Bäche und Brücken. Jedes Teil für sich: klappt eines nicht, fehlt nur das. GEH_V nach dem
+ * Neuschreiben der Bürgersteig-Liste hochzählen.
+ */
+const GEH_V = '?v=2';
+const WASSER_V = '?v=1';       // wasser.json (tools/much_bach.py); ändert sich mit ihr auch das Gelände, MUCH_V hochzählen
+async function ladeAusstattung(dir) {
+  const versuch = async (name, f) => { try { return await f(); } catch (err) { console.warn(name + ' nicht ladbar:', err); return null; } };
+  const [geh, spielplatz, halt, held, wasser] = await Promise.all([
+    versuch('Bürgersteige', async () => {
+      const [daten, m] = await Promise.all([
+        fetch(dir + 'buergersteige.json' + GEH_V).then((r) => { if (!r.ok) throw new Error(`buergersteige.json: HTTP ${r.status}`); return r.json(); }),
+        import('./much-buergersteig.js?v=2'),
+      ]);
+      return m.buergersteige(daten);
+    }),
+    versuch('Spielplätze', async () => (await import('./much-spielplatz.js?v=2')).buildSpielplaetze),
+    versuch('Haltestellen', async () => (await import('./much-haltestellen.js?v=3')).buildHaltestellen),
+    versuch('Heldweg', () => import('./much-heldweg.js?v=1')),
+    versuch('Bäche und Brücken', async () => {
+      const [daten, m] = await Promise.all([
+        fetch(dir + 'wasser.json' + WASSER_V).then((r) => { if (!r.ok) throw new Error(`wasser.json: HTTP ${r.status}`); return r.json(); }),
+        import('./much-wasser.js?v=1'),
+      ]);
+      return m.gewaesser(daten);
+    }),
   ]);
-  const [nearB, farB] = await Promise.all([loadTex(dir + meta.dop.near.file + LUFTBILD_V, 8), loadTex(dir + meta.dop.far.file + LUFTBILD_V, 4)]);
-  const [sNear, sFar] = await Promise.all([samplerFrom(nearB), samplerFrom(farB)]);
-  const near = nearB.tex, far = farB.tex;
-  const photo = { color: '#d2d2d2' };
+  return { geh, wasser, bauten: [spielplatz, halt, held?.buildHeldweg].filter(Boolean), gepflastert: held?.HELDWEG_OHNE_ASPHALT || [] };
+}
+
+/**
+ * Gemessene Fassaden für Much: Liste (tools/fassaden_finden.py) und Zeichner (much-fassaden.js). Klappt etwas nicht, sehen
+ * die Häuser aus wie vorher (addBuildingWalls). FASSADEN_V nach dem Neuschreiben der Liste hochzählen.
+ */
+const FASSADEN_V = '?v=2';
+async function ladeFassaden(dir) {
+  try {
+    const [liste, m] = await Promise.all([
+      fetch(dir + 'fassaden.json' + FASSADEN_V).then((r) => { if (!r.ok) throw new Error(`fassaden.json: HTTP ${r.status}`); return r.json(); }),
+      import('./much-fassaden.js?v=2'),
+    ]);
+    return { haus: liste.h, groessen: liste.g, offen: liste.d, texturen: m.fassadenTexturen(),
+      bauen: m.fassadeBauen, daecherOeffnen: m.daecherOeffnen, offenesDach: m.offenesDachBauen };
+  } catch (err) {
+    console.warn('Fassaden nicht ladbar – die Häuser bleiben wie vorher:', err);
+    return null;
+  }
+}
+
+/** REWE, ALDI und Rossmann in Much, nachgebaut (much-maerkte.js). Klappt etwas nicht, bleiben die Klötze aus dem LoD2. */
+async function ladeMaerkte() {
+  try {
+    const m = await import('./much-maerkte.js?v=2');
+    return { texturen: m.maerkteTexturen(), gelaende: m.maerkteGelaende, umbauen: m.maerkteUmbauen, zeichnen: m.marktZeichnen, bauen: m.buildMaerkte, da: [] };
+  } catch (err) {
+    console.warn('Märkte nicht ladbar – REWE, ALDI und Rossmann bleiben wie vorher:', err);
+    return null;
+  }
+}
+
+/** Dachstücke von Anbauten bis zur Kehle im Hauptdach (tools/anbaudaecher_finden.py): { Haus-ID: [[Ecken, Kanten mit Wange], …] } */
+async function ladeAnbauten(dir) {
+  try {
+    const r = await fetch(dir + 'anbaudaecher.json' + MUCH_V);
+    if (!r.ok) throw new Error(`anbaudaecher.json: HTTP ${r.status}`);
+    return (await r.json()).a || {};
+  } catch (err) { console.warn('Anbaudächer nicht ladbar – sie enden an der Hauswand:', err); return {}; }
+}
+
+/** Alle Rohdaten einer Karte. gelaende: Datei der großen Karte (osm-level.js), sonst terrain.bin; start { x, z }: dort das Luftbild zuerst. */
+async function loadData(dir, gelaende, start) {
+  const scharf = (lb) => { lb.umgebung(start.x, start.z, BOGEN_START); return lb; };      // schon mal anfangen, gewartet wird vor dem ersten Bild
+  if (CACHE.has(dir)) { const D = CACHE.get(dir); scharf(D.lb); return D; }
+  const ok = (r) => { if (!r.ok) throw new Error(`${r.url}: HTTP ${r.status}`); return r; };
+  const v = gelaende ? MUCH_V : '';
+  const metaDa = fetch(dir + 'meta.json' + LUFTBILD_V).then(ok).then(r => r.json());
+  const bildDa = metaDa.then(async (meta) => {
+    const lb = new Luftbild(dir, meta.dop, LUFTBILD_V);
+    if (meta.name === 'much') lb.bodenArt = tiefgarageLoch;
+    if (meta.dop.kacheln) scharf(lb);
+    await lb.grundbild((meta.trees || []).some((t) => t.length < 5));      // Bäume ohne gespeicherte Farbe: aus dem Luftbild ablesen
+    return lb;
+  });
+  const extrasDa = metaDa.then((meta) => (meta.name === 'much' ? Promise.all([ladeGauben(dir), ladeAusstattung(dir), ladeFassaden(dir), ladeMaerkte(), ladeAnbauten(dir)]) : []));
+  const [meta, roh, bj, lb, [gauben = null, ausstattung = null, fassaden = null, maerkte = null, anbau = null]] = await Promise.all([
+    metaDa,
+    fetch(dir + (gelaende || 'terrain.bin') + v).then(ok).then(r => r.arrayBuffer()),
+    fetch(dir + 'buildings.json' + v).then(ok).then(r => r.json()),
+    bildDa, extrasDa,
+  ]);
   const data = {
-    meta, q: new Uint16Array(terrain), buildings: bj.b,
-    tex: { near, far }, kopfueber: nearB.kopfueber,    // kopfueber: Luftbilder kopfüber entpackt (für die Karte)
-    sample: { near: sNear, far: sFar },
+    meta, q: await gelaendeLesen(roh, meta.terrain), buildings: bj.b, gauben, ausstattung, fassaden, maerkte, anbau, lb,
     mat: {
-      groundNear: new THREE.MeshLambertMaterial({ map: near, ...photo }),
-      groundFar: new THREE.MeshLambertMaterial({ map: far, ...photo }),
-      groundOuter: new THREE.MeshLambertMaterial({ map: far, ...photo, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 4 }),
       trees: new THREE.MeshLambertMaterial({ vertexColors: true }),
       hull: new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }),     // Trefferhüllen (nie gezeichnet)
     },
@@ -182,29 +250,103 @@ async function loadData(dir) {
 }
 
 /**
+ * Shader-Stück für Fenster, Türen und Tore (Ebenen ab L_OEFF, gezeichnet von much-fassaden.js). Die Öffnung ist ein flaches
+ * Rechteck in der Wand; hier bekommt sie Tiefe: der Blick läuft bis zur Scheibe weiter, die um vDoor Meter zurückliegt. Trifft er
+ * vorher den Rand, sieht man die Laibung. Bild-Koordinaten 0…1 = Öffnung, außerhalb = Einfassung in der Wandebene.
+ * vDoor = Einfassung (0 Fensterbank, 1 weiße Bretter, 2 dunkle Balken) + Tiefe in Metern. Deckkraft der Kachel: 1 = nimmt den Ton
+ * des Hauses an (Rahmen, Tür, Tor), ½ = Glas, spiegelt den Himmel.
+ */
+const OEFFNUNG_VOR = 'vec3 ofX = dFdx( vViewPosition ), ofY = dFdy( vViewPosition );\nvec2 ofU = dFdx( vMapUv ), ofV = dFdy( vMapUv );';
+const OEFFNUNG = [
+  '  float art = floor( vDoor + 0.001 ), tief = vDoor - art;',
+  '  vec3 ohneTon = 1.0 / max( vColor.rgb, vec3( 0.01 ) );                    // hebt den Ton auf, den der Shader danach aufmultipliziert',
+  '  vec2 q = vMapUv, fw = max( abs( ofU ) + abs( ofV ), vec2( 1e-6 ) );',
+  '  vec3 N = cross( ofX, ofY );',
+  '  float nn = max( dot( N, N ), 1e-24 ), weg = tief * sqrt( nn ) / max( abs( dot( vViewPosition, N ) ), 1e-14 );',
+  '  // d: so weit wandert der Blick auf dem Weg zur Scheibe über das Bild',
+  '  vec2 d = ( weg / nn ) * ( dot( cross( vViewPosition, ofY ), N ) * ofU + dot( cross( ofX, vViewPosition ), N ) * ofV );',
+  '  vec2 z = q + d, innen2 = min( q, 1.0 - q ) / fw, drin2 = min( z, 1.0 - z ) / fw;',
+  '  float innen = clamp( min( innen2.x, innen2.y ) + 0.5, 0.0, 1.0 ), drin = clamp( min( drin2.x, drin2.y ) + 0.5, 0.0, 1.0 );',
+  '  vec4 t = textureGrad( wallArray, vec3( clamp( z, 0.004, 0.996 ), floor( vLayer + 0.5 ) ), ofU, ofV );',
+  '  float fest = clamp( t.a * 2.0 - 1.0, 0.0, 1.0 );',
+  '  vec3 bild = t.rgb * mix( ohneTon, vec3( 1.0 ), fest ) * mix( 0.72, 1.0, smoothstep( 0.0, 0.1, 1.0 - z.y ) );   // Schatten vom Sturz',
+  '  // Laibung: welche Seite trifft der Blick zuerst? Sturz dunkel, Fensterbank hell, nach hinten dunkler',
+  '  vec2 bis = vec2( d.x < 0.0 ? q.x : 1.0 - q.x, d.y < 0.0 ? q.y : 1.0 - q.y ) / max( abs( d ), vec2( 1e-6 ) );',
+  '  float licht = bis.x < bis.y ? ( d.x < 0.0 ? 0.6 : 0.7 ) : ( d.y < 0.0 ? 0.85 : 0.38 );',
+  '  licht *= 1.0 - 0.35 * clamp( min( bis.x, bis.y ), 0.0, 1.0 );',
+  '  vec3 laibung = vec3( 0.80, 0.79, 0.76 ) * licht * ohneTon;',
+  '  vec3 einfassung = ( art > 1.5 ? vec3( 0.027, 0.018, 0.012 ) : art > 0.5 ? vec3( 0.80, 0.80, 0.77 ) : vec3( 0.50, 0.49, 0.46 ) ) * ohneTon;',
+  '  wallTexel = vec4( mix( einfassung, mix( laibung, bild, drin ), innen ), 1.0 );',
+  '  // Glas: Spiegelung von Himmel oder Boden, bei flachem Blick stärker',
+  '  vec3 zumAuge = normalize( vViewPosition ), nach = N / sqrt( nn );',
+  '  if ( dot( nach, zumAuge ) < 0.0 ) nach = - nach;',
+  '  float hoch = dot( reflect( - zumAuge, nach ), viewMatrix[ 1 ].xyz );',
+  '  float glanz = ( 0.05 + 0.5 * pow( 1.0 - clamp( dot( nach, zumAuge ), 0.0, 1.0 ), 3.0 ) ) * ( 1.0 - fest ) * drin * innen;',
+  '  vec3 himmel = mix( vec3( 0.55, 0.64, 0.72 ), vec3( 0.22, 0.38, 0.62 ), clamp( hoch * 1.5, 0.0, 1.0 ) );',
+  '  totalEmissiveRadiance += glanz * mix( vec3( 0.10, 0.11, 0.09 ), himmel, smoothstep( -0.05, 0.08, hoch ) );',
+].join('\n');
+/** Rückfall ohne Tiefe: nur das Bild der Öffnung. */
+const OEFFNUNG_FLACH = '  wallTexel = vec4( texture( wallArray, vec3( clamp( vMapUv, 0.004, 0.996 ), floor( vLayer + 0.5 ) ) ).rgb, 1.0 );';
+
+/**
+ * Nimmt die Grafikkarte das Stück OEFFNUNG an? Alle Häuser hängen an einem Shader: ein Fehler darin ließe sie ganz
+ * verschwinden. Deshalb wird das Stück einmal allein übersetzt; geht es nicht, zeigen die Häuser flache Fenster.
+ */
+let oeffnungGeht = null;
+function oeffnungCode(renderer) {
+  if (oeffnungGeht === null) {
+    try {
+      const gl = renderer.getContext(), sh = gl.createShader(gl.FRAGMENT_SHADER);
+      gl.shaderSource(sh, ['#version 300 es', 'precision highp float;', 'precision highp int;', 'precision highp sampler2DArray;',
+        'uniform highp sampler2DArray wallArray;', 'uniform mat4 viewMatrix;', 'in float vLayer;', 'in float vDoor;', 'in vec2 vMapUv;',
+        'in vec3 vViewPosition;', 'in vec4 vColor;', 'out vec4 ausgabe;', 'void main() {', 'vec3 totalEmissiveRadiance = vec3( 0.0 );', 'vec4 wallTexel;',
+        OEFFNUNG_VOR, '{', OEFFNUNG, '}', 'ausgabe = wallTexel + vec4( totalEmissiveRadiance, 0.0 );', '}'].join('\n'));
+      gl.compileShader(sh);
+      oeffnungGeht = !!gl.getShaderParameter(sh, gl.COMPILE_STATUS) || gl.isContextLost();
+      if (!oeffnungGeht) console.warn('Fenster ohne Tiefe, der Shader wurde nicht angenommen:', gl.getShaderInfoLog(sh));
+      gl.deleteShader(sh);
+    } catch (err) {
+      console.warn('Fenster ohne Tiefe:', err);
+      oeffnungGeht = false;
+    }
+  }
+  return oeffnungGeht ? OEFFNUNG : OEFFNUNG_FLACH;
+}
+
+/**
  * Häuser-Material: Fassaden (Textur-Array, je 256×256 aus osm-level.js) und Dächer (Luftbild) in EINEM
  * Shader. Bei Ladenlokalen teilt der Shader automatisch: Erdgeschoss = Schaufenster & Tür,
  * Obergeschosse = echter bergischer Schiefer oder Fachwerk.
+ * dop = Luftbild der Dächer. dach (nur Karten mit Luftbild, nrw-boden.js): { lage, weit, weitLage } – wie die Dachkoordinaten in
+ * Metern auf das Bild fallen (dachLage), dazu das grobe Bild für Dachstücke, die über das scharfe hinausragen. Die Werte stehen
+ * danach unter mat.dach und dürfen sich im Spiel ändern. Ohne dach liegen die Dachkoordinaten schon im Bild (track-level.js).
  */
-function buildingMaterial(arr, dop) {
+function buildingMaterial(arr, dop, dach = null) {
   const dummy = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);   // sorgt nur für UV-Varyings
   dummy.needsUpdate = true;
   const mat = new THREE.MeshLambertMaterial({ map: dummy, vertexColors: true });   // einseitig: Wände sind nach außen ausgerichtet
-  mat.onBeforeCompile = (sh) => {
+  mat.dach = { dopMap: { value: dop }, dopLage: { value: dach ? dach.lage : new THREE.Vector4(1, 1, 0, 0) },
+    dopWeit: { value: dach ? dach.weit : dop }, weitLage: { value: dach ? dach.weitLage : new THREE.Vector4(1, 1, 0, 0) } };
+  mat.onBeforeCompile = (sh, renderer) => {
     sh.uniforms.wallArray = { value: arr };
-    sh.uniforms.dopMap = { value: dop };
+    Object.assign(sh.uniforms, mat.dach);
     // door: 0 = keine Haustür an dieser Wand, sonst Nummer des Erdgeschoss-Felds mit der Tür + 1 (TBuf.door).
     // Fehlt das Attribut (andere Geometrie), liest WebGL 0 → keine Tür.
     // vRoofP/vRoofN: Lage und Neigung der Dachfläche für das Ziegelmuster (Mesh steht im Ursprung).
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nattribute float layer;\nattribute float door;\nvarying float vLayer;\nvarying float vDoor;\nvarying vec3 vRoofP;\nvarying vec3 vRoofN;')
-      .replace('#include <uv_vertex>', '#include <uv_vertex>\n\tvLayer = layer;\n\tvDoor = door;\n\tvRoofP = position;\n\tvRoofN = normal;');
+      .replace('#include <uv_vertex>', '#include <uv_vertex>\n\tvLayer = layer;\n\tvDoor = door;\n\tvRoofP = position;\n\tvRoofN = normal;')
+      // Öffnungen liegen genau in der Wand, Solarmodule dicht auf dem Dach: für den Tiefentest gut ein Promille näher, sonst flimmert es
+      .replace('#include <project_vertex>', `#include <project_vertex>\n\tif ( layer > ${L_VOR - 0.5} && layer < ${ROOF_LAYER - 0.5} ) gl_Position.z += 0.0012 * projectionMatrix[ 3 ][ 2 ];`);
     const doorOf = (l) => WALL_LAYERS.indexOf(DOOR_OF[l]);
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform highp sampler2DArray wallArray;\nuniform sampler2D dopMap;\nvarying float vLayer;\nvarying float vDoor;\nvarying vec3 vRoofP;\nvarying vec3 vRoofN;')
+      .replace('#include <common>', '#include <common>\nuniform highp sampler2DArray wallArray;\nuniform sampler2D dopMap;\nuniform sampler2D dopWeit;\nuniform vec4 dopLage;\nuniform vec4 weitLage;\nvarying float vLayer;\nvarying float vDoor;\nvarying vec3 vRoofP;\nvarying vec3 vRoofN;')
       .replace('#include <map_fragment>', [
         'vec4 wallTexel;',
-        'if (vLayer >= 6.5 && vLayer < 9.5) {',
+        OEFFNUNG_VOR,
+        `if (vLayer > ${L_OEFF - 0.5} && vLayer < ${ROOF_LAYER - 0.5}) {`,
+        oeffnungCode(renderer),
+        '} else if (vLayer >= 6.5 && vLayer < 9.5) {',
         '  // Ladenlokale: Erdgeschoss (0 bis 2,9 m) = Schaufenster und Eingang',
         '  if (vMapUv.y < 1.0) {',
         '    wallTexel = texture( wallArray, vec3( fract(vMapUv.x), clamp(vMapUv.y, 0.0, 0.999), vLayer ) );',
@@ -229,8 +371,11 @@ function buildingMaterial(arr, dop) {
         '  }',
         '  wallTexel = texture( wallArray, vec3( vMapUv, wl ) );',
         '}',
-        '\tvec4 roofTexel = texture( dopMap, vMapUv );',
+        '\tvec2 dopUv = vMapUv * dopLage.xy + dopLage.zw;',
+        '\tvec4 roofTexel = texture( dopMap, dopUv );',
         `\tif (vLayer > ${ROOF_LAYER - 1}.5) {`,
+        '\t  if ( dopUv.x < 0.0 || dopUv.x > 1.0 || dopUv.y < 0.0 || dopUv.y > 1.0 )',
+        '\t    roofTexel = textureGrad( dopWeit, vMapUv * weitLage.xy + weitLage.zw, ofU * weitLage.xy, ofV * weitLage.xy );',
         '\t  // Ziegel aus der Nähe: Reihen quer zum Gefälle, versetzte Ziegel, Schatten unter jeder Reihe.',
         '\t  // Die Farbe bleibt das Luftbild; aus der Ferne (Muster kleiner als ein Bildpunkt) blendet es aus.',
         '\t  vec3 rn = normalize( vRoofN );',
@@ -279,6 +424,12 @@ function wallArrayTexture(T) {
   arr.wrapS = arr.wrapT = THREE.RepeatWrapping;
   arr.magFilter = THREE.LinearFilter; arr.minFilter = THREE.LinearMipmapLinearFilter;
   arr.generateMipmaps = true; arr.anisotropy = 4;
+  // Hochladen mit texImage3D statt texStorage3D + texSubImage3D: Der AMD-Treiber für Windows stürzt dabei sonst ab, sobald
+  // eine sRGB-Sammlung mehr als rund 12 MB hat (nachgestellt 23.12.: bei 64 Ebenen etwa jedes zehnte Mal → schwarze Häuser,
+  // bis 44 Ebenen nie; mit texImage3D nie). three.js wählt texImage3D nur bei isVideoTexture und nimmt dann von sich aus ein
+  // Format ohne sRGB, deshalb das Format ausdrücklich.
+  arr.isVideoTexture = true;
+  arr.internalFormat = 'SRGB8_ALPHA8';
   arr.needsUpdate = true;
   return arr;
 }
@@ -344,7 +495,8 @@ export const MUCH_BY_ADDRESS = {
 
   // Nach Svens Street-View-Bildern (16.12.2026, vonmir/), nur als Vorlage für Bauart und Farbe.
   // Nur Häuser, die auf den Bildern sicher zu erkennen sind (Hausnummer am Haus, Schild, Lage).
-  // Post (Dr.-Wirtz-Straße 23) und REWE/ALDI (Wahnbachtalstraße 3) haben eine gezeichnete Front in much-shops.js.
+  // Die Post (Dr.-Wirtz-Straße 23) hat eine gezeichnete Front in much-shops.js. REWE/ALDI (Wahnbachtalstraße 3) und Rossmann (Nr. 5)
+  // baut much-maerkte.js; die gezeichnete REWE-Front in much-shops.js ist nur noch der Rückfall, falls das nicht lädt.
   'Hauptstraße 2': { style: 'house', tint: '#ffffff' },          // weißer Rauputz, Natursteinrahmen um die Tür
   'Hauptstraße 5': { style: 'house2', tint: '#aebdc8' },         // blaugrau, weiße Lisenen, braune Läden
   'Hauptstraße 55': { style: 'house2', tint: '#ffffff' },        // Rathaus: weiß verputzt
@@ -930,17 +1082,12 @@ function pickDoor(us, p, umin, umax, ymin, au, bu, av, bv, cells, occ) {
 }
 
 /**
- * Baut alle Außenwände eines Gebäudes nach zusammengefassten koplanaren Fassadenebenen:
- * verhindert zu viele Fenster auf mehrteiligen LoD2-Seitenwänden (max. 2) und halbe Fenster an Dachschrägen.
- * front (s. frontHeights): was vor den Wänden steht, über alle Gebäude und das Gelände. Ohne Angabe zählen nur
- * die eigenen Gebäudeteile.
+ * Wände eines Gebäudes nach Fassadenebenen sortieren: Stücke, die in einer Ebene liegen und aneinanderstoßen, gehören zusammen.
+ * → { groups: [{ nx, nz, hx, hz, hl, off, nrm, items: [{ p, nrm }] }], misc: fast waagrechte Stücke }. Die Nummern der Gruppen
+ * stehen in fassaden.json: tools/fassaden_finden.py sortiert genauso, Änderungen hier gehören auch dorthin.
  */
-function addBuildingWalls(buf, hull, b, y0, tint, layer, frontNormal = null, front = null, doorDir = null) {
-  const isHouseOrShop = layer <= 4 || layer === 7 || layer === 8;
-  const frontFn = front || frontHeights([b]);
-  const groups = [];
-  const misc = [];
-
+function wandGruppen(b) {
+  const groups = [], misc = [];
   for (const p of b.w) {
     const flip = !facesOut(p, b.g);
     const nrm = newell(p);
@@ -964,6 +1111,19 @@ function addBuildingWalls(buf, hull, b, y0, tint, layer, frontNormal = null, fro
     }
     grp.items.push({ p, nrm });
   }
+  return { groups, misc };
+}
+
+/**
+ * Baut alle Außenwände eines Gebäudes nach zusammengefassten koplanaren Fassadenebenen:
+ * verhindert zu viele Fenster auf mehrteiligen LoD2-Seitenwänden (max. 2) und halbe Fenster an Dachschrägen.
+ * front (s. frontHeights): was vor den Wänden steht, über alle Gebäude und das Gelände. Ohne Angabe zählen nur
+ * die eigenen Gebäudeteile.
+ */
+function addBuildingWalls(buf, hull, b, y0, tint, layer, frontNormal = null, front = null, doorDir = null) {
+  const isHouseOrShop = layer <= 4 || layer === 7 || layer === 8;
+  const frontFn = front || frontHeights([b]);
+  const { groups, misc } = wandGruppen(b);
 
   for (const m of misc) emitWallPart(buf, hull, m.p, m.nrm, m.hx, m.hz, m.hl, y0, tint, layer, false, false, undefined);
 
@@ -1398,17 +1558,19 @@ function quadWall(a, b, yBot, yTop) {
 function applyMuchTerrainFixes(D) {
   if (D.terrainFixesApplied) return;
   D.terrainFixesApplied = true;
-  const T = D.meta.terrain, n = T.n, half = T.half, q = D.q;
+  const T = D.meta.terrain, { x0, z0, nx } = T, q = D.q;
   const qTarget = Math.max(0, Math.min(65535, Math.round((-7.35 - T.hmin) / T.scale)));
   for (let x = 228; x <= 240; x++) {
     const zBack = -18.37 - 0.149 * (x - 227.28);
     const zFront = -14.00 - 0.144 * (x - 227.45);
     for (let z = Math.floor(zBack); z <= Math.ceil(zFront); z++) {
-      const i = (z + half) * n + (x + half);
+      const i = (z - z0) * nx + (x - x0);
       if (i >= 0 && i < q.length && q[i] > qTarget) q[i] = qTarget;
     }
   }
   tiefgarageGelaende(D);          // Schulstraße 16: Gelände neben der Tiefgaragen-Rampe eben (much-schulstrasse.js)
+  try { D.maerkte?.gelaende(D); }  // Rossmann: das Geländemodell hat dort das begrünte Dach als Boden (much-maerkte.js)
+  catch (err) { console.warn('Gelände bei Rossmann bleibt, wie es ist:', err); }
 }
 
 /**
@@ -1741,35 +1903,20 @@ function streetLevel(F, H, y0) {
 }
 
 /**
- * Foto-Mesh laden (assets/nrw/<ort>/mesh/, gebaut mit tools/nrw_mesh_fetch.py): je Kachel Uint16-Ecken (x y z u v,
- * auf lo + ext quantisiert, Dreiecksliste) und ein JPG. Unbeleuchtet wie ein Foto. null, wenn nicht vorhanden.
+ * Rechtecke der heutigen Fronten im gespeicherten Bild, auch wenn dort noch weitere stehen (REWE/ALDI hat seit dem Umbau keine
+ * gemalte Front mehr). teile = Schlüsselstücke der Fronten, fotos = ihre Fotogrößen. null = passt nicht, dann wird frisch gemalt.
  */
-async function loadPhotoMesh(dir) {
-  let info;
-  try { info = await fetch(dir + 'mesh.json').then(r => (r.ok ? r.json() : null)); } catch { info = null; }
-  if (!info) return null;
-  const loader = new THREE.TextureLoader();
-  const group = new THREE.Group(); group.name = 'photoMesh';
-  await Promise.all(info.tiles.map(async (t) => {
-    const [buf, tex] = await Promise.all([
-      fetch(dir + t.file + '.bin').then(r => r.arrayBuffer()),
-      loader.loadAsync(dir + t.file + '.jpg'),
-    ]);
-    const q = new Uint16Array(buf), n = t.count, pos = new Float32Array(n * 3), uv = new Float32Array(n * 2);
-    for (let i = 0; i < n; i++) {
-      for (let k = 0; k < 3; k++) pos[i * 3 + k] = t.lo[k] + q[i * 5 + k] / 65535 * t.ext[k];
-      uv[i * 2] = q[i * 5 + 3] / 65535; uv[i * 2 + 1] = q[i * 5 + 4] / 65535;
-    }
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
-    g.computeBoundingSphere();
-    tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4; tex.flipY = false;
-    const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide }));
-    m.userData.dispose = () => { g.dispose(); tex.dispose(); m.material.dispose(); };
-    group.add(m);
-  }));
-  return { group, half: [480, 290] };
+function ausVorrat(v, teile, fotos, stand) {
+  if (!v?.schluessel || !stand) return null;
+  const [k, s, f] = v.schluessel.split('#');
+  const alt = k.split('|'), altFoto = (f || '').split(',');
+  if (s !== stand || alt.length !== v.rects?.length || altFoto.length !== alt.length) return null;
+  let m = 0;                                          // gleiche Reihenfolge, einzelne dürfen fehlen
+  const rects = teile.map((t, i) => {
+    while (m < alt.length && (alt[m] !== t || altFoto[m] !== fotos[i])) m++;
+    return v.rects[m++];
+  });
+  return rects.every(Boolean) ? rects : null;
 }
 
 /** Alle Ladenfronten (Much) als ein Mesh, Bilder in einem Atlas → ein Draw-Call. Atlas und Material bleiben im Cache. */
@@ -1778,18 +1925,18 @@ function shopFrontMesh(D, fronts, gebacken = null) {
   if (!list.length) return null;
   // Wandumriss je Front in Bildkoordinaten (x ab linkem Rand, h über Straßenniveau) – fürs Zeichnen des Giebels
   for (const f of list) f.outline = f.full ? f.front.polys.map(q => q.map((v, i) => (i % 2 ? v - f.base : v - f.front.u0))) : null;
-  const key = list.map(f => `${f.shop.name}:${f.width.toFixed(2)}:${f.top.toFixed(2)}:${f.plinth.toFixed(2)}${f.full ? ':G' + f.eave.toFixed(2) : ''}${f.photo ? ':P' + f.photo : ''}`).join('|');
+  const teile = list.map(f => `${f.shop.name}:${f.width.toFixed(2)}:${f.top.toFixed(2)}:${f.plinth.toFixed(2)}${f.full ? ':G' + f.eave.toFixed(2) : ''}${f.photo ? ':P' + f.photo : ''}`);
+  const key = teile.join('|');
   if (D.shopAtlas?.key !== key) {
     D.shopAtlas?.tex.dispose();
     // Das Malen aller Fronten dauert beim Start Sekunden. Passt das gespeicherte Bild (gleiche Fronten, gleicher
     // Zeichen-Code, gleiche Fotos), wird es genommen; sonst wie früher frisch gemalt.
-    const schluessel = gebacken?.stand ? `${key}#${gebacken.stand}#${list.map(f => (f.photo ? fotoMass(f.photo) : '')).join(',')}` : '';
+    const fotos = list.map(f => (f.photo ? fotoMass(f.photo) : ''));
+    const schluessel = gebacken?.stand ? `${key}#${gebacken.stand}#${fotos.join(',')}` : '';
     const v = gebacken?.vorrat;
-    let tex, rects;
-    if (v && schluessel && v.schluessel === schluessel && v.rects?.length === list.length) {
-      tex = v.tex;
-      rects = v.rects;
-    } else {
+    let tex, rects = ausVorrat(v, teile, fotos, gebacken?.stand);
+    if (rects) tex = v.tex;
+    else {
       v?.tex.image?.close?.();                     // passt nicht: entpacktes Bild gleich freigeben
       const atlas = drawShopAtlas(list);
       tex = new THREE.CanvasTexture(atlas.canvas);
@@ -1862,56 +2009,6 @@ function shopFrontMesh(D, fronts, gebacken = null) {
   return m;
 }
 
-/** Gelände-Ring außen (grobes Raster) mit Loch für die fein gekachelte Mitte. */
-function terrainMesh(H, ext, step, hole, dh, mat, yOff) {
-  const cnt = Math.round(2 * ext / step) + 1;
-  const pos = new Float32Array(cnt * cnt * 3), uv = new Float32Array(cnt * cnt * 2);
-  for (let j = 0; j < cnt; j++) for (let i = 0; i < cnt; i++) {
-    const x = -ext + i * step, z = -ext + j * step, k = j * cnt + i;
-    pos[k * 3] = x; pos[k * 3 + 1] = H(x, z) + yOff; pos[k * 3 + 2] = z;
-    uv[k * 2] = (x + dh) / (2 * dh); uv[k * 2 + 1] = 1 - (z + dh) / (2 * dh);
-  }
-  const idx = [];
-  for (let j = 0; j < cnt - 1; j++) for (let i = 0; i < cnt - 1; i++) {
-    const x0 = -ext + i * step, z0 = -ext + j * step;
-    if (hole && x0 >= -hole && x0 + step <= hole && z0 >= -hole && z0 + step <= hole) continue;
-    const a = j * cnt + i, b = a + 1, c = a + cnt, d = c + 1;
-    idx.push(a, c, b, b, c, d);
-  }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
-  g.setIndex(idx);
-  g.computeVertexNormals(); g.computeBoundingSphere();
-  const m = new THREE.Mesh(g, mat);
-  m.receiveShadow = true;
-  return m;
-}
-
-/** Index einer Geländekachel mit s×s Zellen + Schürze (für alle Kacheln derselben Stufe geteilt). */
-function chunkIndex(s) {
-  const cnt = s + 1, idx = [];
-  for (let j = 0; j < s; j++) for (let i = 0; i < s; i++) {
-    const a = j * cnt + i, b = a + 1, c = a + cnt, d = c + 1;
-    idx.push(a, c, b, b, c, d);
-  }
-  const ring = [];                  // Rand umlaufend: unten (+x), rechts (+z), oben (−x), links (−z)
-  for (let i = 0; i < s; i++) ring.push(i);
-  for (let j = 0; j < s; j++) ring.push(j * cnt + s);
-  for (let i = s; i > 0; i--) ring.push(s * cnt + i);
-  for (let j = s; j > 0; j--) ring.push(j * cnt);
-  const base = cnt * cnt, nb = ring.length;
-  for (let k = 0; k < nb; k++) {    // Schürzen-Vierecke zeigen nach außen
-    const k2 = (k + 1) % nb;
-    idx.push(ring[k], ring[k2], base + k, ring[k2], base + k2, base + k);
-  }
-  const n = base + nb;
-  return new THREE.BufferAttribute(n > 65535 ? new Uint32Array(idx) : new Uint16Array(idx), 1);
-}
-
-/**
- * @returns {Promise<null | {spawn, isFree, terrainAt, tick}>}  null = Daten fehlen → Aufrufer baut flach weiter
- */
 /**
  * Gespeichertes Bild aller Ladenfronten (tools/ladenfronten_backen.mjs) samt Stand der Zeichen-Quellen:
  * { vorrat: { schluessel, rects, bild } | null, stand }. Ob es passt, entscheidet shopFrontMesh.
@@ -2023,14 +2120,15 @@ const KP_TREPPE = { unten: [359.3, -38.9], oben: [360.6, -36.0], breit: 4.0 };
 const KP_VORPLATZ = [358.3, -40.6];
 const KP_BANKBAEUME = [[359, -14], [360, -19], [360, -25]];
 // Bäume aus den Höhendaten, die in Much nicht dort stehen (Sven): Einfahrt Schulstraße 16 direkt hinter dem Tor
-const MUCH_OHNE_BAUM = [[-148.0, 120.0]];   // Bäume auf dem Platz (meta.trees) mit runder Bank
+const MUCH_OHNE_BAUM = [[-148.0, 120.0],    // Bäume auf dem Platz (meta.trees) mit runder Bank
+  [10.0, -60.0], [13.0, -68.0]];            // Bushaltestelle Rathaus: dort stehen nur zwei Platanen (Svens Bild), das waren Kronenspitzen
 // Eiscafé Il Paradiso: Kirchplatz 5, Nordseite zum Platz (z ≈ 4,2)
 const KP_EISDIELE = { x: 369.0, z: 2.6, schirme: [[-3.2, -2.0], [3.2, -2.4]] };   // vor dem Eiscafé Il Paradiso (Kirchplatz 5), Sven 18.12.
 function kirchplatzBauen(D, S, hq, teile) {
-  const T = D.meta.terrain, n = T.n, half = T.half, q = D.q, sc = T.scale, hmin = T.hmin;
+  const T = D.meta.terrain, { nx, nz, scale: sc, hmin } = T, WX = -T.x0, WZ = -T.z0, q = D.q;      // Gitterpunkt = Ort + WX, WZ
   const setz = (ix, iz, h, art) => {
-    if (ix < 0 || iz < 0 || ix >= n || iz >= n) return;
-    const i = iz * n + ix, v = Math.max(0, Math.min(65535, Math.round((h - hmin) / sc)));
+    if (ix < 0 || iz < 0 || ix >= nx || iz >= nz) return;
+    const i = iz * nx + ix, v = Math.max(0, Math.min(65535, Math.round((h - hmin) / sc)));
     if (art === 'max' ? q[i] < v : art === 'min' ? q[i] > v : true) q[i] = v;
   };
   // Rasenböschung hinter einer Mauer: von der Mauerkrone bis zur Platzhöhe (10 m hinter der Linie)
@@ -2093,8 +2191,8 @@ function kirchplatzBauen(D, S, hq, teile) {
   for (const a of S) {
     if (!a.wand && !a.hs) continue;
     for (let o = -3; o <= 10.5; o += 0.5) for (let t = -0.5; t <= 0.5; t += 0.5) {
-      const ix = Math.round(a.x + a.nx * o + a.ux * t + half), iz = Math.round(a.z + a.nz * o + a.uz * t + half);
-      const on = (ix - half - a.x) * a.nx + (iz - half - a.z) * a.nz;
+      const ix = Math.round(a.x + a.nx * o + a.ux * t + WX), iz = Math.round(a.z + a.nz * o + a.uz * t + WZ);
+      const on = (ix - WX - a.x) * a.nx + (iz - WZ - a.z) * a.nz;
       if (on < -3 || on > 10.5) continue;
       // Das Gitter hat 1 m Abstand: eine Stufe darin wird eine schräge Rampe. Deshalb liegen die Gitterpunkte bis
       // 0,5 m hinter einer Mauer noch auf der unteren Höhe (die Rampe steckt dann unter Pflaster und Rasenstreifen).
@@ -2113,8 +2211,8 @@ function kirchplatzBauen(D, S, hq, teile) {
   for (const a of S) {
     if (!a.rOk) continue;
     for (let o = 2.5; o <= RW.w1 + 0.5; o += 0.5) for (let t = -0.5; t <= 0.5; t += 0.5) {
-      const ix = Math.round(a.x + a.nx * o + a.ux * t + half), iz = Math.round(a.z + a.nz * o + a.uz * t + half);
-      const on = (ix - half - a.x) * a.nx + (iz - half - a.z) * a.nz;
+      const ix = Math.round(a.x + a.nx * o + a.ux * t + WX), iz = Math.round(a.z + a.nz * o + a.uz * t + WZ);
+      const on = (ix - WX - a.x) * a.nx + (iz - WZ - a.z) * a.nz;
       if (on < 2.8 || on > RW.w1 + 0.3) continue;
       const h = a.lnd ? M : on < RW.b0 ? a.RL : on < RW.b1 ? a.RL + (a.RU - a.RL) * (on - RW.b0) / (RW.b1 - RW.b0) - 0.03 : a.RU;
       setz(ix, iz, h, 'set');
@@ -2153,8 +2251,9 @@ function kirchplatzBauen(D, S, hq, teile) {
         for (let k = 0; k + 1 < st.length; k++) rasenStreifen(a, b, st[k], st[k + 1], yR(st[k]), yR(st[k + 1]));
       }
     } else if (a.wand || b.wand) {
-      stueck(a, b, -0.4, 0, a.bot - 0.4, b.bot - 0.4, a.W, b.W);
-      kap(a, b, -0.5, 0.1, a.W, b.W);
+      const wb = b.W ?? a.W;                                   // an der Ecke zur Hauptstraße hat b keine eigene Mauerhöhe (W)
+      stueck(a, b, -0.4, 0, a.bot - 0.4, b.bot - 0.4, a.W, wb);
+      kap(a, b, -0.5, 0.1, a.W, wb);
       rasenStreifen(a, b, 0.1, 2.0, (c) => c.W ?? c.bot, (c) => kpHang(c, 2.0));
     }
   }
@@ -2179,16 +2278,16 @@ function kirchplatzBauen(D, S, hq, teile) {
     const t = Math.max(0, Math.min(1, ((x - ex) * dx + (z - ez) * dz) / L2));
     return Math.hypot(x - ex - dx * t, z - ez - dz * t);
   };
-  for (let ix = Math.floor(vx - 6 + half); ix <= vx + 6 + half; ix++) for (let iz = Math.floor(vz - 6 + half); iz <= vz + 6 + half; iz++) {
-    const x = ix - half, z = iz - half;
+  for (let ix = Math.floor(vx - 6 + WX); ix <= vx + 6 + WX; ix++) for (let iz = Math.floor(vz - 6 + WZ); iz <= vz + 6 + WZ; iz++) {
+    const x = ix - WX, z = iz - WZ;
     if (Math.hypot(x - vx, z - vz) < 2.8 || zuSeg(x, z) < 1.6) setz(ix, iz, F, 'set');
   }
   const [bx, bz] = KP_TREPPE.unten, [tx, tz] = KP_TREPPE.oben, len = Math.hypot(tx - bx, tz - bz);
   const dx = (tx - bx) / len, dz = (tz - bz) / len, W = KP_TREPPE.breit;
   const Hp = hq(tx + dx * 1.2, tz + dz * 1.2);
   const stufen = Math.max(3, Math.round((Hp - F) / 0.165));
-  for (let ix = Math.floor(bx - 6 + half); ix <= bx + 6 + half; ix++) for (let iz = Math.floor(bz - 6 + half); iz <= bz + 6 + half; iz++) {
-    const x = ix - half, z = iz - half, t = (x - bx) * dx + (z - bz) * dz, w = Math.abs(-(x - bx) * dz + (z - bz) * dx);
+  for (let ix = Math.floor(bx - 6 + WX); ix <= bx + 6 + WX; ix++) for (let iz = Math.floor(bz - 6 + WZ); iz <= bz + 6 + WZ; iz++) {
+    const x = ix - WX, z = iz - WZ, t = (x - bx) * dx + (z - bz) * dz, w = Math.abs(-(x - bx) * dz + (z - bz) * dx);
     if (t < -0.4 || t > len + 0.6 || w > W / 2 + 0.6) continue;
     setz(ix, iz, F + (Hp - F) * Math.max(0, Math.min(1, t / len)), 'set');
   }
@@ -2207,8 +2306,8 @@ function kirchplatzBauen(D, S, hq, teile) {
   const bogen = [[357.3, -38.0], [356.5, -38.9], [355.4, -39.7], [354.1, -40.2], [352.8, -40.5], [351.6, -40.6]];
   const hinten = -34.6, terr = Hp + 0.1;
   const terrPoly = [...bogen, [351.6, hinten], [358.6, hinten], [358.6, -35.1]];
-  for (let ix = Math.floor(351 + half); ix <= 359 + half; ix++) for (let iz = Math.floor(-41 + half); iz <= -34 + half; iz++) {
-    const x = ix - half, z = iz - half;
+  for (let ix = Math.floor(351 + WX); ix <= 359 + WX; ix++) for (let iz = Math.floor(-41 + WZ); iz <= -34 + WZ; iz++) {
+    const x = ix - WX, z = iz - WZ;
     if (z < hinten - 1 && pointInPoly(x, z, terrPoly.flat())) setz(ix, iz, F, 'min');   // Gelände bleibt unter dem Block
   }
   const terrasse = [];                                          // Oberseite: Pflaster (in kirchplatzMeshes)
@@ -2267,13 +2366,7 @@ function kirchplatzBauen(D, S, hq, teile) {
 /** Gelände an den Stützmauern umbauen (einmal je Datensatz) und die Mauerstücke liefern: {c:[[x,z]×4], lo:[4], hi:[4]}. */
 function stuetzmauernBauen(D, mauern) {
   if (D._mauerTeile) return D._mauerTeile;
-  const T = D.meta.terrain, n = T.n, half = T.half, q = D.q, sc = T.scale, hmin = T.hmin;
-  const hq = (x, z) => {
-    let gx = x + half, gz = z + half;
-    gx = gx < 0 ? 0 : gx > n - 1.001 ? n - 1.001 : gx; gz = gz < 0 ? 0 : gz > n - 1.001 ? n - 1.001 : gz;
-    const ix = gx | 0, iz = gz | 0, fx = gx - ix, fz = gz - iz, i = iz * n + ix;
-    return hmin + sc * ((q[i] * (1 - fx) + q[i + 1] * fx) * (1 - fz) + (q[i + n] * (1 - fx) + q[i + n + 1] * fx) * fz);
-  };
+  const T = D.meta.terrain, { nx, nz, scale: sc, hmin } = T, WX = -T.x0, WZ = -T.z0, q = D.q, hq = hoehenFunktion(T, q);
   const teile = [];
   for (const m of mauern) {
     // alle 1 m ein Messpunkt mit Richtung
@@ -2301,15 +2394,15 @@ function stuetzmauernBauen(D, mauern) {
     if (m.id === KIRCHPLATZ_MAUER) { kirchplatzBauen(D, S, hq, teile); continue; }
     // Gelände umbauen
     const setz = (ix, iz, h, art) => {
-      if (ix < 0 || iz < 0 || ix >= n || iz >= n) return;
-      const i = iz * n + ix, v = Math.max(0, Math.min(65535, Math.round((h - hmin) / sc)));
+      if (ix < 0 || iz < 0 || ix >= nx || iz >= nz) return;
+      const i = iz * nx + ix, v = Math.max(0, Math.min(65535, Math.round((h - hmin) / sc)));
       if (art === 'max' ? q[i] < v : art === 'min' ? q[i] > v : true) q[i] = v;
     };
     for (const a of S) {
       if (!a.wand) continue;
       for (let o = -3; o <= 10.5; o += 0.5) for (let t = -0.5; t <= 0.5; t += 0.5) {
-        const ix = Math.round(a.x + a.nx * o + a.ux * t + half), iz = Math.round(a.z + a.nz * o + a.uz * t + half);
-        const on = (ix - half - a.x) * a.nx + (iz - half - a.z) * a.nz;     // genauer Abstand dieses Gitterpunkts
+        const ix = Math.round(a.x + a.nx * o + a.ux * t + WX), iz = Math.round(a.z + a.nz * o + a.uz * t + WZ);
+        const on = (ix - WX - a.x) * a.nx + (iz - WZ - a.z) * a.nz;     // genauer Abstand dieses Gitterpunkts
         if (on < -3 || on > 10.5) continue;
         if (on < -0.3) setz(ix, iz, a.bot, 'min');
         else setz(ix, iz, a.top, 'max');
@@ -2582,24 +2675,61 @@ function kirchplatzMeshes(K, H, mapGroup) {
   add('kirchFahnen', fp, fu, new THREE.MeshLambertMaterial({ map: ft, side: THREE.DoubleSide }));
 }
 
+/** Trefferhüllen der Häuser und Baumstämme in einem 64-m-Raster: ein Schuss prüft nur, was an seinem Weg steht. */
+function trefferRaster() {
+  const Z = 64, zellen = new Map(), key = (i, j) => (i + 4096) * 8192 + (j + 4096), o = new THREE.Object3D();
+  let lauf = 0;
+  o.name = 'haeuser';
+  o.dazu = (mesh, b) => {
+    for (let i = Math.floor(b.minX / Z); i <= Math.floor(b.maxX / Z); i++) for (let j = Math.floor(b.minZ / Z); j <= Math.floor(b.maxZ / Z); j++) {
+      const l = zellen.get(key(i, j));
+      if (l) l.push(mesh); else zellen.set(key(i, j), [mesh]);
+    }
+  };
+  o.raycast = (raycaster, treffer) => {
+    const { origin: A, direction: d } = raycaster.ray, weit = Math.min(raycaster.far, 500);
+    const dx = Math.abs(d.x), dz = Math.abs(d.z), si = d.x > 0 ? 1 : -1, sj = d.z > 0 ? 1 : -1;
+    let i = Math.floor(A.x / Z), j = Math.floor(A.z / Z);
+    // Wegstrecke bis zur nächsten Zellgrenze in x und z
+    let ti = dx > 1e-9 ? (d.x > 0 ? (i + 1) * Z - A.x : A.x - i * Z) / dx : Infinity;
+    let tj = dz > 1e-9 ? (d.z > 0 ? (j + 1) * Z - A.z : A.z - j * Z) / dz : Infinity;
+    lauf++;
+    for (let t = 0; t <= weit;) {
+      for (const m of zellen.get(key(i, j)) || []) if (m._lauf !== lauf) { m._lauf = lauf; m.raycast(raycaster, treffer); }
+      if (ti < tj) { t = ti; ti += Z / dx; i += si; } else { t = tj; tj += Z / dz; j += sj; }
+    }
+  };
+  return o;
+}
+
+/**
+ * Baut die Karte in mapGroup. ctx: aus main.js (startPunkt {x, z}: dort zuerst bauen, imSpiel(): wird gerade gespielt?), loc: Eintrag aus
+ * OSM_LOCATIONS, osm: Straßen und Mauern, U: Hilfsfunktionen aus osm-level.js.
+ * @returns {Promise<null | {spawn, isFree, terrainAt, tick}>}  null = Daten fehlen → Aufrufer baut flach weiter
+ */
 export async function buildNrwLevel(ctx, loc, osm, U) {
   const { mapGroup, obstacles, worldColliders, ground, ARENA, isActive = () => true, setTerrain, setTick } = ctx;
   const cTreePromise = loadCTreePack();
   const frontenPromise = ladeGebackeneFronten(loc.nrw, loc.fronten);
+  const start = ctx.startPunkt || { x: osm.spawnHint?.[0] || 0, z: osm.spawnHint?.[1] || 0 };
   let D;
-  try { D = await loadData(loc.nrw); }
+  try { D = await loadData(loc.nrw, loc.gelaende, start); }
   catch (err) { console.warn('NRW-Daten nicht ladbar – flache OSM-Kulisse wird gebaut:', err); return null; }
-  if (D.meta.name === 'much') await loadShopPhotos();     // eigene Fassadenfotos (fehlende → gezeichnete Front)
+  const { meta, q, lb } = D, much = meta.name === 'much';
+  if (much) await loadShopPhotos();     // eigene Fassadenfotos (fehlende → gezeichnete Front)
   const cTreePack = await cTreePromise;
   const fronten = await frontenPromise;
   if (!isActive()) return null;
   // Stückweise bauen: nach ~30 ms Rechnen bekommt der Browser kurz frei (zeichnen, Klicks). Am Stück hing die Seite
-  // beim Laden von Much sonst rund zwei Sekunden. Die Karte bleibt bis zum Schluss unsichtbar (kein halber Ort im
-  // Bild); wurde inzwischen eine andere Karte gewählt, bricht der Bau ab.
-  let scheibe = performance.now();
+  // beim Laden von Much sonst rund zwei Sekunden. Die Karte bleibt bis zum ersten Bild unsichtbar (kein halber Ort im
+  // Bild); wurde inzwischen eine andere Karte gewählt, bricht der Bau ab. Was danach noch fehlt, kommt im Hintergrund
+  // dazu, während des Spielens mit höchstens rund 5 ms je Bild (14 ms, wenn direkt beim Spieler etwas fehlt).
+  let scheibe = performance.now(), hinten = false, eilig = false;
   const luft = async () => {
-    if (performance.now() - scheibe < 30) return true;
-    await (globalThis.scheduler?.yield ? globalThis.scheduler.yield() : new Promise((r) => setTimeout(r, 0)));
+    const spielt = hinten && !!ctx.imSpiel?.();
+    if (performance.now() - scheibe < (spielt ? (eilig ? 14 : 5) : 30)) return true;
+    if (spielt) await new Promise((r) => requestAnimationFrame(r));
+    else await (globalThis.scheduler?.yield ? globalThis.scheduler.yield() : new Promise((r) => setTimeout(r, 0)));
     scheibe = performance.now();
     return isActive();
   };
@@ -2613,86 +2743,73 @@ export async function buildNrwLevel(ctx, loc, osm, U) {
   const bMaxX = ctx.bounds?.maxX ?? (ctx.bounds?.x ?? ARENA);
   const bMinZ = ctx.bounds?.minZ ?? -(ctx.bounds?.z ?? ARENA);
   const bMaxZ = ctx.bounds?.maxZ ?? (ctx.bounds?.z ?? ARENA);
-  const bx = Math.max(Math.abs(bMinX), Math.abs(bMaxX));
-  const bz = Math.max(Math.abs(bMinZ), Math.abs(bMaxZ));
-  const bound = Math.max(bx, bz);
-  const { meta, q } = D;
-  if (meta.name === 'much') applyMuchTerrainFixes(D);
+  /** Liegt das Rechteck in der Spielfläche (rundum um pad vergrößert)? */
+  const within = (b, pad) => b.maxX > bMinX - pad && b.minX < bMaxX + pad && b.maxZ > bMinZ - pad && b.minZ < bMaxZ + pad;
+  if (much) applyMuchTerrainFixes(D);
   const mauerTeile = stuetzmauernBauen(D, osm.mauern || []);   // vor H: das Gelände an den Mauern wird umgebaut
-  const T = meta.terrain, n = T.n, half = T.half, hmin = T.hmin, sc = T.scale;
-  const H = (x, z) => {
-    let gx = x + half, gz = z + half;
-    gx = gx < 0 ? 0 : gx > n - 1.001 ? n - 1.001 : gx;
-    gz = gz < 0 ? 0 : gz > n - 1.001 ? n - 1.001 : gz;
-    const ix = gx | 0, iz = gz | 0, fx = gx - ix, fz = gz - iz, i = iz * n + ix;
-    return hmin + sc * ((q[i] * (1 - fx) + q[i + 1] * fx) * (1 - fz) + (q[i + n] * (1 - fx) + q[i + n + 1] * fx) * fz);
-  };
+  const T = meta.terrain, H = hoehenFunktion(T, q);
   // Höhe fürs Spiel (Laufen, Fahren, Treffer): in Much in der Tiefgaragen-Rampe hinter Schulstraße 16 ihr Boden; das
   // gezeichnete Gelände bleibt H, ist in der Rampe aber ausgeblendet (tiefgarageLoch)
-  const Hs = meta.name === 'much' ? mitTiefgarage(H) : H;
-  if (meta.name === 'much') { tiefgarageLoch(D.mat.groundNear); tiefgarageLoch(D.mat.groundFar); }
+  // und auf den Bürgersteigen die Oberkante des Pflasters
+  const geh = D.ausstattung?.geh || null;
+  const Ht = much ? mitTiefgarage(H) : H;
+  // Brücken: Hd ist das Gelände mit den Platten, darauf liegen Asphalt und Gehwege. Beim Laufen und Fliegen gibt es dort zwei Höhen:
+  // Hs(x, z, fuss) nimmt den Boden unter der Brücke, wenn die Füße deutlich tiefer sind als die Platte, sonst die Brücke
+  const wasser = D.ausstattung?.wasser || null, lauf = wasser?.laufhoehe(Ht, geh);
+  const Hd = wasser ? wasser.aufBruecken(H) : H;
+  const Hs = lauf ? lauf.hoehe : geh ? (x, z) => Ht(x, z) + geh.hoehe(x, z) : Ht;
+  if (geh) for (const l of osm.roadLines) { const w = geh.strassen[l.id]; if (w) { l.breitAlt = l.width; l.width = w; } }   // Hauptstraße: gemessene Fahrbahnbreite
+  for (const l of osm.roadLines) l.pflaster = !!D.ausstattung?.gepflastert.includes(l.id);       // Heldweg: Pflaster statt Asphalt (much-heldweg.js)
   U.showOsmCredit(`Gelände, Gebäude, Luftbild: Geobasis NRW (dl-de/zero-2-0) · Wege © OpenStreetMap-Mitwirkende (ODbL) · ${loc.label}`);
-  const nearDH = meta.dop.near.half, farDH = meta.dop.far.half;
-  const disposables = [];            // Geometrien, die nicht direkt an einem Mesh in mapGroup hängen
+  const aufraeumen = [() => lb.loesen()], halter = new THREE.Object3D();      // beim Kartenwechsel: was nicht direkt an einem Mesh in mapGroup hängt
+  halter.userData.dispose = () => { for (const f of aufraeumen) f(); };
+  mapGroup.add(halter);
 
-  // ---------- Gelände: fein gekachelte Mitte (deckt die Spielfläche) + grober Außenring ----------
-  const gi = worldColliders.indexOf(ground); if (gi >= 0) worldColliders.splice(gi, 1);
-  const FINE = Math.min(Math.floor((half - 8) / CHUNK) * CHUNK,
-    Math.max(Math.ceil((bound + 6) / CHUNK) * CHUNK, Math.floor(nearDH / CHUNK) * CHUNK));
-  const NF = 2 * FINE + 1;
-  const nrmF = new Float32Array(NF * NF * 3);        // Normalen fürs ganze feine Raster (alle Stufen nutzen dieselben → kein Licht-Springen)
-  for (let j = 0; j < NF; j++) {
-    for (let i = 0; i < NF; i++) {
-      const x = i - FINE, z = j - FINE, k = (j * NF + i) * 3;
-      const hx = H(x - 1, z) - H(x + 1, z), hz = H(x, z - 1) - H(x, z + 1), l = Math.hypot(hx, 2, hz);
-      nrmF[k] = hx / l; nrmF[k + 1] = 2 / l; nrmF[k + 2] = hz / l;
+  // Stücke der Karte: { x0, z0, x1, z1, bauen: async () → Group | null, muss }. Alle bis NAHBAU um den Start (und die mit muss)
+  // entstehen vor dem ersten Bild, die anderen danach im Hintergrund. Fertige stehen in stuecke, tick blendet sie nach Abstand ein.
+  const auftraege = [], stuecke = [];
+  const ort = { x: start.x, z: start.z };                       // letzter Ort der Kamera
+  /** Steht fest: Lage einmal rechnen. Sonst rechnet three.js sie in jedem Bild für Tausende unbewegte Teile neu. */
+  const festsetzen = (g) => { g.updateMatrixWorld(true); g.updateMatrixWorld = () => {}; };
+  const ausfuehren = async (a) => {
+    const g = await a.bauen();
+    if (!isActive()) return false;
+    if (g) {
+      g.visible = false;
+      mapGroup.add(g);
+      festsetzen(g);
+      stuecke.push({ g, x0: a.x0, z0: a.z0, x1: a.x1, z1: a.z1, baum: a.baum || null, gezeigt: !hinten });
+      a.baum = null;
     }
-    if (!(await luft())) return null;
+    return true;
+  };
+
+  // ---------- Gelände in Kacheln, rundherum ein grober Rand ----------
+  const gi = worldColliders.indexOf(ground); if (gi >= 0) worldColliders.splice(gi, 1);
+  const gross = !!meta.dop.kacheln;                             // große Karte (Much): Kacheln überall, wo es Daten gibt
+  let F;
+  if (gross) F = { x0: T.x0, z0: T.z0, x1: T.x0 + T.nx - 1, z1: T.z0 + T.nz - 1 };
+  else {
+    const bound = Math.max(-bMinX, bMaxX, -bMinZ, bMaxZ);
+    const fein = Math.min(Math.floor((T.half - 8) / CHUNK) * CHUNK,
+      Math.max(Math.ceil((bound + 6) / CHUNK) * CHUNK, Math.floor(meta.dop.near.half / CHUNK) * CHUNK));
+    F = { x0: -fein, z0: -fein, x1: fein, z1: fein };
   }
-  const TILE = FINE / Math.max(2, Math.round(FINE / 120));     // ~110–130 m, Kachelgrenzen fallen auf den Rand des scharfen Luftbilds
-  const lodIndex = LOD_STEP.map(st => chunkIndex(CHUNK / st));
-  const chunks = [];
-  for (let z0 = -FINE; z0 < FINE; z0 += CHUNK) for (let x0 = -FINE; x0 < FINE; x0 += CHUNK) {
-    const inNear = Math.max(Math.abs(x0), Math.abs(z0), Math.abs(x0 + CHUNK), Math.abs(z0 + CHUNK)) <= nearDH;
-    const dh = inNear ? nearDH : farDH;
-    const geos = LOD_STEP.map((st, li) => {
-      const s = CHUNK / st, cnt = s + 1, nv = cnt * cnt + 4 * s;
-      const pos = new Float32Array(nv * 3), nor = new Float32Array(nv * 3), uv = new Float32Array(nv * 2);
-      const put = (k, x, z, yOff) => {
-        pos[k * 3] = x; pos[k * 3 + 1] = H(x, z) + yOff; pos[k * 3 + 2] = z;
-        const f = ((z + FINE) * NF + (x + FINE)) * 3;
-        nor[k * 3] = nrmF[f]; nor[k * 3 + 1] = nrmF[f + 1]; nor[k * 3 + 2] = nrmF[f + 2];
-        uv[k * 2] = (x + dh) / (2 * dh); uv[k * 2 + 1] = 1 - (z + dh) / (2 * dh);
-      };
-      for (let j = 0; j < cnt; j++) for (let i = 0; i < cnt; i++) put(j * cnt + i, x0 + i * st, z0 + j * st, 0);
-      let k = cnt * cnt;                // Schürze: Randpunkte in derselben Reihenfolge wie chunkIndex, abgesenkt
-      for (let i = 0; i < s; i++) put(k++, x0 + i * st, z0, -SKIRT);
-      for (let j = 0; j < s; j++) put(k++, x0 + CHUNK, z0 + j * st, -SKIRT);
-      for (let i = s; i > 0; i--) put(k++, x0 + i * st, z0 + CHUNK, -SKIRT);
-      for (let j = s; j > 0; j--) put(k++, x0, z0 + j * st, -SKIRT);
-      const g = new THREE.BufferGeometry();
-      g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-      g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
-      g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
-      g.setIndex(lodIndex[li]);
-      g.computeBoundingSphere();
-      return g;
-    });
-    const m = new THREE.Mesh(geos[3], inNear ? D.mat.groundNear : D.mat.groundFar);
-    m.receiveShadow = true;
-    m.userData.dispose = () => geos.forEach(g => g.dispose());
-    m.userData.lodGeos = geos;                       // alle Detailstufen beim Laden vorab hochladen (main.js)
-    mapGroup.add(m);
-    chunks.push({ m, geos, cx: x0 + CHUNK / 2, cz: z0 + CHUNK / 2, lod: 3 });
-    if (!(await luft())) return null;
+  const boden = await gelaendeKacheln(T, q, lb, F, luft, wasser?.nass);
+  if (!boden) return null;
+  mapGroup.add(boden.group);
+  festsetzen(boden.group);
+  M.farGround.color.set('#b9bfa8');
+  if (gross) for (const w of wiesenRand(H, F, 512, M.farGround)) {
+    mapGroup.add(w.g); festsetzen(w.g);
+    stuecke.push({ ...w, baum: null, gezeigt: true });
   }
-  mapGroup.add(terrainMesh(H, half, 8, FINE, farDH, D.mat.groundOuter, -0.15));
-  {   // Boden hinter dem Geländeraster (im Nebel)
-    const size = 2400, g = new THREE.PlaneGeometry(size, size);
+  else {
+    mapGroup.add(gelaendeRing(H, T.half, 8, F.x1, lb.aussen(), -0.15));
+    const size = 2400, g = new THREE.PlaneGeometry(size, size);   // Boden hinter dem Geländeraster (im Nebel)
     const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * size / 8, uv.getY(i) * size / 8);
-    M.farGround.color.set('#b9bfa8');
     const far = new THREE.Mesh(g, M.farGround);
-    far.rotation.x = -Math.PI / 2; far.position.y = hmin - 1.5;
+    far.rotation.x = -Math.PI / 2; far.position.y = T.hmin - 1.5;
     mapGroup.add(far);
   }
   // Schuss-Treffer auf dem Gelände: Strahl gegen das Höhenraster abtasten (statt Hunderttausender Dreiecke)
@@ -2700,83 +2817,104 @@ export async function buildNrwLevel(ctx, loc, osm, U) {
   terrainHit.name = 'terrain';
   terrainHit.raycast = function (raycaster, intersects) {
     const o = raycaster.ray.origin, d = raycaster.ray.direction;
-    if (o.y < Hs(o.x, o.z)) return;
+    if (o.y < Hs(o.x, o.z, o.y - 1)) return;
     const far = Math.min(raycaster.far, 450);
     for (let t = 0.5; t <= far; t += 0.5) {
       const x = o.x + d.x * t, z = o.z + d.z * t;
-      if (o.y + d.y * t < Hs(x, z)) {
+      if (o.y + d.y * t < Hs(x, z, o.y + d.y * t - 1)) {
         let a = t - 0.5, b = t;
-        for (let k = 0; k < 10; k++) { const m = (a + b) / 2; if (o.y + d.y * m < Hs(o.x + d.x * m, o.z + d.z * m)) b = m; else a = m; }
+        for (let k = 0; k < 10; k++) { const m = (a + b) / 2; if (o.y + d.y * m < Hs(o.x + d.x * m, o.z + d.z * m, o.y + d.y * m - 1)) b = m; else a = m; }
         const tt = (a + b) / 2;
         if (tt >= raycaster.near) intersects.push({ distance: tt, point: new THREE.Vector3(o.x + d.x * tt, o.y + d.y * tt, o.z + d.z * tt), object: this });
         return;
       }
     }
   };
-  worldColliders.push(terrainHit);
+  const treffer = trefferRaster();
+  worldColliders.push(terrainHit, treffer);
 
   // ---------- Kacheln für Häuser und Bäume ----------
-  const tiles = new Map();
-  const tileAt = (x, z) => {
-    const ix = Math.floor(x / TILE), iz = Math.floor(z / TILE), key = ix + '_' + iz;
-    let t = tiles.get(key);
-    if (!t) {
-      const cx = (ix + 0.5) * TILE, cz = (iz + 0.5) * TILE, hs = TILE / 2;
-      const near = Math.max(Math.abs(cx), Math.abs(cz)) + hs <= nearDH;     // ganz im scharfen Luftbild?
-      t = { cx, cz, hs, near, dh: near ? nearDH : farDH, buf: new TBuf(true), leafy: [], conif: [], trees: null };
-      tiles.set(key, t);
-    }
+  const kacheln = new Map();
+  const kachelAn = (x, z) => {
+    const ix = Math.floor(x / KACHEL), iz = Math.floor(z / KACHEL), key = ix + '_' + iz;
+    let t = kacheln.get(key);
+    if (!t) kacheln.set(key, t = { key, x0: ix * KACHEL, z0: iz * KACHEL, x1: (ix + 1) * KACHEL, z1: (iz + 1) * KACHEL, haeuser: [], laub: [], nadel: [], muss: false });
     return t;
   };
 
   // ---------- Gebäude (LoD2) ----------
   // Kirchenschiff und Bank: eigene Ebenen aus src/much-landmarks.js (die Kirchen-Ebene gilt für alle NRW-Orte)
-  D.mat.wallArray ||= wallArrayTexture({ ...M.T, ...muchWallTextures() });
-  D.mat.bNear ||= buildingMaterial(D.mat.wallArray, D.tex.near);
-  D.mat.bFar ||= buildingMaterial(D.mat.wallArray, D.tex.far);
+  D.mat.wallArray ||= wallArrayTexture({ ...M.T, ...muchWallTextures(), ...(D.gauben?.texturen || {}), ...(D.fassaden?.texturen || {}), ...(D.maerkte?.texturen || {}) });
+  lb.hausNeu ||= (tex, L) => buildingMaterial(D.mat.wallArray, tex, { lage: dachLage(L), weit: lb.weit.tex, weitLage: dachLage(lb.weit.lage) });
+  const ebeneNr = (name) => WALL_LAYERS.indexOf(name);
   const buildingRings = [];
   const tallBuildings = [];
   // Läden in Much (src/much-shops.js): echter Haustyp + gezeichnete Ladenfront zur Straße
-  const shopOf = (b) => (meta.name === 'much' ? (MUCH_SHOPS[b.addr] || MUCH_SHOPS['id:' + b.id] || null) : null);
+  const shopOf = (b) => (much && b._markt === undefined ? (MUCH_SHOPS[b.addr] || MUCH_SHOPS['id:' + b.id] || null) : null);
   const mainRoads = osm.roadLines.filter(l => l.main);
   const shopRoads = mainRoads.length ? mainRoads : osm.roadLines;
   const roadsNamed = (street) => { const r = osm.roadLines.filter(l => l.name === street); return r.length ? r : shopRoads; };
   const doorRoads = osm.roadLines.filter(l => l.width >= 2.9);   // Haustüren zeigen zu Straßen und Zufahrten, nicht zu Fußwegen
   const shopFronts = [];
   let count = 0;
-  MUCH_ORT = meta.name === 'much';
-  if (meta.name === 'much' && !D.buildingFixesApplied) {
+  MUCH_ORT = much;
+  if (much && !D.buildingFixesApplied) {
     applyMuchBuildingFixes(D.buildings);
     addMuchTankstellenLaden(D.buildings, H);
+    if (D.maerkte) D.maerkte.da = D.maerkte.umbauen(D.buildings, ebeneNr, splitWallY);   // REWE, ALDI, Rossmann
+    try { D.fassaden?.daecherOeffnen(D.buildings, D.fassaden.offen, quadWall, splitWallY, (b) => !!shopOf(b)); }      // Carports: Pfosten statt Kasten
+    catch (err) { console.warn('Offene Dächer übersprungen:', err); }
+    if (D.anbau) for (const b of D.buildings) for (const [ecken] of D.anbau[b.id] || []) b.r.push(ecken.flatMap(([x, y, z]) => [x, y, z]));   // Dächer der Anbauten bis zur Kehle
     D.buildingFixesApplied = true;
   }
-  const within = (b, padX, padZ = padX) => b.maxX > bMinX - padX && b.minX < bMaxX + padX && b.maxZ > bMinZ - padZ && b.minZ < bMaxZ + padZ;
   // Erst alle Läden aufstocken, dann wissen die Nachbarn, wie hoch sie wirklich sind (Regel 1: Fenster hinter
   // einem Nachbarhaus oder im Hang werden ruhige Wand)
   for (const b of D.buildings) { const s = shopOf(b); if (s?.raise) raiseBuilding(b, s.raise); }
   const front = frontHeights(D.buildings, H);
-  for (const b of D.buildings) {
+  // Zuerst von allen Häusern Lage und Hindernis: die Kollision steht damit überall, auch wo die Häuser erst später zu sehen sind
+  for (let nr = 0; nr < D.buildings.length; nr++) {
+    const b = D.buildings[nr];
     let bb = null;
     for (const g of b.g) {
       const r = U.bounds(g);
       bb = bb ? { minX: Math.min(bb.minX, r.minX), maxX: Math.max(bb.maxX, r.maxX), minZ: Math.min(bb.minZ, r.minZ), maxZ: Math.max(bb.maxZ, r.maxZ) } : r;
     }
-    if (!bb) continue;
-    const t = tileAt((bb.minX + bb.maxX) / 2, (bb.minZ + bb.maxZ) / 2);
+    if (!bb || wasser?.haus.has(b.id)) continue;        // haus: Brücken, die im amtlichen Modell als Klotz stehen
+    const t = kachelAn((bb.minX + bb.maxX) / 2, (bb.minZ + bb.maxZ) / 2);
+    t.haeuser.push({ b, nr, bb });
+    if (shopOf(b)) t.muss = true;                       // Ladenfronten sind ein gemeinsames Bild: sie müssen beim ersten Bild alle da sein
+    for (const g of b.g) {
+      const ring = U.signedArea(g) > 0 ? U.reverseRing(g) : g.slice();
+      const gb = U.bounds(ring);
+      if (!b._umriss) buildingRings.push({ ring, b: gb });
+      if (within(gb, 2)) obstacles.push({ ...gb, minY: b.exactMinY ? b.y0 : b.y0 - 2, maxY: b.y1, top: b.y1 - b.y0, poly: ring });
+    }
+    for (const g of b._umriss || []) {           // offenes Dach: Hindernis sind nur die Pfosten, Bäume bleiben trotzdem draußen
+      const ring = U.signedArea(g) > 0 ? U.reverseRing(g) : g.slice();
+      buildingRings.push({ ring, b: U.bounds(ring) });
+    }
+    const h = b.y1 - b.y0;
+    if (within(bb, -6) && h > 9) tallBuildings.push({ h, c: [(bb.minX + bb.maxX) / 2, (bb.minZ + bb.maxZ) / 2] });
+    count++;
+    if (!(await luft())) return null;
+  }
+
+  /** Ein Haus mit Wänden, Dach, Gauben und Schornsteinen in den Puffer seiner Kachel legen. */
+  const hausBauen = ({ b, nr, bb }, buf) => {
     const rng = U.mulberry32(seedOf(b.id || ''));
     const shop = shopOf(b);
-    if (shop?.raise) raiseBuilding(b, shop.raise);   // nach dem LoD2-Stand aufgestockt
     let floorY = b.y0;                       // Geschossraster ab hier; bei Läden ab dem Straßenniveau vor der Front
     const ebene = MUCH_ORT && adressEintrag(b)?.ebene;
     if (ebene) floorY = Math.max(b.y0, H(ebene[0], ebene[1]) - 0.15);   // Erdgeschoss auf Platzhöhe (Hanghaus)
     let frontNormal = null;
+    const ersteFront = shopFronts.length;
     if (shop) {
       const roads = roadsNamed(shop.street || b.street || 'Hauptstraße');   // Front zeigt zur eigenen Straße, nicht zur nächstbesten
       // Hauptfront plus weitere Fronten desselben Hauses (shop.more, z. B. die Straßenseite eines Eckladens)
       [shop, ...(shop.more || [])].forEach((spec, k) => {
         const name = spec.name || shop.name;
         const F = roads.length ? streetFront(b, roads, spec) : null;
-        if (!F) { console.warn('Ladenfront nicht gefunden:', name); return; }
+        if (!F) { if (spec.draw) console.warn('Ladenfront nicht gefunden:', name); return; }   // ohne draw nur Wandfarbe, keine Front
         const lv = streetLevel(F, H, b.y0);
         if (k === 0) { floorY = lv.base; frontNormal = [F.nx, F.nz]; }
         // full: Bild über die ganze Wand bis in den Giebel (Höhe = höchster Punkt der Wand), sonst nur Erdgeschoss.
@@ -2785,7 +2923,7 @@ export async function buildNrwLevel(ctx, loc, osm, U) {
         if (!photo && !spec.draw) return;                  // Wohnhaus nur mit Foto: ohne Foto keine Front
         let top = Math.min(SHOP_TOP, F.eave - 0.05 - lv.base + (spec.above || 0));   // above: Schild ragt über die Traufe
         if (full) for (const q of F.polys) for (let j = 1; j < q.length; j += 2) top = Math.max(top, q[j] - lv.base);
-        shopFronts.push({ shop: { name, draw: spec.draw, tint: spec.tint || shop.tint }, photo, px: spec.px || shop.px, front: F, base: lv.base,
+        shopFronts.push({ nr, shop: { name, draw: spec.draw, tint: spec.tint || shop.tint }, photo, px: spec.px || shop.px, front: F, base: lv.base,
           plinth: lv.base - lv.bottom, width: F.u1 - F.u0, top, full, eave: F.eave - lv.base, minTop: spec.minTop });
       });
     }
@@ -2800,43 +2938,86 @@ export async function buildNrwLevel(ctx, loc, osm, U) {
       : style === 'fachwerk' ? U.pick(rng, ['#ffffff', '#fbf6ec'])
       : U.pick(rng, U.PLASTER)
     );
-    const layer = Math.max(0, WALL_LAYERS.indexOf(style));
-    // Wohnhäuser bekommen eine Haustür auf der Seite zur nächsten Straße (Läden haben ihre eigene Front)
-    let doorDir = null;
-    if (!shop && hasDoor(layer) && doorRoads.length) {
-      const cx = (bb.minX + bb.maxX) / 2, cz = (bb.minZ + bb.maxZ) / 2, q = nearestRoad(doorRoads, cx, cz);
-      if (q && q.d > 0.5) doorDir = [(q.x - cx) / q.d, (q.z - cz) / q.d];
-    }
+    const layer = Math.max(0, ebeneNr(style));
     const hull = [];
-    hangEbene = !!ebene;
-    addBuildingWalls(t.buf, hull, b, floorY, tint, layer, frontNormal, front, doorDir);
-    hangEbene = false;
+    // Much: gemessene Wände, Fenster, Türen und Tore. Was die Liste nicht kennt, bekommt die alte Fassade
+    let neu = null;
+    const zeile = D.fassaden?.haus[b.id];
+    if (b._markt !== undefined) {                      // REWE, ALDI, Rossmann: fertige Wände und Dächer, null = nur Hindernis
+      neu = {};
+      if (b._markt) D.maerkte.zeichnen(b._markt, buf, hull, emitPolyUV);
+    } else if (zeile || b._offen) {
+      const cfg = shop ? { style: shop.wall, tint: shop.tint } : adressEintrag(b);        // Bauart und Farbe nach Svens Bildern gehen vor
+      const mit = { b, buf, hull, gruppen: wandGruppen, flaeche: emitPolyUV, schnitt: splitWallY, H,
+        ebene: ebeneNr, rng: U.mulberry32(seedOf(b.id + '/fassade')) };
+      try {
+        if (b._offen) { D.fassaden.offenesDach(mit); neu = {}; }
+        else neu = D.fassaden.bauen({ ...mit, e: zeile, groessen: D.fassaden.groessen, nah: within(bb, 0),
+          fest: cfg && { stil: cfg.style || cfg, ton: cfg.tint }, fronten: shopFronts.slice(ersteFront) });
+      } catch (err) { console.warn('Fassade übersprungen:', b.id, err); }
+    }
+    if (!neu) {
+      // Wohnhäuser bekommen eine Haustür auf der Seite zur nächsten Straße (Läden haben ihre eigene Front)
+      let doorDir = null;
+      if (!shop && hasDoor(layer) && doorRoads.length) {
+        const cx = (bb.minX + bb.maxX) / 2, cz = (bb.minZ + bb.maxZ) / 2, q = nearestRoad(doorRoads, cx, cz);
+        if (q && q.d > 0.5) doorDir = [(q.x - cx) / q.d, (q.z - cz) / q.d];
+      }
+      hangEbene = !!ebene;
+      addBuildingWalls(buf, hull, b, floorY, tint, layer, frontNormal, front, doorDir);
+      hangEbene = false;
+    }
     const dachTon = MUCH_ORT && kirchplatzNah(b) ? ROOF_SCHIEFER : ROOF_TINT;   // Kirchplatz: dunkler Schiefer (Svens Fotos)
-    for (const p of b.r) addRoof(t.buf, hull, p, t.dh, dachTon);
+    for (const p of b.r) addRoof(buf, hull, p, WELT, dachTon);
+    const stil = neu?.stil || style, ton = neu?.ton || tint;
+    const anbau = D.anbau?.[b.id];                     // Wände unter den verlängerten Dächern der Anbauten
+    if (anbau && D.gauben) {
+      try { D.gauben.wangenBauen({ buf, hull, stuecke: anbau, ebene: ebeneNr, stil, ton }); }
+      catch (err) { console.warn('Anbauwände übersprungen:', b.id, err); }
+    }
+    // Gauben aus der Laser-Liste (nur Much). Schulstraße 16–20 steht nicht darin: die Gauben dort sind von Hand gebaut
+    const gauben = D.gauben?.haus[b.id];
+    if (gauben) {
+      const flaechen = roofPlanes(b);
+      try {
+        D.gauben.bauen({
+          buf, hull, liste: gauben, flaechen, dach: (x, z) => roofTopAt(flaechen, x, z, null),
+          addRoof, rect: WELT, dachTon, ebene: ebeneNr,
+          stil, ton, adresse: b.addr, altstadt: dachTon === ROOF_SCHIEFER, rng: U.mulberry32(seedOf(b.id + '/gauben')),
+        });
+      } catch (err) { console.warn('Gauben übersprungen:', b.id, err); }
+    }
+    const kamine = D.gauben?.kamine?.[b.id];           // Schornsteine aus der Laser-Liste (nur Much)
+    if (kamine) {
+      const flaechen = roofPlanes(b);
+      try { D.gauben.kamineBauen({ buf, hull, liste: kamine, dach: (x, z) => roofTopAt(flaechen, x, z, null), ebene: ebeneNr }); }
+      catch (err) { console.warn('Schornsteine übersprungen:', b.id, err); }
+    }
     if (hull.length) {   // unsichtbare Trefferhülle je Gebäude: Schüsse prüfen nur Häuser in Strahlnähe
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.Float32BufferAttribute(hull, 3));
-      g.computeBoundingSphere();
-      const hm = new THREE.Mesh(g, D.mat.hull);
+      g.computeBoundingBox(); g.computeBoundingSphere();
+      const hm = new THREE.Mesh(g, D.mat.hull), k = g.boundingBox;
       hm.name = 'building';
       hm.userData = { id: b.id, addr: b.addr, street: b.street, nr: b.nr };
-      worldColliders.push(hm); disposables.push(g);
+      treffer.dazu(hm, { minX: k.min.x, maxX: k.max.x, minZ: k.min.z, maxZ: k.max.z });
     }
-    for (const g of b.g) {
-      const ring = U.signedArea(g) > 0 ? U.reverseRing(g) : g.slice();
-      const gb = U.bounds(ring);
-      buildingRings.push({ ring, b: gb });
-      if (within(gb, 2, 2)) obstacles.push({ ...gb, minY: b.exactMinY ? b.y0 : b.y0 - 2, maxY: b.y1, top: b.y1 - b.y0, poly: ring });
-    }
-    const h = b.y1 - b.y0;
-    if (within(bb, -6, -6) && h > 9) tallBuildings.push({ h, c: [(bb.minX + bb.maxX) / 2, (bb.minZ + bb.maxZ) / 2] });
-    count++;
-    if (!(await luft())) return null;
-  }
+  };
 
   // ---------- Hilfstests ----------
+  // Grundrisse in 16-m-Zellen, jeder mit 4 m Luft eingetragen (so groß darf pad höchstens sein)
+  const RZ = 16, ringRaster = new Map(), ringKey = (i, j) => (i + 4096) * 8192 + (j + 4096);
+  for (const r of buildingRings) {
+    for (let i = Math.floor((r.b.minX - 4) / RZ); i <= Math.floor((r.b.maxX + 4) / RZ); i++) {
+      for (let j = Math.floor((r.b.minZ - 4) / RZ); j <= Math.floor((r.b.maxZ + 4) / RZ); j++) {
+        const l = ringRaster.get(ringKey(i, j));
+        if (l) l.push(r); else ringRaster.set(ringKey(i, j), [r]);
+      }
+    }
+  }
   const insideBuilding = (x, z, pad) => {
-    for (const r of buildingRings) {
+    const liste = pad > 4 ? buildingRings : ringRaster.get(ringKey(Math.floor(x / RZ), Math.floor(z / RZ)));
+    if (liste) for (const r of liste) {
       const b = r.b;
       if (x < b.minX - pad || x > b.maxX + pad || z < b.minZ - pad || z > b.maxZ + pad) continue;
       if (pointInPoly(x, z, r.ring)) return true;
@@ -2853,7 +3034,7 @@ export async function buildNrwLevel(ctx, loc, osm, U) {
     if (l.width < 2.9 || l.fuss) return;          // Fußwege und Fußgängerzonen (Kirchplatz): kein Asphalt, unterbrechen keine Linie
     const p = l.pts;
     for (let i = 0; i + 3 < p.length; i += 2) {
-      const sg = { li, ax: p[i], az: p[i + 1], bx: p[i + 2], bz: p[i + 3], hw: l.width / 2 };
+      const sg = { li, ax: p[i], az: p[i + 1], bx: p[i + 2], bz: p[i + 3], hw: l.width / 2, baum: (l.breitAlt || l.width) / 2 };
       const x0 = Math.floor((Math.min(sg.ax, sg.bx) - 8) / CELL), x1 = Math.floor((Math.max(sg.ax, sg.bx) + 8) / CELL);
       const z0 = Math.floor((Math.min(sg.az, sg.bz) - 8) / CELL), z1 = Math.floor((Math.max(sg.az, sg.bz) + 8) / CELL);
       for (let gx = x0; gx <= x1; gx++) for (let gz = z0; gz <= z1; gz++) {
@@ -2861,22 +3042,22 @@ export async function buildNrwLevel(ctx, loc, osm, U) {
       }
     }
   });
-  /** Liegt x/z auf einer Fahrbahn (Rand + pad)? ohne = Index einer Straße, die nicht zählt. */
-  const aufFahrbahn = (x, z, pad, ohne = -1) => {
+  /** Liegt x/z auf einer Fahrbahn (Rand + pad)? ohne = Index einer Straße, die nicht zählt; baum = mit Parkbuchten. */
+  const aufFahrbahn = (x, z, pad, ohne = -1, baum = false) => {
     const a = strGrid.get(Math.floor(x / CELL) + ',' + Math.floor(z / CELL)); if (!a) return false;
     for (const sg of a) {
       if (sg.li === ohne) continue;
       const ex = sg.bx - sg.ax, ez = sg.bz - sg.az, l2 = ex * ex + ez * ez; if (l2 < 1e-6) continue;
       let t = ((x - sg.ax) * ex + (z - sg.az) * ez) / l2; t = t < 0 ? 0 : t > 1 ? 1 : t;
-      const dx = x - sg.ax - ex * t, dz = z - sg.az - ez * t, r = sg.hw + pad;
+      const dx = x - sg.ax - ex * t, dz = z - sg.az - ez * t, r = (baum ? sg.baum : sg.hw) + pad;
       if (dx * dx + dz * dz < r * r) return true;
     }
     return false;
   };
+  if (!(await luft())) return null;
   {
     const MARK_MIN_W = 5;                         // Linien auf allen Fahrstraßen ab Wohnstraße (Sven: „überall“), Zufahrten ohne
     const STEP = 1.5;
-    const asph = { pos: [], idx: [] }, mark = { pos: [], idx: [] };
     // Band der Breite w, seitlich um off versetzt, von s0 bis s1 auf einem Stück (ax,az)->(bx,bz)
     const band = (B, lift, ax, az, ux, uz, s0, s1, off, w) => {
       const nx = -uz, nz = ux, h = w / 2, cols = Math.max(1, Math.ceil(w / 1.2));   // quer fein unterteilt: folgt Buckeln im Gelände
@@ -2886,7 +3067,7 @@ export async function buildNrwLevel(ctx, loc, osm, U) {
         const v = B.pos.length / 3;
         for (let k = 0; k <= cols; k++) {
           const q = h - (k / cols) * w, x = cx + nx * q, z = cz + nz * q;
-          B.pos.push(x, H(x, z) + lift, z);
+          B.pos.push(x, Hd(x, z) + lift, z);
         }
         if (prev >= 0) for (let k = 0; k < cols; k++) {
           const a = prev + k, b = v + k;
@@ -2897,12 +3078,12 @@ export async function buildNrwLevel(ctx, loc, osm, U) {
       }
     };
     // runde Scheibe an jedem Knickpunkt: keine Lücken in Kurven, runde Enden
-    const scheibe = (B, lift, cx, cz, r) => {
+    const scheibeRund = (B, lift, cx, cz, r) => {
       const n = 12, c0 = B.pos.length / 3;       // Mitte, halber Ring, äußerer Ring
-      B.pos.push(cx, H(cx, cz) + lift, cz);
+      B.pos.push(cx, Hd(cx, cz) + lift, cz);
       for (const f of [0.5, 1]) for (let k = 0; k < n; k++) {
         const a = k / n * Math.PI * 2, x = cx + Math.cos(a) * r * f, z = cz + Math.sin(a) * r * f;
-        B.pos.push(x, H(x, z) + lift, z);
+        B.pos.push(x, Hd(x, z) + lift, z);
       }
       for (let k = 0; k < n; k++) {
         const i0 = c0 + 1 + k, i1 = c0 + 1 + ((k + 1) % n), o0 = i0 + n, o1 = i1 + n;
@@ -2910,76 +3091,100 @@ export async function buildNrwLevel(ctx, loc, osm, U) {
       }
     };
     const A_LIFT = 0.08, M_LIFT = 0.11;
-    osm.roadLines.forEach((l, li) => {
-      if (l.width < 2.9 || l.fuss) return;
-      const p = l.pts, marked = l.width >= MARK_MIN_W, edge = l.width / 2 - 0.35;
-      for (let i = 0; i < p.length; i += 2) scheibe(asph, A_LIFT, p[i], p[i + 1], l.width / 2);
-      let dash = 0;                               // Strichmuster läuft über Knickpunkte weiter: 3 m Strich, 6 m Lücke
-      for (let i = 0; i + 3 < p.length; i += 2) {
-        const ax = p[i], az = p[i + 1], dx = p[i + 2] - ax, dz = p[i + 3] - az, len = Math.hypot(dx, dz);
-        if (len < 0.05) continue;
-        const ux = dx / len, uz = dz / len;
-        band(asph, A_LIFT, ax, az, ux, uz, 0, len, 0, l.width);
-        if (!marked) continue;
-        // Abschnitte ohne Kreuzung (in 1-m-Schritten geprüft)
-        let start = null;
-        for (let s = 0; ; s = Math.min(len, s + 1)) {
-          const frei = !aufFahrbahn(ax + ux * s, az + uz * s, 0.6, li);
-          if (frei && start === null) start = s;
-          if ((!frei || s >= len) && start !== null) {
-            const end = frei ? s : Math.max(start, s - 1);
-            if (end - start > 0.5) {
-              band(mark, M_LIFT, ax, az, ux, uz, start, end, edge, 0.12);
-              band(mark, M_LIFT, ax, az, ux, uz, start, end, -edge, 0.12);
-              if (!l.kreisel) for (let m = start; m < end;) {     // Mittellinie gestrichelt (im Kreisel keine)
-                const ph = (dash + m) % 9;
-                if (ph < 3) { const e = Math.min(end, m + (3 - ph)); if (e - m > 0.2) band(mark, M_LIFT, ax, az, ux, uz, m, e, 0, 0.12); m = e; }
-                else m = Math.min(end, m + (9 - ph));
-              }
-            }
-            start = null;
-          }
-          if (s >= len) break;
-        }
-        dash = (dash + len) % 9;
-      }
-    });
-    const machMesh = (B, name, color, f, u) => {
-      if (!B.idx.length) return;
+    const farbig = (color, f, u) => {
+      const m = new THREE.MeshLambertMaterial({ color, polygonOffset: true, polygonOffsetFactor: f, polygonOffsetUnits: u });
+      aufraeumen.push(() => m.dispose());
+      return m;
+    };
+    const machMesh = (B, name, mat) => {
+      if (!B.idx.length) return null;
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.Float32BufferAttribute(B.pos, 3));
       g.setIndex(B.idx);
       g.computeVertexNormals();
-      const mat = new THREE.MeshLambertMaterial({ color, polygonOffset: true, polygonOffsetFactor: f, polygonOffsetUnits: u });
       const mesh = new THREE.Mesh(g, mat);
       mesh.name = name;
       mesh.receiveShadow = true;
-      mesh.userData.dispose = () => { g.dispose(); mat.dispose(); };
-      mapGroup.add(mesh);
+      return mesh;
     };
+    // Felder von 512 m: jedes Stück Straße kommt in das Feld seiner Mitte, seine Anfangsscheibe mit
+    const FELD = 512, felder = new Map(), matA = farbig('#5a5c60', -1, -2), matM = farbig('#e9e9e2', -2, -4);
+    const feldAn = (x, z) => {
+      const key = Math.floor(x / FELD) + ',' + Math.floor(z / FELD);
+      let f = felder.get(key);
+      if (!f) felder.set(key, f = { teile: [], x0: Infinity, z0: Infinity, x1: -Infinity, z1: -Infinity });
+      return f;
+    };
+    osm.roadLines.forEach((l, li) => {
+      if (l.width < 2.9 || l.fuss || l.pflaster) return;
+      const p = l.pts, r = l.width / 2;
+      let dash = 0;                               // Strichmuster läuft über Knickpunkte weiter: 3 m Strich, 6 m Lücke
+      for (let i = 0; i + 1 < p.length; i += 2) {
+        const ax = p[i], az = p[i + 1], ende = i + 3 >= p.length, bx = ende ? ax : p[i + 2], bz = ende ? az : p[i + 3];
+        const f = feldAn((ax + bx) / 2, (az + bz) / 2), len = Math.hypot(bx - ax, bz - az);
+        f.teile.push({ l, li, ax, az, bx, bz, len, dash, ende });
+        f.x0 = Math.min(f.x0, ax - r, bx - r); f.x1 = Math.max(f.x1, ax + r, bx + r);
+        f.z0 = Math.min(f.z0, az - r, bz - r); f.z1 = Math.max(f.z1, az + r, bz + r);
+        if (len >= 0.05) dash = (dash + len) % 9;
+      }
+    });
+    const strasseBauen = ({ l, li, ax, az, bx, bz, len, dash, ende }, asph, mark) => {
+      scheibeRund(asph, A_LIFT, ax, az, l.width / 2);
+      if (ende || len < 0.05) return;
+      const ux = (bx - ax) / len, uz = (bz - az) / len, edge = l.width / 2 - 0.35;
+      band(asph, A_LIFT, ax, az, ux, uz, 0, len, 0, l.width);
+      if (l.width < MARK_MIN_W) return;
+      // Abschnitte ohne Kreuzung (in 1-m-Schritten geprüft)
+      let von = null;
+      for (let s = 0; ; s = Math.min(len, s + 1)) {
+        const frei = !aufFahrbahn(ax + ux * s, az + uz * s, 0.6, li);
+        if (frei && von === null) von = s;
+        if ((!frei || s >= len) && von !== null) {
+          const end = frei ? s : Math.max(von, s - 1);
+          if (end - von > 0.5) {
+            band(mark, M_LIFT, ax, az, ux, uz, von, end, edge, 0.12);
+            band(mark, M_LIFT, ax, az, ux, uz, von, end, -edge, 0.12);
+            if (!l.kreisel) for (let m = von; m < end;) {     // Mittellinie gestrichelt (im Kreisel keine)
+              const ph = (dash + m) % 9;
+              if (ph < 3) { const e = Math.min(end, m + (3 - ph)); if (e - m > 0.2) band(mark, M_LIFT, ax, az, ux, uz, m, e, 0, 0.12); m = e; }
+              else m = Math.min(end, m + (9 - ph));
+            }
+          }
+          von = null;
+        }
+        if (s >= len) break;
+      }
+    };
+    for (const f of felder.values()) {
+      auftraege.push({ x0: f.x0, z0: f.z0, x1: f.x1, z1: f.z1, bauen: async () => {
+        const asph = { pos: [], idx: [] }, mark = { pos: [], idx: [] }, g = new THREE.Group();
+        for (const teil of f.teile) { strasseBauen(teil, asph, mark); if (!(await luft())) return null; }
+        for (const m of [machMesh(asph, 'strassenAsphalt', matA), machMesh(mark, 'strassenStreifen', matM)]) if (m) g.add(m);
+        g.userData.dispose = () => { for (const m of g.children) m.geometry.dispose(); };
+        return g;
+      } });
+    }
     // Mittelinseln der Kreisverkehre: Kreisel-Bögen (OSM junction=roundabout) nahe beieinander gehören zu einem Kreisel
     const insel = { pos: [], idx: [] }, bord = { pos: [], idx: [] };
-    for (const k of kreiselInseln(osm.roadLines)) {
-      scheibe(insel, 0.22, k.x, k.z, k.r);
+    osm.kreiselInseln = kreiselInseln(osm.roadLines);
+    for (const k of osm.kreiselInseln) {
+      scheibeRund(insel, 0.22, k.x, k.z, k.r);
       const n = 32, c0 = bord.pos.length / 3;     // Bordstein: heller Ring um die Insel
       for (let i = 0; i < n; i++) {
         const a = i / n * Math.PI * 2, ca = Math.cos(a), sa = Math.sin(a);
-        for (const rr of [k.r + 0.35, k.r - 0.05]) { const x = k.x + ca * rr, z = k.z + sa * rr; bord.pos.push(x, H(x, z) + 0.2, z); }
+        for (const rr of [k.r + 0.35, k.r - 0.05]) { const x = k.x + ca * rr, z = k.z + sa * rr; bord.pos.push(x, Hd(x, z) + 0.2, z); }
       }
       for (let i = 0; i < n; i++) {
         const a = c0 + i * 2, b = c0 + ((i + 1) % n) * 2;
         bord.idx.push(a, b, a + 1, a + 1, b, b + 1);
       }
-      osm.kreiselInseln = (osm.kreiselInseln || []).concat(k);
     }
-    machMesh(insel, 'kreiselInsel', '#5f8a45', -3, -6);
-    machMesh(bord, 'kreiselBord', '#bdbab2', -3, -6);
-    machMesh(asph, 'strassenAsphalt', '#5a5c60', -1, -2);
-    machMesh(mark, 'strassenStreifen', '#e9e9e2', -2, -4);
+    for (const m of [machMesh(insel, 'kreiselInsel', farbig('#5f8a45', -3, -6)), machMesh(bord, 'kreiselBord', farbig('#bdbab2', -3, -6))]) if (m) mapGroup.add(m);
     if (!(await luft())) return null;
   }
 
   // ---------- Stützmauern als Steinmauer (Gelände wurde oben in stuetzmauernBauen umgebaut) ----------
+  const mauerStuecke = [];                                 // Hindernis je Mauerstück, auch für die Bäume
   if (mauerTeile.length) {
     const pos = [], uv = [], posK = [], uvK = [];        // posK: Abdeckplatten (heller, glatter Stein)
     let P = pos, UV = uv;
@@ -2999,8 +3204,9 @@ export async function buildNrwLevel(ctx, loc, osm, U) {
         0, 0.6, 0, 0, 0.5, 0.5);                           // Mauerkrone
       const xs = c.map(p => p[0]), zs = c.map(p => p[1]);
       const lo = Math.min(...t.lo), hi = Math.max(...t.hi);
-      obstacles.push({ minX: Math.min(...xs), maxX: Math.max(...xs), minZ: Math.min(...zs), maxZ: Math.max(...zs),
-        minY: lo, maxY: hi, top: hi - lo, poly: c.flat() });
+      const o = { minX: Math.min(...xs), maxX: Math.max(...xs), minZ: Math.min(...zs), maxZ: Math.max(...zs),
+        minY: lo, maxY: hi, top: hi - lo, poly: c.flat() };
+      obstacles.push(o); mauerStuecke.push(o);
     }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
@@ -3023,10 +3229,7 @@ export async function buildNrwLevel(ctx, loc, osm, U) {
     }
   }
   if (D._kirchplatz) kirchplatzMeshes(D._kirchplatz, H, mapGroup);
-  const inMauer = (x, z) => mauerTeile.some(t => {
-    const c = t.c; if (x < Math.min(c[0][0], c[1][0], c[2][0], c[3][0]) - 0.5 || x > Math.max(c[0][0], c[1][0], c[2][0], c[3][0]) + 0.5) return false;
-    return pointInPoly(x, z, t.c.flat()) ;
-  });
+  const inMauer = (x, z) => mauerStuecke.some((o) => x > o.minX && x < o.maxX && z > o.minZ && z < o.maxZ && pointInPoly(x, z, o.poly));
 
   // ---------- Bäume (echte Standorte, Kronenfarbe aus dem Luftbild), je Kachel zu einem Mesh gebacken ----------
   D.geo ||= {
@@ -3036,145 +3239,196 @@ export async function buildNrwLevel(ctx, loc, osm, U) {
     trunk: new THREE.CylinderGeometry(0.14, 0.22, 1, 5, 1, true).translate(0, 0.5, 0),
     trunkHit: new THREE.CylinderGeometry(0.2, 0.25, 1, 5).translate(0, 0.5, 0),
   };
-  const trees = [];
-  for (const t of meta.trees || []) {
-    if (meta.name === 'much' && MUCH_OHNE_BAUM.some(([x, z]) => Math.abs(t[0] - x) < 0.5 && Math.abs(t[1] - z) < 0.5)) continue;
-    if (meta.name === 'much' && inTiefgarage(t[0], t[1])) continue;          // Rampe und Blumenbeet hinter Schulstraße 16
-    if (!insideBuilding(t[0], t[1], 0.3) && !aufFahrbahn(t[0], t[1], 0.8) && !inMauer(t[0], t[1]) && !aufKirchweg(D._kirchplatz, t[0], t[1])) trees.push(t);   // kein Baum auf der Fahrbahn
-    if (!(await luft())) return null;
-  }
-  for (const t of trees) { const tl = tileAt(t[0], t[1]); (t[3] < 0.24 * t[2] ? tl.conif : tl.leafy).push(t); }
-  {
-    const qt = new THREE.Quaternion(), v = new THREE.Vector3(), s = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
-    const col = new THREE.Color(), hsl = { h: 0, s: 0, l: 0 }, trunkCol = new THREE.Color('#5a4330');
-    // Kronenfarbe aus dem Luftbild, auf plausible Laubtöne begrenzt (Blutbuchen dürfen rot bleiben).
-    // rgb: vorher gesicherte Farbe (meta.trees[i][4], tools/luftbild_putzen.py), weil im geputzten Luftbild an der
-    // Stelle der Krone jetzt Boden ist; ohne sie wie bisher aus dem Luftbild.
-    const aerial = (x, z, rgb) => {
-      if (rgb !== undefined) return col.setHex(rgb, THREE.SRGBColorSpace);
-      const inNear = Math.abs(x) < nearDH && Math.abs(z) < nearDH, dh = inNear ? nearDH : farDH;
-      return (inNear ? D.sample.near : D.sample.far)((x + dh) / (2 * dh), (z + dh) / (2 * dh), col);
-    };
-    const tint = (x, z, rgb) => {
-      aerial(x, z, rgb);
-      col.getHSL(hsl, THREE.SRGBColorSpace);
-      const reddish = (hsl.h > 0.85 || hsl.h < 0.04) && hsl.s > 0.18;
-      const h = reddish ? hsl.h : (hsl.h > 0.13 && hsl.h < 0.45 ? hsl.h : 0.26);
-      return col.setHSL(h, THREE.MathUtils.clamp(hsl.s * 1.25, reddish ? 0.25 : 0.32, 0.62),
-        THREE.MathUtils.clamp(hsl.l, 0.2, 0.34), THREE.SRGBColorSpace);
-    };
-    const rr = U.mulberry32(77);
-    const leafTintFromAerial = (x, z, rgb) => {
-      aerial(x, z, rgb);
-      col.getHSL(hsl, THREE.SRGBColorSpace);
-      const lMul = THREE.MathUtils.lerp(0.84, 1.06, THREE.MathUtils.clamp((hsl.l - 0.16) / 0.2, 0, 1));
-      const warm = hsl.h < 0.24 ? 1.05 : 0.94;
-      return new THREE.Color().setRGB(lMul * warm, lMul, lMul * 0.92);
-    };
-    for (const tl of tiles.values()) {
-      if (!tl.leafy.length && !tl.conif.length) continue;
-      const hi = [], lo = [], trunks = [], hiItems = [];
-      for (const t of tl.leafy) {
-        const [x, z, h, r, rgb] = t, ry = Math.max(0.8, Math.min(r * 0.9, (h - 2.6) / 2));   // Krone erst ab ~2,6 m
-        const yaw = rr() * Math.PI * 2;
-        qt.setFromAxisAngle(up, yaw);
-        const m4 = new THREE.Matrix4().compose(v.set(x, H(x, z) + h - ry, z), qt, s.set(r, ry, r));
-        const c = tint(x, z, rgb).clone();
-        if (!cTreePack) hi.push({ geo: D.geo.leafHi, m4, col: c });
-        lo.push({ geo: D.geo.leafLo, m4, col: c });
-        if (cTreePack) {
-          const variant = cTreePack.leafy[Math.floor(rr() * cTreePack.leafy.length)];
-          const sy = Math.max(2.8, h);
-          const sxz = sy * THREE.MathUtils.clamp(r / Math.max(0.8, variant.crownRatio * sy), 0.72, 1.05);
-          hiItems.push({
-            variant,
-            matrix: new THREE.Matrix4().compose(v.set(x, H(x, z) - 0.18, z), qt, s.set(sxz, sy, sxz)),
-            leafColor: leafTintFromAerial(x, z, rgb),
-          });
-        }
-      }
-      for (const t of tl.conif) {
-        const [x, z, h, r, rgb] = t;
-        const c = tint(x, z, rgb).clone();
-        const part = { geo: D.geo.cone, m4: new THREE.Matrix4().compose(v.set(x, H(x, z) + h * 0.22, z), qt.identity(), s.set(r * 1.15, h * 0.8, r * 1.15)), col: c };
-        if (!cTreePack) hi.push(part);
-        lo.push(part);
-        if (cTreePack) {
-          const variant = cTreePack.conif[Math.floor(rr() * cTreePack.conif.length)];
-          const sy = Math.max(3.0, h);
-          const sxz = sy * THREE.MathUtils.clamp(r / Math.max(0.7, variant.crownRatio * sy), 0.75, 1.05);
-          qt.setFromAxisAngle(up, rr() * Math.PI * 2);
-          hiItems.push({
-            variant,
-            matrix: new THREE.Matrix4().compose(v.set(x, H(x, z) - 0.18, z), qt, s.set(sxz, sy, sxz)),
-            leafColor: leafTintFromAerial(x, z, rgb),
-          });
-        }
-      }
-      for (const t of tl.leafy.concat(tl.conif)) {   // Stämme-Hüllen für Treffer & (falls ohne C-Pack) nahe LOD
-        const [x, z, h, r] = t, th = Math.max(2.8, h * 0.45), rad = 0.7 + r * 0.12;
-        const m4 = new THREE.Matrix4().compose(v.set(x, H(x, z) - 0.2, z), qt.identity(), s.set(rad, th, rad));
-        if (!cTreePack) hi.push({ geo: D.geo.trunk, m4, col: trunkCol });
-        trunks.push(m4);
-      }
-      const gLo = bakeParts(lo);
-      const gHi = cTreePack ? null : bakeParts(hi);
-      const mesh = new THREE.Mesh(gLo, D.mat.trees);
-      mesh.castShadow = !cTreePack;
-      mesh.userData.dispose = () => { gHi?.dispose(); gLo.dispose(); };
-      mesh.userData.lodGeos = [gLo, gHi || gLo];
-      mapGroup.add(mesh);
-
-      let hiGroup = null;
-      if (cTreePack && hiItems.length) {
-        const built = buildCTreeInstances(hiItems, { castShadow: false });
-        hiGroup = built.group;
-        hiGroup.visible = false;
-        hiGroup.userData.isCTreeGroup = true;
-        mapGroup.add(hiGroup);
-        disposables.push({ dispose: built.dispose });
-      }
-      tl.trees = { mesh, hi: gHi, lo: gLo, hiGroup };
-      // Stämme auf der Spielfläche fangen Kugeln: unsichtbare Hüllen (werden nie gezeichnet)
-      if (Math.abs(tl.cx) - tl.hs < bx + 8 && Math.abs(tl.cz) - tl.hs < bz + 8) {
-        const im = new THREE.InstancedMesh(D.geo.trunkHit, D.mat.hull, trunks.length);
-        trunks.forEach((m4, i) => im.setMatrixAt(i, m4));
-        im.computeBoundingSphere(); im.name = 'trunks';
-        worldColliders.push(im);
-      }
-      if (!(await luft())) return null;
+  /** Steht ein Stamm mitten auf dem Bürgersteig, rückt er an dessen Rand (höchstens 2 m, nicht auf die Straße). */
+  const vomGehweg = (t) => {
+    if (!geh || !geh.hoehe(t[0], t[1])) return t;
+    for (let r = 0.5; r <= 2; r += 0.5) for (let k = 0; k < 12; k++) {
+      const x = t[0] + Math.cos(k / 12 * Math.PI * 2) * r, z = t[1] + Math.sin(k / 12 * Math.PI * 2) * r;
+      if (!geh.hoehe(x, z) && !aufFahrbahn(x, z, 1.2, -1, true) && !insideBuilding(x, z, 0.4)) return [x, z, ...t.slice(2)];
     }
-    for (const t of trees) {
-      const [x, z, h] = t;
-      if (Math.abs(x) > bx + 1 || Math.abs(z) > bz + 1) continue;
+    return t;
+  };
+  for (const roh of meta.trees || []) {
+    const t = much ? vomGehweg(roh) : roh, [x, z, h] = t;
+    if (much && MUCH_OHNE_BAUM.some(([a, b]) => Math.abs(roh[0] - a) < 0.5 && Math.abs(roh[1] - b) < 0.5)) continue;
+    if (much && inTiefgarage(x, z)) continue;          // Rampe und Blumenbeet hinter Schulstraße 16
+    if (wasser?.ohneBaum(roh[0], roh[1])) continue;    // Stämme im Bach und auf Brücken
+    if (insideBuilding(x, z, 0.3) || aufFahrbahn(x, z, 0.8, -1, true) || inMauer(x, z)) continue;       // kein Baum auf der Fahrbahn
+    if (D._kirchplatz && Math.abs(x - 375) < 120 && Math.abs(z + 15) < 120 && aufKirchweg(D._kirchplatz, x, z)) continue;
+    const tl = kachelAn(x, z);
+    (t[3] < 0.24 * h ? tl.nadel : tl.laub).push(t);
+    if (within({ minX: x, maxX: x, minZ: z, maxZ: z }, 1)) {
       const gy = H(x, z), r = 0.35;
       obstacles.push({ minX: x - r, maxX: x + r, minZ: z - r, maxZ: z + r, minY: gy - 1, maxY: gy + h, top: Math.max(3, h * 0.4) });
     }
-  }
-
-  // ---------- Kachel-Meshes der Häuser (Wände + Dächer in einem) ----------
-  for (const tl of tiles.values()) {
-    const m = tl.buf.mesh(tl.near ? D.mat.bNear : D.mat.bFar);
-    if (m) mapGroup.add(m);
-    tl.buf = null;                                    // Rohdaten freigeben
     if (!(await luft())) return null;
   }
-  // ---------- Ladenfronten (Much): ein zusätzlicher Draw-Call ----------
+  const qt = new THREE.Quaternion(), v = new THREE.Vector3(), s = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
+  const col = new THREE.Color(), hsl = { h: 0, s: 0, l: 0 }, trunkCol = new THREE.Color('#5a4330');
+  // Kronenfarbe aus dem Luftbild, auf plausible Laubtöne begrenzt (Blutbuchen dürfen rot bleiben).
+  // rgb: vorher gesicherte Farbe (meta.trees[i][4], tools/luftbild_putzen.py), weil im geputzten Luftbild an der
+  // Stelle der Krone jetzt Boden ist; ohne sie aus dem Luftbild.
+  const aerial = (x, z, rgb) => (rgb !== undefined || !lb.farbe ? col.setHex(rgb ?? 0x4d6138, THREE.SRGBColorSpace) : lb.farbe(x, z, col));
+  const kronenTon = (x, z, rgb) => {
+    aerial(x, z, rgb);
+    col.getHSL(hsl, THREE.SRGBColorSpace);
+    const reddish = (hsl.h > 0.85 || hsl.h < 0.04) && hsl.s > 0.18;
+    const h = reddish ? hsl.h : (hsl.h > 0.13 && hsl.h < 0.45 ? hsl.h : 0.26);
+    return new THREE.Color().setHSL(h, THREE.MathUtils.clamp(hsl.s * 1.25, reddish ? 0.25 : 0.32, 0.62),
+      THREE.MathUtils.clamp(hsl.l, 0.2, 0.34), THREE.SRGBColorSpace);
+  };
+  const leafTintFromAerial = (x, z, rgb) => {
+    aerial(x, z, rgb);
+    col.getHSL(hsl, THREE.SRGBColorSpace);
+    const lMul = THREE.MathUtils.lerp(0.84, 1.06, THREE.MathUtils.clamp((hsl.l - 0.16) / 0.2, 0, 1));
+    const warm = hsl.h < 0.24 ? 1.05 : 0.94;
+    return new THREE.Color().setRGB(lMul * warm, lMul, lMul * 0.92);
+  };
+  /** Bäume einer Kachel in g: nah texturierte Modelle (cTreePack), fern grobe Kronen in einem Mesh. → Stufen für tick und Aufräumen */
+  const baeumeBauen = async (t, g) => {
+    const rr = U.mulberry32(seedOf('baum' + t.key)), lo = [], hi = [], stamm = [], hiItems = [];
+    for (const [x, z, h, r, rgb] of t.laub) {
+      const ry = Math.max(0.8, Math.min(r * 0.9, (h - 2.6) / 2));   // Krone erst ab ~2,6 m
+      qt.setFromAxisAngle(up, rr() * Math.PI * 2);
+      const m4 = new THREE.Matrix4().compose(v.set(x, H(x, z) + h - ry, z), qt, s.set(r, ry, r));
+      const c = kronenTon(x, z, rgb);
+      lo.push({ geo: D.geo.leafLo, m4, col: c });
+      if (cTreePack) {
+        const variant = cTreePack.leafy[Math.floor(rr() * cTreePack.leafy.length)];
+        const sy = Math.max(2.8, h);
+        const sxz = sy * THREE.MathUtils.clamp(r / Math.max(0.8, variant.crownRatio * sy), 0.72, 1.05);
+        hiItems.push({
+          variant,
+          matrix: new THREE.Matrix4().compose(v.set(x, H(x, z) - 0.18, z), qt, s.set(sxz, sy, sxz)),
+          leafColor: leafTintFromAerial(x, z, rgb),
+        });
+      } else hi.push({ geo: D.geo.leafHi, m4, col: c });
+    }
+    for (const [x, z, h, r, rgb] of t.nadel) {
+      const part = { geo: D.geo.cone, m4: new THREE.Matrix4().compose(v.set(x, H(x, z) + h * 0.22, z), qt.identity(), s.set(r * 1.15, h * 0.8, r * 1.15)), col: kronenTon(x, z, rgb) };
+      lo.push(part);
+      if (cTreePack) {
+        const variant = cTreePack.conif[Math.floor(rr() * cTreePack.conif.length)];
+        const sy = Math.max(3.0, h);
+        const sxz = sy * THREE.MathUtils.clamp(r / Math.max(0.7, variant.crownRatio * sy), 0.75, 1.05);
+        qt.setFromAxisAngle(up, rr() * Math.PI * 2);
+        hiItems.push({
+          variant,
+          matrix: new THREE.Matrix4().compose(v.set(x, H(x, z) - 0.18, z), qt, s.set(sxz, sy, sxz)),
+          leafColor: leafTintFromAerial(x, z, rgb),
+        });
+      } else hi.push(part);
+    }
+    if (!(await luft())) return null;
+    for (const [x, z, h, r] of [...t.laub, ...t.nadel]) {   // Stämme-Hüllen für Treffer & (falls ohne C-Pack) nahe LOD
+      const th = Math.max(2.8, h * 0.45), rad = 0.7 + r * 0.12;
+      const m4 = new THREE.Matrix4().compose(v.set(x, H(x, z) - 0.2, z), qt.identity(), s.set(rad, th, rad));
+      if (!cTreePack) hi.push({ geo: D.geo.trunk, m4, col: trunkCol });
+      stamm.push(m4);
+    }
+    const gLo = bakeParts(lo), gHi = cTreePack ? null : bakeParts(hi);
+    const mesh = new THREE.Mesh(gLo, D.mat.trees);
+    mesh.castShadow = !cTreePack;
+    g.add(mesh);
+    let built = null;
+    if (hiItems.length) {
+      built = buildCTreeInstances(hiItems, { castShadow: false });
+      built.group.visible = false;
+      g.add(built.group);
+    }
+    // Stämme auf der Spielfläche fangen Kugeln: unsichtbare Hüllen (werden nie gezeichnet)
+    if (within({ minX: t.x0, maxX: t.x1, minZ: t.z0, maxZ: t.z1 }, 8)) {
+      const im = new THREE.InstancedMesh(D.geo.trunkHit, D.mat.hull, stamm.length);
+      stamm.forEach((m4, i) => im.setMatrixAt(i, m4));
+      im.computeBoundingSphere(); im.name = 'trunks';
+      treffer.dazu(im, { minX: t.x0 - 1, maxX: t.x1 + 1, minZ: t.z0 - 1, maxZ: t.z1 + 1 });
+    }
+    return { mesh, lo: gLo, hi: gHi, nah: built?.group || null, dispose: () => { gLo.dispose(); gHi?.dispose(); built?.dispose(); } };
+  };
+
+  // ---------- Häuser- und Baumkacheln als Aufträge: Wände + Dächer in einem Mesh ----------
+  for (const t of kacheln.values()) {
+    const a = { x0: t.x0, z0: t.z0, x1: t.x1, z1: t.z1, muss: t.muss, baum: null, bauen: async () => {
+      const g = new THREE.Group(), weg = [];
+      g.name = 'kachel';
+      g.userData.dispose = () => { for (const f of weg) f(); };
+      if (t.haeuser.length) {
+        const buf = new TBuf(true);
+        for (const h of t.haeuser) {
+          try { hausBauen(h, buf); }
+          catch (err) { hangEbene = false; buf.door = 0; buf.doorReq = null; console.warn('Haus übersprungen:', h.b.id, err); }
+          if (!(await luft())) return null;
+        }
+        const m = buf.mesh(lb.haus(t.x0, t.z0, t.x1, t.z1));
+        if (m) { g.add(m); weg.push(() => m.geometry.dispose()); }
+        if (!(await luft())) return null;
+      }
+      if (t.laub.length || t.nadel.length) {
+        const b = await baeumeBauen(t, g);
+        if (!b) return null;
+        a.baum = b; weg.push(b.dispose);
+      }
+      t.haeuser = t.laub = t.nadel = [];                 // Rohdaten freigeben
+      return g;
+    } };
+    auftraege.push(a);
+  }
+  // ---------- Bürgersteige (Sven, 23.12.): Felder von 320 m ----------
+  if (geh) {
+    try {
+      const gw = geh.felder(Hd);
+      aufraeumen.push(gw.dispose);
+      for (const f of gw.liste) {
+        auftraege.push({ ...f, bauen: async () => {
+          try { return await f.bauen(luft); }
+          catch (err) { console.warn('Bürgersteige übersprungen:', err); return null; }
+        } });
+      }
+    } catch (err) { console.warn('Bürgersteige übersprungen:', err); }
+  }
+
+  // ---------- Bäche, Teiche und Brücken (Sven, 23.12.: „da fehlen die Brücken, eigentlich läuft da Wasser lang“) ----------
+  let wasserTick = null;
+  if (wasser) {
+    try {
+      const w = wasser.bauen(H);
+      aufraeumen.push(w.dispose);
+      for (const f of w.liste) {
+        auftraege.push({ ...f, bauen: async () => {
+          try { return await f.bauen(luft); }
+          catch (err) { console.warn('Bach übersprungen:', err); return null; }
+        } });
+      }
+      for (const { mesh, box } of w.treffer) treffer.dazu(mesh, box);
+      for (const o of w.obstacles) { if (U.signedArea(o.poly) > 0) o.poly = U.reverseRing(o.poly); obstacles.push(o); }
+      wasserTick = w.tick;
+    } catch (err) { console.warn('Bäche und Brücken übersprungen:', err); }
+  }
+
+  // ---------- Erster Teil: alles rund um den Start und alle Läden ----------
+  const spaeter = [], erst = [];
+  for (const a of auftraege) { a.d = abstandZu(a, start.x, start.z); (!gross || a.muss || a.d < NAHBAU ? erst : spaeter).push(a); }
+  erst.sort((a, b) => a.d - b.d);
+  for (const a of erst) {
+    try { if (!(await ausfuehren(a))) return null; }
+    catch (err) { console.warn('Stück der Karte übersprungen:', err); }      // ein Fehler darin kostet nur dieses Stück
+  }
+
+  // ---------- Ladenfronten (Much): ein zusätzlicher Draw-Call, in der Reihenfolge der Häuserliste (wie im gebackenen Bild) ----------
+  shopFronts.sort((a, b) => a.nr - b.nr);
   const shopMesh = shopFrontMesh(D, shopFronts, fronten);
   if (shopMesh) mapGroup.add(shopMesh);
   // ---------- Wahrzeichen in Much (Kirchturm, Kugelbrunnen): ein Draw-Call ----------
-  let landmarks = null;
-  let muchCustom = null;
-  if (meta.name === 'much') {
-    landmarks = buildMuchLandmarks(H, D.mat.hull);
+  if (much) {
+    const landmarks = buildMuchLandmarks(H, D.mat.hull);
     mapGroup.add(landmarks.mesh);
-    worldColliders.push(landmarks.hull); disposables.push(landmarks.hull.geometry);
+    worldColliders.push(landmarks.hull); aufraeumen.push(() => landmarks.hull.geometry.dispose());
     for (const o of landmarks.obstacles) {
       const ring = U.signedArea(o.poly) > 0 ? U.reverseRing(o.poly) : o.poly;
       obstacles.push({ ...o, poly: ring });
     }
     tallBuildings.push(landmarks.tall);
-    muchCustom = buildMuchCustomStructures(H);
+    const muchCustom = buildMuchCustomStructures(H);
     if (muchCustom) mapGroup.add(muchCustom);
     // Aral-Tankstelle: Tankdach, Zapfinseln, Glasfront (der Laden selbst steht oben bei den Häusern)
     const tanke = buildMuchTankstelle(H, D.mat.hull);
@@ -3195,54 +3449,53 @@ export async function buildNrwLevel(ctx, loc, osm, U) {
     const hof = buildSchulhof(H);
     mapGroup.add(hof.group);
     for (const o of hof.obstacles) obstacles.push(o);
-  }
-
-  // ---------- Foto-Mesh von Geobasis NRW (tools/nrw_mesh_fetch.py), Probe: localStorage rod.mesh = '1' ----------
-  // Ersetzt nur das Bild – Gelände-Höhen, Häuser-Kollision und Treffer bleiben die bisherigen Daten.
-  let photoMeshOn = false;
-  if (localStorage.getItem('rod.mesh') === '1') {
-    const pm = await loadPhotoMesh(loc.nrw + 'mesh/');
-    if (!isActive()) return null;
-    if (pm) {
-      photoMeshOn = true;
-      mapGroup.add(pm.group);
-      const [ex, ez] = pm.half;
-      for (const c of chunks) {                     // Geländekacheln ganz im Mesh ausblenden, Randkacheln absenken
-        const inside = Math.abs(c.cx) + CHUNK / 2 < ex && Math.abs(c.cz) + CHUNK / 2 < ez;
-        if (inside) c.m.visible = false; else c.m.position.y = -0.5;
-      }
-      for (const o of mapGroup.children) {           // gebaute Häuser, Bäume und Ladenfronten zeigt jetzt das Foto
-        if ((o.isMesh && (o.material === D.mat.bNear || o.material === D.mat.bFar || o.material === D.mat.trees || o === shopMesh || o === landmarks?.mesh || o === muchCustom)) || o.userData?.isCTreeGroup || o.name === 'muchTankstelle' || o.name === 'muchSchulstrasse' || o.name === 'strassenStreifen' || o.name === 'strassenAsphalt' || o.name === 'kreiselInsel' || o.name === 'kreiselBord') o.visible = false;
-      }
+    if (!(await luft())) return null;
+    // Spielplätze, Bushaltestellen (Sven, 23.12.): was auf dem Gehweg steht, steht auf dem Pflaster
+    const Hb = geh ? (x, z) => Hd(x, z) + geh.hoehe(x, z) : Hd;
+    const maerkte = D.maerkte?.da.length ? [(h) => D.maerkte.bauen(h, D.maerkte.da)] : [];     // Schilder, Fahnen, Balken, Hecken an den Märkten
+    for (const bauen of [...(D.ausstattung?.bauten || []), ...maerkte]) {
+      try {
+        const teil = bauen(Hb, H);
+        mapGroup.add(teil.group);
+        for (const o of teil.obstacles) {
+          if (o.poly && U.signedArea(o.poly) > 0) o.poly = U.reverseRing(o.poly);
+          obstacles.push(o);
+        }
+      } catch (err) { console.warn('Much-Ausstattung übersprungen:', err); }
+      if (!(await luft())) return null;
     }
   }
 
-  // ---------- Bauzaun als Spielgrenze (folgt dem Gelände) ----------
+  // ---------- Bauzaun als Spielgrenze (folgt dem Gelände), in Stücken von 40 Feldern ----------
   {
-    const posts = [];
+    const seiten = [bMinZ, bMaxZ, bMinX, bMaxX].map(() => []);
     for (let s = bMinX + 1.75; s < bMaxX; s += 3.5) {
-      for (const zEdge of [bMinZ, bMaxZ]) {
-        if (!insideBuilding(s, zEdge, 0.3)) posts.push({ x: s, z: zEdge, rot: 0 });
-      }
+      [bMinZ, bMaxZ].forEach((zEdge, k) => { if (!insideBuilding(s, zEdge, 0.3)) seiten[k].push({ x: s, z: zEdge, rot: 0 }); });
     }
     for (let s = bMinZ + 1.75; s < bMaxZ; s += 3.5) {
-      for (const xEdge of [bMinX, bMaxX]) {
-        if (!insideBuilding(xEdge, s, 0.3)) posts.push({ x: xEdge, z: s, rot: Math.PI / 2 });
-      }
+      [bMinX, bMaxX].forEach((xEdge, k) => { if (!insideBuilding(xEdge, s, 0.3)) seiten[2 + k].push({ x: xEdge, z: s, rot: Math.PI / 2 }); });
     }
-    const panels = new THREE.InstancedMesh(G.panel, M.fence, posts.length);
-    const feet = new THREE.InstancedMesh(G.foot, M.fenceFoot, posts.length * 2);
-    const m4 = new THREE.Matrix4(), qt = new THREE.Quaternion(), v = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1), up = new THREE.Vector3(0, 1, 0);
-    posts.forEach((p, i) => {
-      qt.setFromAxisAngle(up, p.rot);
-      const dx = Math.cos(p.rot) * 1.75, dz = -Math.sin(p.rot) * 1.75;
-      const ya = H(p.x - dx, p.z - dz), yb = H(p.x + dx, p.z + dz);
-      panels.setMatrixAt(i, m4.compose(v.set(p.x, Math.min(ya, yb) - 0.05, p.z), qt, one));
-      feet.setMatrixAt(i * 2, m4.compose(v.set(p.x - dx, ya, p.z - dz), qt, one));
-      feet.setMatrixAt(i * 2 + 1, m4.compose(v.set(p.x + dx, yb, p.z + dz), qt, one));
-    });
-    panels.castShadow = true; panels.computeBoundingSphere(); feet.computeBoundingSphere();
-    mapGroup.add(panels, feet);
+    const m4 = new THREE.Matrix4(), dreh = new THREE.Quaternion(), wo = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1);
+    for (const seite of seiten) for (let von = 0; von < seite.length; von += 40) {
+      const posts = seite.slice(von, von + 40);
+      const panels = new THREE.InstancedMesh(G.panel, M.fence, posts.length);
+      const feet = new THREE.InstancedMesh(G.foot, M.fenceFoot, posts.length * 2);
+      posts.forEach((p, i) => {
+        dreh.setFromAxisAngle(up, p.rot);
+        const dx = Math.cos(p.rot) * 1.75, dz = -Math.sin(p.rot) * 1.75;
+        const ya = H(p.x - dx, p.z - dz), yb = H(p.x + dx, p.z + dz);
+        panels.setMatrixAt(i, m4.compose(wo.set(p.x, Math.min(ya, yb) - 0.05, p.z), dreh, one));
+        feet.setMatrixAt(i * 2, m4.compose(wo.set(p.x - dx, ya, p.z - dz), dreh, one));
+        feet.setMatrixAt(i * 2 + 1, m4.compose(wo.set(p.x + dx, yb, p.z + dz), dreh, one));
+      });
+      panels.castShadow = true; panels.computeBoundingSphere(); feet.computeBoundingSphere();
+      const g = new THREE.Group(), xs = posts.map((p) => p.x), zs = posts.map((p) => p.z);
+      g.name = 'bauzaun';
+      g.add(panels, feet); mapGroup.add(g); festsetzen(g);
+      stuecke.push({ g, x0: Math.min(...xs) - 2, z0: Math.min(...zs) - 2, x1: Math.max(...xs) + 2, z1: Math.max(...zs) + 2, baum: null, gezeigt: true });
+      aufraeumen.push(() => { panels.dispose(); feet.dispose(); });
+    }
+    if (!(await luft())) return null;
   }
 
   // ---------- Spawn: freie Stelle auf einer Straße nahe der Mitte ----------
@@ -3276,42 +3529,60 @@ export async function buildNrwLevel(ctx, loc, osm, U) {
   const ldx = look[0] - spawn.x, ldz = look[1] - spawn.z;
   spawn.yaw = Math.hypot(ldx, ldz) > 1 ? Math.atan2(-ldx, -ldz) : Math.PI;
 
-  // ---------- Detailstufen je Bild: Gelände-Raster, Baumkronen, Stämme ----------
-  const tileList = [...tiles.values()];
-  const edgeDist = (cx, cz, hs, px, pz) => Math.hypot(Math.max(0, Math.abs(cx - px) - hs), Math.max(0, Math.abs(cz - pz) - hs));
-  const tick = (cam) => {
-    const px = cam.position.x, pz = cam.position.z;
-    for (const c of chunks) {
-      const d = edgeDist(c.cx, c.cz, CHUNK / 2, px, pz);
-      const lod = d < LOD_DIST[0] ? 0 : d < LOD_DIST[1] ? 1 : d < LOD_DIST[2] ? 2 : 3;
-      if (lod !== c.lod) { c.lod = lod; c.m.geometry = c.geos[lod]; }
+  // ---------- Je Bild: Luftbild, Gelände, Stücke der Karte und Baumkronen nach dem Abstand zur Kamera ----------
+  /** Ein Stück zum ersten Mal zeigen: es wird einmal auch außerhalb des Blickfelds gezeichnet und liegt dann auf der Grafikkarte. */
+  const ersteZeichnung = (g) => g.traverse((o) => {
+    if (!o.isMesh) return;
+    o.frustumCulled = false;
+    o.onAfterRender = () => { o.frustumCulled = true; delete o.onAfterRender; };
+  });
+  const tick = (cam, erstesBild = false) => {
+    const px = ort.x = cam.position.x, pz = ort.z = cam.position.z;
+    lb.tick(px, pz);
+    boden.tick(px, pz, erstesBild === true);
+    wasserTick?.();
+    let neu = null, dNeu = SICHT;                    // höchstens ein neues Stück je Bild, das nächste zuerst
+    for (const k of stuecke) {
+      const d = abstandZu(k, px, pz);
+      if (k.gezeigt) k.g.visible = d < SICHT;
+      else if (d < dNeu) { neu = k; dNeu = d; }
+      if (!k.baum) continue;
+      const { mesh, nah, hi, lo } = k.baum, isHi = d < TREE_HI;
+      if (nah) { nah.visible = isHi; mesh.visible = !isHi; }
+      else { const g = isHi && hi ? hi : lo; if (mesh.geometry !== g) mesh.geometry = g; }
     }
-    for (const tl of tileList) {
-      if (!tl.trees || photoMeshOn) continue;
-      const isHi = edgeDist(tl.cx, tl.cz, tl.hs, px, pz) < TREE_HI;
-      if (tl.trees.hiGroup) {
-        tl.trees.hiGroup.visible = isHi;
-        tl.trees.mesh.visible = !isHi;
-      } else {
-        const g = isHi ? tl.trees.hi : tl.trees.lo;
-        if (tl.trees.mesh.geometry !== g) tl.trees.mesh.geometry = g;
-      }
-    }
+    if (neu) { neu.gezeigt = true; ersteZeichnung(neu.g); neu.g.visible = true; }
   };
-  tick({ position: new THREE.Vector3(spawn.x, 0, spawn.z) });
-  {   // Aufräumen beim Kartenwechsel (Geometrien, die nicht direkt an einem mapGroup-Mesh hängen)
-    const holder = new THREE.Object3D();
-    holder.userData.dispose = () => disposables.forEach(g => g.dispose());
-    mapGroup.add(holder);
-  }
+  await lb.umgebung(start.x, start.z, BOGEN_START);
+  if (!isActive()) return null;
+  tick({ position: new THREE.Vector3(start.x, 0, start.z) }, true);
+
+  // ---------- Der Rest im Hintergrund, vom Spieler aus nach außen ----------
+  const weiterbauen = async () => {
+    hinten = true;
+    const t0 = performance.now(), n = spaeter.length;
+    while (spaeter.length) {
+      if (!(await luft())) return;
+      let k = 0, dk = Infinity;
+      spaeter.forEach((a, i) => { const d = abstandZu(a, ort.x, ort.z); if (d < dk) { dk = d; k = i; } });
+      const [a] = spaeter.splice(k, 1);
+      eilig = dk < 160;                                // z. B. nach einem Sprung zu einem weit entfernten Startpunkt
+      try { if (!(await ausfuehren(a))) return; }
+      catch (err) { console.warn('Stück der Karte übersprungen:', err); }
+    }
+    console.log(`🏔️ "${loc.label}": die übrigen ${n} Stücke sind nach ${((performance.now() - t0) / 1000).toFixed(1)} s fertig.`);
+  };
 
   mapGroup.visible = true;                            // erst jetzt: bis hierher war die fertige Karte unsichtbar
   if (setTerrain) setTerrain(Hs);
   if (setTick) setTick(tick);
-  console.log(`🏔️ NRW-Kulisse "${loc.label}": ${count} LoD2-Gebäude, ${(meta.trees || []).length} Bäume, ${tiles.size} Kacheln, ` +
-    `Gelände ±${half} m (fein ±${FINE} m), Spielfläche ${2 * bx} × ${2 * bz} m.`);
-  return { spawn, isFree: (x, z, r = 1) => !blocked(x, z, r), terrainAt: Hs, tick,
-    mapLayers: [{ image: D.tex.far.image, half: farDH, kopfueber: D.kopfueber, karte: loc.karte?.[0] && loc.nrw + loc.karte[0] }, { image: D.tex.near.image, half: nearDH, kopfueber: D.kopfueber, karte: loc.karte?.[1] && loc.nrw + loc.karte[1] }],   // Luftbild für die Karte (N)
+  console.log(`🏔️ NRW-Kulisse "${loc.label}": ${count} LoD2-Gebäude, ${(meta.trees || []).length} Bäume, ${kacheln.size} Kacheln, ${erst.length} von ${auftraege.length} Stücken gebaut, ` +
+    `Gelände ${T.nx - 1} × ${T.nz - 1} m, Spielfläche ${bMaxX - bMinX} × ${bMaxZ - bMinZ} m.`);
+  if (spaeter.length) weiterbauen();
+  const W = lb.weit.lage, B = lb.mitte?.lage;
+  const kartenbild = (tex, L, kopfueber, datei) => ({ image: tex.image, x0: L.x0, z0: L.z0, x1: L.x0 + L.b, z1: L.z0 + L.t, kopfueber, karte: datei && loc.nrw + datei });
+  return { spawn, isFree: (x, z, r = 1) => !blocked(x, z, r) && !wasser?.imWasser(x, z, r), terrainAt: Hs, decke: lauf?.decke, tick,
+    mapLayers: [kartenbild(lb.weit.tex, W, lb.weit.kopfueber, loc.karte), ...(B ? [kartenbild(lb.mitte.bild, B, lb.mitte.kopfueber, null)] : [])],   // Luftbild für die Karte (N)
     roads: osm.roadLines, kreisel: osm.kreiselInseln || [],
     shops: shopMesh ? shopMesh.userData.shops : [] };
 }

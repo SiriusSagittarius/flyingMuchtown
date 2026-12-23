@@ -126,24 +126,34 @@ export class NavMap {
     const cell = (x, z) => Math.max(0, Math.min(nz - 1, Math.floor((z - minZ) / c))) * nx + Math.max(0, Math.min(nx - 1, Math.floor((x - minX) / c)));
     const s = this._nearestFree(G, cell(sx, sz)), g = this._nearestFree(G, cell(gx, gz));
     const N = nx * nz, gs = new Float32Array(N).fill(Infinity), came = new Int32Array(N).fill(-1), closed = new Uint8Array(N);
-    const gi = g % nx, gj = (g / nx) | 0, minC = Math.min(ROAD_COST, OFF_COST);
+    // Weite Wege zielstrebiger suchen: höchstens ein paar Meter Umweg, dafür ein Bruchteil der Rechenzeit (große Karte)
+    const gi = g % nx, gj = (g / nx) | 0, minC = Math.min(ROAD_COST, OFF_COST) * (Math.hypot(gx - sx, gz - sz) > 600 ? 1.3 : 1);
     const h = (k) => { const dx = Math.abs(k % nx - gi), dy = Math.abs(((k / nx) | 0) - gj); return (Math.max(dx, dy) + 0.4142 * Math.min(dx, dy)) * c * minC; };
-    const heap = [], push = (f, k) => {          // Binär-Heap [f, k]
-      heap.push([f, k]); let i = heap.length - 1;
-      while (i > 0) { const p = (i - 1) >> 1; if (heap[p][0] <= heap[i][0]) break; [heap[p], heap[i]] = [heap[i], heap[p]]; i = p; }
+    const hf = [], hk = [];                      // Binär-Heap in zwei Zahlenlisten: Kosten und Zelle (große Karte: über eine Million Zellen)
+    const push = (f, k) => {
+      let i = hf.length; hf.push(f); hk.push(k);
+      while (i > 0) { const p = (i - 1) >> 1; if (hf[p] <= f) break; hf[i] = hf[p]; hk[i] = hk[p]; i = p; }
+      hf[i] = f; hk[i] = k;
     };
-    const pop = () => {
-      const top = heap[0], last = heap.pop();
-      if (heap.length) { heap[0] = last; let i = 0; for (;;) { const l = 2 * i + 1, r = l + 1; let m = i;
-        if (l < heap.length && heap[l][0] < heap[m][0]) m = l; if (r < heap.length && heap[r][0] < heap[m][0]) m = r;
-        if (m === i) break; [heap[m], heap[i]] = [heap[i], heap[m]]; i = m; } }
+    const pop = () => {                          // kleinste Zelle
+      const top = hk[0], f = hf.pop(), k = hk.pop(), n = hf.length;
+      if (n) {
+        let i = 0;
+        for (;;) {
+          let m = 2 * i + 1; if (m >= n) break;
+          if (m + 1 < n && hf[m + 1] < hf[m]) m++;
+          if (hf[m] >= f) break;
+          hf[i] = hf[m]; hk[i] = hk[m]; i = m;
+        }
+        hf[i] = f; hk[i] = k;
+      }
       return top;
     };
     gs[s] = 0; push(h(s), s);
     const D = [[1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1], [1, 1, 1.4142], [1, -1, 1.4142], [-1, 1, 1.4142], [-1, -1, 1.4142]];
     let found = false;
-    while (heap.length) {
-      const [, k] = pop();
+    while (hf.length) {
+      const k = pop();
       if (closed[k]) continue;
       if (k === g) { found = true; break; }
       closed[k] = 1;
@@ -367,7 +377,8 @@ export class NavMap {
     }
     this.rerouteT -= dt;
     if (best > OFFROUTE && this.rerouteT <= 0) {        // vom Weg abgekommen → neu berechnen
-      this.rerouteT = 1.5; this._route(pos);
+      const t0 = performance.now(); this._route(pos);
+      this.rerouteT = Math.max(1.5, (performance.now() - t0) * 0.04);   // lange Wege seltener neu rechnen, damit es nicht ruckelt
       if (this.route) this._say('Route wird neu berechnet.');
       return;
     }
@@ -606,7 +617,11 @@ export class NavMap {
       g.beginPath();
       for (let i = 0; i < r.pts.length; i += 2) { const px = X(r.pts[i]), py = Y(r.pts[i + 1]); i ? g.lineTo(px, py) : g.moveTo(px, py); }
     };
-    const autos = this.roads.filter(r => (r.width || 0) >= 2.9 && !r.fuss);   // Fußwege und Fußgängerzonen bleiben weg
+    const sichtbar = (r) => {                                               // Umriss je Straße einmal merken; außerhalb des Fensters nicht zeichnen
+      const k = r.kasten ||= r.pts.reduce((a, v, i) => { const n = i & 1 ? 2 : 0; a[n] = Math.min(a[n], v); a[n + 1] = Math.max(a[n + 1], v); return a; }, [Infinity, -Infinity, Infinity, -Infinity]);
+      return X(k[1]) > -20 && X(k[0]) < g.canvas.width + 20 && Y(k[3]) > -20 && Y(k[2]) < g.canvas.height + 20;
+    };
+    const autos = this.roads.filter(r => (r.width || 0) >= 2.9 && !r.fuss && sichtbar(r));   // Fußwege und Fußgängerzonen bleiben weg
     const gross = autos.filter(r => r.width >= 5);                         // wie im Spiel (nrw-level.js): alle Fahrstraßen
     const streifen = s >= 0.8;                                              // weit herausgezoomt: nur Asphalt
     const rand = Math.max(1.5, 0.25 * s);
@@ -648,27 +663,29 @@ export class NavMap {
     // Luftbild-Ebenen (grob → fein)
     g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
     for (const l of this.layers) {
-      const x = X(-l.half), y = Y(-l.half), w = 2 * l.half * s;
-      if (l.kopfueber) {          // für die Grafikkarte kopfüber entpackt (nrw-level.js): beim Zeichnen zurückdrehen
-        g.save(); g.translate(x, y + w); g.scale(1, -1); g.drawImage(l.image, 0, 0, w, w); g.restore();
-      } else g.drawImage(l.image, x, y, w, w);
+      const x = X(l.x0), y = Y(l.z0), w = (l.x1 - l.x0) * s, h = (l.z1 - l.z0) * s;
+      if (l.kopfueber) {          // für die Grafikkarte kopfüber entpackt (nrw-boden.js): beim Zeichnen zurückdrehen
+        g.save(); g.translate(x, y + h); g.scale(1, -1); g.drawImage(l.image, 0, 0, w, h); g.restore();
+      } else g.drawImage(l.image, x, y, w, h);
     }
     const B = this.getBounds(), photo = this.layers.length > 0;
-    // Hindernisse: ohne Luftbild als Grundriss-Karte, mit Luftbild nur dezente Umrisse
+    // Hindernisse: ohne Luftbild als Grundriss-Karte, mit Luftbild nur dezente Umrisse (alle in einem Zug, weit herausgezoomt gar nicht)
     g.lineWidth = 1;
-    for (const o of this.obstacles) {
+    if (photo) g.beginPath();
+    if (!photo || s >= 0.9) for (const o of this.obstacles) {
       if (X(o.maxX) < 0 || X(o.minX) > W || Y(o.maxZ) < 0 || Y(o.minZ) > H) continue;
+      if (photo && Math.max(o.maxX - o.minX, o.maxZ - o.minZ) * s < 3) continue;
       if (o.poly) {
-        g.beginPath();
+        if (!photo) g.beginPath();
         for (let i = 0; i < o.poly.length; i += 2) { const px = X(o.poly[i]), py = Y(o.poly[i + 1]); i ? g.lineTo(px, py) : g.moveTo(px, py); }
         g.closePath();
-        if (photo) { g.strokeStyle = 'rgba(255,255,255,0.35)'; g.stroke(); }
-        else { g.fillStyle = 'rgba(150,160,175,0.85)'; g.fill(); g.strokeStyle = '#d7dde6'; g.stroke(); }
+        if (!photo) { g.fillStyle = 'rgba(150,160,175,0.85)'; g.fill(); g.strokeStyle = '#d7dde6'; g.stroke(); }
       } else if (!photo || (o.maxX - o.minX) > 1.2) {
         g.fillStyle = photo ? 'rgba(255,255,255,0.25)' : 'rgba(150,160,175,0.85)';
         g.fillRect(X(o.minX), Y(o.minZ), (o.maxX - o.minX) * s, (o.maxZ - o.minZ) * s);
       }
     }
+    if (photo) { g.strokeStyle = 'rgba(255,255,255,0.35)'; g.stroke(); }
     if (photo && this.roads.length) this._strassenMalen(g, X, Y, s);   // Sven, 18.12.2026: Straßen über das Luftbild malen
     if (!photo && this.roads.length) {
       g.strokeStyle = 'rgba(230,220,190,0.55)'; g.lineCap = 'round';

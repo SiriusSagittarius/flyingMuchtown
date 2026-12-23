@@ -239,7 +239,8 @@ export function createExplore({ scene, groundAt, banner, chime }) {
     }
   }
 
-  function peakOf(bounds) {
+  function peakOf(rand) {
+    const bounds = rand.gipfel || rand;                // Much: der Gipfel der Rundflüge bleibt in der Ortsmitte (main.js, BIG_BOUND)
     const minX = bounds.minX ?? -bounds.x;
     const maxX = bounds.maxX ?? bounds.x;
     const minZ = bounds.minZ ?? -bounds.z;

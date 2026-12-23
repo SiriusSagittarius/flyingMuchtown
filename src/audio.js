@@ -5,6 +5,7 @@
 export class AudioManager {
   constructor() {
     this.ctx = null;
+    this.ausgang = null;   // Sammel-Ausgang aller Klänge (für die Aufnahme), siehe _sammelAusgang
     this.muted = false;
     this.volume = 0.85;
     this.buffers = new Map();
@@ -18,13 +19,28 @@ export class AudioManager {
     const darf = navigator.userActivation ? navigator.userActivation.hasBeenActive : true;
     if (!this.ctx && darf) {
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
-      if (AudioCtx) this.ctx = new AudioCtx();
+      if (AudioCtx) { this.ctx = new AudioCtx(); this._sammelAusgang(); }
     }
     if (this.ctx && this.ctx.state === 'suspended' && darf) {
       this.ctx.resume();
     }
     if (!this.loaded && !this.loading) {
       this.preloadAll();
+    }
+  }
+
+  // Sammel-Ausgang: Alle Klänge des Spiels laufen über einen Knoten, damit die Aufnahme (src/aufnahme.js) sie
+  // mitschneiden kann. Die Module hängen ihre Klänge an ctx.destination; das zeigt ab hier auf diesen Knoten, der
+  // selbst an die Lautsprecher geht. So muss keins der Module (Besen, Autos, Musik …) davon wissen.
+  _sammelAusgang() {
+    const ctx = this.ctx, lautsprecher = ctx.destination, bus = ctx.createGain();
+    bus.connect(lautsprecher);
+    try {
+      Object.defineProperty(ctx, 'destination', { value: bus, configurable: true });
+      this.ausgang = bus;
+    } catch {
+      bus.disconnect();                // geht es nicht, klingt alles wie bisher, nur die Aufnahme bleibt stumm
+      this.ausgang = null;
     }
   }
 

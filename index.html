@@ -445,6 +445,7 @@
     .tc-fire { border-color: rgba(230,150,255,0.6); }
     .tc-trick { border-color: rgba(120,255,190,0.6); }
     .tc-pause, .tc-cal, .tc-tilt { top: 12px; height: 38px; border-radius: 19px; font-size: 13px; letter-spacing: 0; }
+    .tc-cal, .tc-tilt { flex-direction: row; gap: 5px; white-space: nowrap; }
     .tc-pause { right: max(14px, env(safe-area-inset-right)); width: 48px; font-size: 18px; }
     .tc-nav { top: 12px; height: 38px; border-radius: 19px; font-size: 13px; letter-spacing: 0;
       right: calc(max(14px, env(safe-area-inset-right)) + 58px); width: 92px; }
@@ -467,6 +468,7 @@
       right: max(14px, env(safe-area-inset-right)) !important; }
     body.touch #broomHelp { display: none !important; }
     body.explore #broomHelp { top: 92px !important; }
+    @media (max-width: 1400px) { body.explore #broomHelp { top: 146px !important; } }   /* schmales Fenster: unter die Knöpfe links oben statt darüber */
     /* Radar auf dem Handy nur im Flug (im Menü lag es über Titel und Knöpfen) */
     body.touch:not(.playing) #radarContainer { display: none !important; }
     /* Ziel-Anzeige so breit wie ihr Text (mit left: 50% brach sie sonst schon bei halber Bildschirmbreite um) */
@@ -539,7 +541,26 @@
     #hudHpFill { height: 100%; width: 100%; background: linear-gradient(90deg, #27c26c, #7ef0c0); transition: width .15s; }
     #hudArmorFill { height: 100%; width: 50%; background: linear-gradient(90deg, #2980ff, #5fe3ff); transition: width .15s; }
     body.touch #cockpitHud { bottom: 112px; padding: 7px 12px; gap: 10px; }
-    body.touch .ck-vitals { min-width: 120px; }
+    body.touch .ck-vitals { min-width: 134px; }
+    /* Handy: Die Wischfläche (#touchControls) deckt den ganzen Bildschirm ab. Die Anzeige liegt deshalb darüber, sonst lassen
+       sich Hinweis, Fahrzeugwahl und „Rennen abbrechen“ nicht antippen. Sie selbst fängt nichts ab, nur ihre Knöpfe. */
+    body.touch #hud { z-index: 26; }
+    /* Münzen und Knöpfe unter die obere Tastenreihe („Mitte“, „Neigen“) und groß genug zum Antippen. Gesperrte Fahrzeuge
+       stehen in der Garage, die Karte öffnet schon der Knopf „Navi“. */
+    body.touch #coinHud { top: 58px; gap: 7px; }
+    body.touch #coinBadge { padding: 5px 10px; gap: 6px; font-size: 13px; }
+    body.touch #vehBar { max-width: 290px; }
+    body.touch .veh-pill { padding: 8px 11px; }
+    body.touch #vehBar .locked, body.touch #navQuickBtn, body.touch .nur-pc { display: none; }
+    @media (orientation: portrait) {      /* hochkant: alles untereinander, der Hinweis über Joystick und Tasten */
+      body.touch #cockpitHud, body.touch.waffentest #cockpitHud { top: 174px; bottom: auto; transform: none;
+        left: max(14px, env(safe-area-inset-left)); }
+      body.touch .ck-vitals { min-width: 96px; }
+      body.touch .ck-stat-head span:last-child { display: none; }
+      body.touch #raceHud, body.touch #exploreHud, body.touch.waffentest #exploreHud { top: 252px; }
+      body.touch.explore #navHud { top: 296px; }
+      body.touch #interactPrompt { bottom: 236px; }
+    }
 
     #interactPrompt { position: fixed; bottom: 106px; left: 50%; transform: translateX(-50%); z-index: 22; display: none;
       padding: 9px 18px; border-radius: 999px; border: 2px solid #ffd24a; background: rgba(12,20,30,0.92);
@@ -681,11 +702,11 @@
       #exploreDialog input { padding: 6px 10px; font-size: 0.95rem; }
       #exploreDialog .char-tile { width: 76px; }
       #exploreDialog .char-tile img { height: 44px; }
-      #spawnMapCanvas { max-width: 300px !important; }
+      #spawnMapCanvas, #spawnMapBox { max-width: 300px !important; }
       #exploreDialog .login-box { font-size: 11px; }
     }
     /* HUD aus (Knopf auf dem Handy, Taste I am PC): freie Sicht auf die eigene Figur */
-    body.hud-off #hud, body.hud-off #cockpitHud, body.hud-off #radarContainer,
+    body.hud-off #hud, body.hud-off #vignette, body.hud-off #cockpitHud, body.hud-off #radarContainer,
     body.hud-off #broomHelp, body.hud-off #interactPrompt { display: none !important; }
     body.touch canvas { touch-action: none; }
     html, body { overscroll-behavior: none; }
@@ -768,7 +789,7 @@
       </div>
       <div style="display:flex;gap:5px;pointer-events:auto;flex-wrap:wrap" id="cityActionBar">
         <button type="button" class="veh-pill" id="shopToggleBtn" title="Läden in Much anzeigen / ausblenden [U]">🛍️ Läden: AUS [U]</button>
-        <button type="button" class="veh-pill" id="eventBoardQuickBtn" title="Event-Tafel öffnen (Rundflüge, Rennen, Aufträge) [T]">📋 Event-Tafel [T]</button>
+        <button type="button" class="veh-pill" id="eventBoardQuickBtn" title="Event-Tafel öffnen (Rundflüge, Rennen, Aufträge) [T]">📋 Event-Tafel<span class="nur-pc"> [T]</span></button>
         <button type="button" class="veh-pill" id="navQuickBtn" title="Stadtplan öffnen [N]">🗺️ Karte [N]</button>
       </div>
     </div>
@@ -983,8 +1004,14 @@
         </div>
       </div>
       <div style="width:100%;display:flex;flex-direction:column;gap:6px;align-items:center">
-        <canvas id="spawnMapCanvas" width="480" height="310" style="width:100%;max-width:480px;height:auto;border-radius:10px;border:1px solid rgba(126,240,192,0.4);cursor:crosshair;background:#0c131c"></canvas>
-        <div id="spawnChosenLabel" style="font-size:12.5px;color:#ffd24a;font-weight:700">📍 Klicke auf die Karte (von Norma/Penny bis REWE/Aldi &amp; Fatimakapelle/Schmerbachstraße)</div>
+        <div id="spawnMapBox" style="position:relative;width:100%;max-width:520px">
+          <canvas id="spawnMapCanvas" width="1040" height="586" style="width:100%;max-width:520px;height:auto;border-radius:10px;border:1px solid rgba(126,240,192,0.4);cursor:crosshair;background:#0c131c;touch-action:none"></canvas>
+          <div style="position:absolute;right:8px;bottom:8px;display:flex;gap:6px">
+            <button type="button" class="btn" id="spawnZoomRaus" aria-label="Karte verkleinern" style="min-width:0;width:34px;height:34px;padding:0;font-size:18px">−</button>
+            <button type="button" class="btn" id="spawnZoomRein" aria-label="Karte vergrößern" style="min-width:0;width:34px;height:34px;padding:0;font-size:18px">＋</button>
+          </div>
+        </div>
+        <div id="spawnChosenLabel" style="font-size:12.5px;color:#ffd24a;font-weight:700">📍 Mit dem Mausrad oder ＋ näher heran, dann auf dein Haus klicken</div>
         <div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:center">
           <button type="button" class="btn" data-sp="-40,-56,Hauptstraße / Rathaus" style="min-width:0;padding:4px 9px;font-size:11.5px">🏠 Rathaus</button>
           <button type="button" class="btn" data-sp="255,-44,Hauptstraße / Wohnung" style="min-width:0;padding:4px 9px;font-size:11.5px">🏠 Hauptstraße 30</button>
@@ -1013,6 +1040,7 @@
       <button class="btn" id="pauseEventsBtn" style="min-width:0">📋 Aufträge &amp; Events</button>
       <button class="btn" id="pauseGarageBtn" style="min-width:0">🚗 Fahrzeuge &amp; Garage</button>
       <button class="btn" id="pauseArmoryBtn" style="min-width:0">⚔️ Waffen-Inventar</button>
+      <button class="btn" id="pauseRecBtn" style="min-width:0">🔴 Spiel aufnehmen (F9)</button>
       <button class="btn" data-act="options" style="min-width:0">⚙️ Optionen</button>
       <button class="btn" data-act="quit" style="min-width:0">✖ Zum Hauptmenü</button>
     </div>
@@ -1113,6 +1141,6 @@
     }
   }
   </script>
-  <script type="module" src="./src/main.js?v=344"></script>
+  <script type="module" src="./src/main.js?v=364"></script>
 </body>
 </html>

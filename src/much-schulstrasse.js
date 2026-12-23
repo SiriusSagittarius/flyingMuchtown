@@ -23,6 +23,9 @@
  *   16a bis an den Zaun, weiter zwischen den Häusern bis zur Tiefgaragenrampe und die Rampe hinunter bis ans Tor; an der
  *   Westseite von 16a Kleinpflaster von der Rampenmauer bis an den Zaun, 4,5 m breit (schwarze Linie), und hinter dem
  *   ganzen Haus.
+ * - Vorgarten von Nr. 16 an der Straße (Sven, 22.12., Bild 37): an der Nordwand ein Erdbeet, vom Hof aus Pflaster
+ *   bis 5 m westlich der Hausecke, dahinter Wiese bis an die Ecke des niedrigen Baus; von dort ein grüner Zaun quer
+ *   bis an den Straßenzaun.
  * - Grauer Zaun, 60 cm, auf der Torwand der Tiefgarage samt ihren Verlängerungen und auf beiden Stützwänden (Sven,
  *   22.12.); oben bleibt die Einfahrt frei.
  * - Tiefgarage hinter Nr. 16: Blumenbeet an der Südwand, daneben die Rampe zwischen grauen Stützwänden hinunter zum
@@ -71,6 +74,11 @@ const ZAUN_H = 2.0, FELD = 2.5;                        // Doppelstabmatten 2,5 m
 // Nr. 16, Giebel zur Einfahrt (Osten, LoD2 DENW46AL1000Uqd1): Südecke → Nordecke, Sockelhöhe; Doppelglastür x 4,4–6,0
 // ab der Südecke (gezeichnet in much-houses.js), davor eine Treppe mit 3 Stufen und darüber ein Vordach
 const GIEBEL16 = [[-152.41, 139.07], [-149.98, 128.23]], GIEBEL16_Y0 = 21.15, TUER16 = [4.4, 6.0];
+// Vorgarten von Nr. 16 (Sven, 22.12., Bild 37): Nordwand (Straßenseite) Nordost- → Nordwestecke, Nordostecke des
+// niedrigen Baus westlich daneben (dort endet die Wiese, von da der Zaun quer); Beet breit, Pflaster bis pflaster m
+// westlich der Hausecke (Luftbild), beides ab der Nordostecke an der Wand entlang gemessen
+const NORD16 = [GIEBEL16[1], [-163.67, 125.15]], BAU16_NO = [-162.85, 121.49];
+const VORGARTEN16 = { beet: 1.5, pflaster: 5.0 };
 // Nr. 16a, Wand zur Einfahrt (Norden, LoD2 DENW46AL1000Uqo4): Ostecke → Westecke, Sockelhöhe; die zwei Türen
 // (much-houses.js, 0,51 m hoch über der Treppe) liegen zusammen 1,08–3,50 m ab der Ostecke. Davor eine gemeinsame
 // Treppe mit 3 Stufen wie bei Nr. 16 (Sven, 22.12.: „die Treppen auch auf die andere Seite bei den Türen“)
@@ -246,16 +254,16 @@ export function mitTiefgarage(H) {
  * bekäme der Hof zwischen Nr. 16 und Nr. 20 an der Hausecke eine Mulde). Die alten Höhen merkt sich ORIG.
  */
 export function tiefgarageGelaende(D) {
-  const T = D.meta.terrain, n = T.n, half = T.half, q = D.q, sc = T.scale, hmin = T.hmin, B = GARTEN_BEREICH;
+  const T = D.meta.terrain, { nx, scale: sc, hmin } = T, WX = -T.x0, WZ = -T.z0, q = D.q, B = GARTEN_BEREICH;      // Gitterpunkt = Ort + WX, WZ
   const ecken = [[B.u0, B.v0], [B.u1, B.v0], [B.u1, B.v1], [B.u0, B.v1]].map(([u, v]) => rampeP(u, v));
   const xs = ecken.map(p => p[0]), zs = ecken.map(p => p[1]);
   const x0 = Math.floor(Math.min(...xs)), x1 = Math.ceil(Math.max(...xs)), z0 = Math.floor(Math.min(...zs)), z1 = Math.ceil(Math.max(...zs));
   const w = x1 - x0 + 1, h = z1 - z0 + 1, werte = new Float32Array(w * h);
-  for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) werte[(z - z0) * w + (x - x0)] = hmin + sc * q[(z + half) * n + (x + half)];
+  for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) werte[(z - z0) * w + (x - x0)] = hmin + sc * q[(z + WZ) * nx + (x + WX)];
   ORIG = { x0, z0, w, h, werte };
   const Hq = (x, z) => {                                                         // altes Gelände (q ist hier noch unverändert)
-    const gx = x + half, gz = z + half, ix = gx | 0, iz = gz | 0, fx = gx - ix, fz = gz - iz, i = iz * n + ix;
-    return hmin + sc * ((q[i] * (1 - fx) + q[i + 1] * fx) * (1 - fz) + (q[i + n] * (1 - fx) + q[i + n + 1] * fx) * fz);
+    const gx = x + WX, gz = z + WZ, ix = gx | 0, iz = gz | 0, fx = gx - ix, fz = gz - iz, i = iz * nx + ix;
+    return hmin + sc * ((q[i] * (1 - fx) + q[i + 1] * fx) * (1 - fz) + (q[i + nx] * (1 - fx) + q[i + nx + 1] * fx) * fz);
   };
   const gelaende = (u, v, west = u < 0) => {                                     // Soll-Höhe, östlich der Mauer 15 cm tiefer
     const [x, z] = rampeP(u, v), y = gartenHoehe(x, z, Hq, west);
@@ -270,7 +278,7 @@ export function tiefgarageGelaende(D) {
     if (u >= 0 && u < RAMPE.beetU[1] && v < -0.02) y = u < 1.5 ? gelaende(u, v, true) : alt;              // in Nr. 16
     else y = gelaende(u, v);
     if (u > -1.3 && u < 0 && v > 5 && v < RAMPE.mauerS + 0.3) y = Math.min(y, gelaende(0.35, v, false));  // Graben hinter der Mauer
-    if (Math.abs(y - alt) > 0.004) neu.push([(z + half) * n + (x + half), y]);
+    if (Math.abs(y - alt) > 0.004) neu.push([(z + WZ) * nx + (x + WX), y]);
   }
   for (const [i, y] of neu) q[i] = Math.max(0, Math.min(65535, Math.round((y - hmin) / sc)));
 }
@@ -368,6 +376,23 @@ function rasenTextur() {
     const x = zufall() * 128, y = zufall() * 128, l = zufall();
     g.fillStyle = l < 0.55 ? `rgba(46,92,32,${(0.3 + l * 0.6).toFixed(2)})` : `rgba(146,192,96,${(0.25 + (l - 0.55) * 0.9).toFixed(2)})`;
     for (const ox of [0, -128]) for (const oy of [0, -128]) g.fillRect(x + ox, y + oy, 1.5, 3);
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+  return t;
+}
+
+/** Beeterde: dunkelbraun mit dunklen und hellen Krumen (nahtlos), Kachel 1 × 1 m. */
+function erdeTextur() {
+  const c = document.createElement('canvas'); c.width = c.height = 128;
+  const g = c.getContext('2d');
+  g.fillStyle = '#4a3527'; g.fillRect(0, 0, 128, 128);
+  let s = 54321;
+  const zufall = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  for (let i = 0; i < 1200; i++) {
+    const x = zufall() * 128, y = zufall() * 128, l = zufall(), r = 1 + zufall() * 2;
+    g.fillStyle = l < 0.6 ? `rgba(36,25,17,${(0.35 + l * 0.6).toFixed(2)})` : `rgba(122,94,68,${(0.2 + (l - 0.6) * 0.8).toFixed(2)})`;
+    for (const ox of [0, -128]) for (const oy of [0, -128]) g.fillRect(x + ox, y + oy, r, r);
   }
   const t = new THREE.CanvasTexture(c);
   t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
@@ -473,7 +498,7 @@ export function buildSchulstrasse(H0) {
   // Bezugshöhen der gemalten Hausfronten (streetLevel in nrw-level.js) nehmen H0 wie dort.
   const H = (x, z) => gartenHoehe(x, z, H0);
   const farbe = new Teil(), stein = new Teil(), zaun = new Teil(), glas = new Teil(), pflaster = new Teil(), hof = new Teil();
-  const rasen = new Teil(), platten = new Teil(), obstacles = [];
+  const rasen = new Teil(), platten = new Teil(), erde = new Teil(), obstacles = [];
   const C = (hex) => new THREE.Color(hex);
 
   // ---------- Einfahrt: Torlinie parallel zur Schulstraße ----------
@@ -787,10 +812,10 @@ export function buildSchulstrasse(H0) {
   // Graues Rechteckpflaster zwischen Nr. 16, 16a und den Zäunen: von der Nordwand von 16a um ihre Ostecke herum zwischen
   // Hauswand und Zaun „Im Bonnenfeld“ bis auf die Flucht der Südwand (dahinter das Kleinpflaster; Sven, 22.12.: „da wo
   // ich hinziele bitte auch pflastern“), am Zaun nach Norden bis auf Höhe der Ecke hinter den Mülltonnen, quer zu deren
-  // Zaun, an dem nach Norden bis zur Torlinie, durch das Tor, vom rechten Mauerblock zur Nordecke von Nr. 16 (dahinter
-  // der Vorgarten) und am Giebel von Nr. 16 entlang. Zwischen den Hausecken weiter nach Westen bis zur Tiefgaragenrampe
-  // (am Beet entlang), unter der Außentreppe von 16a bis an ihren unteren Lauf und den Anbau, und die Rampe hinunter
-  // bis ans Tor (Sven, 22.12.: „den Rest des Platzes bis zum Garagentor“), alles im selben Raster. Unter den Treppen und
+  // Zaun, an dem nach Norden bis zur Torlinie, durch das Tor, am Straßenzaun entlang in den Vorgarten bis an die Wiese,
+  // am Beet entlang zur Nordecke von Nr. 16 und am Giebel von Nr. 16 entlang. Zwischen den Hausecken weiter nach
+  // Westen bis zur Tiefgaragenrampe (am Beet entlang), unter der Außentreppe von 16a bis an ihren unteren Lauf und den
+  // Anbau, und die Rampe hinunter bis ans Tor (Sven, 22.12.: „den Rest des Platzes bis zum Garagentor“), alles im selben Raster. Unter den Treppen und
   // Pfeilern liegt es mit (verdeckt). Die Ränder ohne Wand oder Zaun bekommen einen hellen Kantenstein.
   {
     const T = 0.5, KACHEL = 0.8, AUF = 0.04, KANTE = C('#c9c8c2');
@@ -812,9 +837,15 @@ export function buildSchulstrasse(H0) {
     const [WN, WS] = WEST16A, [wtx, wtz] = norm(WS[0] - WN[0], WS[1] - WN[1]);
     const w16 = (u, d) => [WN[0] + wtx * u - wtz * d, WN[1] + wtz * u + wtx * d];
     const { uS, uL, vU1 } = treppe16a();
+    // Vorgarten: Punkt a m westlich der Nordostecke von Nr. 16 an der Nordwand entlang, b m davor (zur Straße)
+    const [VO, VW] = NORD16, [vwx, vwz] = norm(VW[0] - VO[0], VW[1] - VO[1]), vnx = -vwz, vnz = vwx;
+    const vg = (a, b) => [VO[0] + vwx * a + vnx * b, VO[1] + vwz * a + vnz * b];
+    const amZaun = (p) => schnitt(p, [vnx, vnz], an(0), an(10));                          // von p gerade bis an den Straßenzaun
+    const { beet: VB, pflaster: VP } = VORGARTEN16, VA = 0.1;                               // das Beet fängt 10 cm hinter der Ecke an
     const rand = [
       plus(NW, 0.1, in16a), plus(NO, 0.1, in16a, 0.1, west16a), plus(SO16a, 0.1, west16a), SF, ZB2, ZB1, F2, M1,
-      plus(muell0, 0.05, [ux, uz]), an(TOR_HALB + 0.3), plus(N16, 0.1, in16), plus(S16, 0.1, in16),
+      plus(muell0, 0.05, [ux, uz]), an(TOR_HALB + 0.3), amZaun(vg(VP, 0)), vg(VP, VB), vg(VA, VB),   // in den Vorgarten
+      plus(N16, 0.1, in16), plus(S16, 0.1, in16),
       rampeP(RAMPE.beetU[1] - 0.04, beetS), rampeP(r1, beetS), rampeP(r1, s1 + wand),    // am Beet entlang, oben an der Rampe
       w16(uS, vU1), w16(uL, vU1), w16(uL, -0.1),                                         // unter der Außentreppe von 16a
     ].map(lokal);
@@ -839,7 +870,22 @@ export function buildSchulstrasse(H0) {
     };
     kante(F2, M1);                                                                       // vor der Ecke der Mülltonnen
     kante(an(TOR_HALB), an(-TOR_HALB));                                                  // im Tor
-    kante(plus(an(TOR_HALB + 0.05), 0.21, [dx, dz]), N16);                               // zum Vorgarten von Nr. 16
+    // Vorgarten von Nr. 16 (Sven, 22.12., Bild 37: „schwarz ist ein Beet aus Erde, grau muss noch gepflastert werden,
+    // grün muss Wiese hin, blau kommt ein Absperrzaun quer zum anderen Zaun“): Erdbeet an der ganzen Nordwand, 1 cm
+    // unter dem Pflaster; das Pflaster oben im Hof-Umriss; dahinter Wiese bis an die Ecke des niedrigen Baus;
+    // Kantensteine ums Beet und zwischen Pflaster und Wiese; von der Ecke ein grüner Zaun quer bis an den Straßenzaun.
+    {
+      const aW = Math.hypot(VW[0] - VO[0], VW[1] - VO[1]), zaunP = amZaun(vg(VP, 0)), zaunW = amZaun(BAU16_NO);
+      pflastern(erde, [vg(VA, -0.1), vg(aW + 0.05, -0.1), vg(aW + 0.05, VB), vg(VA, VB)].map(lokal), (a, b) => {
+        const [x, z] = xz(a, b);
+        return [x, H(x, z) + AUF - 0.01, z];
+      }, 1.0, T);
+      pflastern(rasen, [vg(VP, VB), vg(aW, VB), BAU16_NO, zaunW, zaunP].map(lokal), welt, 2.0, T);
+      kante(vg(VA, 0), vg(VA, VB + 0.1));                                                // Stirnseite des Beets zum Hof
+      kante(vg(VA - 0.05, VB + 0.05), vg(aW, VB + 0.05));                                // Beetkante an Pflaster und Wiese
+      kante(vg(VP, VB + 0.1), zaunP);                                                    // zwischen Pflaster und Wiese
+      zaunZiehen([BAU16_NO, zaunW], true);                                               // Absperrzaun quer
+    }
   }
 
   // ---------- Tiefgarage: Blumenbeet, Rampe mit Stützwänden, Torwand mit Sektionaltor, Zaun ----------
@@ -1239,6 +1285,7 @@ export function buildSchulstrasse(H0) {
   const group = new THREE.Group();
   group.name = 'muchSchulstrasse';
   const texS = steinTextur(), texZ = zaunTextur(), texP = pflasterTextur(), texH = hofTextur(), texR = rasenTextur(), texT = plattenTextur();
+  const texE = erdeTextur();
   const mats = [
     new THREE.MeshLambertMaterial({ vertexColors: true }),
     new THREE.MeshLambertMaterial({ map: texS }),
@@ -1249,9 +1296,10 @@ export function buildSchulstrasse(H0) {
     new THREE.MeshLambertMaterial({ map: texH, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
     new THREE.MeshLambertMaterial({ map: texR, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
     new THREE.MeshLambertMaterial({ map: texT }),
+    new THREE.MeshLambertMaterial({ map: texE, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
   ];
   [farbe.mesh(mats[0]), stein.mesh(mats[1]), zaun.mesh(mats[2]), glas.mesh(mats[3]), pflaster.mesh(mats[4]), hof.mesh(mats[5]),
-    rasen.mesh(mats[6]), platten.mesh(mats[7])].forEach((m, i) => {
+    rasen.mesh(mats[6]), platten.mesh(mats[7]), erde.mesh(mats[8])].forEach((m, i) => {
     if (!m) return;
     if (i < 2) m.castShadow = true;
     if (i >= 4) m.receiveShadow = true;
@@ -1260,7 +1308,7 @@ export function buildSchulstrasse(H0) {
   group.userData.dispose = () => {
     for (const m of group.children) m.geometry.dispose();
     for (const m of mats) m.dispose();
-    texS.dispose(); texZ.dispose(); texP.dispose(); texH.dispose(); texR.dispose(); texT.dispose();
+    texS.dispose(); texZ.dispose(); texP.dispose(); texH.dispose(); texR.dispose(); texT.dispose(); texE.dispose();
   };
   return { group, obstacles };
 }

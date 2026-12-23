@@ -1,0 +1,365 @@
+"""Wiesen im Bodenbild der Much-Karte: erkennt, wo in echt Gras wächst, und malt dort frische grüne Wiese.
+
+Sven, 23.12.2026: „wiesen überall wo wiese ist soll wiese hin wie golfplatz hintergarten weide usw“. Im Luftbild ist Gras
+verwaschen, dunkel vom Schatten der Häuser oder braun, weil beim Bildflug gerade Heu gemacht wurde.
+
+Woran Gras erkannt wird (25 cm genau):
+- Infrarot-Luftbild (much_holen.py infrarot): Pflanzen leuchten im nahen Infrarot. PFLANZE = (nah − rot) / (nah + rot), gemessen:
+  Asphalt 0 bis 0,02, Schotter bis 0,03, frisch gemähte Wiese ab 0,04, Rasen im Garten ab 0,12, saftige Weide 0,3 bis 0,4
+- Kataster (alkis_Nutzung.json): Grünland, Golfplatz und Grünanlagen sind überall Wiese, auch wo sie gemäht und braun sind.
+  Äcker, Wald und Wasser bleiben, wie sie sind. In Gärten, an Straßen und um öffentliche Gebäude entscheidet das Infrarotbild
+- OpenStreetMap: Bahnen, Grüns, Abschläge und Bunker vom Golfplatz Overbach
+
+luftbild_putzen.py ruft wiese() für jede Kachel auf, nach dem Entfernen der Autos und Baumkronen. Heraus kommen das Bild mit der
+Wiese, wie stark der Boden dort nach Halmen aussehen soll (kommt in den Alphakanal der Kachel, gelesen von src/much-wiese.js)
+und je Quadratmeter, ob und welches Gras aus Halmen dort wachsen darf (gras.bin).
+"""
+import gzip
+import json
+import math
+import os
+
+import numpy as np
+from PIL import Image, ImageDraw
+from scipy import ndimage as ndi
+
+from much_holen import E0, GEBIET, MUCH, N0, Q, utm
+
+PPM = 4                              # Bildpunkte je Meter, wie luftbild_putzen.py
+
+# Farben in der Kachel. Im Spiel kommen Bodenfarbe, Sonne und Belichtung dazu: (112, 158, 81) sieht man dort als (98, 142, 60)
+RASEN = np.float32([(112, 158, 81), (136, 170, 100)])          # Garten und Grünanlage: saftig, trocken
+WEIDE = np.float32([(109, 149, 82), (138, 168, 104)])          # Weide und Böschung: saftig, frisch gemäht
+BUSCH = np.float32((86, 114, 62))                              # Hecken und Büsche
+GOLF = {1: (106, 138, 78), 2: (123, 174, 89), 3: (112, 159, 80), 4: (119, 183, 91), 5: (118, 170, 88), 6: (238, 224, 178), 8: (112, 152, 84)}
+ROUGH, BAHN_HELL, BAHN_DUNKEL, GRUEN, ABSCHLAG, BUNKER, TEICH, SAUM = range(1, 9)      # Werte im Golfbild
+STREIFEN = 2.8                       # m Breite der Mähstreifen auf den Bahnen
+HALM = {ROUGH: 1.0, BAHN_HELL: 0.5, BAHN_DUNKEL: 0.5, GRUEN: 0.25, ABSCHLAG: 0.4, BUNKER: 0.0, SAUM: 0.75}      # wie rau der Boden dort aussieht
+
+# gras.bin: welches Gras je Quadratmeter wächst (0 = keins)
+W_RASEN, W_WEIDE, W_ROUGH, W_KURZ = 1, 2, 3, 4                  # kurz = Bahnen, Grüns, Abschläge: keine einzelnen Halme
+
+IMMER = {'Grünland', 'Golf', 'Grünanlage', 'Siedlungsgrünfläche'}      # überall Wiese, auch wenn sie gerade gemäht ist
+A_IMMER, A_MESSEN, A_ACKER, A_WALD, A_WASSER, A_VERKEHR, A_BECKEN = 1, 2, 3, 4, 5, 6, 7      # Becken: für Regenwasser, meist trocken
+WALD_GROSS = 900                     # m²: so groß muss ein Kronendach sein, damit darunter ohne Wald im Kataster Waldboden liegt
+
+# Hier liegen im Spiel gebaute Sachen auf dem Boden, durch die keine Halme stechen dürfen (Spielkoordinaten)
+KEINE_HALME = [
+    [(-194.0, 111.0), (-184.5, 113.2), (-150.0, 117.5), (-135.0, 121.5), (-139.5, 138.3), (-143.0, 153.0), (-145.0, 159.7), (-193.2, 149.2)],  # Schulstraße 16–20, eigener Rasen in src/much-schulstrasse.js
+]
+
+
+def glatt(a, b, x):
+    t = np.clip((x - a) / (b - a), 0, 1)
+    return t * t * (3 - 2 * t)
+
+
+def weich(a, r):
+    """dreimal Kastenfilter ≈ Gauß, r in Bildpunkten"""
+    a = a.astype(np.float32)
+    k = 2 * max(1, int(round(r / math.sqrt(3)))) + 1
+    for _ in range(3):
+        a = ndi.uniform_filter(a, k, mode='nearest')
+    return a
+
+
+def mittel(img, w, r):
+    """Mittel von img über Bildpunkte mit Gewicht w → (Bild, Dichte)"""
+    d = weich(w, r)
+    return np.stack([weich(img[..., c] * w, r) for c in range(img.shape[2])], -1) / np.maximum(d, 1e-5)[..., None], d
+
+
+# ---------- Daten ----------
+
+def hoehe_ueber_boden():
+    """Oberfläche minus Gelände (m), ein Wert je Quadratmeter des Gebiets"""
+    f = Q + 'ndom.npy'
+    if os.path.exists(f):
+        return np.load(f)
+    x0, z0, x1, z1 = GEBIET
+    ost, nord = E0 + x0 + np.arange(x1 - x0) + 0.5, N0 - (z0 + np.arange(z1 - z0) + 0.5)
+
+    def raster(art):
+        out = np.zeros((len(nord), len(ost)), np.float32)
+        for n in os.listdir(Q + art):
+            if not n.endswith('.tif'):
+                continue
+            t = n.split('_')
+            k, r = np.floor(ost - int(t[2]) * 1000).astype(int), np.floor(int(t[3]) * 1000 + 1000 - nord).astype(int)
+            kk, rr = (k >= 0) & (k < 1000), (r >= 0) & (r < 1000)
+            if kk.any() and rr.any():
+                a = np.asarray(Image.open(Q + art + '/' + n)).astype(np.float32)
+                out[np.ix_(rr, kk)] = a[np.ix_(r[rr], k[kk])]
+        return out
+    h = (raster('dom1') - raster('dgm1')).astype(np.float16)
+    np.save(f, h)
+    return h
+
+
+def rauschen(meter):
+    """Nahtloses Rauschen, 256 × 256 m groß (wiederholt sich mit den Kacheln), Flecken von rund meter Größe, Streuung 1"""
+    n = 256 * PPM
+    f = np.fft.rfft2(np.random.default_rng(int(meter * 100)).normal(0, 1, (n, n)))
+    k = np.hypot(np.fft.fftfreq(n)[:, None], np.fft.rfftfreq(n)[None]) * PPM * meter
+    a = np.fft.irfft2(f * np.exp(-(k * 1.6) ** 2), (n, n)).astype(np.float32)
+    return (a - a.mean()) / a.std()
+
+
+def golfbild(orte, wege):
+    """Golfplatz Overbach als Bild (25 cm): Rough, Bahnen mit Mähstreifen, Grüns, Abschläge, Bunker → (x0, z0, Bild) oder None"""
+    teile = {}
+    for w in wege:
+        art = w.get('tags', {}).get('golf')
+        p = [orte[n] for n in w['nodes'] if n in orte]
+        if art in ('fairway', 'green', 'tee', 'bunker', 'water_hazard', 'lateral_water_hazard') and len(p) > 3:
+            teile.setdefault('water' if 'water' in art else art, []).append(p)
+    if not teile:
+        return None
+    alle = [q for t in teile.values() for p in t for q in p]
+    x0, z0 = math.floor(min(q[0] for q in alle)) - 8, math.floor(min(q[1] for q in alle)) - 8
+    b, h = math.ceil(max(q[0] for q in alle)) + 8 - x0, math.ceil(max(q[1] for q in alle)) + 8 - z0
+
+    def maske(art):
+        m = Image.new('L', (b * PPM, h * PPM), 0)
+        d = ImageDraw.Draw(m)
+        for p in teile.get(art, []):
+            d.polygon([((x - x0) * PPM, (z - z0) * PPM) for x, z in p], fill=1)
+        return np.asarray(m) > 0
+    bahn, gruen, tee, bunker, wasser = (maske(a) for a in ('fairway', 'green', 'tee', 'bunker', 'water'))
+    aus = np.zeros(bahn.shape, np.uint8)
+    aus[ndi.distance_transform_edt(~(bahn | tee)) < 1.6 * PPM] = SAUM                       # etwas höheres Gras um Bahnen und Abschläge
+    innen = ndi.distance_transform_edt(bahn) / PPM                                          # Streifen folgen dem Rand der Bahn
+    aus[bahn] = np.where((innen / STREIFEN).astype(int) % 2 == 0, BAHN_HELL, BAHN_DUNKEL)[bahn]
+    aus[ndi.distance_transform_edt(~gruen) < 1.2 * PPM] = SAUM
+    aus[tee] = ABSCHLAG
+    aus[gruen] = GRUEN
+    aus[bunker] = BUNKER
+    aus[wasser & (aus == 0)] = TEICH
+    return x0, z0, aus
+
+
+_D = None
+
+
+def daten():
+    """Alles einmal je Prozess laden"""
+    global _D
+    if _D is None:
+        lies = lambda f: json.load(open(f, encoding='utf-8'))
+        fl = []
+        for o in lies(Q + 'alkis_Nutzung.json'):
+            a, r = o['a'], o['r']
+            n, bez = a.get('nutzart', ''), a.get('bez', '')
+            art = (A_IMMER if bez in IMMER else A_ACKER if bez == 'Ackerland' else A_WALD if n in ('Wald', 'Gehölz') else
+                   A_BECKEN if bez == 'Speicherbecken' else A_WASSER if n in ('Fließgewässer', 'Stehendes Gewässer') else
+                   A_VERKEHR if n in ('Straßenverkehr', 'Weg', 'Platz') and 'Begleit' not in bez else A_MESSEN)
+            p = r[0][1]
+            gr = abs(sum(p[i][0] * p[i - 1][1] - p[i - 1][0] * p[i][1] for i in range(len(p)))) / 2
+            fl.append((gr, art, bez, (min(q[0] for q in p), min(q[1] for q in p), max(q[0] for q in p), max(q[1] for q in p)), p))
+        fl.sort(key=lambda f: -f[0])                              # große zuerst: was in einem Loch liegt, kommt danach darüber
+        osm = lies(Q + 'osm_gross.json')['elements']
+        orte = {}
+        for e in osm:
+            if e['type'] == 'node':
+                a, b = utm(e['lat'], e['lon'])
+                orte[e['id']] = (a - E0, N0 - b)
+        kante = lambda p: (min(q[0] for q in p), min(q[1] for q in p), max(q[0] for q in p), max(q[1] for q in p))
+        geh = [[(g['r'][i], g['r'][i + 1]) for i in range(0, len(g['r']) - 1, 2)] for g in lies(MUCH + 'buergersteige.json')['geh']]
+        nr, _ = ndi.label(np.load(Q + 'wald.npy') > 0)
+        kahl = [[(x, z) for x, z in r[1]] for o in lies(Q + 'alkis_GebaeudeBauwerk.json') for r in o['r'][:1]]
+        _D = {'nutzung': fl, 'hoehe': hoehe_ueber_boden(), 'wald': (np.bincount(nr.ravel()) >= WALD_GROSS)[nr] & (nr > 0), 'golf': golfbild(orte, [e for e in osm if e['type'] == 'way']),
+              'rausch': [rauschen(m) for m in (0.7, 3.0, 14.0)], 'geh': [(p, kante(p)) for p in geh], 'bauten': [(p, kante(p)) for p in kahl]}
+    return _D
+
+
+def infrarot(x0, z0, size):
+    """PFLANZE im Fenster ab (x0, z0)"""
+    b = Image.new('RGB', (size, size))
+    m = size / PPM
+    for ix in range(math.floor(x0 / 200), math.floor((x0 + m - 1e-6) / 200) + 1):
+        for iz in range(math.floor(z0 / 200), math.floor((z0 + m - 1e-6) / 200) + 1):
+            f = Q + f'infrarot_25cm/{ix}_{iz}.jpg'
+            if os.path.exists(f):
+                b.paste(Image.open(f), (round((ix * 200 - x0) * PPM), round((iz * 200 - z0) * PPM)))
+    a = np.asarray(b).astype(np.float32)
+    return (a[..., 0] - a[..., 1]) / (a[..., 0] + a[..., 1] + 1)
+
+
+# ---------- Malen ----------
+
+def wiese(img, x0, z0, strassen, haus, baum, tief):
+    """
+    img = geputztes Bild ab (x0, z0) (float32, 4 Bildpunkte je Meter). strassen = [(Punkte, Breite)] wie im Spiel gezeichnet,
+    haus/baum/tief = Masken aus luftbild_putzen.py.
+    → (Bild, Halme 0…1, Gras je Quadratmeter)
+    """
+    D = daten()
+    size = img.shape[0]
+    m = size // PPM
+    px = lambda p: [((x - x0) * PPM, (z - z0) * PPM) for x, z in p]
+    da = lambda k, r=0: k[0] < x0 + m + r and k[2] > x0 - r and k[1] < z0 + m + r and k[3] > z0 - r
+
+    # Nutzung laut Kataster
+    art, golf = Image.new('L', (size, size), A_MESSEN), Image.new('L', (size, size), 0)
+    da_, dg = ImageDraw.Draw(art), ImageDraw.Draw(golf)
+    for _, a, bez, k, p in D['nutzung']:
+        if da(k):
+            da_.polygon(px(p), fill=a)
+            dg.polygon(px(p), fill=ROUGH if bez == 'Golf' else 0)
+    art, golf = np.asarray(art), np.asarray(golf).copy()
+    if D['golf']:
+        gx, gz, g = D['golf']
+        i0, k0 = (x0 - gx) * PPM, (z0 - gz) * PPM
+        a0, b0, a1, b1 = max(0, i0), max(0, k0), min(g.shape[1], i0 + size), min(g.shape[0], k0 + size)
+        if a1 > a0 and b1 > b0:
+            q = g[b0:b1, a0:a1]
+            golf[b0 - k0:b1 - k0, a0 - i0:a1 - i0] = np.where(q > 0, q, golf[b0 - k0:b1 - k0, a0 - i0:a1 - i0])
+
+    # Straßen und Gebäude: nie Gras
+    fest = Image.new('L', (size, size), 0)
+    df = ImageDraw.Draw(fest)
+    for p, breite in strassen:
+        df.line(px(p), fill=255, width=max(1, int(round(breite * PPM))), joint='curve')
+    strasse = np.asarray(fest) > 0
+    for p, k in D['geh']:
+        if da(k):
+            df.polygon(px(p), fill=255)
+    bau = Image.new('L', (size, size), 0)
+    db = ImageDraw.Draw(bau)
+    for p, k in D['bauten']:
+        if da(k):
+            db.polygon(px(p), fill=255)
+    bau = (np.asarray(bau) > 0) | haus
+
+    # Gras nach dem Infrarotbild; laut Kataster Wiese: dort reicht jede Spur von Grün. Große gemähte Felder ohne Eintrag sind
+    # im Infrarotbild blass, aber gelblich statt grau. Im Wald ist nur Wiese, wo nichts höher steht und das Foto ruhig ist
+    # (gemessen: Wiese 0,04 bis 0,09, Dickicht um 0,19)
+    nd = infrarot(x0, z0, size)
+    hoch = hoehenfenster(D['hoehe'], x0, z0, m, size)
+    fein, grob, breit = weich(nd, 1), weich(nd, 3), weich(nd, 4 * PPM)
+    gelb = weich((img[..., 0] - img[..., 2]) / (img[..., 0] + img[..., 2] + 1), 3 * PPM)
+    v = np.maximum(glatt(0.085, 0.165, fein), glatt(0.022, 0.045, grob) * glatt(0.034, 0.052, breit) * glatt(0.05, 0.09, gelb) * (hoch < 0.6))
+    immer = (art == A_IMMER) | (golf > 0)
+    v = np.where(immer, glatt(0.008, 0.028, grob), np.where(art == A_BECKEN, glatt(0.02, 0.05, grob), v))
+    v[(art == A_ACKER) | (golf == TEICH)] = 0
+    v[(art == A_WASSER) & (grob < 0.2)] = 0
+    hell = img @ np.float32([0.299, 0.587, 0.114])
+    h1 = weich(hell, PPM)
+    unruhe = weich(np.sqrt(np.maximum(0, weich(hell * hell, PPM) - h1 * h1)) / np.maximum(h1, 1), 2 * PPM)
+    v = np.where((art == A_WALD) & ~immer, v * (1 - glatt(0.25, 0.7, weich(hoch, 1.5 * PPM))) * (1 - glatt(0.10, 0.15, unruhe)), v)
+    tief = tief & ((art == A_WALD) | (art == A_WASSER) | (hoehenfenster(D['wald'], x0, z0, m, size) > 0.5))
+    # Unter Baumkronen ist der Boden nicht zu sehen: er wird, was ringsum ist
+    frei = (~baum & ~bau).astype(np.float32)
+    ring = np.zeros_like(v)
+    offen = np.ones_like(v)
+    for r in (2, 5, 14):
+        w = weich(frei, r * PPM / 2)
+        a = np.clip(w * 3, 0, 1) * offen
+        ring += a * weich(v * frei, r * PPM / 2) / np.maximum(w, 1e-4)
+        offen -= a
+    ring += offen * (0.0 if tief.mean() > 0.5 else 0.6)
+    v = np.where(baum & ~immer, glatt(0.35, 0.6, ring), v)
+    v = np.where(baum & immer, 1, v)
+    # Stand der Baum auf Pflaster oder Asphalt, geht der Belag unter ihm weiter
+    kahl = baum & ~tief & ~immer & (ring < 0.5) & (art != A_WALD) & (mittel(nd[..., None], frei, 5 * PPM)[0][..., 0] < 0.12)
+    if kahl.any():
+        rund = ndi.maximum_filter(baum, 2 * PPM + 1)                                         # luftbild_putzen.py malt 1 m über die Krone hinaus
+        kahl = ndi.maximum_filter(kahl, 2 * PPM + 1) & (baum | (v < 0.5))
+        w = frei * (v < 0.3) * ~rund
+        w = w * (hell > 0.8 * weich(hell * w, 6 * PPM) / np.maximum(weich(w, 6 * PPM), 1e-4))
+        c, da_ist = mittel(img, w, 14 * PPM)
+        for r in (5, 2):
+            n, d = mittel(img, w, r * PPM)
+            a = np.clip(d * 4, 0, 1)[..., None]
+            c = c * (1 - a) + n * a
+        a = (weich(kahl.astype(np.float32), 2) * np.clip(da_ist * 30, 0, 1) * ~bau)[..., None]
+        korn = np.random.default_rng((x0 & 65535) * 65536 + (z0 & 65535)).normal(0, 4, img.shape[:2]).astype(np.float32)[..., None]
+        img = img * (1 - a) + (c + korn) * a
+    v = v * (1 - np.clip(weich(tief.astype(np.float32), 3 * PPM) * 1.6 - 0.3, 0, 1))         # Waldboden bleibt
+    v[strasse | bau] = 0
+    zu = ndi.minimum_filter(ndi.maximum_filter(v, 5), 5)                                     # schmale Reste (Schatten, alte Trampelpfade) schließen
+    v = np.where(strasse | bau | (art == A_WALD), v, np.maximum(v, zu))
+    v = glatt(0.3, 0.7, weich(v, 1.6))                                                       # keine einzelnen Punkte, Ränder weich
+    v[bau] = 0
+    v = np.where(golf >= BAHN_HELL, np.where(golf == TEICH, v, np.maximum(v, 0.999 * (~bau & ~strasse))), v)
+    if v.max() < 0.01:
+        return img, np.zeros_like(v), np.zeros((m, m), np.uint8)
+
+    # Farbe: was das Foto über diese Wiese sagt (saftig oder gemäht, hell oder dunkel, Mähspuren), aber ohne Schatten und immer grün
+    busch = (hoch > 0.6) & ~baum & ~bau
+    hell = img @ np.float32([0.299, 0.587, 0.114])
+    w = ((v > 0.6) & ~baum & ~busch).astype(np.float32)
+    for _ in range(2):                                                                       # Schatten: deutlich dunkler als das Gras ringsum
+        d = weich(w, 9 * PPM)
+        w = w * (hell > 0.8 * weich(hell * w, 9 * PPM) / np.maximum(d, 1e-4))
+    c, _ = mittel(img, w, 14 * PPM)
+    for r, k in ((4, 2.5), (1.1, 1.8)):
+        n, d = mittel(img, w, r * PPM)
+        a = np.clip(d * k, 0, 1)[..., None]
+        c = c * (1 - a) + n * a
+    leer = weich(w, 14 * PPM) < 1e-3
+    c[leer] = (112, 134, 84)
+    trocken = glatt(-0.11, 0.03, (c[..., 0] - c[..., 1]) / (c[..., 0] + c[..., 1] + 1))
+    lum = c @ np.float32([0.299, 0.587, 0.114])
+    soll = 112 + 58 * trocken                                                                # so hell ist saftige und gemähte Wiese im Foto
+    ton = np.clip(lum / soll, 0.7, 1.35) ** np.where(immer, 0.42, 0.62)                      # Gärten unterscheiden sich stärker
+    spur = np.clip(weich(np.where(w > 0, hell, lum), 1.5) / np.maximum(lum, 1), 0.82, 1.22)   # Mähspuren und Trampelpfade, 1 = keine
+    spur = 1 + (spur - 1) * np.where(immer, 0.42, 0.2) * weich(w, 2)
+    r1, r2, r3 = (np.take(np.take(r, np.arange(z0 * PPM, z0 * PPM + size) % r.shape[0], 0), np.arange(x0 * PPM, x0 * PPM + size) % r.shape[1], 1) for r in D['rausch'])
+    fleck = 1 + 0.030 * r1 + 0.028 * r2 + 0.022 * r3
+    weide = weich(((art == A_IMMER) | (art == A_WALD) | (art == A_WASSER) | (art == A_VERKEHR)).astype(np.float32), 2)[..., None]
+    t = trocken[..., None]
+    farbe = (RASEN[0] * (1 - t) + RASEN[1] * t) * (1 - weide) + (WEIDE[0] * (1 - t) + WEIDE[1] * t) * weide
+    farbe = farbe * (ton * spur)[..., None]
+    halm = 0.8 + 0.2 * weide[..., 0]
+    if golf.max():                                                                           # Golfplatz: feste Farben, das Foto nur schwach
+        platz = weich((golf > 0).astype(np.float32), 1)[..., None]
+        gf, gh, gw = np.zeros_like(farbe), np.zeros_like(halm), np.zeros_like(halm)
+        for k, f in GOLF.items():
+            if (golf == k).any():
+                a = weich((golf == k).astype(np.float32), 1)
+                gf += a[..., None] * np.float32(f)
+                gh += a * HALM[k]
+                gw += a
+        gf /= np.maximum(gw, 1e-4)[..., None]
+        rau = weich((golf == ROUGH).astype(np.float32), 2)
+        gf = gf * (1 + (ton * spur - 1) * (0.25 + 0.75 * rau))[..., None]
+        farbe = np.where(gw[..., None] > 0.02, farbe * (1 - platz) + gf * platz, farbe)
+        halm = np.where(gw > 0.02, halm * (1 - platz[..., 0]) + gh / np.maximum(gw, 1e-4) * platz[..., 0], halm)
+        fleck = 1 + (fleck - 1) * (1 - 0.55 * platz[..., 0] * (1 - rau))
+    b = np.clip(weich(busch.astype(np.float32), 2) * 1.3, 0, 1)[..., None] * 0.85
+    farbe = farbe * (1 - b) + BUSCH * b
+    farbe = farbe * (fleck * (1 - 0.09 * weich((baum & ~busch).astype(np.float32), 4)))[..., None]      # unter Bäumen etwas dunkler
+    a = v[..., None]
+    aus = img * (1 - a) + farbe * a
+
+    # Halme: je Quadratmeter nur, wo ringsum Gras ist und nichts Gebautes liegt
+    halme = v * halm
+    sperre = Image.new('L', (size, size), 0)
+    ds = ImageDraw.Draw(sperre)
+    for p, breite in strassen:
+        ds.line(px(p), fill=255, width=max(1, int(round((breite + 1.0) * PPM))), joint='curve')
+    for p in KEINE_HALME:
+        ds.polygon(px(p), fill=255)
+    zu = (np.asarray(sperre) > 0) | (np.asarray(fest) > 0) | bau
+    gut = ndi.minimum_filter(np.where(zu, 0, v).astype(np.float32), 5)                       # 0,5 m Abstand zu allem anderen
+    sorte = np.where(golf == ROUGH, W_ROUGH, np.where(golf > 0, np.where((golf == SAUM), W_RASEN, W_KURZ), np.where(weide[..., 0] > 0.5, W_WEIDE, W_RASEN)))
+    mitte = np.arange(m) * PPM + PPM // 2
+    ok = gut.reshape(m, PPM, m, PPM).min((1, 3)) > 0.55
+    gras = np.where(ok, sorte[np.ix_(mitte, mitte)], 0).astype(np.uint8)
+    gras[gras == W_KURZ] = 0
+    return aus, halme, gras
+
+
+def hoehenfenster(h, x0, z0, m, size):
+    """Fenster aus dem Höhenraster, außerhalb gilt der Rand"""
+    i = np.clip(np.arange(x0, x0 + m) - GEBIET[0], 0, h.shape[1] - 1)
+    k = np.clip(np.arange(z0, z0 + m) - GEBIET[1], 0, h.shape[0] - 1)
+    return np.asarray(Image.fromarray(h[np.ix_(k, i)].astype(np.float32)).resize((size, size), Image.BILINEAR))
+
+
+def gras_schreiben(gras):
+    """gras.bin: ein Byte je Quadratmeter des Gebiets, Zeile für Zeile nach Süden, gzip"""
+    with open(MUCH + 'gras.bin', 'wb') as f:
+        f.write(gzip.compress(gras.tobytes(), 9, mtime=0))
+    return os.path.getsize(MUCH + 'gras.bin')

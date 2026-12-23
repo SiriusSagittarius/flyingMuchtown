@@ -153,7 +153,7 @@ export function createBroom({ camera, help, audio, groundAt, player, onCast, onM
     moveFrame(curYaw, curPitch, mv.d, mv.r, mv.u);
     mv.R = moveRadius(move, mdir, vel.length());
     if (move === 'looping' && mdir === 'back') {        // nach unten: nicht tiefer als bis knapp über den Boden
-      const free = camera.position.y - player.height - groundAt(camera.position.x, camera.position.z);
+      const free = camera.position.y - player.height - groundAt(camera.position.x, camera.position.z, camera.position.y - player.height);
       mv.R = Math.max(2.5, Math.min(mv.R, (free - 1.5) / 2));
     }
     mv.prevOff.set(0, 0, 0);
@@ -303,7 +303,7 @@ export function createBroom({ camera, help, audio, groundAt, player, onCast, onM
       lastYaw = inp.yaw; lastPitch = inp.pitch;
 
       // Boden und Höhengrenze
-      const g = groundAt(pos.x, pos.z), h = player.height;
+      const h = player.height, g = groundAt(pos.x, pos.z, pos.y - h);   // Fußhöhe mit: unter einer Brücke zählt der Boden darunter
       if (pos.y < g + h + CLEAR) { pos.y = g + h + CLEAR; if (vel.y < 0) vel.y = 0; }
       if (pos.y > g + h + MAX_ALT) { pos.y = g + h + MAX_ALT; if (vel.y > 0) vel.y = 0; }
 
