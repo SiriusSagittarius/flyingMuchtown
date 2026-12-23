@@ -15,7 +15,7 @@ Woran Gras erkannt wird (25 cm genau):
 
 luftbild_putzen.py ruft wiese() für jede Kachel auf, nach dem Entfernen der Autos und Baumkronen. Heraus kommen das Bild mit der
 Wiese, wie stark der Boden dort nach Halmen aussehen soll (kommt in den Alphakanal der Kachel, gelesen von src/much-wiese.js)
-und je Quadratmeter, ob und welches Gras aus Halmen dort wachsen darf (gras.bin).
+und je halben Meter, ob und welches Gras aus Halmen dort wachsen darf (gras.bin).
 """
 import gzip
 import json
@@ -34,12 +34,13 @@ PPM = 4                              # Bildpunkte je Meter, wie luftbild_putzen.
 RASEN = np.float32([(112, 158, 81), (136, 170, 100)])          # Garten und Grünanlage: saftig, trocken
 WEIDE = np.float32([(109, 149, 82), (138, 168, 104)])          # Weide und Böschung: saftig, frisch gemäht
 BUSCH = np.float32((86, 114, 62))                              # Hecken und Büsche
+WALDBODEN = (92, 95, 66)                                       # Laub und Moos, wie in luftbild_putzen.py
 GOLF = {1: (106, 138, 78), 2: (123, 174, 89), 3: (112, 159, 80), 4: (119, 183, 91), 5: (118, 170, 88), 6: (238, 224, 178), 8: (112, 152, 84)}
 ROUGH, BAHN_HELL, BAHN_DUNKEL, GRUEN, ABSCHLAG, BUNKER, TEICH, SAUM = range(1, 9)      # Werte im Golfbild
 STREIFEN = 2.8                       # m Breite der Mähstreifen auf den Bahnen
 HALM = {ROUGH: 1.0, BAHN_HELL: 0.5, BAHN_DUNKEL: 0.5, GRUEN: 0.25, ABSCHLAG: 0.4, BUNKER: 0.0, SAUM: 0.75}      # wie rau der Boden dort aussieht
 
-# gras.bin: welches Gras je Quadratmeter wächst (0 = keins)
+# gras.bin: welches Gras je halben Meter wächst (0 = keins)
 W_RASEN, W_WEIDE, W_ROUGH, W_KURZ = 1, 2, 3, 4                  # kurz = Bahnen, Grüns, Abschläge: keine einzelnen Halme
 
 # Im Schatten: (Helligkeit im Foto, ab so viel PFLANZE − Blaustich ist es Gras). Gemessen je Helligkeit, Asphalt gegen Gras:
@@ -51,10 +52,17 @@ IMMER = {'Grünland', 'Golf', 'Grünanlage', 'Siedlungsgrünfläche'}      # üb
 A_IMMER, A_MESSEN, A_ACKER, A_WALD, A_WASSER, A_VERKEHR, A_BECKEN = 1, 2, 3, 4, 5, 6, 7      # Becken: für Regenwasser, meist trocken
 WALD_GROSS = 900                     # m²: so groß muss ein Kronendach sein, damit darunter ohne Wald im Kataster Waldboden liegt
 
-# Hier liegen im Spiel gebaute Sachen auf dem Boden, durch die keine Halme stechen dürfen (Spielkoordinaten)
-KEINE_HALME = [
-    [(-194.0, 111.0), (-184.5, 113.2), (-150.0, 117.5), (-135.0, 121.5), (-139.5, 138.3), (-143.0, 153.0), (-145.0, 159.7), (-193.2, 149.2)],  # Schulstraße 16–20, eigener Rasen in src/much-schulstrasse.js
+# Rasen, den src/much-schulstrasse.js hinter Schulstraße 16–20 selbst zeichnet (Spielkoordinaten): Halme und Bodenbild in seinem Grün
+EIGENER_RASEN = [
+    [(-188.5, 131.1), (-192.7, 148.8), (-162.8, 155.4), (-160.1, 143.5), (-167.4, 141.8), (-166.0, 135.4), (-170.4, 134.5), (-172.6, 144.4), (-178.0, 143.2),
+     (-177.2, 139.8), (-186.8, 137.7), (-185.5, 131.7)],
+    [(-161.6, 115.7), (-163.4, 123.7), (-154.5, 125.7), (-152.7, 117.8)],
 ]
+EIGENES_GRUEN = (115, 180, 78)
+SCHULSTRASSE = [(-194.0, 111.0), (-184.5, 113.2), (-150.0, 117.5), (-135.0, 121.5), (-139.5, 138.3), (-143.0, 153.0), (-145.0, 159.7), (-193.2, 149.2)]      # sonst dort keine Halme
+# Was das Spiel alles auf den Boden baut (Straßen, Bürgersteige, Häuser, Höfe, Spielplätze …), je halben Meter ein Byte, > 1 = bebaut.
+# Kommt aus dem Kartenbau ohne Browser (flying_aussortiert/pruef/trockenbau, maske.mjs); nach neuen Bauteilen dort neu machen
+BODEN_MASKE = Q + 'boden_maske.bin.gz'
 
 
 def glatt(a, b, x):
@@ -287,14 +295,16 @@ def wiese(img, x0, z0, strassen, haus, baum, tief, roh):
     unruhe = weich(np.sqrt(np.maximum(0, weich(hell * hell, PPM) - h1 * h1)) / np.maximum(h1, 1), 2 * PPM)
     v = np.where((art == A_WALD) & ~immer, v * (1 - glatt(0.25, 0.7, weich(hoch, 1.5 * PPM))) * (1 - glatt(0.10, 0.15, unruhe)), v)
     tief = tief & ((art == A_WALD) | (art == A_WASSER) | (hoehenfenster(D['wald'], x0, z0, m, size) > 0.5))
-    # Unter Baumkronen ist der Boden nicht zu sehen: er wird, was ringsum ist
+    # Unter Baumkronen ist der Boden nicht zu sehen: er wird, was ringsum ist. Fahrbahn und Bürgersteig zählen dabei nicht mit, die
+    # hören an ihrem Rand auf: Bäume an der Straße stehen auf einem Grünstreifen, nur an einem Hof oder Parkplatz auf Pflaster
     frei = (~baum & ~bau).astype(np.float32)
+    neben = frei * ~ndi.maximum_filter(np.asarray(fest) > 0, 2 * PPM + 1)
     ring = np.zeros_like(v)
     offen = np.ones_like(v)
     for r in (2, 5, 14):
-        w = weich(frei, r * PPM / 2)
+        w = weich(neben, r * PPM / 2)
         a = np.clip(w * 3, 0, 1) * offen
-        ring += a * weich(v * frei, r * PPM / 2) / np.maximum(w, 1e-4)
+        ring += a * weich(v * neben, r * PPM / 2) / np.maximum(w, 1e-4)
         offen -= a
     ring += offen * (0.0 if tief.mean() > 0.5 else 0.6)
     v = np.where(baum & ~immer, glatt(0.35, 0.6, ring), v)
@@ -334,8 +344,17 @@ def wiese(img, x0, z0, strassen, haus, baum, tief, roh):
     v = glatt(0.3, 0.7, weich(v, 1.6))                                                       # keine einzelnen Punkte, Ränder weich
     v[bau | belag] = 0
     v = np.where(golf >= BAHN_HELL, np.where(golf == TEICH, v, np.maximum(v, 0.999 * (~bau & ~strasse))), v)
+    # Im Wald steht zwischen den entfernten Kronen noch das Foto: schwarze Schatten und junge Bäume von oben. Dort liegt Waldboden
+    lokal = weich(img @ np.float32([0.299, 0.587, 0.114]), PPM)
+    wald = weich((tief | (art == A_WALD)).astype(np.float32), 6 * PPM)
+    rest = np.maximum((art == A_WALD) * glatt(0.10, 0.18, grob), glatt(82, 64, lokal) * glatt(0.02, 0.10, wald))
+    rest[belag | strasse | bau | (golf > 0)] = 0
+    rest = (weich(rest.astype(np.float32), 3) * (1 - v) * ~(strasse | bau))[..., None]
+    if rest.max() > 0.01:
+        n = [np.take(np.take(r, np.arange(z0 * PPM, z0 * PPM + size) % r.shape[0], 0), np.arange(x0 * PPM, x0 * PPM + size) % r.shape[1], 1) for r in D['rausch']]
+        img = img * (1 - rest) + np.float32(WALDBODEN) * (1 + 0.05 * n[0] + 0.05 * n[1] + 0.04 * n[2])[..., None] * rest
     if v.max() < 0.01:
-        return img, np.zeros_like(v), np.zeros((m, m), np.uint8)
+        return img, np.zeros_like(v), np.zeros((2 * m, 2 * m), np.uint8)
 
     # Farbe: was das Foto über diese Wiese sagt (saftig oder gemäht, hell oder dunkel, Mähspuren), aber ohne Schatten und immer grün
     busch = (hoch > 0.6) & ~baum & ~bau
@@ -384,20 +403,19 @@ def wiese(img, x0, z0, strassen, haus, baum, tief, roh):
     farbe = farbe * (fleck * (1 - 0.09 * weich((baum & ~busch).astype(np.float32), 4)))[..., None]      # unter Bäumen etwas dunkler
     a = v[..., None]
     aus = img * (1 - a) + farbe * a
+    eigen = Image.new('L', (size, size), 0)
+    for p in EIGENER_RASEN:
+        ImageDraw.Draw(eigen).polygon(px(p), fill=255)
+    a = np.clip(weich((np.asarray(eigen) > 0).astype(np.float32), 2) * 2, 0, 1)[..., None]
+    aus = aus * (1 - a) + np.float32(EIGENES_GRUEN) * a
 
-    # Halme: je Quadratmeter nur, wo ringsum Gras ist und nichts Gebautes liegt
+    # Halme: je halben Meter nur, wo das ganze Feld Gras ist und nichts Gebautes liegt
     halme = v * halm
-    sperre = Image.new('L', (size, size), 0)
-    ds = ImageDraw.Draw(sperre)
-    for p, breite in strassen:
-        ds.line(px(p), fill=255, width=max(1, int(round((breite + 1.0) * PPM))), joint='curve')
-    for p in KEINE_HALME:
-        ds.polygon(px(p), fill=255)
-    zu = (np.asarray(sperre) > 0) | (np.asarray(fest) > 0) | bau
-    gut = ndi.minimum_filter(np.where(zu, 0, v).astype(np.float32), 5)                       # 0,5 m Abstand zu allem anderen
+    gut = np.where((np.asarray(fest) > 0) | bau, 0, v)
     sorte = np.where(golf == ROUGH, W_ROUGH, np.where(golf > 0, np.where((golf == SAUM), W_RASEN, W_KURZ), np.where(weide[..., 0] > 0.5, W_WEIDE, W_RASEN)))
-    mitte = np.arange(m) * PPM + PPM // 2
-    ok = gut.reshape(m, PPM, m, PPM).min((1, 3)) > 0.55
+    f = PPM // 2
+    mitte = np.arange(2 * m) * f + f // 2
+    ok = gut.reshape(2 * m, f, 2 * m, f).min((1, 3)) > 0.65
     gras = np.where(ok, sorte[np.ix_(mitte, mitte)], 0).astype(np.uint8)
     gras[gras == W_KURZ] = 0
     return aus, halme, gras
@@ -411,7 +429,29 @@ def hoehenfenster(h, x0, z0, m, size):
 
 
 def gras_schreiben(gras):
-    """gras.bin: ein Byte je Quadratmeter des Gebiets, Zeile für Zeile nach Süden, gzip"""
+    """
+    gras = Sorte je halben Meter des Gebiets. Nimmt weg, was unter Gebautem liegt (BODEN_MASKE) oder allein steht, und schreibt
+    gras.bin: ein Byte je Quadratmeter, vier Viertel zu 2 Bit (NW, NO, SW, SO), Zeile für Zeile nach Süden, gzip
+    """
+    x0, z0, x1, z1 = GEBIET
+    b, h = x1 - x0, z1 - z0
+    g = gras.copy()
+    if os.path.exists(BODEN_MASKE):
+        g[np.frombuffer(gzip.open(BODEN_MASKE).read(), np.uint8).reshape(h * 2, b * 2) > 1] = 0
+    else:
+        print('boden_maske.bin.gz fehlt: Halme stechen vielleicht durch Pflaster')
+    feld = lambda p: [((x - x0) * 2 - 0.5, (z - z0) * 2 - 0.5) for x, z in p]
+    im = Image.fromarray(g)
+    ImageDraw.Draw(im).polygon(feld(SCHULSTRASSE), fill=0)
+    g = np.asarray(im).copy()
+    eigen = Image.new('L', (b * 2, h * 2), 0)
+    for p in EIGENER_RASEN:
+        ImageDraw.Draw(eigen).polygon(feld(p), fill=255)
+    g[ndi.minimum_filter(np.asarray(eigen), 3) > 0] = W_RASEN                                # Halme nicht über seinen Rand hinaus
+    n = ndi.convolve((g > 0).astype(np.uint8), np.array([[0, 1, 0], [1, 0, 1], [0, 1, 0]], np.uint8), mode='constant')
+    g[n < 2] = 0
+    q = g.reshape(h, 2, b, 2)
+    byte = q[:, 0, :, 0] | q[:, 0, :, 1] << 2 | q[:, 1, :, 0] << 4 | q[:, 1, :, 1] << 6
     with open(MUCH + 'gras.bin', 'wb') as f:
-        f.write(gzip.compress(gras.tobytes(), 9, mtime=0))
+        f.write(gzip.compress(byte.astype(np.uint8).tobytes(), 9, mtime=0))
     return os.path.getsize(MUCH + 'gras.bin')

@@ -365,20 +365,26 @@ function hofTextur() {
   return t;
 }
 
-/** Wiese: frisches Grün mit dunklen und hellen Halmen (nahtlos), Kachel 2 × 2 m. */
+/** Wiese: frisches Grün mit dunklen und hellen Halmen (nahtlos), Kachel 2 × 2 m. Halme so fein wie auf den übrigen Wiesen (much-wiese.js). */
 function rasenTextur() {
-  const c = document.createElement('canvas'); c.width = c.height = 128;
+  const N = 512, c = document.createElement('canvas'); c.width = c.height = N;
   const g = c.getContext('2d');
-  g.fillStyle = '#5f9a3f'; g.fillRect(0, 0, 128, 128);
+  g.fillStyle = '#5c953d'; g.fillRect(0, 0, N, N);
   let s = 12345;
   const zufall = () => (s = (s * 16807) % 2147483647) / 2147483647;
-  for (let i = 0; i < 1500; i++) {
-    const x = zufall() * 128, y = zufall() * 128, l = zufall();
-    g.fillStyle = l < 0.55 ? `rgba(46,92,32,${(0.3 + l * 0.6).toFixed(2)})` : `rgba(146,192,96,${(0.25 + (l - 0.55) * 0.9).toFixed(2)})`;
-    for (const ox of [0, -128]) for (const oy of [0, -128]) g.fillRect(x + ox, y + oy, 1.5, 3);
+  g.lineCap = 'round';
+  for (let i = 0; i < 9000; i++) {
+    const x = zufall() * N, y = zufall() * N, a = zufall() * Math.PI * 2, l = 5 + zufall() * 12, tief = i < 3200, k = zufall();      // erst dunkle Tiefen, darüber helle Halme
+    g.strokeStyle = tief ? `rgba(46,92,32,${(0.3 + k * 0.4).toFixed(2)})` : `rgba(${(96 + k * 50) | 0},${(150 + k * 42) | 0},${(62 + k * 34) | 0},${(0.25 + zufall() * 0.4).toFixed(2)})`;
+    g.lineWidth = 1 + zufall() * 1.6;
+    const bx = Math.cos(a) * l, by = Math.sin(a) * l;
+    for (const ox of [-N, 0, N]) for (const oy of [-N, 0, N]) {
+      if (x + ox < -20 || x + ox > N + 20 || y + oy < -20 || y + oy > N + 20) continue;
+      g.beginPath(); g.moveTo(x + ox, y + oy); g.lineTo(x + ox + bx, y + oy + by); g.stroke();
+    }
   }
   const t = new THREE.CanvasTexture(c);
-  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
   return t;
 }
 
@@ -1217,6 +1223,15 @@ export function buildSchulstrasse(H0) {
       const [x, z] = rampeP(u, v);
       return [x, gartenHoehe(x, z, H0, mu < 0) + 0.04, z];
     }, 2.0, 0.5);
+    // Südlich der Mauer springt die Höhe an ihrer Flucht (u = 0) noch ein paar Zentimeter: diese Kante im selben Grün schließen
+    const quer = [];
+    rand.forEach(([u, v], i) => { const [p, q] = rand[(i + 1) % rand.length]; if ((u > 0) !== (p > 0)) quer.push(v + (q - v) * u / (u - p)); });
+    const v0 = RAMPE.mauerS - 0.1, v1 = Math.max(...quer), n = Math.max(1, Math.ceil((v1 - v0) / 0.5));
+    const P = (v, west) => { const [x, z] = rampeP(0, v); return [x, gartenHoehe(x, z, H0, west) + 0.04, z]; };
+    if (v1 > v0) for (let i = 0; i < n; i++) {
+      const a = v0 + (v1 - v0) * i / n, b = v0 + (v1 - v0) * (i + 1) / n;
+      for (const s of [1, -1]) rasen.quad(P(a, true), P(b, true), P(b, false), P(a, false), [RAMPE.e[0] * 0.3 * s, 0.95, RAMPE.e[1] * 0.3 * s], null, [0, a / 2], [0, b / 2], [0.05, b / 2], [0.05, a / 2]);
+    }
   }
 
   // ---------- Nr. 20: Balkon mit Glasgeländer am Turm, darunter die Terrasse (Sven, 22.12., ins Bild gemalt) ----------
@@ -1305,10 +1320,17 @@ export function buildSchulstrasse(H0) {
     if (i >= 4) m.receiveShadow = true;
     group.add(m);
   });
+  // Dreiecke von Pflaster, Hof und Rasen (Ecken hintereinander): darunter muss das gezeichnete Gelände bleiben (belagRaster, nrw-boden.js)
+  const belag = [];
+  for (const m of group.children) {
+    if (![mats[4], mats[5], mats[6]].includes(m.material)) continue;
+    const p = m.geometry.attributes.position, ix = m.geometry.index, n = ix ? ix.count : p.count;
+    for (let i = 0; i < n; i++) { const k = ix ? ix.getX(i) : i; belag.push(p.getX(k), p.getY(k), p.getZ(k)); }
+  }
   group.userData.dispose = () => {
     for (const m of group.children) m.geometry.dispose();
     for (const m of mats) m.dispose();
     texS.dispose(); texZ.dispose(); texP.dispose(); texH.dispose(); texR.dispose(); texT.dispose(); texE.dispose();
   };
-  return { group, obstacles };
+  return { group, obstacles, belag };
 }

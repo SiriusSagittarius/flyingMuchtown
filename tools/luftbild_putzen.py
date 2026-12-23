@@ -338,7 +338,7 @@ def kachel(auf):
     kach = bild.copy()
     kach.putalpha(Image.fromarray((255.5 - 127 * np.clip(halme, 0, 1)).astype(np.uint8)))       # nie unter 128: sonst leiden beim Entpacken die Farben
     innen(kach, RAND - UEBER).save(MUCH + f'foto/{ix}_{iz}.webp', quality=84, method=5, alpha_quality=80, exact=True)
-    return ix, iz, np.asarray(innen(bild, RAND).resize((M, M), Image.BOX)), autos, kronen, gras[RAND:RAND + M, RAND:RAND + M]
+    return ix, iz, np.asarray(innen(bild, RAND).resize((M, M), Image.BOX)), autos, kronen, gras[2 * RAND:2 * (RAND + M), 2 * RAND:2 * (RAND + M)]
 
 
 def helligkeitsgrenze():
@@ -372,14 +372,14 @@ def main():
     wahl = [tuple(int(v) for v in a.split('_')) for a in sys.argv[1:]] or alle
     grenze = helligkeitsgrenze()
     weit = Image.new('RGB', (x1 - x0, z1 - z0))
-    gras = Image.new('L', weit.size)
+    gras = Image.new('L', (weit.width * 2, weit.height * 2))     # je halben Meter
     wiesen.hoehe_ueber_boden()                                   # einmal rechnen, die Kacheln lesen es dann nur noch
     with Pool(int(os.environ.get('PUTZ_ZUGLEICH', 4))) as pool:
         k = pool.apply_async(karte) if len(wahl) == len(alle) and not os.environ.get('PUTZ_LAGER') else None
         a, kr = [], []
         for ix, iz, klein, autos, kronen, g in pool.imap_unordered(kachel, [(*w, grenze) for w in wahl]):
             weit.paste(Image.fromarray(klein), (ix * M - x0, iz * M - z0))
-            gras.paste(Image.fromarray(g), (ix * M - x0, iz * M - z0))
+            gras.paste(Image.fromarray(g), ((ix * M - x0) * 2, (iz * M - z0) * 2))
             a.append(autos)
             kr.append(kronen)
         print(f'{len(wahl)} Kacheln, Autos {np.mean(a) * 100:.2f} % der Fläche, Kronen {np.mean(kr) * 100:.1f} %, '

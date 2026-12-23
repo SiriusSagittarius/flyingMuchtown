@@ -3,10 +3,10 @@ import { pointInPoly, closestOnPoly } from './poly2d.js';
 import { MUCH_SHOPS, SHOP_TOP, drawShopAtlas, loadShopPhotos, shopPhotoOf, fotoMass, ladenfrontenStand } from './much-shops.js?v=68';
 import { buildMuchLandmarks, muchWallTextures } from './much-landmarks.js?v=2';
 import { ARAL, aralLadenHoehen, buildMuchTankstelle } from './much-tankstelle.js?v=3';
-import { buildSchulstrasse, LOGGIA20, mitTiefgarage, inTiefgarage, tiefgarageLoch, tiefgarageGelaende, dach16aPunkte, einbuchtungDach20 } from './much-schulstrasse.js?v=34';
+import { buildSchulstrasse, LOGGIA20, mitTiefgarage, inTiefgarage, tiefgarageLoch, tiefgarageGelaende, dach16aPunkte, einbuchtungDach20 } from './much-schulstrasse.js?v=35';
 import { buildSchulhof, VORDACH_SCHULE } from './much-schulhof.js?v=2';
 import { loadCTreePack, buildCTreeInstances } from './tree-pack.js?v=1';
-import { bildTextur, Luftbild, WELT, dachLage, abstandZu, gelaendeLesen, hoehenFunktion, belagRaster, gelaendeKacheln, wiesenRand, gelaendeRing, CHUNK } from './nrw-boden.js?v=4';
+import { bildTextur, Luftbild, WELT, dachLage, abstandZu, gelaendeLesen, hoehenFunktion, belagRaster, gelaendeKacheln, wiesenRand, gelaendeRing, entpacken, CHUNK } from './nrw-boden.js?v=5';
 
 /**
  * NRW-Geobasisdaten → echte Kulisse (Ordner assets/nrw/<ort>/, Daten aus tools/nrw_fetch.py, für Much aus tools/much_bauen.py):
@@ -124,7 +124,7 @@ function kirchplatzNah(b) {
 export { WALL_LAYERS, styleFor, wallArrayTexture, buildingMaterial, TBuf, addWall, addBuildingWalls, addRoof, facesOut, seedOf, frontHeights };
 
 /** Stand der Luftbilder: bei neuen Bildern hochzählen, sonst zeigt der Browser die alten aus dem Zwischenspeicher. */
-export const LUFTBILD_V = '?v=6';
+export const LUFTBILD_V = '?v=7';
 /** Stand von Gelände, Häusern und Anbauten der großen Karte (tools/much_bauen.py, daecher_richten.py, anbaudaecher_finden.py). */
 const MUCH_V = '?v=2';
 
@@ -149,14 +149,15 @@ async function ladeGauben(dir) {
 
 /**
  * Ausstattung für Much: Bürgersteige (much-buergersteig.js mit tools/buergersteige_finden.py → buergersteige.json),
- * Spielplätze, Bushaltestellen, den Heldweg, Bäche und Brücken. Jedes Teil für sich: klappt eines nicht, fehlt nur das. GEH_V nach dem
+ * Spielplätze, Bushaltestellen, den Heldweg, Bäche und Brücken, Wiesen. Jedes Teil für sich: klappt eines nicht, fehlt nur das. GEH_V nach dem
  * Neuschreiben der Bürgersteig-Liste hochzählen.
  */
 const GEH_V = '?v=3';
 const WASSER_V = '?v=1';       // wasser.json (tools/much_bach.py); ändert sich mit ihr auch das Gelände, MUCH_V hochzählen
+const GRAS_V = '?v=1';         // gras.bin (tools/wiesen.py)
 async function ladeAusstattung(dir) {
   const versuch = async (name, f) => { try { return await f(); } catch (err) { console.warn(name + ' nicht ladbar:', err); return null; } };
-  const [geh, spielplatz, halt, held, wasser] = await Promise.all([
+  const [geh, spielplatz, halt, held, wasser, wiese] = await Promise.all([
     versuch('Bürgersteige', async () => {
       const [daten, m] = await Promise.all([
         fetch(dir + 'buergersteige.json' + GEH_V).then((r) => { if (!r.ok) throw new Error(`buergersteige.json: HTTP ${r.status}`); return r.json(); }),
@@ -174,8 +175,15 @@ async function ladeAusstattung(dir) {
       ]);
       return m.gewaesser(daten);
     }),
+    versuch('Wiesen', async () => {
+      const [roh, m] = await Promise.all([
+        fetch(dir + 'gras.bin' + GRAS_V).then((r) => { if (!r.ok) throw new Error(`gras.bin: HTTP ${r.status}`); return r.arrayBuffer(); }),
+        import('./much-wiese.js?v=1'),
+      ]);
+      return m.wiesen(await entpacken(roh));
+    }),
   ]);
-  return { geh, wasser, bauten: [spielplatz, halt, held?.buildHeldweg].filter(Boolean), gepflastert: held?.HELDWEG_OHNE_ASPHALT || [] };
+  return { geh, wasser, wiese, bauten: [spielplatz, halt, held?.buildHeldweg].filter(Boolean), gepflastert: held?.HELDWEG_OHNE_ASPHALT || [] };
 }
 
 /**
@@ -238,6 +246,7 @@ async function loadData(dir, gelaende, start) {
     fetch(dir + 'buildings.json' + v).then(ok).then(r => r.json()),
     bildDa, extrasDa,
   ]);
+  if (ausstattung?.wiese) lb.bodenArt = (m) => { tiefgarageLoch(m); ausstattung.wiese.boden(m); };      // vor dem ersten Bodenmaterial (gelaendeKacheln)
   const data = {
     meta, q: await gelaendeLesen(roh, meta.terrain), buildings: bj.b, gauben, ausstattung, fassaden, maerkte, anbau, lb,
     mat: {
@@ -2827,11 +2836,18 @@ export async function buildNrwLevel(ctx, loc, osm, U) {
       Math.max(Math.ceil((bound + 6) / CHUNK) * CHUNK, Math.floor(meta.dop.near.half / CHUNK) * CHUNK));
     F = { x0: -fein, z0: -fein, x1: fein, z1: fein };
   }
+  // Schulstraße 16–20 schon hier zusammenbauen, eingehängt wird sie unten: Das Gelände bleibt unter ihrem Rasen und Pflaster
+  const schul = much ? buildSchulstrasse(H) : null;
   const boden = await gelaendeKacheln(T, q, lb, F, luft, wasser?.nass,
-    belagRaster(T, H, Hd, osm.roadLines.filter((l) => l.width >= 2.9 && !l.fuss), geh?.umrisse, D._kirchplatz ? kirchplatzPflaster(D._kirchplatz)[0] : []));
+    belagRaster(T, H, Hd, osm.roadLines.filter((l) => l.width >= 2.9 && !l.fuss), geh?.umrisse,
+      [...(D._kirchplatz ? kirchplatzPflaster(D._kirchplatz)[0] : []), ...(schul?.belag || [])]));
   if (!boden) return null;
   mapGroup.add(boden.group);
   festsetzen(boden.group);
+  // Wiesen (much-wiese.js): Halme rund um die Kamera und die Fahnen auf dem Golfplatz
+  let gras = null;
+  try { gras = D.ausstattung?.wiese?.bauen({ H: Ht, bild: lb.weit.tex }) || null; if (gras) mapGroup.add(gras.group); }
+  catch (err) { console.warn('Halme übersprungen:', err); }
   M.farGround.color.set('#b9bfa8');
   if (gross) for (const w of wiesenRand(H, F, 512, M.farGround)) {
     mapGroup.add(w.g); festsetzen(w.g);
@@ -3555,7 +3571,6 @@ export async function buildNrwLevel(ctx, loc, osm, U) {
       obstacles.push(o);
     }
     // Schulstraße 16–20: Tor mit Mauerpfeilern, grüne Zäune, Balkongeländer und rote Einbuchtung an Nr. 20, Carport-Holz
-    const schul = buildSchulstrasse(H);
     mapGroup.add(schul.group);
     for (const o of schul.obstacles) {
       if (o.poly && U.signedArea(o.poly) > 0) o.poly = U.reverseRing(o.poly);
@@ -3657,6 +3672,7 @@ export async function buildNrwLevel(ctx, loc, osm, U) {
     lb.tick(px, pz);
     boden.tick(px, pz, erstesBild === true);
     wasserTick?.();
+    gras?.tick(cam, erstesBild === true);
     let neu = null, dNeu = SICHT;                    // höchstens ein neues Stück je Bild, das nächste zuerst
     for (const k of stuecke) {
       const d = abstandZu(k, px, pz);

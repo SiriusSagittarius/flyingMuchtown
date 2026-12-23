@@ -72,6 +72,13 @@ async function samplerFrom(b, size = 512) {
 // ---------------------------------------------------------------------------------------------------------------
 // Höhenraster
 // ---------------------------------------------------------------------------------------------------------------
+/** gzip auspacken → Uint8Array (nicht gepackt: unverändert) */
+export async function entpacken(buf) {
+  const b = new Uint8Array(buf);
+  if (b[0] !== 0x1f || b[1] !== 0x8b) return b;
+  if (typeof DecompressionStream === 'undefined') return (await import('three/addons/libs/fflate.module.js')).gunzipSync(b);
+  return new Uint8Array(await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
+}
 /**
  * Höhenraster auspacken (1 m je Punkt, T = meta.terrain) → Uint16Array, Höhe = T.hmin + T.scale × Wert, Zeile für Zeile nach Süden.
  * Trägt in T ein, was alle Rechnungen brauchen: Nordwestecke x0, z0 und Punkte je Zeile und Spalte nx, nz.
@@ -83,12 +90,7 @@ export async function gelaendeLesen(buf, T) {
     T.x0 = T.z0 = -T.half; T.nx = T.nz = T.n;
     return new Uint16Array(buf);
   }
-  let b = new Uint8Array(buf);
-  if (b[0] === 0x1f && b[1] === 0x8b) {
-    b = typeof DecompressionStream !== 'undefined'
-      ? new Uint8Array(await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer())
-      : (await import('three/addons/libs/fflate.module.js')).gunzipSync(b);
-  }
+  const b = await entpacken(buf);
   const { nx, nz } = T, N = nx * nz, q = new Uint16Array(N);
   if (b.length !== 2 * N) throw new Error(`Höhenraster passt nicht: ${b.length} statt ${2 * N} Bytes`);
   for (let j = 0, i = 0; j < nz; j++) {
