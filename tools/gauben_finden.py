@@ -46,7 +46,8 @@ KEINE = {'DENW46AL1000UqLt', 'DENW46AL1000UrOK', 'DENW46ALrY000028', 'DENW46AL10
          'DENW46AL9Km000K8', 'DENW46AL1000UqdM',
          'DENW46AL9Km000Jd',
          'DENW46AL94S0004K', 'DENW46AL400004ly', 'DENW46AL1000UrSr', 'DENW46AL7W000058', 'DENW46AL7W00002t', 'DENW46AL9L0000Uc', 'DENW46AL1000Uqjg', 'DENW46AL3ng000Dx', 'DENW46AL1000UqHF', 'DENW46AL1000UqHO', 'DENW46AL1000UrTC',
-         'DENW46AL1000UrGS'}   # Auf dem Kamp 3: das amtliche Modell macht aus der Gaubenreihe schon ein eigenes kleines Dach
+         'DENW46AL1000TlXZ',   # Dr.-Wirtz-Straße 4: die drei Giebel gehören zum Dach (flying_aussortiert/much_quellen/dachumbau_2026-12-24)
+         'DENW46AL1000UrVO', 'DENW46AL1000Ur6F', 'DENW46AL1000UrGS'}   # stehen fertig in FERTIG
 # einzelne falsche Treffer: (Haus, x, z der Frontmitte)
 FALSCH = [('DENW46AL2Yc0004v', 110.4, -26.5), ('DENW46AL2Yc0004v', 98.5, -26.8), ('DENW46AL1000Uq6v', -261.9, -115.2),
           ('DENW46AL1000Uq6v', -261.5, -121.7), ('DENW46AL1000UqRy', -285.7, 22.6), ('DENW46AL1000UqRy', -268.8, 35.8),
@@ -56,7 +57,11 @@ FALSCH = [('DENW46AL2Yc0004v', 110.4, -26.5), ('DENW46AL2Yc0004v', 98.5, -26.8),
 FERTIG = {'DENW46AL1000Uqzw': [[-288.66, -204.48, -0.251, -0.968, 3.3, 0.69, 5.1, 0, 1.51, 0.303, 0]],      # Schlesierweg 17
           'DENW46AL1000UqOH': [[-326.62, -200.3, 0.003, -1.0, 3.7, 0.701, 5.1, 0, 1.29, 0.379, 0]],         # Schlesierweg 9
           'DENW46AL1000UrXz': [[-365.5, -200.4, -0.284, 0.959, 11.6, 0.716, 5.6, 0, 1.73, 0.298, 0]],       # Schlesierweg 1
-          'DENW46ALT500003e': [[-326.11, -346.1, 0.962, 0.274, 3.6, 0.65, 4.3, 0, 1.36, 0.263, 1]]}         # Danziger Straße 21
+          'DENW46ALT500003e': [[-326.11, -346.1, 0.962, 0.274, 3.6, 0.65, 4.3, 0, 1.36, 0.263, 1]],         # Danziger Straße 21
+          # von Hand nach dem 3D-Modell: Bäume haben die Messung gestört, oder das Dach ist jetzt ein anderes (flying_aussortiert/much_quellen/dachumbau_2026-12-24)
+          'DENW46AL1000UrVO': [[-314.33, -39.72, -0.998, -0.068, 3.1, 0.669, 5.0, 1, 0.4, 1.63, 1], [-304.21, -39.03, 0.998, 0.068, 3.1, 0.573, 5.2, 1, 0.1, 1.26, 1]],   # Am weißen Kreuz 5
+          'DENW46AL1000Ur6F': [[-640.43, -219.55, 0.239, -0.971, 2.2, 0.717, 5.3, 1, 1.35, 1.98, 1], [-633.58, -217.86, 0.239, -0.971, 2.2, 0.717, 5.3, 1, 1.35, 1.98, 1]],   # Kantstraße 1a
+          'DENW46AL1000UrGS': [[-86.43, -421.23, 0.966, -0.259, 2.3, 0.535, 6.5, 1, 0.75, 1.54, 1], [-85.62, -418.19, 0.966, -0.259, 2.3, 0.535, 6.5, 1, 0.75, 1.54, 1], [-84.8, -415.15, 0.966, -0.259, 2.3, 0.535, 6.5, 1, 0.75, 1.54, 1], [-98.13, -414.84, -0.966, 0.259, 2.3, 0.535, 6.4, 1, 0.65, 1.4, 1], [-85.54, -409.0, 0.966, -0.259, 2.2, 0.521, 6.0, 1, 0.7, 1.47, 1]]}   # Auf dem Kamp 3
 # Häuser, bei denen die Suche etwas mehr Spielraum braucht. versatz: so weit darf die Dachfläche verschoben sein (m),
 # anbau=False: vor den Gauben liegen eigene Vorsprünge im amtlichen Modell, die nicht als Anbau zählen
 SONDER = {'DENW46AL1000TlUk': dict(anbau=False)}        # Talstraße 11: Tonnengauben
@@ -75,11 +80,7 @@ HAND = [
     ('DENW46AL8fC0000g', 120.16, -56.69, 2.8, 3.5, 'g'),
     ('DENW46AL8fC0000g', 126.40, -56.57, 2.8, 3.5, 'g'),
     ('DENW46AL8fC0000g', 132.41, -56.33, 2.8, 3.5, 'g'),
-    ('DENW46AL1000TlXZ', 349.08, -80.16, 5.3, 6.0, 'g'),   # Dr.-Wirtz-Straße 4 (der dritte Giebel wird gefunden)
-    ('DENW46AL1000TlXZ', 348.32, -73.86, 5.1, 4.9, 'g'),
-    ('DENW46AL1000UpyE', 328.36, -94.60, 5.1, 6.5, 'g'),   # Nachbarhaus dazu
-    ('DENW46AL1000UpyE', 329.12, -89.54, 4.8, 6.5, 'g'),
-    ('DENW46AL1000UpyE', 342.26, -91.22, 3.5, 3.0, 'g'),
+    ('DENW46AL1000UpyE', 342.26, -91.22, 3.5, 3.0, 'g'),   # Haus neben Dr.-Wirtz-Straße 4
     ('DENW46AL1000UqnN', -404.83, 448.49, 1.8, 2.4, 'g'),  # Kremersiefen 6
     ('DENW46AL1000UqNf', -245.47, 382.74, 2.7, 1.1, 'f'),  # Eichenweg 14
     ('DENW46AL1000UqNf', -241.66, 381.73, 2.8, 1.2, 'f'),
@@ -97,6 +98,7 @@ HAND = [
     ('DENW46AL10015UG0', -473.11, 187.06, 4.0, 2.3, 'f'),  # Eltersbach 2
     ('DENW46AL1000UqGs', -395.16, 480.01, 7.0, 1.9, 'g'),  # Eltersbach 32
     ('DENW46AL1000UqV2', 303.08, -66.77, 2.0, 1.0, 'g'),  # Gartenstraße 1
+    ('DENW46AL1000UqV2', 306.60, -67.17, 2.0, 1.0, 'g'),
     ('DENW46AL5MZ0002z', 304.50, -106.49, 5.9, 5.2, 'f'),  # Gartenstraße 7
     ('DENW46AL1000UqKq', 317.14, -34.81, 4.7, 6.3, 'g'),  # Hauptstraße 18
     ('DENW46AL1000Tciv', 223.65, -30.94, 4.9, 3.4, 'g'),  # Hauptstraße 34

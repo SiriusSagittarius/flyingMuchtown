@@ -18,7 +18,7 @@
 import * as THREE from 'three';
 import { Teil } from './much-tankstelle.js?v=3';
 import { Kleinteile, farbe, plus } from './much-kleinteile.js?v=1';
-import { blatt, zufall, oeffnung, GLAS, MILCH } from './much-fassaden.js?v=5';
+import { blatt, zufall, oeffnung, GLAS, MILCH } from './much-fassaden.js?v=6';
 
 const h = (m) => -22.2 + m;            // Höhe über dem Parkplatz von REWE und ALDI
 const hr = (m) => -21.4 + m;           // Höhe über dem Parkplatz von Rossmann

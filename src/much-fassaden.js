@@ -448,12 +448,12 @@ export function fassadeBauen(o) {
   const t = rng(), tuerBild = 'oeff_haustuer' + (alt ? (t < 0.75 ? 3 : 2) : t < 0.48 ? 1 : t < 0.84 ? 2 : 3);
   const sprossen = (alt && rng() < 0.55) || !!e.k, wohnt = /^31001_1/.test(b.fn || '');
   const tor = e.t ? ['oeff_tor' + (e.t[0] + 1), farbe(e.t[1])] : ['oeff_tor1', rahmen];
-  /** Steht vor dieser Stelle der Wand eine gemalte Ladenfront? */
-  const verdeckt = (P, nx, nz, y0) => o.fronten.some(({ front: F, full, base, top }) => {
-    if (nx * F.nx + nz * F.nz < 0.9 || (!full && y0 > base + top + 0.06)) return false;
+  /** Oberkante der gemalten Ladenfront vor dieser Stelle der Wand: -Infinity ohne Front, Infinity, wenn sie die ganze Wand bedeckt. */
+  const frontkante = (P, nx, nz) => o.fronten.reduce((m, { front: F, full, base, top }) => {
+    if (nx * F.nx + nz * F.nz < 0.9) return m;
     const u = P[0] * F.rx + P[2] * F.rz, d = P[0] * F.nx + P[2] * F.nz;
-    return u > F.u0 - 0.05 && u < F.u1 + 0.05 && d > F.off - 0.75 && d < F.off + 0.2;
-  });
+    return u > F.u0 - 0.05 && u < F.u1 + 0.05 && d > F.off - 0.75 && d < F.off + 0.2 ? Math.max(m, full ? Infinity : base + top) : m;
+  }, -Infinity);
 
   /** Quader vor der Wand (Stufe): u von a0 bis a1, d Meter vor der Wand von d0 bis d1, ohne Rückseite und Boden. */
   const stufe = (auf, a0, a1, d0, d1, y0, y1) => {
@@ -491,8 +491,9 @@ export function fassadeBauen(o) {
   for (const w of e.w || []) {
     const G = groups[w[0]];
     for (let i = 1; i + 2 < w.length; i += 3) {
-      const [bc, hc, typ] = o.groessen[w[i + 2]], br = bc / 100, ho = hc / 100;
-      const u0 = G.U0 + w[i] / 100, u1 = u0 + br, um = (u0 + u1) / 2, y0 = w[i + 1] / 100, ym = y0 + ho / 2;
+      const [bc, hc, typ] = o.groessen[w[i + 2]], br = bc / 100;
+      const u0 = G.U0 + w[i] / 100, u1 = u0 + br, um = (u0 + u1) / 2;
+      let ho = hc / 100, y0 = w[i + 1] / 100, ym = y0 + ho / 2;
       // Wandstück hinter der Öffnung: das vorderste, falls sie über eine Naht geht
       let it = null, vorn = -Infinity;
       for (const q of G.items) {
@@ -505,7 +506,16 @@ export function fassadeBauen(o) {
       const l = Math.hypot(it.nrm[0], it.nrm[2]), nx = it.nrm[0] / l, nz = it.nrm[2] / l, sx = nz, sz = -nx;
       const schraeg = sx * G.rx + sz * G.rz, quer = nx * G.rx + nz * G.rz;
       const auf = (u, y, d = 0) => { const v = (u - it.off * quer) / schraeg, f = it.off + d; return [sx * v + nx * f, y, sz * v + nz * f]; };
-      if (o.fronten.length && (typ === 3 || [u0, um, u1].some((u) => verdeckt(auf(u, y0), nx, nz, y0)))) continue;   // Ladenhaus: die Tür ist in der Front
+      if (o.fronten.length) {
+        if (typ === 3) continue;                                                // Ladenhaus: die Tür ist in der Front
+        const k = Math.max(...[u0, um, u1].map((u) => frontkante(auf(u, y0), nx, nz)));
+        if (y0 <= k + 0.06) {
+          // Gehört das Fenster zum Stockwerk über dem Laden, ist es nur ein Stück zu tief gemessen: über die Front schieben
+          ho = Math.min(ho, it.y1 - k - 0.35);
+          if (ym < k - 0.1 || ho < 0.5) continue;
+          y0 = k + 0.2; ym = y0 + ho / 2;
+        }
+      }
 
       const her = (x, z) => [(sx * x + sz * z) * schraeg + it.off * quer, nx * x + nz * z - it.off];      // umgekehrt: Ort → u, Abstand
       const vor = Array.from({ length: Math.ceil(br / 0.3) + 1 }, (_, k, n = Math.ceil(br / 0.3)) => auf(u0 + 0.08 + (br - 0.16) * k / n, y0, 0.1));

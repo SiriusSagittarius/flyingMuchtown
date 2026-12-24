@@ -128,13 +128,13 @@ export { WALL_LAYERS, styleFor, wallArrayTexture, buildingMaterial, TBuf, addWal
 /** Stand der Luftbilder: bei neuen Bildern hochzählen, sonst zeigt der Browser die alten aus dem Zwischenspeicher. */
 export const LUFTBILD_V = '?v=11';
 /** Stand von Gelände, Häusern und Anbauten der großen Karte (tools/much_bauen.py, daecher_richten.py, anbaudaecher_finden.py). */
-const MUCH_V = '?v=10';
+const MUCH_V = '?v=11';
 
 /**
  * Gauben für Much: gemessene Liste (tools/gauben_finden.py) und Zeichner (much-gauben.js). Klappt etwas nicht, bleiben
  * die Dächer glatt und der Rest der Karte lädt normal weiter. GAUBEN_V nach dem Neuschreiben der Liste hochzählen.
  */
-const GAUBEN_V = '?v=6';
+const GAUBEN_V = '?v=7';
 async function ladeGauben(dir) {
   try {
     const [liste, zeichner, kamine] = await Promise.all([
@@ -197,12 +197,12 @@ async function ladeAusstattung(dir) {
  * Gemessene Fassaden für Much: Liste (tools/fassaden_finden.py) und Zeichner (much-fassaden.js). Klappt etwas nicht, sehen
  * die Häuser aus wie vorher (addBuildingWalls). FASSADEN_V nach dem Neuschreiben der Liste hochzählen.
  */
-const FASSADEN_V = '?v=8';
+const FASSADEN_V = '?v=9';
 async function ladeFassaden(dir) {
   try {
     const [liste, m] = await Promise.all([
       fetch(dir + 'fassaden.json' + FASSADEN_V).then((r) => { if (!r.ok) throw new Error(`fassaden.json: HTTP ${r.status}`); return r.json(); }),
-      import('./much-fassaden.js?v=5'),
+      import('./much-fassaden.js?v=6'),
     ]);
     // Türen und Fenster unter Vordächern stehen beim Vordach und gehören zur Wand des Hauses dahinter
     for (const d of Object.values(liste.d)) for (const [id, ...w] of d.w || []) if (liste.h[id]) (liste.h[id].w ||= []).push(w);
@@ -217,7 +217,7 @@ async function ladeFassaden(dir) {
 /** REWE, ALDI und Rossmann in Much, nachgebaut (much-maerkte.js). Klappt etwas nicht, bleiben die Klötze aus dem LoD2. */
 async function ladeMaerkte() {
   try {
-    const m = await import('./much-maerkte.js?v=6');
+    const m = await import('./much-maerkte.js?v=7');
     return { texturen: m.maerkteTexturen(), gelaende: m.maerkteGelaende, loecher: m.maerkteLoecher, umbauen: m.maerkteUmbauen, zeichnen: m.marktZeichnen, bauen: m.buildMaerkte, da: [] };
   } catch (err) {
     console.warn('Märkte nicht ladbar – REWE, ALDI und Rossmann bleiben wie vorher:', err);

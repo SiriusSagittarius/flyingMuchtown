@@ -77,20 +77,22 @@ Diese Datei wird nicht mit auf die Server geladen.
 
 ## Gebaut und ausprobiert, noch nicht auf den Servern
 
-Alles hier ist auf deinem Rechner drin (Version 378) und im Spiel ausprobiert, zuletzt am 24.12. Es liegt nicht auf den Servern,
-online läuft noch Version 345.
+Alles hier ist auf deinem Rechner drin (Version 381). Bis Version 380 ist es im Spiel ausprobiert, die neuen Dächer und Fenster aus
+Version 381 habe ich nur auf Testbildern angesehen. Es liegt nicht auf den Servern, online läuft noch Version 345.
 
 - **Spiel aufnehmen** (F9 oder Knopf im Pause-Menü), danach teilen, speichern oder bei YouTube/Facebook hochladen.
 - **Große Much-Karte** nach deinem Google-Maps-Ausschnitt: rund 3,0 × 1,7 km statt 1,3 × 0,9 km. Sie reicht von Hohr und
   Gippenstein bis Berghausen und Niederwahn, im Süden bis Reichenstein und Loßkittel. 1210 Häuser mit Hausnummer sind
   erreichbar, vorher 694. Rund um den Startpunkt wird zuerst gebaut, der Rest während des Spielens.
 - **Startpunkt wählen mit Zoom:** Mausrad oder ＋/− zum Näherkommen, ziehen zum Verschieben, dann auf das eigene Haus klicken.
-- **Gauben und Schornsteine:** 670 Gauben an 406 Häusern und 1139 Schornsteine, gemessen aus den kostenlosen Laserdaten vom
+- **Gauben und Schornsteine:** 664 Gauben an 399 Häusern und 1203 Schornsteine, gemessen aus den kostenlosen Laserdaten vom
   Land NRW und am Luftbild verglichen. Schulstraße 16–20 ist unverändert.
 - **Dächer:** Falsche Dächer im amtlichen Modell repariert, Anbauten reichen bis ans Hauptdach, rund 20 abgerissene kleine
-  Gebäude sind weg.
-- **Fenster, Türen, Garagentore, Carports und Hausfarben** an 2379 Gebäuden, gemessen aus dem
-  3D-Fotomodell vom Land NRW.
+  Gebäude sind weg. Am 24.12. sind 118 weitere Dächer dazugekommen, zum Beispiel Hauptstraße 43 und 44, Wahnbachtalstraße 8 und
+  Schulstraße 34. Die Wandfarben sind geblieben.
+- **Fenster, Türen, Garagentore, Carports und Hausfarben** an 2376 Gebäuden, gemessen aus dem
+  3D-Fotomodell vom Land NRW. Über den Läden (Hazal, Gothaer, Rathaus-Grill, Tourist-Info) und an leeren Hauswänden habe ich an rund
+  170 Häusern etwa 490 Fenster nach Regel ergänzt. Dort ist die genaue Lage geraten.
 - **REWE, ALDI und Rossmann** nach deinen Bildern.
 - **Bürgersteige, zehn Spielplätze und die Bushaltestellen**, auch in den neuen Ortsteilen. Das Wartehäuschen an der Ecke
   Klosterstraße ist nach deinem Bild gebaut.
@@ -112,6 +114,8 @@ online läuft noch Version 345.
   hinunter zum Wahnbach. Man kann sie laufen. Die Stufenzahl ist an manchen Stellen nach der Steigung geschätzt.
 - **Altes Kloster** (Klosterstraße 6) nach deinem Foto: Giebel, breite Schiefergauben, Steinsockel, Sprossenfenster und das
   Türmchen mit der grünen Kupferhaube. Geschätzt sind die Lage der Fenster, die Kellerfenster und die Haustür im Hof.
+- **Kirche St. Martinus** in ihrer echten Form, mit Martinssäule und Wegekreuz, daneben das rosa Haus. Geschätzt sind die Tür im Vorbau,
+  das Maßwerk der Fenster und die genaue Stelle vom Wegekreuz.
 - **Hauptstraße 63:** Zwischen dem Bürgersteig und dem tiefen Hof steht eine Mauer mit Hecke.
 
 Beim Ausprobieren gefunden und behoben:
