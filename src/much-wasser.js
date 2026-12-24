@@ -372,14 +372,14 @@ export function gewaesser(daten) {
         }, true);
       };
       if (stein) {
-        bodenFlaeche(K, ring, S, { lift: 0.02, kachel: KORN, col: PLATTE });
+        bodenFlaeche(K, ring, S, { lift: -0.06, kachel: KORN, col: PLATTE });      // tief genug, dass sie nirgends durch den Asphalt schaut
         for (const r of b.k) { bodenFlaeche(K, paare(r), S, { lift: KAPPE, kachel: KORN, col: KAPPEN }); kante(K, r, KAPPE, 0, KAPPEN); }
       } else {
         const g = b.g[0] || b.r, dreh = Math.atan2(g[g.length - 1] - g[1], g[g.length - 2] - g[0]);
         bodenFlaeche(W, ring, S, { lift: 0.03, kachel: 1, col: BOHLE, dreh });
       }
       bodenFlaeche(unten, ring, S, { lift: -b.d, col: stein ? UNTERSEITE : HOLZ });
-      kante(K, b.r, stein ? 0.02 : 0.03, -b.d, stein ? SEITE : HOLZ);
+      kante(K, b.r, stein ? -0.06 : 0.03, -b.d, stein ? SEITE : HOLZ);
       for (const w of b.w) schritte(w, 1, (ax, az, bx, bz, s, l) => {
         const oa = S(ax, az) - b.d + 0.03, ob = S(bx, bz) - b.d + 0.03, ua = Math.min(H(ax, az) - 0.5, oa), ub = Math.min(H(bx, bz) - 0.5, ob);
         if (oa - ua < 0.55 && ob - ub < 0.55) return;                              // schon im Ufer

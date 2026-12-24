@@ -11,7 +11,8 @@ Kacheln rund um den Spieler, der Rest kommt aus einem groben Bild.
   übermalt und leicht abgedunkelt (Schatten unter dem Baum); mitten im Wald kommt Waldboden hin.
 - Wiesen: überall, wo in echt Gras wächst, frische grüne Wiese (Sven, 23.12.2026), siehe wiesen.py. Der Alphakanal der
   Kacheln sagt dem Spiel, wo der Boden aus der Nähe Halme bekommt: 255 = kein Gras, 128 = dichte Wiese.
-- Dächer (Gebäudegrundrisse) bleiben immer, wie sie sind: ihre Farbe kommt im Spiel aus dem Luftbild.
+- Dächer: ihre Farbe kommt im Spiel aus dem Luftbild. Schatten von Gauben, Kaminen und Bäumen werden gedämpft, und die Sonne aus dem
+  Foto kommt heraus, im Spiel steht sie woanders (daecher). Höfe und Einfahrten macht wiesen.py ruhig (hoefe).
 
     python tools/luftbild_putzen.py             alles neu (rund fünf Minuten, vier Kacheln gleichzeitig)
     python tools/luftbild_putzen.py 0_0 1_-2    nur diese Kacheln (danach stimmen foto_weit.jpg und gras.bin dort nicht mehr ganz)
@@ -277,7 +278,8 @@ def daten():
                 wege.append(e)
         um = lambda p: (min(q[0] for q in p), min(q[1] for q in p), max(q[0] for q in p), max(q[1] for q in p))
         wege = [(w, um([orte[n] for n in w['nodes'] if n in orte])) for w in wege if any(n in orte for n in w['nodes'])]
-        haeuser = [(b, um([(g[i], g[i + 1]) for g in b['g'] for i in range(0, len(g) - 1, 2)])) for b in lies(MUCH + 'buildings.json')['b']]
+        kein = set(lies(MUCH + 'wasser.json')['haus'])                                     # Brücken stehen im amtlichen Modell auch als Haus
+        haeuser = [(b, um([(g[i], g[i + 1]) for g in b['g'] for i in range(0, len(g) - 1, 2)])) for b in lies(MUCH + 'buildings.json')['b'] if b['id'] not in kein]
         _D = orte, wege, haeuser, lies(MUCH + 'meta.json')['trees'], np.load(Q + 'wald.npy')
     return _D
 
@@ -312,6 +314,84 @@ def flicken(img, x0, z0):
     return img
 
 
+# Helligkeit einer Dachfläche im Foto = a + b·nx + c·ny + d·nz je Farbe (gemessen an 795 Flächen: die Sonne stand im Südosten)
+DACH_SONNE = np.float32([(0.938, 0.291, 0.073, 0.271), (0.929, 0.287, 0.083, 0.267), (0.938, 0.249, 0.073, 0.234)])
+DACH_SPIEL = 13.0                              # so weit (0–255) darf ein Dach von seiner Farbe abweichen: Ziegel ja, Schatten nein
+
+
+def daecher(img, x0, z0, haeuser):
+    """
+    Dachflächen beruhigen: je Dachseite die übliche Farbe ohne Schatten und Baumkronen und ohne das Licht vom Bildflug. Kleine und
+    fast senkrechte Flächen (Gauben, Mansarden) sind im Foto nur verschmierte Streifen: sie bekommen die Farbe des Hauptdachs.
+    """
+    size = img.shape[0]
+    aus = img.copy()
+    grau = np.float32([0.299, 0.587, 0.114])
+    for b in haeuser:
+        fl = []
+        for r in b['r']:
+            nx = ny = nz = 0.0
+            k = len(r) // 3
+            for i in range(k):
+                ax, ay, az, (bx, by, bz) = r[3 * i], r[3 * i + 1], r[3 * i + 2], r[3 * ((i + 1) % k):3 * ((i + 1) % k) + 3]
+                nx += (ay - by) * (az + bz)
+                ny += (az - bz) * (ax + bx)
+                nz += (ax - bx) * (ay + by)
+            l = math.copysign(math.sqrt(nx * nx + ny * ny + nz * nz) or 1.0, ny)
+            q = [((r[i] - x0) * PPM, (r[i + 2] - z0) * PPM) for i in range(0, len(r), 3)]
+            u0, v0 = max(0, math.floor(min(a for a, _ in q)) - 1), max(0, math.floor(min(a for _, a in q)) - 1)
+            u1, v1 = min(size, math.ceil(max(a for a, _ in q)) + 2), min(size, math.ceil(max(a for _, a in q)) + 2)
+            if u1 - u0 < 2 or v1 - v0 < 2:
+                continue
+            m = Image.new('L', (u1 - u0, v1 - v0), 0)
+            ImageDraw.Draw(m).polygon([(a - u0, c - v0) for a, c in q], fill=1, outline=1)
+            fl.append(dict(h=max(r[1::3]), w=(slice(v0, v1), slice(u0, u1)), m=np.asarray(m) > 0, n=np.float32([nx / l, ny / l, nz / l])))
+        fl.sort(key=lambda f: f['h'])                                                       # hohe Flächen liegen über niedrigen
+        seiten = []                                                                         # Flächen mit gleicher Neigung sind eine Dachseite
+        for f in sorted(fl, key=lambda f: -f['m'].sum()):
+            if f['n'][1] < 0.45:
+                continue
+            s = next((s for s in seiten if s['n'] @ f['n'] > 0.985), None)
+            if s is None:
+                seiten.append(s := dict(n=f['n'], fl=[], zahl=0))
+            s['fl'].append(f)
+            s['zahl'] += int(f['m'].sum())
+        for s in seiten:
+            v = []
+            for f in s['fl']:
+                innen = ndi.binary_erosion(f['m'], iterations=2)
+                v.append(img[f['w']][innen if innen.sum() > 60 else f['m']])
+            v = np.concatenate(v)
+            s['f'] = None
+            if len(v) < 25:                                                                 # nur ein Zipfel am Rand der Kachel
+                continue
+            h = v @ grau
+            baum = (v[:, 1] > v[:, 0] + 7) & (v[:, 1] > v[:, 2] + 9)                         # Kronen über dem Dach; ein Gründach ist fast ganz grün
+            if 0 < baum.sum() < 0.6 * len(v) and (~baum).sum() > 24:
+                v, h = v[~baum], h[~baum]
+            a, c = np.percentile(h, [30, 80])
+            s['licht'] = np.clip(1.011 / (DACH_SONNE @ np.r_[np.float32(1), s['n']]), 0.78, 1.4)
+            s['f'] = np.median(v[(h >= a) & (h <= c)], 0) * s['licht']
+        gut = [s for s in seiten if s['f'] is not None]
+        if not gut:
+            continue
+        gross = max(gut, key=lambda s: s['zahl'])
+        summe = sum(s['zahl'] for s in gut)
+        for s in gut:                                                                       # kleine Seiten und ähnlich gedeckte: zum Hauptdach hin
+            nah = 1 - min(1.0, float(np.abs(s['f'] - gross['f']).max()) / 70)
+            t = max(0.35 * nah, 0.9 * max(0.0, 1 - s['zahl'] / (0.16 * summe)))
+            s['f'] = s['f'] * (1 - t) + gross['f'] * t
+        zu = {id(f): s for s in gut for f in s['fl']}
+        for f in fl:
+            w, m, s = f['w'], f['m'], zu.get(id(f))
+            if s is None:
+                aus[w][m] = gross['f'] * 0.97
+                continue
+            d = img[w][m] * s['licht'] - s['f']
+            aus[w][m] = s['f'] + DACH_SPIEL * np.tanh(d / DACH_SPIEL)
+    return aus
+
+
 def kachel(auf):
     ix, iz, grenze = auf
     orte, wege, haeuser, baeume, wald = daten()
@@ -332,6 +412,7 @@ def kachel(auf):
     img, roh = flicken(img, x0, z0), flicken(roh, x0, z0)
     _, haus, baum, tief = masken(x0, z0, size, [], orte, nah(haeuser), bw, wald)
     img, halme, gras = wiesen.wiese(img, x0, z0, spielstrassen(nah(wege, 8), orte), haus, baum, tief, roh)
+    img = daecher(img, x0, z0, nah(haeuser))
     bild = Image.fromarray(np.clip(img + 0.5, 0, 255).astype(np.uint8))
     innen = lambda b, d: b.crop((d * PPM, d * PPM, size - d * PPM, size - d * PPM))
     os.makedirs(MUCH + 'foto', exist_ok=True)

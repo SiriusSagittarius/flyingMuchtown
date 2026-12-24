@@ -2,12 +2,16 @@
  * Schulhof der Gesamtschule Much, gegenüber von Schulstraße 16–20 (Sven, 21.12.2026, auf dem Luftbild eingezeichnet):
  * Hecken, jeweils 1 m hoch, und Treppen, die von der Straße (Norden, oben) hinunter Richtung Schule (Süden) führen.
  *
- * Die Lage steht als 1-m-Zellen: jede Zeile ist [z, x0, x1] = die belegten Zellen dieser Reihe in Spielkoordinaten
- * (x = Osten, z = Süden). Die Höhen holt sich alles aus dem Gelände, die Stufen sind 17 cm hoch.
+ * Hecken: 1-m-Zellen aus Svens Zeichnung, jede Zeile ist [z, x0, x1] = die belegten Zellen dieser Reihe in Spielkoordinaten
+ * (x = Osten, z = Süden), die Höhe kommt aus dem Gelände. Treppen: im Luftbild (10 cm) ausgemessen, man sieht dort jede Stufe.
  *
- * buildSchulhof(H) → { group, obstacles }, H(x, z) = Geländehöhe.
+ *   schulhofGelaende(D)   Gelände an den Treppenkanten eben (einmal, vor der Höhenfunktion)
+ *   TREPPEN_LOECHER       unter den Stufen wird kein Gelände gezeichnet (bodenLoecher in nrw-boden.js)
+ *   schulhofHoehe(x, z)   Laufhöhe auf den Treppen, sonst null
+ *   buildSchulhof(H)      → { group, obstacles }, H(x, z) = Geländehöhe
  */
 import * as THREE from 'three';
+import { Kleinteile } from './much-kleinteile.js?v=1';
 import { Teil } from './much-tankstelle.js?v=3';
 
 const HECKEN = [
@@ -19,15 +23,132 @@ const HECKEN = [
   [[203,-193,-192], [204,-193,-192], [205,-194,-192], [206,-194,-192]],
 ];
 
+/** Stufenkanten als Anteil der Länge l: Gruppen [erste Kante (m), Auftritt (m), Anzahl] */
+const stufen = (l, ...gruppen) => gruppen.flatMap(([von, tritt, n]) => Array.from({ length: n }, (_, i) => (von + i * tritt) / l));
+/**
+ * o, u = Kante oben und unten, Ecke für Ecke nebeneinander; y = Platz oben und unten; s = Stufenkanten zwischen o (0) und u (1), vor der ersten
+ * liegt ein Streifen Platten auf Platzhöhe; farbe je Abschnitt; wange = so hoch steht die Mauer links und rechts über den Stufen;
+ * lauf = Handläufe quer: 0 = erste Ecke, 1 = zweite, 1,5 = mitten im zweiten Abschnitt
+ */
 const TREPPEN = [
-  [[162,-216,-212], [163,-216,-206], [164,-216,-204], [165,-216,-204], [166,-216,-203], [167,-217,-203], [168,-217,-204], [169,-218,-204], [170,-217,-205], [171,-216,-205], [172,-215,-206], [173,-214,-207], [174,-213,-208], [175,-212,-209], [176,-211,-209]],
-  [[193,-173,-171], [194,-175,-171], [195,-192,-188], [195,-175,-171], [196,-192,-187], [196,-175,-172], [197,-191,-186], [197,-176,-172], [198,-191,-180], [198,-177,-172], [199,-190,-172], [200,-188,-172], [201,-186,-173], [202,-183,-175]],
-  [[171,-186,-180], [172,-186,-179], [173,-185,-178], [174,-186,-178], [175,-186,-178], [176,-185,-179]],
-  [[201,-216,-215], [202,-217,-215], [203,-217,-212], [204,-217,-212], [205,-218,-212], [206,-219,-213], [207,-218,-213], [208,-217,-213], [209,-215,-213]],
+  // von der Straße zum Schulhof, zwei Läufe mit Absatz
+  { o: [[-211.285, 167.36], [-205.485, 168.64]], u: [[-212.65, 173.51], [-206.85, 174.79]], y: [21.95, 19.63], s: stufen(6.3, [0.4, 0.355, 7], [3.815, 0.355, 8]), farbe: ['grau'], wange: [0.14, 0.3], lauf: [0.48] },
+  { o: [[-184.56, 172.8], [-179.56, 173.8]], u: [[-185.14, 175.72], [-180.14, 176.72]], y: [20.98, 19.72], s: stufen(2.975, [0.35, 0.375, 8]), farbe: ['grau'], wange: [0.3, 0.14], lauf: [0.5] },
+  // vom oberen zum unteren Hof, um die Ecke: ein Stück rot gepflastert, eins hell
+  { o: [[-190.4, 198.5], [-179.85, 200.5], [-175.5, 195.75]], u: [[-190.75, 200.4], [-179.2, 202.55], [-174, 196.6]], y: [19.82, 19.18], s: stufen(1, [0.2, 0.8 / 3, 4]), farbe: ['rot', 'hell'], wange: [0.05, 0.05], lauf: [0.51, 1, 1.45] },
+  { o: [[-215.15, 203.7], [-216.1, 208.9]], u: [[-213.43, 204.02], [-214.38, 209.22]], y: [19.85, 19.07], s: stufen(1.75, [0.3, 0.3625, 5]), farbe: ['hell'], wange: [0.08, 0.08], lauf: [0.46] },
 ];
+const BELAG = { grau: ['#c6c3ba', '#9f9c94'], hell: ['#d0ccc2', '#a7a39a'], rot: ['#c4a093', '#9c7c70'] };      // Auftritt, Stirn
+const LIPPE = 0.03, WANGE = 0.25;              // Plattenstreifen über dem Platz, Dicke der Mauern
+
+const auftritt = (T) => Math.min(...T.s.slice(1).map((s, i) => s - T.s[i])), steigung = (T) => (T.y[0] - T.y[1]) / T.s.length;
+/** Linie über die Stufenkanten als [Lage 0…1, Höhe]: gerade am Lauf entlang, am Absatz eben, hinter der letzten Stufe auf den Platz */
+const kantenlinie = (T) => {
+  const a = auftritt(T), h = steigung(T), L = [[0, T.y[0]], [T.s[0], T.y[0]]];
+  T.s.slice(1).forEach((s, i) => { if (s - T.s[i] > 1.5 * a) L.push([T.s[i] + a, T.y[0] - (i + 1) * h], [s, T.y[0] - (i + 1) * h]); });
+  return [...L, [1 + a, T.y[1]]];
+};
+const hoeheAuf = (L, t) => {
+  let i = 1;
+  while (i < L.length - 1 && t > L[i][0]) i++;
+  const [a, ya] = L[i - 1], [b, yb] = L[i];
+  return ya + (yb - ya) * Math.max(0, Math.min(1, (t - a) / (b - a)));
+};
+/** Stelle auf der Treppe: q quer (0 = erste Ecke, 1 = zweite …), t von oben (0) nach unten (1) */
+const stelle = (T, q, t) => {
+  const i = Math.min(T.o.length - 2, Math.max(0, Math.floor(q))), f = q - i, k = (r, n) => r[i][n] + (r[i + 1][n] - r[i][n]) * f;
+  return [0, 1].map((n) => k(T.o, n) + (k(T.u, n) - k(T.o, n)) * t);
+};
+/** Abschnitte der Treppen: Ecken oben links, oben rechts, unten rechts, unten links und je Kante [nx, nz, d], n·p − d = Abstand nach innen */
+const ABSCHNITTE = TREPPEN.flatMap((T) => T.farbe.map((_, i) => {
+  const r = [T.o[i], T.o[i + 1], T.u[i + 1], T.u[i]], mx = (r[0][0] + r[2][0]) / 2, mz = (r[0][1] + r[2][1]) / 2;
+  const kanten = r.map((a, k) => {
+    const b = r[(k + 1) % 4], l = Math.hypot(b[0] - a[0], b[1] - a[1]), n = [(a[1] - b[1]) / l, (b[0] - a[0]) / l], um = Math.sign((mx - a[0]) * n[0] + (mz - a[1]) * n[1]);
+    return [n[0] * um, n[1] * um, (a[0] * n[0] + a[1] * n[1]) * um];
+  });
+  return { T, i, r, kanten, linie: kantenlinie(T), a: auftritt(T) };
+}));
+const RAND = { x0: -217, x1: -173.9, z0: 167, z1: 209.4 };                     // darin liegen alle Treppen
+
+// Unter den Stufen: oben ab der Mitte des Plattenstreifens, unten bis unter die letzte Stufe, seitlich bis in die Mauern
+export const TREPPEN_LOECHER = ABSCHNITTE.map(({ T, i, r }) => ({
+  r, luft: [T.s[0] * 0.5 * Math.hypot(r[3][0] - r[0][0], r[3][1] - r[0][1]), i + 2 < T.o.length ? -0.01 : -0.12, 0.06, i ? -0.01 : -0.12],
+}));
+
+export function schulhofHoehe(x, z) {
+  if (x < RAND.x0 || x > RAND.x1 || z < RAND.z0 || z > RAND.z1) return null;
+  for (const { kanten, linie, a } of ABSCHNITTE) {
+    const [oben, rechts, unten, links] = kanten.map(([nx, nz, d]) => nx * x + nz * z - d);
+    if (oben >= 0 && unten >= 0 && rechts >= 0 && links >= 0) return hoeheAuf(linie, oben / (oben + unten) + a / 2);      // mitten auf jeder Stufe genau ihre Höhe
+  }
+  return null;
+}
+
+export function schulhofGelaende(D) {
+  const { x0, z0, nx, scale, hmin } = D.meta.terrain, q = D.q;
+  for (const { T, i, r, kanten, linie } of ABSCHNITTE) {
+    const xs = r.map((p) => p[0]), zs = r.map((p) => p[1]);
+    for (let z = Math.floor(Math.min(...zs)) - 1; z <= Math.max(...zs) + 1.5; z++) for (let x = Math.floor(Math.min(...xs)) - 1; x <= Math.max(...xs) + 1.5; x++) {
+      const [oben, rechts, unten, links] = kanten.map(([a, b, d]) => a * x + b * z - d), k = (z - z0) * nx + x - x0, seite = Math.min(rechts, links);
+      if (oben < -1.1 || unten < -1.1 || seite < -1.5) continue;
+      const alt = hmin + scale * q[k], l = oben + unten;
+      let y = alt;
+      // unter der Treppe und auf dem Platz davor so, dass das Gelände an beiden Kanten auf Platzhöhe ankommt (1,42 = Diagonale im Höhenraster)
+      if (seite > (Math.min(oben, unten) < 0.35 ? -1.1 : -0.3)) {
+        const rand = Math.min(1.42, l / 2 - 0.35);
+        y = T.y[0] + (T.y[1] - T.y[0]) * Math.max(0, Math.min(1, (oben - rand) / (l - 2 * rand))) ** 1.5;
+      }
+      // an den Mauern links und rechts nicht höher als ihre Oberkante
+      for (const [weit, wange, aussen] of [[links, T.wange[0], i === 0], [rechts, T.wange[1], i + 2 === T.o.length]])
+        if (aussen && Math.abs(weit) < 1.5) y = Math.min(y, hoeheAuf(linie, oben / l) + wange - 0.06);
+      if (y !== alt && Math.abs(alt - y) < 0.7) q[k] = Math.round((y - hmin) / scale);
+    }
+  }
+}
+
+/** Eine Treppe: Stufen, Mauern an den Seiten, Handläufe */
+function treppeBauen(K, T, H) {
+  const n = T.s.length, h = steigung(T), t = [0, ...T.s], ecken = T.o.length - 1, linie = kantenlinie(T), LAUF = new THREE.Color('#3f4347'), MAUER = new THREE.Color('#c9c5bb');
+  const P = (q, m, y) => { const [x, z] = stelle(T, q, m); return [x, y, z]; };
+  for (let j = 0; j < ecken; j++) {
+    const [auf, stirn] = BELAG[T.farbe[j]].map((c) => new THREE.Color(c)), a = T.o[j], b = T.o[j + 1], l = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    const um = Math.sign((T.u[j][0] - a[0]) * (a[1] - b[1]) + (T.u[j][1] - a[1]) * (b[0] - a[0])), ab = [(a[1] - b[1]) / l * um, 0, (b[0] - a[0]) / l * um];      // waagerecht die Treppe hinunter
+    K.quad(P(j, 0, T.y[0] - 0.2), P(j + 1, 0, T.y[0] - 0.2), P(j + 1, 0, T.y[0] + LIPPE), P(j, 0, T.y[0] + LIPPE), [-ab[0], 0, -ab[2]], stirn);
+    for (let i = 0; i < n; i++) {
+      const y = T.y[0] - i * h + (i ? 0 : LIPPE), unten = T.y[0] - (i + 1) * h - (i === n - 1 ? 0.3 : 0), ton = 0.95 + ((i * 3 + j) % 4) * 0.025;
+      K.quad(P(j, t[i], y), P(j + 1, t[i], y), P(j + 1, t[i + 1], y), P(j, t[i + 1], y), [0, 1, 0], auf.clone().multiplyScalar(ton));
+      K.quad(P(j, t[i + 1], unten), P(j + 1, t[i + 1], unten), P(j + 1, t[i + 1], y), P(j, t[i + 1], y), ab, stirn.clone().multiplyScalar(ton));
+    }
+  }
+  const ende = [1.0, T.y[1] + h];                                               // vordere Kante der letzten Stufe
+  const L = [...linie.slice(0, -1), ende];
+  T.wange.forEach((hoch, seite) => {
+    const q = seite ? ecken : 0, A = stelle(T, q, 0), B = stelle(T, q, 1), l = Math.hypot(B[0] - A[0], B[1] - A[1]), [mx, mz] = stelle(T, ecken / 2, 0.5);
+    let nx = -(B[1] - A[1]) / l, nz = (B[0] - A[0]) / l;
+    if ((mx - A[0]) * nx + (mz - A[1]) * nz > 0) { nx = -nx; nz = -nz; }        // von der Treppe weg
+    const W = (m, d, y) => { const [x, z] = stelle(T, q, m); return [x + nx * d, y, z + nz * d]; };
+    const zug = [...L, [1 + 0.14 / l, ende[1]]], fuss = (m, y) => Math.min(y - hoch - h - 0.3, H(W(m, WANGE, 0)[0], W(m, WANGE, 0)[2]) - 0.3);
+    for (let i = 0; i + 1 < zug.length; i++) {
+      const [ma, a] = zug[i], [mb, b] = zug[i + 1], ya = a + hoch, yb = b + hoch, fa = fuss(ma, ya), fb = fuss(mb, yb);
+      K.quad(W(ma, 0, ya), W(mb, 0, yb), W(mb, WANGE, yb), W(ma, WANGE, ya), [0, 1, 0], MAUER);
+      K.quad(W(ma, 0, fa), W(mb, 0, fb), W(mb, 0, yb), W(ma, 0, ya), [-nx, 0, -nz], MAUER);
+      K.quad(W(ma, WANGE, fa), W(mb, WANGE, fb), W(mb, WANGE, yb), W(ma, WANGE, ya), [nx, 0, nz], MAUER);
+      const tx = (B[0] - A[0]) / l, tz = (B[1] - A[1]) / l;
+      if (!i) K.quad(W(ma, 0, fa), W(ma, WANGE, fa), W(ma, WANGE, ya), W(ma, 0, ya), [-tx, 0, -tz], MAUER);
+      if (i === zug.length - 2) K.quad(W(mb, 0, fb), W(mb, WANGE, fb), W(mb, WANGE, yb), W(mb, 0, yb), [tx, 0, tz], MAUER);
+    }
+  });
+  for (const q of T.lauf) {
+    const A = stelle(T, q, 0), B = stelle(T, q, 1), l = Math.hypot(B[0] - A[0], B[1] - A[1]), zug = [...L, [1 + 0.3 / l, ende[1]]].map(([m, y]) => P(q, m, y + 0.9));
+    K.zug(zug, 0.021, LAUF);
+    K.zug(zug.slice(1, -1).map(([x, y, z]) => [x, y - 0.42, z]), 0.014, LAUF);
+    for (const [m, y] of L.slice(1)) K.stange(P(q, m, y - h - 0.05), P(q, m, y + 0.9), 0.02, LAUF);
+    K.stange(P(q, 1 + 0.3 / l, T.y[1] - 0.1), P(q, 1 + 0.3 / l, ende[1] + 0.9), 0.02, LAUF);
+    K.stange(P(q, 0, T.y[0] - 0.1), P(q, 0, T.y[0] + 0.9), 0.02, LAUF);
+  }
+}
 
 const HECKE_H = 1.0;          // Sven: die Hecken sind 1 m hoch
-const STUFE = 0.17;           // Höhe einer Treppenstufe
 
 // Vordach der Pausenhalle an der Nordseite der Schule (LoD2 DENW46AL20000mF8, Svens Fotos 21./22.12.): im LoD2 ein
 // geschlossener Block bis zum Boden. fixSchulVordach in nrw-level.js lässt davon nur das Dach und vier helle Stützen
@@ -40,8 +161,8 @@ export const VORDACH_SCHULE = {
 };
 
 export function buildSchulhof(H) {
-  const laub = new Teil(), beton = new Teil(), obstacles = [];
-  const GRUEN = new THREE.Color('#44703c'), BETON = new THREE.Color('#c2c0b8');
+  const laub = new Teil(), beton = new Kleinteile(H), obstacles = [];
+  const GRUEN = new THREE.Color('#44703c');
 
   // ---------- Hecken: je Zeile ein Kasten, 1 m tief, auf dem Gelände ----------
   for (const teil of HECKEN) {
@@ -54,27 +175,7 @@ export function buildSchulhof(H) {
     }
   }
 
-  // ---------- Treppen: je Spalte von Norden (oben) nach Süden (unten) in Stufen ----------
-  for (const teil of TREPPEN) {
-    const spalten = new Map();                                   // x → [erste Reihe, letzte Reihe]
-    for (const [z, x0, x1] of teil) {
-      for (let x = x0; x <= x1; x++) {
-        const s = spalten.get(x);
-        if (!s) spalten.set(x, [z, z]);
-        else { s[0] = Math.min(s[0], z); s[1] = Math.max(s[1], z); }
-      }
-    }
-    for (const [x, [z0, z1]] of spalten) {
-      const oben = H(x + 0.5, z0), unten = H(x + 0.5, z1 + 1), tief = oben - unten;
-      const n = Math.max(1, Math.round(Math.abs(tief) / STUFE));
-      for (let z = z0; z <= z1; z++) {
-        const k = Math.min(n - 1, Math.floor((z - z0) / (z1 - z0 + 1) * n));
-        const y = oben - tief * (n > 1 ? k / (n - 1) : 0);        // Höhe dieser Stufe
-        const boden = Math.min(H(x + 0.5, z), H(x + 0.5, z + 1), y) - 0.6;
-        beton.box(x + 0.5, boden, z + 0.5, 1, Math.max(0.05, y - boden), 1, 1, 0, BETON);
-      }
-    }
-  }
+  for (const T of TREPPEN) treppeBauen(beton, T, H);
 
   // ---------- Vordach der Pausenhalle: breite dunkle Blende vorn, heller Streifen darunter, Untersicht ----------
   {

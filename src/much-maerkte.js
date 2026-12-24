@@ -18,7 +18,7 @@
 import * as THREE from 'three';
 import { Teil } from './much-tankstelle.js?v=3';
 import { Kleinteile, farbe, plus } from './much-kleinteile.js?v=1';
-import { blatt, zufall, oeffnung, GLAS, MILCH } from './much-fassaden.js?v=2';
+import { blatt, zufall, oeffnung, GLAS, MILCH } from './much-fassaden.js?v=4';
 
 const h = (m) => -22.2 + m;            // Höhe über dem Parkplatz von REWE und ALDI
 const hr = (m) => -21.4 + m;           // Höhe über dem Parkplatz von Rossmann
@@ -551,6 +551,7 @@ function rossmannBauen(B) {
   B.wand([561.50, 50.28], [557.07, 48.87], hr(3.6), R_DACH, nur(weiss));                          // ihre Nordseite
   B.platz(EINGANG, hr(3.6), dunkel, -1);
   B.platz([[557.16, 63.27], [557.07, 48.87], [561.50, 50.28], [561.6, 50.31], [557.26, 63.3]], hr(0.0), boden);
+  B.wand([557.26, 63.3], [561.6, 50.31], hr(-0.3), hr(0), nur(boden));                              // Kante der Bodenplatte zum Parkplatz, darunter ist kein Gelände (maerkteLoecher)
   const L = B.wand(...WAND.rLaden, T, hr(3.6), nur(dunkel));
   B.loch(L, 4.95, hr(0.05), 9.05, hr(3.05), 'oeff_schau', ANTHRAZIT);
   B.loch(L, 9.36, hr(0.03), 11.38, hr(2.3), 'oeff_ladentuer', ANTHRAZIT);
@@ -691,6 +692,13 @@ export function maerkteGelaende(D) {
     if (y < alt[j * b + i]) q[(z - rz) * nx + (x - rx)] = Math.max(0, Math.round((y - hmin) / scale));
   }
 }
+
+/**
+ * Im überdachten Eingang von Rossmann liegt die Bodenplatte, dort zeichnet das Spiel kein Gelände (bodenLoecher in nrw-boden.js). Im 1-m-Raster
+ * kann der Boden an der halbhohen Mauer nicht senkrecht abbrechen: Die Zufahrt dahinter ragte als Erdkegel bis vor das Schaufenster.
+ * Kanten: Ladenwand, in der Mauer im Norden, unter dem Rand der Platte zum Parkplatz.
+ */
+export const maerkteLoecher = [{ r: EINGANG, luft: [0, 0.1, 0.12] }];
 
 // ---------------------------------------------------------------------------------------------------------------
 // Schilder, Fahnen, Balken, Hecken
@@ -953,7 +961,6 @@ function rossmannBeiwerk(K, schild) {
   {   // halbhohe Mauer an der Nordseite des Eingangs, dahinter steigt die Zufahrt an
     const a = [561.3, 50.22], b = [557.12, 48.89], g = rahmen(a, b);
     kasten(g, 0, g.L, hr(-0.6), hr(1.87), -0.28, 0, DUNKEL);
-    kasten(g, 1.7, g.L, hr(-0.6), hr(0.72), -0.9, -0.2, LAMPE);                 // Ablage: verdeckt die Böschung, die hier hereinreicht
     K.hindLinie([a[0], 0, a[1]], [b[0], 0, b[1]], 0.3, hr(-1), hr(1.87), 1.87);
   }
   // ---------- Südseite: Fallrohre ----------

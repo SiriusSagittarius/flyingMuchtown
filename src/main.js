@@ -26,7 +26,7 @@ import { MOVE_ANIM, MOVE_THIRD_PERSON } from './flight-moves.js?v=2';
 import { createExplore } from './explore.js?v=7';
 import { createTouch, isTouchDevice } from './touch.js?v=9';
 import { buildAtriumLevel } from './atrium-level.js?v=3';
-import { buildOsmLevel, showOsmCredit } from './osm-level.js?v=183';
+import { buildOsmLevel, showOsmCredit } from './osm-level.js?v=191';
 import { buildKistenfeldLevel, KISTENFELD_HALB, KISTENFELD_SONNE } from './kistenfeld-level.js?v=1';
 import { pointInPoly, closestOnPoly, segHitsPoly } from './poly2d.js';
 import { NavMap } from './navmap.js?v=13';
@@ -43,7 +43,7 @@ import { applyOutfitToFlyer } from './outfit.js?v=5';
 import { createVehicleController, buildHoverModel } from './vehicles.js?v=7';
 import { createShopSystem } from './shops-interior.js?v=16';
 import { angebotBei, angeboteSetzen, angebotOeffnen } from './angebote.js?v=4';
-import { buildOverathTrackLevel } from './track-level.js?v=151';
+import { buildOverathTrackLevel } from './track-level.js?v=159';
 import { createRaceManager, RACE_TRACKS } from './race.js?v=2';
 import { createEventBoardSystem, DELIVERY_JOBS } from './events-boards.js?v=6';
 import { createCars } from './cars.js?v=5';
@@ -2846,6 +2846,13 @@ addEventListener('keydown', e=>{
   if (tag === 'INPUT' || tag === 'TEXTAREA') return;      // Tippen (z. B. Name für die Bestenliste) steuert nicht das Spiel
   if (e.code === 'F9') { e.preventDefault(); if (!e.repeat) aufnahmeTaste(); return; }   // Spiel aufnehmen an/aus (src/aufnahme.js)
   if (nav?.isOpen) { navMapKey(e); return; }            // Karte offen: nur Kartentasten
+  if (eventBoards.isOpen) {                             // Event-Tafel offen: Esc oder T schließt sie
+    if ((e.code === 'Escape' || e.code === 'KeyT') && !e.repeat) {
+      e.preventDefault(); eventBoards.close();
+      if (state === 'map') { if (e.code === 'KeyT' || zimmer.active) lock(); else { state = 'paused'; setOverlay(); showPauseButtons(); } }
+    }
+    return;
+  }
   // Chat im Teamflug (src/chat.js): Enter öffnet das Eingabefeld (und schließt es, falls es ohne Anmeldung gesperrt ist)
   if ((e.code === 'Enter' || e.code === 'NumpadEnter') && state === 'playing' && chat?.active && !shops.active && !e.repeat) {
     e.preventDefault(); if (chat.isOpen) chat.close(); else chat.open(); return;

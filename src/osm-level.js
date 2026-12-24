@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { pointInPoly, closestOnPoly } from './poly2d.js';
-import { buildNrwLevel } from './nrw-level.js?v=182';
+import { buildNrwLevel } from './nrw-level.js?v=190';
 import { makeLocalFrame } from './geo.js';
 
 /**
@@ -24,7 +24,7 @@ export const OSM_LOCATIONS = {
   },
   much: {
     label: 'Much',
-    file: './assets/osm/much.json?v=2',  // Ort von Hohr und Gippenstein (W) bis Berghausen und Niederwahn (O), Reichenstein und Loßkittel (S)
+    file: './assets/osm/much.json?v=3',  // Ort von Hohr und Gippenstein (W) bis Berghausen und Niederwahn (O), Reichenstein und Loßkittel (S)
     center: [50.904981, 7.402773],      // Nullpunkt der Spielkoordinaten (Ortsmitte)
     // Start auf der Hauptstraße am Westende der Ladenzeile, vor Hazal (Nr. 34) und der Tourist-Info (Nr. 33).
     // Blick nach Osten die Straße entlang, an allen 18 Ladenfronten vorbei. Vorher stand hier das Rathaus.

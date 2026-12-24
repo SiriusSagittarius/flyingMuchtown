@@ -46,7 +46,7 @@ const HALTESTELLEN = [
   { name: 'Krahmer Weg', x: -487.5, z: 47.0, nx: 0.1, nz: -1 },
   { name: 'Gippenstein', x: -594.1, z: -208.7, nx: -0.7, nz: -0.71, unterstand: { art: 'haus', x: -597.15, z: -210.95, dx: 0.71, dz: -0.71, b: 3.75, t: 2.0, dach: '#7f868d' } },
   { name: 'Gippenstein', x: -587.7, z: -227.4, nx: 0.76, nz: 0.65, unterstand: { art: 'haus', x: -589.4, z: -229.9, dx: -0.65, dz: 0.76, b: 3.2, t: 2.0, dach: '#7f868d' } },
-  { name: 'Kutzbach', x: -415.6, z: 286.3, nx: 0.65, nz: -0.76, bank: [[-417.1, 287.7, 0.76, 0.65]] },
+  { name: 'Kutzbach', x: -415.6, z: 286.3, nx: 0.65, nz: -0.76, bank: [[-414.1, 284.6, 0.74, 0.67]] },          // Bank vor der Gartenmauer, der Treppenweg daneben bleibt frei
   // Süden
   { name: 'Birkenweg', x: -36.8, z: 369.7, nx: 0.7, nz: -0.72 },
   { name: 'Loßkittel', x: 278.9, z: 987.4, nx: 0.19, nz: -0.98, unterstand: { art: 'haus', x: 279.2, z: 990.9, dx: -0.98, dz: -0.19, b: 3.1, t: 2.0, dach: '#7d8a97' } },

@@ -420,10 +420,13 @@ function eineGaube(o, st, g) {
   if (bund) glatt([[-wi, sW, -0.04], [wi, sW, -0.04], [wi, 0.45, -0.04], [-wi, 0.45, -0.04]], UNTEN, F.ton);
 
   // ---------- Seitenwände: von der Front bis dorthin, wo das Gaubendach aufs Hausdach trifft ----------
-  const W = bau.wange;
+  // Geschosshohe Seitenwand am Rand des Hauses: dort geht die Hauswand weiter, sie sieht also aus wie das Haus (Hauptstraße 18)
+  const amRand = (k) => hT > 1.9 && [0.1, 0.3, 0.5].every((f) => hausdach(k * (hw - 0.2), f * tief) !== null && hausdach(k * (hw + 0.2), f * tief) === null);
   for (const k of [-1, 1]) {
     const a = k * wi, oben = (s) => dachH(a, s) - 0.005, sE = ende(a);
     if (sE - sW < 0.15 || oben(sW) - tan * sW < 0.08) continue;
+    const haus = amRand(k) ? wieHaus(st, o) : null, fach = haus?.fachwerk && o.ebene('wand_fachwerk') >= 0;
+    const W = fach ? { ebene: 'wand_fachwerk', m: M_PUTZ, ton: o.ton } : haus ? haus.front : bau.wange;
     // Unterkante auf dem Hausdach; fällt es daneben weg (Walm), reicht die Wand tiefer hinunter
     const stuetzen = [];
     let faellt = false;
@@ -436,8 +439,16 @@ function eineGaube(o, st, g) {
     }
     const teile = faellt ? stuetzen : [stuetzen[0], stuetzen[6]];
     for (let i = 0; i + 1 < teile.length; i++) {
-      const A = teile[i], B = teile[i + 1], q = [[A[0], A[1]], [B[0], B[1]], [B[0], B[2]], [A[0], A[2]]];
-      flaeche(q.map(([s, h]) => P(a, s, h)), q.map(([s, h]) => [k * s / W.m, h / W.m]), seite(k), W.ebene, W.ton);
+      const A = teile[i], B = teile[i + 1];
+      const stueck = (a0, b0, a1, b1, w) => {
+        const q = [[A[0], a0], [B[0], b0], [B[0], b1], [A[0], a1]];
+        flaeche(q.map(([s, h]) => P(a, s, h)), q.map(([s, h]) => [k * s / w.m, h / w.m]), seite(k), w.ebene, w.ton);
+      };
+      if (!fach) { stueck(A[1], B[1], A[2], B[2], W); continue; }
+      // Fachwerk: Balken auf der Dachlinie, er trennt das Muster der Wange von dem der Wand darunter
+      const ka = Math.min(A[2], A[1] + 0.42), kb = Math.min(B[2], B[1] + 0.42), holz = { ebene: 'gaube_putz', m: M_PUTZ, ton: BALKEN };
+      stueck(A[1], B[1], ka, kb, holz);
+      stueck(ka, kb, A[2], B[2], W);
     }
   }
   // Rückseite: nur wo das Hausdach hinter der Gaube wegfällt, sonst sähe man unter ihr Dach
@@ -449,7 +460,7 @@ function eineGaube(o, st, g) {
     const A = hinten[i], B = hinten[i + 1];
     if (A.h - A.u < 0.06 && B.h - B.u < 0.06) continue;
     const p = [P(A.a, A.s, A.h), P(B.a, B.s, B.h), P(B.a, B.s, B.u - 0.05), P(A.a, A.s, A.u - 0.05)];
-    const uv = [[A.a, A.h], [B.a, B.h], [B.a, B.u - 0.05], [A.a, A.u - 0.05]].map((q) => [q[0] / W.m, q[1] / W.m]);
+    const W = bau.wange, uv = [[A.a, A.h], [B.a, B.h], [B.a, B.u - 0.05], [A.a, A.u - 0.05]].map((q) => [q[0] / W.m, q[1] / W.m]);
     flaeche(p, uv, HINTEN, W.ebene, W.ton);
     flaeche(p, uv, VORN, W.ebene, W.ton);
   }

@@ -286,12 +286,66 @@ function tonFuer(art, hex) {
 }
 
 /**
+ * Im amtlichen Modell enden die Wände unten waagrecht. Am Hang oder neben einer Einfahrt liegt das Gelände oft tiefer, dann stand das
+ * Haus sichtbar in der Luft (Dezember 2026: über 800 Häuser). → Höhe, bis zu der die Fläche p nach unten gehen muss, oder null: sitzt
+ * schon im Boden oder beginnt erst weiter oben. (nx, nz) = nach außen.
+ */
+export function wandFuss(p, nx, nz, fuss, H) {
+  let y0 = Infinity, tief = Infinity;
+  for (let i = 1; i < p.length; i += 3) y0 = Math.min(y0, p[i]);
+  if (!(y0 < fuss + 0.3)) return null;
+  for (let i = 0; i < p.length; i += 3) {
+    const j = (i + 3) % p.length;
+    if (p[i + 1] > y0 + 0.05 || p[j + 1] > y0 + 0.05) continue;               // nur die Unterkante
+    const n = Math.max(1, Math.ceil(Math.hypot(p[j] - p[i], p[j + 2] - p[i + 2]) / 0.5));
+    for (let k = 0; k <= n; k++) {
+      const x = p[i] + (p[j] - p[i]) * k / n, z = p[i + 2] + (p[j + 2] - p[i + 2]) * k / n;
+      tief = Math.min(tief, H(x, z), H(x + nx * 0.3, z + nz * 0.3));
+    }
+  }
+  return tief < y0 + 0.05 ? { y0, bis: tief - 0.35 } : null;
+}
+
+const TRITT = 0.3, HUB = 0.17;             // Stufen vor den Türen: Tiefe und Höhe
+/**
+ * Podeste und Stufen vor den Türen, auf denen man steht. dazu(her, auf, stufen) merkt sich eine Treppe (treppe in fassadeBauen);
+ * hoehe(x, z, fuss) → Laufhöhe, -Infinity wo keine ist oder sie höher liegt, als man von fuss aus steigen kann. Über die Stufen geht es
+ * schräg durch ihre Mitte, damit der Blick nicht springt.
+ */
+export function tritteRaster() {
+  const ZELLE = 8, R = new Map(), nr = (v) => Math.floor(v / ZELLE);
+  return {
+    dazu(her, auf, stufen) {
+      const [a, b, , t, , oben] = stufen[0], n = stufen.length - 1, E = stufen[n];
+      const quer = !n || E[2] > 0 ? 0 : E[0] > a ? 1 : -1, T = { her, a, b, t, oben, n, quer };
+      const P = [a, b, E[0], E[1]].flatMap((u) => [auf(u, 0), auf(u, 0, E[3])]), x = P.map((p) => p[0]), z = P.map((p) => p[2]);
+      for (let i = nr(Math.min(...x)); i <= nr(Math.max(...x)); i++) for (let j = nr(Math.min(...z)); j <= nr(Math.max(...z)); j++) {
+        const k = i * 4096 + j;
+        if (!R.has(k)) R.set(k, []);
+        R.get(k).push(T);
+      }
+    },
+    hoehe(x, z, fuss) {
+      let y = -Infinity;
+      for (const T of R.get(nr(x) * 4096 + nr(z)) || []) {
+        const [u, d] = T.her(x, z), s = T.quer > 0 ? u - T.b : T.quer ? T.a - u : d - T.t;      // s = so weit vor der Kante des Podests
+        if (s > T.n * TRITT || d < -0.3 || (T.quer ? d > T.t || s < T.a - T.b : u < T.a || u > T.b)) continue;
+        const h = T.oben - (T.n && s > -TRITT / 2 ? HUB * (s / TRITT + 0.5) : 0);
+        if (h > y && h <= fuss + 0.45) y = h;
+      }
+      return y;
+    },
+  };
+}
+
+/**
  * Wände, Fenster, Türen und Tore eines Hauses in den Puffer seiner Kachel → { stil, ton } für die Gauben, oder null: dann
  * passt die Liste nicht zu diesem Haus und nrw-level.js zeichnet es wie früher.
  * o: b (Gebäude), e (Zeile aus fassaden.json), groessen (Tabelle [Breite, Höhe, Art] in cm), buf, hull,
  *    gruppen(b) → Wände je Ebene, flaeche(buf, hull, p, n, uv, ton, ebene), schnitt(p, y, oben), ebene(name), H(x, z),
  *    fest ({ stil, ton }: Bauart und Farbe hat Sven festgelegt) oder null, fronten (gemalte Ladenfronten davor),
- *    nah (in der Spielfläche: mit Stufen), rng.
+ *    nah (in der Spielfläche: mit Stufen), belegt(x, z): dort ist ein Haus oder eine Straße, keine Stufen, rng, stufen (Flächen, die nrw-level.js zeichnet),
+ *    tritte (tritteRaster): merkt sich Podeste und Stufen zum Daraufstehen.
  */
 export function fassadeBauen(o) {
   const { b, e, rng } = o;
@@ -353,7 +407,12 @@ export function fassadeBauen(o) {
     if (yS < tief + 0.08) yS = -Infinity;
     const holz = balken && e.x.includes(k), unten = holz ? balken : wand, drueber = holz ? null : ueber;
     G.art = (y) => (drueber && y > yO ? drueber.art : unten.art);
-    for (const { p, nrm, y1 } of G.items) {
+    for (const it of G.items) {
+      const { nrm, y1 } = it;
+      let p = it.p;
+      if (o.stufen?.has(p)) continue;                                         // schmale Stufe im Dach: zeichnet nrw-level.js
+      const f = wandFuss(p, G.nx, G.nz, b.y0, o.H);
+      if (f) { p = p.map((v, i) => (i % 3 === 1 && v < f.y0 + 0.05 ? f.bis : v)); it.y0 = Math.min(it.y0, f.bis); }    // bis in den Boden
       let gerade = 0;                                                         // Länge der waagrechten Oberkante
       for (let i = 0; i < p.length; i += 3) {
         const j = (i + 3) % p.length;
@@ -405,24 +464,34 @@ export function fassadeBauen(o) {
       platten.push([q, [[0, 0], [L / 3, 0], [L / 3, B / 3], [0, B / 3]], q === D ? [0, 1, 0] : [m[0], 0, m[2]], STEIN, o.ebene('gaube_putz'), 0]);
     }
   };
-  /** Podest und Stufen vor einer Tür, bis das Gelände erreicht ist. */
-  const treppe = (auf, u0, u1, y, tief, seite) => {
-    const H = (u, d) => { const q = auf(u, y, d); return o.H(q[0], q[2]); };
-    if (y - H((u0 + u1) / 2, 0.5) < 0.1) return;
-    let d0 = 0, d1 = tief, hoch = y - 0.03;
-    for (let i = 0; i < 9; i++) {
-      const boden = [H(u0 - seite, d1), H(u1 + seite, d1), H(u0 - seite, d0), H(u1 + seite, d0)];
-      if (i && hoch < Math.max(boden[0], boden[1]) + 0.04) break;
-      stufe(auf, u0 - seite, u1 + seite, d0, d1, Math.min(...boden) - 0.15, hoch);
-      d0 = d1; d1 += 0.3; hoch -= 0.17;
+  /**
+   * Podest und Stufen vor einer Tür, bis das Gelände erreicht ist: geradeaus (quer 0) oder an der Wand entlang (1, -1)
+   * → [[u0, u1, d0, d1, unten, oben], …], null: dort steht ein Haus oder liegt eine Straße, zu(u0, u1, d1, oben) meldet
+   * eine andere Tür oder ein Fenster dahinter, oder die Treppe würde zu lang.
+   */
+  const treppe = (auf, u0, u1, y, tief, seite, quer, zu) => {
+    const ort = (u, d) => { const q = auf(u, y, d); return [q[0], q[2]]; }, H = (u, d) => o.H(...ort(u, d));
+    const a = u0 - seite, z = u1 + seite, T = quer ? 1.1 : tief, plan = [];
+    for (let i = 0; i < 17; i++) {
+      const s = TRITT * (i - 1), oben = y - 0.03 - HUB * i;
+      const [v0, v1, d0, d1] = !i ? [a, z, 0, T] : !quer ? [a, z, T + s, T + s + TRITT] : quer > 0 ? [z + s, z + s + TRITT, 0, T] : [a - s - TRITT, a - s, 0, T];
+      const boden = [H(v0, d1), H(v1, d1), H(v0, d0), H(v1, d0)];
+      const vorn = !quer ? [boden[0], boden[1]] : quer > 0 ? [boden[1], boden[3]] : [boden[0], boden[2]];
+      if (i && oben < Math.max(...vorn) + 0.04) return plan;
+      const m = (v0 + v1) / 2, us = quer && i ? [m] : [u0 + 0.05, m, u1 - 0.05];
+      if (o.belegt && us.some((u) => [0.3, (d0 + d1) / 2, d1 + 0.1].some((d) => o.belegt(...ort(u, d))))) return null;
+      if (zu?.(v0, v1, d1, oben)) return null;
+      plan.push([v0, v1, d0, d1, Math.min(...boden) - 0.15, oben]);
     }
+    return null;
   };
 
+  const oeffnungen = [];
   for (const w of e.w || []) {
     const G = groups[w[0]];
     for (let i = 1; i + 2 < w.length; i += 3) {
       const [bc, hc, typ] = o.groessen[w[i + 2]], br = bc / 100, ho = hc / 100;
-      const u0 = G.U0 + w[i] / 100, u1 = u0 + br, y0 = w[i + 1] / 100, y1 = y0 + ho, um = (u0 + u1) / 2, ym = (y0 + y1) / 2;
+      const u0 = G.U0 + w[i] / 100, u1 = u0 + br, um = (u0 + u1) / 2, y0 = w[i + 1] / 100, ym = y0 + ho / 2;
       // Wandstück hinter der Öffnung: das vorderste, falls sie über eine Naht geht
       let it = null, vorn = -Infinity;
       for (const q of G.items) {
@@ -437,27 +506,58 @@ export function fassadeBauen(o) {
       const auf = (u, y, d = 0) => { const v = (u - it.off * quer) / schraeg, f = it.off + d; return [sx * v + nx * f, y, sz * v + nz * f]; };
       if (o.fronten.length && (typ === 3 || [u0, um, u1].some((u) => verdeckt(auf(u, y0), nx, nz, y0)))) continue;   // Ladenhaus: die Tür ist in der Front
 
-      const davor = auf(um, y0, 0.6), wuerfel = rng(), stein = G.art(ym);
-      const oberhalb = y0 > F0 + 1.5 || y0 - o.H(davor[0], davor[2]) > 1.35;      // Glastür im Obergeschoss oder hoch über dem Hang: Geländer
-      let bild, ton = rahmen, tiefe = 0.13, einf = stein === SCHIEFER ? 1 : stein === FACHWERK ? 2 : 0;
-      if (typ === 0) {
-        if (br <= 0.95) bild = wohnt && wuerfel < 0.4 ? 'oeff_fenster1g' : 'oeff_fenster1';
-        else if (br > 1.75) bild = wohnt && wuerfel < 0.4 ? 'oeff_fenster3g' : 'oeff_fenster3';
-        else if (sprossen) bild = 'oeff_fenster2s';
-        else bild = !wohnt || wuerfel < 0.45 ? 'oeff_fenster2' : wuerfel < 0.72 ? 'oeff_fenster2g' : wuerfel < 0.9 ? 'oeff_fenster2h' : 'oeff_fenster2r';
-      } else if (typ === 1) bild = 'oeff_klein';
-      else if (typ === 2) bild = oberhalb ? 'oeff_gitter' : br <= 1.2 ? 'oeff_glastuer1' : 'oeff_glastuer2';
-      else if (typ === 3) { bild = tuerBild; ton = tuer; tiefe = 0.17; }
-      else { [bild, ton] = tor; tiefe = 0.2; einf = 0; }
-      if (einf) tiefe *= 0.55;                                                // auf Schiefer und Fachwerk sitzen die Rahmen weiter vorn
-      const boden = typ > 2 || (typ === 2 && !oberhalb);
-      const [seite, hoch, unter] = EINFASSUNG[einf], su = boden ? 0 : unter;
-      const p = [auf(u0 - seite, y0 - su), auf(u1 + seite, y0 - su), auf(u1 + seite, y1 + hoch), auf(u0 - seite, y1 + hoch)];
-      const ul = -seite / br, ur = 1 + seite / br, vu = -su / ho, vo = 1 + hoch / ho;
-      platten.push([p, [[ul, vu], [ur, vu], [ur, vo], [ul, vo]], [nx, 0, nz], ton, o.ebene(bild), einf + tiefe]);
-      if (o.nah && typ === 3) treppe(auf, u0, u1, y0, 1.0, 0.25);
-      else if (o.nah && boden && typ === 2) treppe(auf, u0, u1, y0, 1.6, 0.5);
+      const her = (x, z) => [(sx * x + sz * z) * schraeg + it.off * quer, nx * x + nz * z - it.off];      // umgekehrt: Ort → u, Abstand
+      const vor = Array.from({ length: Math.ceil(br / 0.3) + 1 }, (_, k, n = Math.ceil(br / 0.3)) => auf(u0 + 0.08 + (br - 0.16) * k / n, y0, 0.1));
+      oeffnungen.push({ typ, br, ho, u0, u1, um, y0, ym, it, G, nx, nz, auf, her, vor, wuerfel: rng() });
     }
+  }
+  // Haustüren zuerst: rutscht eine auf den Boden, richten sich die Stufen der Glastüren danach
+  for (const q of [...oeffnungen.filter((p) => p.typ === 3), ...oeffnungen.filter((p) => p.typ !== 3)]) {
+    const { typ, br, ho, u0, u1, um, ym, it, G, nx, nz, auf, wuerfel } = q;
+    const davor = auf(um, q.y0, 0.6), stein = G.art(ym);
+    const oberhalb = q.y0 > F0 + 1.5 || q.y0 - o.H(davor[0], davor[2]) > 1.35;    // Glastür im Obergeschoss oder hoch über dem Hang: Geländer
+    let bild, ton = rahmen, tiefe = 0.13, einf = stein === SCHIEFER ? 1 : stein === FACHWERK ? 2 : 0;
+    if (typ === 0) {
+      if (br <= 0.95) bild = wohnt && wuerfel < 0.4 ? 'oeff_fenster1g' : 'oeff_fenster1';
+      else if (br > 1.75) bild = wohnt && wuerfel < 0.4 ? 'oeff_fenster3g' : 'oeff_fenster3';
+      else if (sprossen) bild = 'oeff_fenster2s';
+      else bild = !wohnt || wuerfel < 0.45 ? 'oeff_fenster2' : wuerfel < 0.72 ? 'oeff_fenster2g' : wuerfel < 0.9 ? 'oeff_fenster2h' : 'oeff_fenster2r';
+    } else if (typ === 1) bild = 'oeff_klein';
+    else if (typ === 2) bild = oberhalb ? 'oeff_gitter' : br <= 1.2 ? 'oeff_glastuer1' : 'oeff_glastuer2';
+    else if (typ === 5) bild = br <= 1.2 ? 'oeff_glastuer1' : 'oeff_glastuer2';                      // Balkontür: der Balkon ist davor
+    else if (typ === 3) { bild = tuerBild; ton = tuer; tiefe = 0.17; }
+    else { [bild, ton] = tor; tiefe = 0.2; einf = 0; }
+    if (einf) tiefe *= 0.55;                                                  // auf Schiefer und Fachwerk sitzen die Rahmen weiter vorn
+    let boden = typ > 2 || (typ === 2 && !oberhalb), stufen = null;
+    if (o.nah && boden && typ < 4) {
+      const H = (u, d) => { const r = auf(u, q.y0, d); return o.H(r[0], r[2]); }, hoch = q.y0 - H(um, 0.5);
+      /** Haustür auf den Boden herunterschieben, wenn darunter kein Fenster sitzt */
+      const runter = () => {
+        const neu = Math.max(H(u0, 0.35), H(um, 0.35), H(u1, 0.35)) + 0.05;
+        if (typ !== 3 || it.y0 > neu + 0.3) return false;
+        if (oeffnungen.some((p) => p !== q && p.G === G && p.u1 > u0 - 0.15 && p.u0 < u1 + 0.15 && p.y0 + p.ho > neu - 0.05 && p.y0 < neu + ho + 0.1)) return false;
+        q.y0 = neu;
+        return true;
+      };
+      /** Verdecken Podest oder Stufen eine andere Tür oder ein Fenster des Hauses? */
+      const zu = (v0, v1, d1, oben) => oeffnungen.some((p) => p !== q && oben > p.y0 + 0.05 && p.vor.some(([x, , z]) => {
+        const [u, d] = q.her(x, z);
+        return u > v0 && u < v1 && d > -0.3 && d < d1 + 0.5;
+      }));
+      const weg = (quer, seite, z = zu) => treppe(auf, u0, u1, q.y0, typ === 3 ? 1.0 : 1.6, seite, quer, z), breit = typ === 3 ? 0.25 : 0.5;
+      if (hoch >= 0.1 && !(hoch > 1.35 && runter())) {
+        stufen = weg(0, breit) || weg(0, 0.05);
+        if (!stufen && !runter()) stufen = weg(1, breit) || weg(-1, breit) || weg(1, 0.05) || weg(-1, 0.05) || (typ === 3 ? weg(0, breit, null) : null);
+        if (!stufen && typ === 2) { bild = 'oeff_gitter'; boden = false; }        // Glastür ohne Platz für Stufen: Geländer davor
+      }
+    }
+    const y0 = q.y0, y1 = y0 + ho;
+    const [seite, hoch, unter] = EINFASSUNG[einf], su = boden ? 0 : unter;
+    const p = [auf(u0 - seite, y0 - su), auf(u1 + seite, y0 - su), auf(u1 + seite, y1 + hoch), auf(u0 - seite, y1 + hoch)];
+    const ul = -seite / br, ur = 1 + seite / br, vu = -su / ho, vo = 1 + hoch / ho;
+    platten.push([p, [[ul, vu], [ur, vu], [ur, vo], [ul, vo]], [nx, 0, nz], ton, o.ebene(bild), einf + tiefe]);
+    for (const t of stufen || []) stufe(auf, ...t);
+    if (stufen) o.tritte?.dazu(q.her, auf, stufen);
   }
 
   // ---------- in den Puffer ----------
@@ -479,14 +579,17 @@ export function fassadeBauen(o) {
 // ---------------------------------------------------------------------------------------------------------------
 /**
  * Carports und Überdachungen: im LoD2 geschlossene Kästen. Übrig bleiben Dach, eine schmale Blende unter der Dachkante und die
- * Pfosten aus der Liste ({ Gebäude: [[x, z], …] }); man kann darunter durchlaufen. _umriss = alter Grundriss (kein Baum darin).
+ * Pfosten; man kann darunter durchlaufen. _umriss = alter Grundriss (kein Baum darin). Die Liste kennt zwei Arten von Einträgen:
+ * [[x, z], …] = Pfosten eines Carports (tools/fassaden_finden.py), { p, r, b, s, w, x } = überdachter Balkon, Terrasse oder Eingang
+ * mit Pfosten, freien Dachkanten, Balkonen und den Türen dahinter (tools/vordaecher_oeffnen.py, dort erklärt).
  * vonHand(b): Bauteile mit eigener gemalter Front bleiben, wie sie sind.
  */
 export function daecherOeffnen(buildings, liste, quadWall, schnitt, vonHand) {
   const h = 0.07;
   for (const b of buildings) {
-    const stellen = liste[b.id];
-    if (!stellen?.length || b._umriss || b._carport || !b.g[0] || !b.r.length || vonHand(b)) continue;
+    const e = liste[b.id], vor = e?.r ? e : null, stellen = Array.isArray(e) ? e : e?.p;
+    if (!(vor || e?.x || stellen?.length) || b._umriss || b._carport || !b.g[0] || !b.r.length || vonHand(b)) continue;
+    if (e.x) { b.g = []; b.w = []; b.r = []; continue; }
     const g = b.g[0], kanten = [];
     for (let i = 0; i < g.length; i += 2) {
       const j = (i + 2) % g.length;
@@ -496,27 +599,71 @@ export function daecherOeffnen(buildings, liste, quadWall, schnitt, vonHand) {
     if (!(L > 0.5)) continue;
     const tx = dx / L, tz = dz / L;
     const kante = Math.min(...b.r.flatMap((p) => p.filter((_, i) => i % 3 === 1)));
-    const w = b.w.map((p) => schnitt(p, kante - 0.22, true)).filter((p) => p.length >= 9), fuss = [];
-    for (const [x, z] of stellen) {
+    const w = vor ? vor.r.map((r) => blende(r, 0)) : b.w.map((p) => schnitt(p, kante - 0.22, true)).filter((p) => p.length >= 9), fuss = [];
+    for (const [x, z, oben = kante - 0.02] of stellen) {
       const q = [[-h, -h], [h, -h], [h, h], [-h, h]].map(([a, c]) => [x + tx * a - tz * c, z + tz * a + tx * c]);
       fuss.push(q.flat());
-      for (let k = 0; k < 4; k++) w.push(quadWall(q[k], q[(k + 1) % 4], b.y0, kante - 0.02));
+      for (let k = 0; k < 4; k++) w.push(quadWall(q[k], q[(k + 1) % 4], b.y0, oben));
     }
     if (![...w, ...fuss].every((p) => p.every(Number.isFinite))) continue;
     b._umriss = b.g;
     b.g = fuss;
     b.w = w;
-    b._offen = true;
+    b._offen = vor || true;
   }
 }
 
-/** Blende und Pfosten eines offenen Dachs: Holz, weiß oder Stahl, ohne Fenster. */
+/** Brett unter einer Dachkante [x, y, z, x, y, z], 25 cm hoch, auch schräg am Giebel; tief = so weit nach innen gerückt. */
+const blende = ([x0, y0, z0, x1, y1, z1], tief) => {
+  const l = Math.hypot(x1 - x0, z1 - z0) || 1, dx = (z1 - z0) / l * tief, dz = (x0 - x1) / l * tief;
+  return [x0 - dx, y0, z0 - dz, x1 - dx, y1, z1 - dz, x1 - dx, y1 - 0.25, z1 - dz, x0 - dx, y0 - 0.25, z0 - dz];
+};
+
+/** Blende, Pfosten und Balkone eines offenen Dachs: Holz, weiß oder Stahl, ohne Fenster. */
 export function offenesDachBauen(o) {
-  const { groups, misc } = o.gruppen(o.b), r = o.rng();
+  const { b } = o, { groups, misc } = o.gruppen(b), r = o.rng();
   const [art, hex] = r < 0.34 ? [HOLZ, '#6d4c34'] : r < 0.62 ? [HOLZ, '#8a6748'] : r < 0.82 ? [HOLZ, '#ecebe6'] : [PUTZ, '#53585d'];
-  const ton = tonFuer(art, hex), nr = o.ebene(STOFF[art].ebene), m = STOFF[art].m;
+  const holz = { ton: tonFuer(art, hex), nr: o.ebene(STOFF[art].ebene), m: STOFF[art].m };
+  const male = (p, nrm, { ton, nr, m }) => {
+    const l = Math.hypot(nrm[0], nrm[2]), rx = l > 0.3 ? nrm[2] / l : 1, rz = l > 0.3 ? -nrm[0] / l : 0;
+    let a = Infinity, z = -Infinity;
+    for (let i = 0; i < p.length; i += 3) { const u = p[i] * rx + p[i + 2] * rz; a = Math.min(a, u); z = Math.max(z, u); }
+    const uv = l <= 0.3 ? (x, y, z) => [x / m, z / m] : z - a < 0.2 ? (x, y, z) => [y / m, (x * rx + z * rz - a + 0.02) / m]      // Pfosten: Maserung nach oben
+      : (x, y, z) => [(x * rx + z * rz) / m, y / m];
+    o.flaeche(o.buf, o.hull, p, nrm, uv, ton, nr);
+  };
   for (const { p, nrm } of [...groups.flatMap((G) => G.items), ...misc]) {
-    const l = Math.hypot(nrm[0], nrm[2]) || 1, rx = nrm[2] / l, rz = -nrm[0] / l;
-    o.flaeche(o.buf, o.hull, p, nrm, (x, y, z) => [(x * rx + z * rz) / m, y / m], ton, nr);
+    const l = Math.hypot(nrm[0], nrm[2]) || 1, f = wandFuss(p, nrm[0] / l, nrm[2] / l, b.y0, o.H);
+    male(f ? p.map((v, i) => (i % 3 === 1 && v < f.y0 + 0.05 ? f.bis : v)) : p, nrm, holz);      // Pfosten bis in den Boden
+  }
+  const vor = b._offen;
+  if (!vor.r) return;
+  if (vor.s) for (const [x0, z0, x1, z1] of vor.b[0].slice(1)) {                // Terrasse: Mauer bis in den Boden
+    const l = Math.hypot(x1 - x0, z1 - z0) || 1, nx = (z1 - z0) / l, nz = (x0 - x1) / l, y = vor.b[0][0] - 0.18, p = [x0, y, z0, x1, y, z1, x1, y - 0.5, z1, x0, y - 0.5, z0];
+    const bis = (wandFuss(p, nx, nz, y, o.H)?.bis ?? y - 0.5);
+    male([x0, y, z0, x1, y, z1, x1, bis, z1, x0, bis, z0], [nx, 0, nz], { ton: STEIN, nr: o.ebene('gaube_putz'), m: 3 });
+  }
+  for (const k of vor.r) {                                                      // Blende von innen und unten
+    const a = blende(k, 0), i = blende(k, 0.05), l = Math.hypot(k[3] - k[0], k[5] - k[2]) || 1, n = [(k[5] - k[2]) / l, 0, (k[0] - k[3]) / l];
+    male([...i.slice(3, 6), ...i.slice(0, 3), ...i.slice(9, 12), ...i.slice(6, 9)], n.map((v) => -v), holz);
+    male([...a.slice(9, 12), ...a.slice(6, 9), ...i.slice(6, 9), ...i.slice(9, 12)], [0, -1, 0], holz);
+  }
+  const s = o.rng(), beton = { ton: STEIN, nr: o.ebene('gaube_putz'), m: 3 }, putz = { ...beton, ton: tonFuer(PUTZ, '#f4f2ec') };
+  const front = s < 0.3 ? putz : holz, dick = s < 0.3 ? 0.12 : 0.05, D = 0.18, H = 0.95;
+  for (const [y, ...kanten] of vor.b || []) {
+    for (const g of b._umriss) {
+      const p = [], q = [];
+      for (let i = 0; i < g.length; i += 2) { p.push(g[i], y, g[i + 1]); q.push(g[i], y - D, g[i + 1]); }
+      male(p, [0, 1, 0], beton);
+      male(q, [0, -1, 0], putz);
+    }
+    for (const [x0, z0, x1, z1] of kanten) {                                    // freie Seiten: Stirn der Platte, Brüstung außen, innen, oben
+      const l = Math.hypot(x1 - x0, z1 - z0) || 1, nx = (z1 - z0) / l, nz = (x0 - x1) / l, ix = nx * dick, iz = nz * dick;
+      const wand = (a, c, e, f, u, v) => [a, v, c, e, v, f, e, u, f, a, u, c];
+      male(wand(x0, z0, x1, z1, y - D, y), [nx, 0, nz], putz);
+      male(wand(x0, z0, x1, z1, y, y + H), [nx, 0, nz], front);
+      male(wand(x1 - ix, z1 - iz, x0 - ix, z0 - iz, y, y + H), [-nx, 0, -nz], front);
+      male([x0, y + H, z0, x1, y + H, z1, x1 - ix, y + H, z1 - iz, x0 - ix, y + H, z0 - iz], [0, 1, 0], front);
+    }
   }
 }

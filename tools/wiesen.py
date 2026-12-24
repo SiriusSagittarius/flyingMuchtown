@@ -183,7 +183,8 @@ def daten():
         steige = lies(MUCH + 'buergersteige.json') if os.path.exists(MUCH + 'buergersteige.json') else {'geh': []}
         geh, kern = ([[(g[i], g[i + 1]) for i in range(0, len(g) - 1, 2)] for g in L] for L in ([g['r'] for g in steige['geh']], steige.get('kern', [])))
         nr, _ = ndi.label(np.load(Q + 'wald.npy') > 0)
-        kahl = [[(x, z) for x, z in r[1]] for o in lies(Q + 'alkis_GebaeudeBauwerk.json') for r in o['r'][:1]]
+        steht = {b['id'] for b in lies(MUCH + 'buildings.json')['b']}      # was im Spiel nicht steht (Garagen unter der Erde, Terrassen), ist hier Hof oder Garten
+        kahl = [[(x, z) for x, z in r[1]] for o in lies(Q + 'alkis_GebaeudeBauwerk.json') if o['a']['oid'][:-2] in steht for r in o['r'][:1]]
         _D = {'nutzung': fl, 'hoehe': hoehe_ueber_boden(), 'wald': (np.bincount(nr.ravel()) >= WALD_GROSS)[nr] & (nr > 0), 'golf': golfbild(orte, [e for e in osm if e['type'] == 'way']),
               'rausch': [rauschen(m) for m in (0.7, 3.0, 14.0)], 'geh': [(p, kante(p)) for p in geh], 'kern': [(p, kante(p)) for p in kern], 'bauten': [(p, kante(p)) for p in kahl]}
     return _D
@@ -261,6 +262,62 @@ def schatten_weg(img, roh, v, baum, bau, hoch, nicht):
     a = np.clip(weich(ndi.maximum_filter(s, 3), 1.2), 0, 1)[..., None]
     return img * (1 - a) + c * 0.95 * muster * a
 
+HOF_WEIT = 30                        # m um Häuser herum, in denen Höfe und Einfahrten ruhig gemacht werden
+HOF_SPIEL = 7.0                      # so weit (0–255) darf ein Hof dort von der Farbe seines Belags abweichen
+
+
+SPORT = ('Sportanlage', 'Schwimmen', 'Freizeitanlage', 'Spielplatz, Bolzplatz', 'Reitsport')      # Nutzung laut Kataster
+
+
+def bunt(img, sport):
+    """Was so bunt sein soll: Schwimmbecken überall, rote und orange Plätze (Tennis, Tartan) auf Sportanlagen. Dort beruhigt hoefe() nichts."""
+    r, g, b = img[..., 0], img[..., 1], img[..., 2]
+    hell, aus = img @ np.float32([0.299, 0.587, 0.114]), np.zeros(img.shape[:2], bool)
+    if sport.any():
+        sport = ndi.distance_transform_edt(~sport) < 14 * PPM                                # die Plätze reichen etwas über die Grundstücke hinaus
+    for m, flaeche in (((b - r > 30) & (g - r > 22) & (hell > 95), 8), ((r - b > 34) & (r - g > 14) & (hell > 85) & sport, 25)):
+        m = ndi.binary_opening(ndi.binary_closing(m, iterations=2), iterations=3)
+        k, _ = ndi.label(m)
+        gross = np.bincount(k.ravel()) >= flaeche * PPM * PPM
+        gross[0] = False
+        if gross.any():
+            aus |= ndi.binary_fill_holes(ndi.binary_closing(np.pad(gross[k], 8), iterations=7)[8:-8, 8:-8])
+    return ndi.binary_dilation(aus, iterations=3)
+
+
+def hoefe(img, v, nd, bau, zu, saat):
+    """
+    Höfe, Einfahrten und Parkplätze beruhigen: geparkte Autos, Mülltonnen, Hecken von oben, Schatten und verschmierte Reste davon
+    verschwinden. Übrig bleibt die Farbe des Belags, wie sie ringsum frei zu sehen ist, mit schwachem Muster. Freie Parkplatzstriche bleiben.
+    zu = hier nicht (Wald und Waldboden, Acker, Wasser, Golfplatz, bunte Sportplätze und Schwimmbecken).
+    """
+    wo = (ndi.distance_transform_edt(~bau) < HOF_WEIT * PPM) & ~zu & ~bau & (v < 0.98)
+    if not wo.any():
+        return img
+    hell, hoch, tief = img @ np.float32([0.299, 0.587, 0.114]), img.max(-1), img.min(-1)
+    r, g, b = img[..., 0], img[..., 1], img[..., 2]
+    grau = (hoch - tief < 24) | ((r >= g - 1) & (g >= b - 1) & (hoch - tief < 46))           # Pflaster und Asphalt, auch rötliches
+    gut = grau & (hell > 112) & (hell < 212) & (v < 0.25) & ~ndi.binary_dilation(bau, iterations=2) & (weich(nd, 1.5) < 0.13)
+    w = gut.astype(np.float32)
+    for runde in range(3):
+        c, d = mittel(img, w, 24 * PPM)
+        c = np.where(d[..., None] > 0.002, c, np.float32((158, 157, 152)))
+        for rad, voll in ((9, 6.0), (3.5, 4.0), (1.4, 2.5)):
+            n, d = mittel(img, w, rad * PPM)
+            a = np.clip(d * voll - 0.35, 0, 1)[..., None]
+            c = c * (1 - a) + n * a
+        if runde < 2:
+            w = (gut & (np.abs(img - c).max(-1) < (26, 17)[runde])).astype(np.float32)       # was abweicht, ist kein Belag
+    rest = img - c
+    stoer = weich(1 - w, 1.1 * PPM)
+    strich = (hell - ndi.grey_opening(hell, size=(4, 4)) > 11) & (stoer < 0.3) & (hoch - tief < 26)
+    ruhig = HOF_SPIEL * np.tanh(rest / HOF_SPIEL) * np.clip(1.25 - 1.6 * weich(1 - w, 2), 0, 1)[..., None]
+    korn = np.random.default_rng(saat).normal(0, 1.6, img.shape[:2]).astype(np.float32)[..., None]
+    neu = c + korn + np.where(strich[..., None], np.minimum(rest, 34), ruhig)
+    a = np.clip(weich(wo.astype(np.float32), 1.5) * 1.3, 0, 1)[..., None]
+    return img * (1 - a) + neu * a
+
+
 def wiese(img, x0, z0, strassen, haus, baum, tief, roh):
     """
     img = geputztes Bild ab (x0, z0) (float32, 4 Bildpunkte je Meter). strassen = [(Punkte, Breite)] wie im Spiel gezeichnet,
@@ -274,12 +331,13 @@ def wiese(img, x0, z0, strassen, haus, baum, tief, roh):
     da = lambda k, r=0: k[0] < x0 + m + r and k[2] > x0 - r and k[1] < z0 + m + r and k[3] > z0 - r
 
     # Nutzung laut Kataster
-    art, golf = Image.new('L', (size, size), A_MESSEN), Image.new('L', (size, size), 0)
-    da_, dg = ImageDraw.Draw(art), ImageDraw.Draw(golf)
+    art, golf, sport = Image.new('L', (size, size), A_MESSEN), Image.new('L', (size, size), 0), Image.new('L', (size, size), 0)
+    da_, dg, ds = ImageDraw.Draw(art), ImageDraw.Draw(golf), ImageDraw.Draw(sport)
     for _, a, bez, k, p in D['nutzung']:
         if da(k):
             da_.polygon(px(p), fill=a)
             dg.polygon(px(p), fill=ROUGH if bez == 'Golf' else 0)
+            ds.polygon(px(p), fill=int(bez in SPORT))
     art, golf = np.asarray(art), np.asarray(golf).copy()
     if D['golf']:
         gx, gz, g = D['golf']
@@ -383,6 +441,7 @@ def wiese(img, x0, z0, strassen, haus, baum, tief, roh):
     if rest.max() > 0.01:
         n = [np.take(np.take(r, np.arange(z0 * PPM, z0 * PPM + size) % r.shape[0], 0), np.arange(x0 * PPM, x0 * PPM + size) % r.shape[1], 1) for r in D['rausch']]
         img = img * (1 - rest) + np.float32(WALDBODEN) * (1 + 0.05 * n[0] + 0.05 * n[1] + 0.04 * n[2])[..., None] * rest
+    img = hoefe(img, v, nd, bau, tief | (golf > 0) | (rest[..., 0] > 0.2) | np.isin(art, (A_ACKER, A_WALD, A_WASSER, A_BECKEN)) | bunt(img, np.asarray(sport) > 0), (x0 & 65535) * 65536 + (z0 & 65535) + 1)
     if v.max() < 0.01:
         return img, np.zeros_like(v), np.zeros((2 * m, 2 * m), np.uint8)
 

@@ -7,6 +7,7 @@
  *
  * buergersteige(daten) →
  *   strassen        { OSM-Weg: gemessene Fahrbahnbreite }, übernimmt nrw-level.js vor dem Zeichnen des Asphalts
+ *   verlauf         { OSM-Weg: [m ab Anfang, Breite, m, Breite, …] }, wo die Fahrbahn unterwegs breiter oder schmaler wird
  *   hoehe(x, z)     Höhe des Gehwegs über dem Gelände (0 = keiner), zum Laufen und für alles, was darauf steht
  *   umrisse         alle Flächen als [[x, z], …]
  *   zebra           Zebrastreifen, nrw-level.js malt sie wie die Straßenlinien auf den Asphalt
@@ -143,7 +144,10 @@ export function buergersteige(daten) {
       geh: new THREE.MeshLambertMaterial({ map: texG, vertexColors: true, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }),
       bord: new THREE.MeshLambertMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }),
       bucht: new THREE.MeshLambertMaterial({ map: texK, vertexColors: true, polygonOffset: true, polygonOffsetFactor: -1.5, polygonOffsetUnits: -3 }),
+      wand: new THREE.MeshLambertMaterial({ vertexColors: true }),                    // senkrechte Kanten: ohne Vorzug, sonst scheinen sie als dunkle Linien durchs Pflaster
     };
+    /** Senkrechte Kante, beleuchtet wie das Pflaster darüber */
+    const kante = (T, a, b, c, d, nrm, col) => { const n = T.n.length; T.quad(a, b, c, d, nrm, col); for (let i = n; i < T.n.length; i += 3) { T.n[i] = nrm[0] * 0.4; T.n[i + 1] = 0.92; T.n[i + 2] = nrm[2] * 0.4; } };
     const nach = new Map();                                                          // Feld → seine Stücke und Blindenstreifen
     const feldVon = (x0, z0, x1, z1) => {
       const key = Math.floor(x0 / FELD) + ',' + Math.floor(z0 / FELD);
@@ -163,13 +167,13 @@ export function buergersteige(daten) {
     return { liste, dispose };
 
   async function bauen(feld, luft) {
-    const f = { geh: new Teil(), bord: new Teil(), bucht: new Teil() };
+    const f = { geh: new Teil(), bord: new Teil(), bucht: new Teil(), wand: new Teil() };
     for (const s of feld.stuecke) {
       if (!(await luft())) return null;
       const col = new THREE.Color('#' + s.c), dreh = s.d;
       if (s.b === 2) { bodenFlaeche(f.bord, s.r, H, { lift: TEER, T: 2, col: ASPHALT }); continue; }
       if (s.b === 1) { bodenFlaeche(f.bucht, s.r, H, { lift: TEER + 0.016, kachel: 0.8, col, dreh }); continue; }
-      const top = (x, z) => H(x, z) + hoch(x, z, s), hinten = col.clone().multiplyScalar(0.6);
+      const top = (x, z) => H(x, z) + hoch(x, z, s), hinten = col.clone().multiplyScalar(0.62);
       bodenFlaeche(f.geh, s.r, top, { lift: 0, kachel: 0.8, col, dreh });
       // Kanten: vorn der Bordstein (senkrecht und als heller Streifen obenauf), hinten eine flache Kante zum Garten.
       // Geteilt wird genau dort, wo auch das Pflaster geteilt ist (ganze Meter), sonst sticht es durch den Bordstein.
@@ -185,7 +189,7 @@ export function buergersteige(daten) {
           if ((ts[k + 1] - ts[k]) * L < 1e-3) continue;
           const px = ax + (bx - ax) * ts[k], pz = az + (bz - az) * ts[k], qx = ax + (bx - ax) * ts[k + 1], qz = az + (bz - az) * ts[k + 1];
           const auf = art === '1' ? 0.006 : 0, yp = top(px, pz) + auf, yq = top(qx, qz) + auf;
-          f.bord.quad([px, H(px, pz) - 0.03, pz], [qx, H(qx, qz) - 0.03, qz], [qx, yq, qz], [px, yp, pz], [-ix, 0, -iz], art === '1' ? BORDSTEIN : hinten);
+          kante(f.wand, [px, H(px, pz) - 0.03, pz], [qx, H(qx, qz) - 0.03, qz], [qx, yq, qz], [px, yp, pz], [-ix, 0, -iz], art === '1' ? BORDSTEIN : hinten);
         }
       }
     }
@@ -216,7 +220,7 @@ export function buergersteige(daten) {
 
     const group = new THREE.Group();
     group.name = 'muchBuergersteige';
-    for (const art of ['geh', 'bucht', 'bord']) {
+    for (const art of ['geh', 'bucht', 'bord', 'wand']) {
       const m = f[art].mesh(mats[art]); if (!m) continue;
       m.name = 'buergersteig_' + art; m.receiveShadow = true;
       group.add(m);
@@ -226,5 +230,5 @@ export function buergersteige(daten) {
   }
   }
 
-  return { strassen: daten.strassen || {}, umrisse: stuecke.map((s) => s.r), zebra, hoehe, ohneLinie, felder };
+  return { strassen: daten.strassen || {}, verlauf: daten.verlauf || {}, umrisse: stuecke.map((s) => s.r), zebra, hoehe, ohneLinie, felder };
 }

@@ -5,7 +5,7 @@
  * schreibt gras.bin: je halber Meter 0 kein Gras, 1 Rasen, 2 Weide, 3 Rough am Golfplatz. Daraus entsteht hier
  *  - boden(mat): feine Struktur auf dem Gelände, Grashalme auf den Wiesen, Körnung auf Höfen, Wegen und Äckern (das Bodenbild hat nur
  *    25 cm je Bildpunkt und wirkt aus der Nähe verwaschen); in der Ferne bleibt die Farbe des Bodenbilds
- *  - bauen({ H, bild }): Halme rund um die Kamera, die im Wind schwanken: Rasen 7 cm, Weide 20 cm, Rough 30 cm. Sie nehmen die Farbe
+ *  - bauen({ H, bild, aus }): Halme rund um die Kamera (nicht, wo aus(x, z) wahr ist), die im Wind schwanken: Rasen 7 cm, Weide 20 cm, Rough 30 cm. Sie nehmen die Farbe
  *    des Bodens an und werden zum Rand hin kürzer, bis sie im Boden verschwinden; so sieht man nicht, wo sie aufhören. Dazu Fahnen
  *    und Löcher auf den Grüns des Golfplatzes. Auf Handys und Tablets keine Halme.
  *
@@ -170,7 +170,7 @@ export function wiesen(daten) {
 
   // ---------- Halme und Golffahnen ----------
   /** H(x, z) = Bodenhöhe; bild = Bodenbild der ganzen Karte (Textur mit matrix: Stelle → Bild) → { group, tick(kamera, alles) } */
-  const bauen = ({ H, bild }) => {
+  const bauen = ({ H, bild, aus }) => {
     const group = new THREE.Group(), alle = new THREE.Group(), weg = [];
     group.name = 'muchWiese'; alle.name = 'wiesenhalme';
     group.add(alle);
@@ -217,7 +217,7 @@ export function wiesen(daten) {
         for (let j = 0; j < je; j++) for (let i = 0; i < je; i++) {
           const s = sorte(i0 + i, j0 + j); if (!s) continue;
           const x = b.x0 + (i + 0.5) * FELD, z = b.z0 + (j + 0.5) * FELD, gx = (H(x + 0.25, z) - H(x - 0.25, z)) * 2, gz = (H(x, z + 0.25) - H(x, z - 0.25)) * 2;
-          if (Math.abs(gx) + Math.abs(gz) > 1.8) continue;            // Kante einer Mauer
+          if (Math.abs(gx) + Math.abs(gz) > 1.8 || aus?.(x, z)) continue;            // Kante einer Mauer, Treppe
           if (!m) { m = frei.pop() || neu(); M = m.instanceMatrix.array; }
           const y = H(x, z) + (pointInPoly(x, z, GARTEN) ? 0.04 : 0), r = streu(i0 + i, j0 + j);
           const k = r & 3, ex = k === 0 ? 1 : k === 2 ? -1 : 0, ez = k === 1 ? 1 : k === 3 ? -1 : 0, sp = r & 4 ? -1 : 1, fx = -ez * sp, fz = ex * sp;      // vier Drehungen, gespiegelt oder nicht

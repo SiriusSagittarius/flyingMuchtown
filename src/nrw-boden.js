@@ -120,7 +120,7 @@ export function hoehenFunktion(T, q) {
  * → { raster (wie das Höhenraster), oben(x, z, k) = so hoch darf das gezeichnete Gelände dort höchstens stehen, deckel }.
  * gelaendeKacheln drückt es dort unter den Belag.
  */
-export function belagRaster(T, H, Hd, linien, umrisse = [], tris = []) {
+export function belagRaster(T, H, Hd, linien, umrisse = [], tris = [], stufen = 0) {
   const { x0, z0, nx, nz } = T, B = new Uint8Array(nx * nz), RAND = 0.7;
   for (const { linie: p, width } of linien) {
     const r = width / 2 + RAND, r2 = r * r;
@@ -145,9 +145,10 @@ export function belagRaster(T, H, Hd, linien, umrisse = [], tris = []) {
     }
   }
   // Pflaster mit eigener Höhe: 6 cm darunter, auch im Raster gleich neben seinem Rand; was mehr als einen halben Meter höher liegt, ist
-  // schon das Gelände hinter der nächsten Mauer und bleibt
-  const deckel = new Map();
-  for (let n = 0; n < tris.length; n += 9) {
+  // schon das Gelände hinter der nächsten Mauer und bleibt. Ausnahme in den ersten stufen Zahlen von tris (Kirchplatz): Steht der Punkt
+  // unter dem Pflaster oder in der Mauer daneben (50 cm), geht er mit hinunter, sonst käme der Hang vor der Mauer heraus
+  const deckel = new Map(), drunter = new Set();
+  for (const runde of [0, 1]) for (let n = 0; n < tris.length; n += 9) {
     const [ax, ay, az, bx, by, bz, cx, cy, cz] = tris.slice(n, n + 9), det = (bx - ax) * (cz - az) - (cx - ax) * (bz - az);
     if (Math.abs(det) < 1e-4) continue;
     for (let z = Math.ceil(Math.min(az, bz, cz) - RAND); z <= Math.max(az, bz, cz) + RAND; z++) for (let x = Math.ceil(Math.min(ax, bx, cx) - RAND); x <= Math.max(ax, bx, cx) + RAND; x++) {
@@ -159,7 +160,8 @@ export function belagRaster(T, H, Hd, linien, umrisse = [], tris = []) {
         if (d < d2) { d2 = d; y = py + (qy - py) * t; }
       }
       const k = (z - z0) * nx + x - x0;
-      if (d2 > RAND * RAND || H(x, z) > y + 0.5) continue;
+      if (!runde) { if (d2 < 0.25 && n < stufen) drunter.add(k); continue; }
+      if (d2 > RAND * RAND || (H(x, z) > y + 0.5 && !(n < stufen && drunter.has(k)))) continue;
       B[k] = 1; deckel.set(k, Math.min(deckel.get(k) ?? Infinity, y - 0.06));
     }
   }
@@ -196,7 +198,7 @@ export class Luftbild {
     this.mitte = null;                       // kleine Karten: das scharfe Bild, bleibt immer geladen
     this.laufend = 0; this.plan = 0;
     this.weitBoden = this.weitHaus = this.aussenBoden = null;
-    this.bodenArt = null;                    // (Material) → Änderungen am Bodenmaterial (Loch der Tiefgarage)
+    this.bodenArt = null;                    // (Material, Bogen oder null) → Änderungen am Bodenmaterial (Loch der Tiefgarage, Treppen)
     this.hausNeu = null;                     // (Textur, Lage) → Hausmaterial, setzt nrw-level.js
     const mittig = (h) => ({ x0: -h, z0: -h, b: 2 * h, t: 2 * h });
     if (dop.kacheln) {
@@ -290,16 +292,16 @@ export class Luftbild {
     const B = this.m ? this.boegen.get(Math.floor((x0 + x1) / 2 / this.m) + ',' + Math.floor((z0 + z1) / 2 / this.m)) : this.mitte;
     return B && x0 >= B.x0 && x1 <= B.x1 && z0 >= B.z0 && z1 <= B.z1 ? B : null;
   }
-  bodenMaterial(tex, mehr = {}) {
+  bodenMaterial(tex, mehr = {}, bogen = null) {
     const m = new THREE.MeshLambertMaterial({ map: tex, color: '#d2d2d2', ...mehr });
-    this.bodenArt?.(m);
+    this.bodenArt?.(m, bogen);
     return m;
   }
   /** Bodenmaterial für ein Stück Gelände. */
   boden(x0, z0, x1, z1) {
     const B = this.um(x0, z0, x1, z1);
     if (!B) return (this.weitBoden ||= this.bodenMaterial(this.weit.tex));
-    return (B.boden ||= this.bodenMaterial(B.an ? B.bild : this.weit.tex));
+    return (B.boden ||= this.bodenMaterial(B.an ? B.bild : this.weit.tex, {}, B));
   }
   /** Bodenmaterial für den groben Rand außerhalb der Kacheln (kleine Karten), liegt im Zweifel dahinter. */
   aussen() {
@@ -316,6 +318,49 @@ export class Luftbild {
 // ---------------------------------------------------------------------------------------------------------------
 // Gelände
 // ---------------------------------------------------------------------------------------------------------------
+const LOCH_MAX = 14;                       // so viele Felder höchstens je Bogen des Luftbilds
+/**
+ * Felder, in denen das Gelände nicht gezeichnet wird (der Shader verwirft es): Dort liegen Treppen und Bodenplatten, durch die es im 1-m-Raster
+ * sonst sticht. felder = [{ r: konvexer Umriss [[x, z], …] mit 3 oder 4 Ecken, luft: je Kante, so weit innerhalb fängt das Loch an (negativ = außerhalb) }].
+ * Einmal je Geländematerial von Much, nach tiefgarageLoch (much-schulstrasse.js): Von dort kommt vTgXZ, die Stelle auf der Karte. bogen = Fläche dieses
+ * Materials { x0, z0, x1, z1 }: Nur die Felder darin kommen als Werte in den Shader, Material ohne Feld bleibt, wie es ist.
+ */
+export function bodenLoecher(mat, felder, bogen) {
+  if (mat.userData.loecher || !mat.userData.tiefgarage || !bogen) return;
+  const werte = new Float32Array(LOCH_MAX * 20);           // je Feld: Mitte und halbe Größe, dann vier Kanten n·p > d
+  let zahl = 0;
+  for (const { r, luft } of felder) {
+    const xs = r.map((p) => p[0]), zs = r.map((p) => p[1]), a0 = Math.min(...xs), a1 = Math.max(...xs), b0 = Math.min(...zs), b1 = Math.max(...zs), mx = (a0 + a1) / 2, mz = (b0 + b1) / 2;
+    if (a1 < bogen.x0 - 1 || a0 > bogen.x1 + 1 || b1 < bogen.z0 - 1 || b0 > bogen.z1 + 1) continue;
+    if (zahl === LOCH_MAX) { console.warn('Zu viele Löcher im Gelände bei', mx, mz); break; }
+    werte.set([mx, mz, (a1 - a0) / 2 + 0.4, (b1 - b0) / 2 + 0.4], zahl * 20);
+    for (let k = 0; k < 4; k++) {
+      const i = k % r.length, a = r[i], b = r[(i + 1) % r.length], l = Math.hypot(b[0] - a[0], b[1] - a[1]), n = [(a[1] - b[1]) / l, (b[0] - a[0]) / l], um = Math.sign((mx - a[0]) * n[0] + (mz - a[1]) * n[1]);
+      werte.set([n[0] * um, n[1] * um, (a[0] * n[0] + a[1] * n[1]) * um + luft[i], 0], zahl * 20 + 4 + k * 4);
+    }
+    zahl++;
+  }
+  if (!zahl) return;
+  mat.userData.loecher = true;
+  const vorher = mat.onBeforeCompile, name = mat.customProgramCacheKey();
+  mat.onBeforeCompile = (sh, renderer) => {
+    vorher.call(mat, sh, renderer);
+    sh.uniforms.loch = { value: werte }; sh.uniforms.lochZahl = { value: zahl };
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', `#include <common>\nuniform vec4 loch[ ${LOCH_MAX * 5} ];\nuniform int lochZahl;`)
+      .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
+  for ( int i = 0; i < lochZahl; i ++ ) {
+    vec4 k = loch[ i * 5 ];
+    if ( abs( vTgXZ.x - k.x ) < k.z && abs( vTgXZ.y - k.y ) < k.w ) {
+      vec3 p = vec3( vTgXZ, - 1.0 );
+      if ( dot( loch[ i * 5 + 1 ].xyz, p ) > 0.0 && dot( loch[ i * 5 + 2 ].xyz, p ) > 0.0 && dot( loch[ i * 5 + 3 ].xyz, p ) > 0.0 && dot( loch[ i * 5 + 4 ].xyz, p ) > 0.0 ) discard;
+    }
+  }`);
+  };
+  mat.customProgramCacheKey = () => name + '+loecher';
+  mat.needsUpdate = true;
+}
+
 export const CHUNK = 64;                    // Geländekachel (m)
 const LOD_STEP = [1, 2, 4, 8];              // Rasterweite je Stufe (m)
 const LOD_DIST = [40, 110, 220];            // Abstand zum Kachelrand, ab dem die nächste Stufe gilt

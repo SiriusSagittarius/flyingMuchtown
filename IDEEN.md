@@ -1,6 +1,6 @@
 # Flying Much – Ideen-Liste
 
-Stand: 23.12.2026. Alles hier ist noch **nicht** gebaut, außer es steht dabei.
+Stand: 24.12.2026. Alles hier ist noch **nicht** gebaut, außer es steht dabei.
 Diese Datei wird nicht mit auf die Server geladen.
 
 ## Much echter machen
@@ -77,7 +77,7 @@ Diese Datei wird nicht mit auf die Server geladen.
 
 ## Gebaut und ausprobiert, noch nicht auf den Servern
 
-Alles hier ist auf deinem Rechner drin (seit Version 361) und am 23.12. im Spiel ausprobiert. Es liegt nicht auf den Servern,
+Alles hier ist auf deinem Rechner drin (Version 376) und im Spiel ausprobiert, zuletzt am 24.12. Es liegt nicht auf den Servern,
 online läuft noch Version 345.
 
 - **Spiel aufnehmen** (F9 oder Knopf im Pause-Menü), danach teilen, speichern oder bei YouTube/Facebook hochladen.
@@ -94,6 +94,21 @@ online läuft noch Version 345.
 - **REWE, ALDI und Rossmann** nach deinen Bildern.
 - **Bürgersteige, zehn Spielplätze und die Bushaltestellen**, auch in den neuen Ortsteilen. Das Wartehäuschen an der Ecke
   Klosterstraße ist nach deinem Bild gebaut.
+- **Wiesen:** Golfplatz mit gemähten Bahnen, Grüns, Sand und Fahnen, dazu Weiden, Gärten und Waldboden. Rund um dich stehen
+  echte Halme: kurz im Garten, höher auf der Weide, am höchsten neben den Golfbahnen. Auf dem Handy gibt es nur die Fahnen.
+- **Wahnbachtal:** Bach mit Wasser, Teiche und die Brücken unten am Kreisel bei REWE und Tankstelle.
+- **Kreisel an der Tankstelle** mit vier Beeten, Hecken und der Kuh von deinem Foto.
+- **Heldweg:** gepflastert bis zur Hauptstraße, 2 m hoher weißer Gitterzaun um die Kirche, 1 m hoher Maschendrahtzaun.
+- **Hauptstraße, Kirchplatz und die Höfe im Ortskern** sind gepflastert, Wiese nur gegenüber vom Hazal. Der kleine Kreisel hat
+  rundherum Bürgersteig und Zebrastreifen. Bäume stehen nicht mehr auf Bürgersteigen und Straßen.
+- **Villa gegenüber vom Hazal** (Hauptstraße 35) nach deinem Foto: Haus mit Erker, Balkon und dunklem Dach, davor Bruchsteinmauer,
+  Garage, Rampe mit Geländer, Treppe in den Garten, Hecke, Ahorne und der Steinkasten. Rampe und Treppe kann man laufen.
+  Geraten sind die Haustür an der rechten Hausseite und die drei weißen Tafeln rechts an der Mauer.
+- **Überdachte Balkone, Terrassen und Eingänge** (187 Stück) sind offen, vorher waren es zugenagelte Bretterkästen. Größe und Lage
+  sind echt. Die Türen und Fenster darunter sind nach Regel gesetzt, weil man sie auf den Landesbildern nicht sieht.
+- **Garagen:** elf fehlende dazu, sieben fehlende Tore eingesetzt.
+- **Schulhof:** vier echte Treppen nach dem Luftbild, mit Mauern und Geländer. Man kann sie laufen.
+- **Hauptstraße 63:** Zwischen dem Bürgersteig und dem tiefen Hof steht eine Mauer mit Hecke.
 
 Beim Ausprobieren gefunden und behoben:
 
@@ -103,25 +118,16 @@ Beim Ausprobieren gefunden und behoben:
 - **Startpunkt:** Was man im Menü wählt, zählt jetzt auch ohne Anmeldung.
 - **Hoverbike:** Oben stand „Hexenbesen“ und der falsche Knopf leuchtete. Das ist online noch so.
 - **Kaputte Wand am Kirchplatz** und **weiße Löcher am Horizont**.
+- **Erdhaufen:** vor Garagen, an Hauswänden und unter Balkonen lagen Hügel, die es nicht gibt. Der Boden vor den Garagentoren ist
+  jetzt eben. Eine Erdnadel am Golfplatzweg und ein Loch hinter der Villa sind auch weg.
+- **Straßen:** Am Ortsrand lagen sie bis zu 6 m neben der echten Straße und kippten seitlich in die Böschung. Jetzt liegen sie
+  genau auf dem Luftbild und sind quer eben, die Bürgersteige auch. Bäche laufen in Rohren unter der Straße durch.
+- **Rossmann:** Im überdachten Eingang kam die Erde durch die Bodenplatte.
+- **Treppen vor Haustüren**, die in die Straße oder ins Nachbarhaus ragten, sind umgesetzt.
+- **Event-Tafel:** geht jetzt auch mit Esc oder T zu. Das ist online noch so.
+- **Bordsteine** sind gerade Kanten, vorher stach das Pflaster durch. Im **Dorfteich** wachsen keine Halme mehr.
 
-Noch nicht ausprobiert: Anmelden mit Google, Zimmer und Garage, ein echtes Handy.
-
-## Gebaut, aber noch nicht im laufenden Spiel ausprobiert
-
-Auf deinem Rechner drin (Version 369, 23.12.). Ich habe davon bisher nur gerechnete Bilder gesehen.
-
-- **Wiesen:** Golfplatz mit gemähten Bahnen, Grüns, Sand und Fahnen, dazu Weiden, Gärten und Waldboden. Rund um dich stehen
-  echte Halme: kurz im Garten, höher auf der Weide, am höchsten neben den Golfbahnen. Auf dem Handy gibt es nur die Fahnen.
-- **Wahnbachtal:** Bach mit Wasser, Teiche und die Brücken unten am Kreisel bei REWE und Tankstelle.
-- **Heldweg:** gepflastert bis zur Hauptstraße, 2 m hoher weißer Gitterzaun um die Kirche, 1 m hoher Maschendrahtzaun.
-- **Hauptstraße:** Bürgersteige und Flächen vor den Häusern gepflastert, Wiese nur gegenüber vom Hazal.
-- **Kreisel** mit Bürgersteig rundherum und Zebrastreifen.
-- **Bäume** stehen nicht mehr auf Bürgersteigen und Straßen.
-- **Villa gegenüber vom Hazal** (Hauptstraße 35) nach deinem Foto: Haus mit Erker, Balkon und dunklem Dach, davor Bruchsteinmauer,
-  Garage, Rampe mit Geländer, Treppe in den Garten, Hecke, Ahorne und der Steinkasten. Rampe und Treppe kann man laufen.
-  Geraten sind die Haustür an der rechten Hausseite und die drei weißen Tafeln rechts an der Mauer.
-- **Bordsteine** in ganz Much sind gerade Kanten, vorher stach das Pflaster durch.
-- **Dorfteich:** keine Grashalme mehr im Wasser.
+Noch nicht ausprobiert: Anmelden mit Google, Zimmer und Garage, Deathmatch mit dieser Version, ein echtes Handy.
 
 ## Womit ich anfangen würde
 
