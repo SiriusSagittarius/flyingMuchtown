@@ -346,6 +346,8 @@ export function tritteRaster() {
  *    fest ({ stil, ton }: Bauart und Farbe hat Sven festgelegt) oder null, fronten (gemalte Ladenfronten davor),
  *    nah (in der Spielfläche: mit Stufen), belegt(x, z): dort ist ein Haus oder eine Straße, keine Stufen, rng, stufen (Flächen, die nrw-level.js zeichnet),
  *    tritte (tritteRaster): merkt sich Podeste und Stufen zum Daraufstehen.
+ * Von Hand eingetragen (Haus 44, Sven 24.12.2026): e.p = Wandgruppen in glattem Putz, auch wenn das Haus sonst Fachwerk ist;
+ * e.z = Flächen vor der Wand oder über dem Dach: [Ebene, Farbe, Kachel in m (0 = ein Bild je Fläche), vier Ecken x, y, z gegen den Uhrzeigersinn].
  */
 export function fassadeBauen(o) {
   const { b, e, rng } = o;
@@ -370,6 +372,7 @@ export function fassadeBauen(o) {
   const stoff = (a, h) => ({ art: a, ton: tonFuer(a, h), nr: o.ebene(STOFF[a].ebene) });
   const wand = stoff(art, hex), ueber = oben && stoff(oben[0], oben[1]), yO = oben ? oben[2] / 100 : Infinity;
   const balken = e.x?.length ? stoff(FACHWERK, null) : null;
+  const glatt = e.p?.length ? { wand: stoff(PUTZ, '#f7f6f2'), sockel: stoff(PUTZ, '#b4afa5') } : null;
   const s = rng(), grau = aus(['#8f8b84', '#a49e93', '#7a7874', '#9a8f80', '#74777a']);
   const sockel = !haus ? null : art === FACHWERK || (art === SCHIEFER && s < 0.6) ? stoff(BRUCHSTEIN, null)
     : art === SCHIEFER || art === HOLZ || s < (art === PUTZ ? 0.62 : 0.35) ? stoff(PUTZ, grau) : null;
@@ -406,7 +409,9 @@ export function fassadeBauen(o) {
     if (e.s) yS = e.s / 100;                                                  // gemessene Oberkante (Kloster, tools/kloster_bauen.py)
     else if (yS > tief + 1.15) yS = tief + 0.6;
     if (yS < tief + 0.08) yS = -Infinity;
-    const holz = balken && e.x.includes(k), unten = holz ? balken : wand, drueber = holz ? null : ueber;
+    const holz = balken && e.x.includes(k), hell = glatt && e.p.includes(k);
+    const unten = hell ? glatt.wand : holz ? balken : wand, drueber = holz || hell ? null : ueber;
+    G.glatt = !!hell;
     G.art = (y) => (drueber && y > yO ? drueber.art : unten.art);
     for (const it of G.items) {
       const { nrm, y1 } = it;
@@ -419,7 +424,7 @@ export function fassadeBauen(o) {
         const j = (i + 3) % p.length;
         if (p[i + 1] > y1 - 0.02 && p[j + 1] > y1 - 0.02) gerade += Math.hypot(p[j] - p[i], p[j + 2] - p[i + 2]);
       }
-      const zonen = [[yS, sockel], [drueber ? yO : -Infinity, unten], [gerade > 1 ? y1 - rand : Infinity, drueber || unten], [Infinity, kante]];
+      const zonen = [[yS, hell && sockel ? glatt.sockel : sockel], [drueber ? yO : -Infinity, unten], [gerade > 1 ? y1 - rand : Infinity, drueber || unten], [Infinity, kante]];
       let rest = p, ab = -Infinity;
       for (const [bis, st] of zonen) {
         if (bis <= ab) continue;
@@ -531,7 +536,7 @@ export function fassadeBauen(o) {
     if (typ === 0) {
       if (br <= 0.95) bild = wohnt && wuerfel < 0.4 ? 'oeff_fenster1g' : 'oeff_fenster1';
       else if (br > 1.75) bild = wohnt && wuerfel < 0.4 ? 'oeff_fenster3g' : 'oeff_fenster3';
-      else if (sprossen) bild = 'oeff_fenster2s';
+      else if (sprossen && !G.glatt) bild = 'oeff_fenster2s';
       else bild = !wohnt || wuerfel < 0.45 ? 'oeff_fenster2' : wuerfel < 0.72 ? 'oeff_fenster2g' : wuerfel < 0.9 ? 'oeff_fenster2h' : 'oeff_fenster2r';
     } else if (typ === 1) bild = 'oeff_klein';
     else if (typ === 2) bild = oberhalb ? 'oeff_gitter' : br <= 1.2 ? 'oeff_glastuer1' : 'oeff_glastuer2';
@@ -569,6 +574,15 @@ export function fassadeBauen(o) {
     platten.push([p, [[ul, vu], [ur, vu], [ur, vo], [ul, vo]], [nx, 0, nz], ton, o.ebene(bild), einf + tiefe]);
     for (const t of stufen || []) stufe(auf, ...t);
     if (stufen) o.tritte?.dazu(q.her, auf, stufen);
+  }
+
+  // ---------- Flächen von Hand: Ziegelstreifen, Glaswand, Glasdach ----------
+  for (const [name, hex, m, ...q] of e.z || []) {
+    const E = [0, 3, 6, 9].map((i) => q.slice(i, i + 3)), weg = (a, c) => Math.hypot(c[0] - a[0], c[1] - a[1], c[2] - a[2]);
+    const u = m ? weg(E[0], E[1]) / m : 1, v = m ? weg(E[1], E[2]) / m : 1, a = E[1].map((w, i) => w - E[0][i]), c = E[3].map((w, i) => w - E[0][i]);
+    const bezug = STOFF.find((s) => s.ebene === name)?.bezug, f = farbe(hex), r = bezug && farbe(bezug);
+    const ton = r ? f.setRGB(Math.min(3, f.r / r.r), Math.min(3, f.g / r.g), Math.min(3, f.b / r.b), THREE.LinearSRGBColorSpace) : f;
+    platten.push([E, [[0, 0], [u, 0], [u, v], [0, v]], [a[1] * c[2] - a[2] * c[1], a[2] * c[0] - a[0] * c[2], a[0] * c[1] - a[1] * c[0]], ton, o.ebene(name), 0]);
   }
 
   // ---------- in den Puffer ----------

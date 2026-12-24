@@ -874,7 +874,11 @@ export const MUCH_SHOPS = {
           const { W, top, eave } = P, eg = 2.3;
           P.plaster('#efede8', -P.plinth, eg);
           P.slate(0, W, eg, top);
-          P.rect(0, W, eave - 0.08, eave, '#2b2e33');                        // hier gibt es keine Fenster (Sven, Mal-Besen, 24.12.2026)
+          P.rect(0, W, eave - 0.08, eave, '#2b2e33');
+          // Genau diese drei Fenster, Lage und Größe von Sven (Mal-Besen, 24.12.2026); das obere bündig mit dem darunter, sonst schneidet es das Dach an
+          P.window(5.4, 7.06, 5.39, 7.17, { frame: '#f2f2ef', t: 0.06, mullions: 1 });
+          P.window(5.4, 6.65, 8.49, 9.94, { frame: '#f2f2ef', t: 0.06, mullions: 1 });
+          P.rect(4.92, 5.61, 1.35, 1.65, '#f2f2ef'); P.glass(4.97, 5.56, 1.4, 1.6, {});
         },
       },
     ],
@@ -1014,6 +1018,10 @@ export const MUCH_SHOPS = {
           P.window(0.71 * W, 0.83 * W, 0.95, Math.min(ceil - 0.32, 2.35), { frame: '#f2f2ef', t: 0.06, mullions: 1, transom: 0.42 });
         },
       },
+      {
+        name: 'Hauptstraße 30 (Westwand)', face: 'W', near: [227.3, -21.2], full: true, px: 40, saat: 30026,
+        draw(P) { P.plaster('#e4ddd0'); },                                  // zum Parkplatz hin keine Fenster (Sven, Mal-Besen, 24.12.2026)
+      },
     ],
   },
   'id:DENW46AL1000UqIa_overhang': { // Überhängendes Obergeschoss über der offenen 5er-Parkbucht
@@ -1116,9 +1124,7 @@ export const MUCH_SHOPS = {
           const { W, top } = P, pl = 0.95;
           P.plaster('#e8e7e2', -P.plinth, top);
           P.plinthBand('#7a7e84', pl);
-          P.window(0.62 * W, 0.72 * W, 1.35, 2.45, { frame: '#e9e8e3', t: 0.05 });
-          P.window(0.76 * W, 0.88 * W, 1.35, 2.45, { frame: '#e9e8e3', t: 0.05, mullions: 1 });
-          P.window(0.65 * W, 0.74 * W, Math.min(top - 2.6, 4.6), Math.min(top - 0.9, 6.2), { frame: '#e9e8e3', t: 0.05 });
+          // keine Fenster (Sven, Mal-Besen, 24.12.2026)
         },
       },
       {
@@ -2109,15 +2115,16 @@ function painter(g, W, top, plinth, seed, extra = {}) {
  */
 export function drawShopAtlas(items) {
   const PAD = 6, AW = 2048;
-  const imgs = items.map((it, i) => {
-    const c = document.createElement('canvas');
+  let platz = 0;
+  const imgs = items.map((it) => {
+    const c = document.createElement('canvas'), saat = it.shop.saat ?? 977 + platz++ * 7919;      // eigene Zahl (saat): spätere Fronten behalten ihre Körnung
     const ppm = it.px || SHOP_PX;
     c.width = Math.max(8, Math.min(AW - 2 * PAD, Math.round(it.width * ppm)));
     c.height = Math.max(8, Math.round((it.top + it.plinth) * ppm));
     const g = c.getContext('2d');
     g.fillStyle = '#eeeeea'; g.fillRect(0, 0, c.width, c.height);
     try {
-      const P = painter(g, it.width, it.top, it.plinth, 977 + i * 7919, it);
+      const P = painter(g, it.width, it.top, it.plinth, saat, it);
       if (it.photo) {                // Foto der ganzen Wand; Putz darunter füllt Stellen, die das Foto nicht zeigt
         P.plaster(it.shop.tint || '#f2f1ec');
         P.photo(it.photo, 0, P.W, 0, P.top, P.plinth);

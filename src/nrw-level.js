@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { pointInPoly, closestOnPoly } from './poly2d.js';
-import { MUCH_SHOPS, SHOP_TOP, drawShopAtlas, loadShopPhotos, shopPhotoOf, fotoMass, ladenfrontenStand } from './much-shops.js?v=69';
+import { MUCH_SHOPS, SHOP_TOP, drawShopAtlas, loadShopPhotos, shopPhotoOf, fotoMass, ladenfrontenStand } from './much-shops.js?v=70';
 import { buildMuchLandmarks, muchWallTextures } from './much-landmarks.js?v=4';
 import { ARAL, aralLadenHoehen, buildMuchTankstelle } from './much-tankstelle.js?v=3';
 import { buildSchulstrasse, LOGGIA20, mitTiefgarage, inTiefgarage, tiefgarageLoch, tiefgarageGelaende, dach16aPunkte, einbuchtungDach20 } from './much-schulstrasse.js?v=35';
@@ -134,7 +134,7 @@ const MUCH_V = '?v=11';
  * Gauben für Much: gemessene Liste (tools/gauben_finden.py) und Zeichner (much-gauben.js). Klappt etwas nicht, bleiben
  * die Dächer glatt und der Rest der Karte lädt normal weiter. GAUBEN_V nach dem Neuschreiben der Liste hochzählen.
  */
-const GAUBEN_V = '?v=7';
+const GAUBEN_V = '?v=8';
 async function ladeGauben(dir) {
   try {
     const [liste, zeichner, kamine] = await Promise.all([
@@ -159,13 +159,14 @@ const WASSER_V = '?v=2';       // wasser.json (tools/much_bach.py); ändert sich
 const GRAS_V = '?v=6';         // gras.bin (tools/wiesen.py)
 async function ladeAusstattung(dir) {
   const versuch = async (name, f) => { try { return await f(); } catch (err) { console.warn(name + ' nicht ladbar:', err); return null; } };
-  const [geh, spielplatz, halt, held, wasser, wiese, villa, gruen, treppen] = await Promise.all([
+  const [geh, spielplatz, halt, held, wasser, wiese, villa, gruen, treppen, park, dachfenster] = await Promise.all([
     versuch('Bürgersteige', async () => {
-      const [daten, m] = await Promise.all([
+      const [daten, m, p] = await Promise.all([
         fetch(dir + 'buergersteige.json' + GEH_V).then((r) => { if (!r.ok) throw new Error(`buergersteige.json: HTTP ${r.status}`); return r.json(); }),
         import('./much-buergersteig.js?v=5'),
+        import('./much-parkplatz.js?v=1').catch(() => null),
       ]);
-      return m.buergersteige(daten);
+      return m.buergersteige(p ? p.parkPflaster(daten) : daten);
     }),
     versuch('Spielplätze', async () => (await import('./much-spielplatz.js?v=2')).buildSpielplaetze),
     versuch('Haltestellen', async () => (await import('./much-haltestellen.js?v=4')).buildHaltestellen),
@@ -187,22 +188,24 @@ async function ladeAusstattung(dir) {
     versuch('Hang vor Hauptstraße 35', () => import('./much-villa.js?v=3')),
     versuch('Kreisel und Büsche', () => import('./much-gruen.js?v=3')),
     versuch('Treppen', () => import('./much-treppen.js?v=1')),
+    versuch('Parkplatz neben dem Hazal', () => import('./much-parkplatz.js?v=1')),
+    versuch('Dachfenster', () => import('./much-dachfenster.js?v=1')),
   ]);
   // Häuser, die much-spielplatz.js als offene Hütten baut (Fatimakapelle: Schutzhütte und Grillhütte)
   const ohneHaus = new Set(spielplatz ? ['DENW46AL1000UqOU', 'DENW46AL1000Uq8e'] : []);
-  return { geh, wasser, wiese, villa, gruen, treppen, ohneHaus, bauten: [spielplatz, halt, held?.buildHeldweg, villa?.buildVilla, gruen?.buildGruen, treppen?.buildTreppen].filter(Boolean), gepflastert: held?.HELDWEG_OHNE_ASPHALT || [] };
+  return { geh, wasser, wiese, villa, gruen, treppen, park, ohneHaus, bauten: [spielplatz, halt, held?.buildHeldweg, villa?.buildVilla, gruen?.buildGruen, treppen?.buildTreppen, park?.buildPark, dachfenster?.buildDachfenster].filter(Boolean), gepflastert: held?.HELDWEG_OHNE_ASPHALT || [] };
 }
 
 /**
  * Gemessene Fassaden für Much: Liste (tools/fassaden_finden.py) und Zeichner (much-fassaden.js). Klappt etwas nicht, sehen
  * die Häuser aus wie vorher (addBuildingWalls). FASSADEN_V nach dem Neuschreiben der Liste hochzählen.
  */
-const FASSADEN_V = '?v=9';
+const FASSADEN_V = '?v=11';
 async function ladeFassaden(dir) {
   try {
     const [liste, m] = await Promise.all([
       fetch(dir + 'fassaden.json' + FASSADEN_V).then((r) => { if (!r.ok) throw new Error(`fassaden.json: HTTP ${r.status}`); return r.json(); }),
-      import('./much-fassaden.js?v=6'),
+      import('./much-fassaden.js?v=7'),
     ]);
     // Türen und Fenster unter Vordächern stehen beim Vordach und gehören zur Wand des Hauses dahinter
     for (const d of Object.values(liste.d)) for (const [id, ...w] of d.w || []) if (liste.h[id]) (liste.h[id].w ||= []).push(w);
@@ -256,7 +259,7 @@ async function loadData(dir, gelaende, start) {
     bildDa, extrasDa,
   ]);
   if (meta.name === 'much') {                                               // vor dem ersten Bodenmaterial (gelaendeKacheln)
-    const loecher = [...TREPPEN_LOECHER, ...(maerkte?.loecher || []), ...(ausstattung?.treppen?.treppenLoecher || [])];
+    const loecher = [...TREPPEN_LOECHER, ...(maerkte?.loecher || []), ...(ausstattung?.treppen?.treppenLoecher || []), ...(ausstattung?.park?.parkLoecher || [])];
     lb.bodenArt = (m, bogen) => { tiefgarageLoch(m); bodenLoecher(m, loecher, bogen); ausstattung?.wiese?.boden(m); };
   }
   const data = {
@@ -1651,6 +1654,7 @@ function applyMuchTerrainFixes(D) {
   D.ausstattung?.gruen?.gruenGelaende(D);       // Mittelinsel des großen Kreisels (much-gruen.js)
   schulhofGelaende(D);                          // Platz ober- und unterhalb der Treppen am Schulhof (much-schulhof.js)
   D.ausstattung?.treppen?.treppenGelaende(D, hoehenFunktion(T, q));      // Hang unter den Stufen (much-treppen.js), nach allem anderen
+  D.ausstattung?.park?.parkGelaende(D, hoehenFunktion(T, q));            // Mauern am Parkplatz neben dem Hazal (much-parkplatz.js)
 }
 
 /**
@@ -2243,7 +2247,8 @@ const KP_BANKBAEUME = [[359, -14], [360, -19], [360, -25]];
 const KP_BAEUME = [...KP_BANKBAEUME, [368, -8], [379, -6], [383, -3]];   // stehen auf dem gepflasterten Platz und bleiben dort
 // Bäume aus den Höhendaten, die in Much nicht dort stehen (Sven): Einfahrt Schulstraße 16 direkt hinter dem Tor
 const MUCH_OHNE_BAUM = [[-148.0, 120.0],    // Bäume auf dem Platz (meta.trees) mit runder Bank
-  [10.0, -60.0], [13.0, -68.0]];            // Bushaltestelle Rathaus: dort stehen nur zwei Platanen (Svens Bild), das waren Kronenspitzen
+  [10.0, -60.0], [13.0, -68.0],             // Bushaltestelle Rathaus: dort stehen nur zwei Platanen (Svens Bild), das waren Kronenspitzen
+  [191.0, -14.0]];                          // Parkplatz neben dem Hazal: dort steht ein Holzdach, kein Baum
 // Eiscafé Il Paradiso: Kirchplatz 5, Nordseite zum Platz (z ≈ 4,2)
 const KP_EISDIELE = { x: 369.0, z: 2.6, schirme: [[-3.2, -2.0], [3.2, -2.4]] };   // vor dem Eiscafé Il Paradiso (Kirchplatz 5), Sven 18.12.
 function kirchplatzBauen(D, S, hq, teile) {
@@ -2894,9 +2899,10 @@ export async function buildNrwLevel(ctx, loc, osm, U) {
   // Hs(x, z, fuss) nimmt den Boden unter der Brücke, wenn die Füße deutlich tiefer sind als die Platte, sonst die Brücke
   const wasser = D.ausstattung?.wasser || null, lauf = wasser?.laufhoehe(Ht, geh);
   const Hd = wasser ? wasser.aufBruecken(H) : H;
-  const Hi = lauf ? lauf.hoehe : geh ? (x, z) => Ht(x, z) + geh.hoehe(x, z) : Ht, rampe = D.ausstattung?.villa?.villaHoehe, gruen = D.ausstattung?.gruen || null, treppen = D.ausstattung?.treppen || null;
+  const Hi = lauf ? lauf.hoehe : geh ? (x, z) => Ht(x, z) + geh.hoehe(x, z) : Ht, rampe = D.ausstattung?.villa?.villaHoehe, gruen = D.ausstattung?.gruen || null, treppen = D.ausstattung?.treppen || null, park = D.ausstattung?.park || null;
   const Hg = gruen ? (x, z, fuss) => Hi(x, z, fuss) + gruen.inselHoehe(x, z) : Hi;      // Mittelinseln der Kreisverkehre
-  const Hw = much ? (x, z, fuss) => rampe?.(x, z) ?? schulhofHoehe(x, z) ?? treppen?.treppenHoehe(x, z) ?? Hg(x, z, fuss) : Hg;       // Rampe und Treppe vor der Villa Hauptstraße 35, Treppen am Schulhof und im Ort
+  const parkH = (x, z) => { const h = park?.parkHoehe(x, z) ?? null; return h === null ? null : h + (geh ? geh.hoehe(x, z) : 0); };
+  const Hw = much ? (x, z, fuss) => rampe?.(x, z) ?? schulhofHoehe(x, z) ?? treppen?.treppenHoehe(x, z) ?? parkH(x, z) ?? Hg(x, z, fuss) : Hg;       // Rampe und Treppe vor der Villa Hauptstraße 35, Treppen am Schulhof und im Ort
   const tritte = D.fassaden?.tritte() || null;                                          // Podeste und Stufen vor den Haustüren: zählen nur, wenn die Füße hoch genug sind
   const Hs = tritte ? (x, z, fuss) => (fuss === undefined ? Hw(x, z) : Math.max(Hw(x, z, fuss), tritte.hoehe(x, z, fuss))) : Hw;
   if (geh) for (const l of osm.roadLines) { const w = geh.strassen[l.id]; if (w) { l.breitAlt = l.width; l.width = w; } }   // Hauptstraße: gemessene Fahrbahnbreite
@@ -2948,7 +2954,7 @@ export async function buildNrwLevel(ctx, loc, osm, U) {
   festsetzen(boden.group);
   // Wiesen (much-wiese.js): Halme rund um die Kamera und die Fahnen auf dem Golfplatz
   let gras = null;
-  try { gras = D.ausstattung?.wiese?.bauen({ H: Ht, bild: lb.weit.tex, aus: (x, z) => schulhofHoehe(x, z) !== null || !!treppen?.aufTreppe(x, z, 0.2) }) || null; if (gras) mapGroup.add(gras.group); }
+  try { gras = D.ausstattung?.wiese?.bauen({ H: Ht, bild: lb.weit.tex, aus: (x, z) => schulhofHoehe(x, z) !== null || !!treppen?.aufTreppe(x, z, 0.2) || (park?.parkHoehe(x, z) ?? null) !== null }) || null; if (gras) mapGroup.add(gras.group); }
   catch (err) { console.warn('Halme übersprungen:', err); }
   M.farGround.color.set('#b9bfa8');
   if (gross) for (const w of wiesenRand(H, F, 512, M.farGround)) {
@@ -3097,7 +3103,7 @@ export async function buildNrwLevel(ctx, loc, osm, U) {
         if (!photo && !spec.draw) return;                  // Wohnhaus nur mit Foto: ohne Foto keine Front
         let top = Math.min(SHOP_TOP, F.eave - 0.05 - lv.base + (spec.above || 0));   // above: Schild ragt über die Traufe
         if (full) for (const q of F.polys) for (let j = 1; j < q.length; j += 2) top = Math.max(top, q[j] - lv.base);
-        shopFronts.push({ nr, shop: { name, draw: spec.draw, tint: spec.tint || shop.tint }, photo, px: spec.px || shop.px, front: F, base: lv.base,
+        shopFronts.push({ nr, shop: { name, draw: spec.draw, tint: spec.tint || shop.tint, saat: spec.saat }, photo, px: spec.px || shop.px, front: F, base: lv.base,
           plinth: lv.base - lv.bottom, width: F.u1 - F.u0, top, full, eave: F.eave - lv.base, minTop: spec.minTop });
       });
     }
@@ -3692,7 +3698,7 @@ export async function buildNrwLevel(ctx, loc, osm, U) {
   // ---------- Bürgersteige (Sven, 23.12.): Felder von 320 m ----------
   if (geh) {
     try {
-      const gw = geh.felder(Hd);
+      const gw = geh.felder(park ? (x, z) => park.parkHoehe(x, z) ?? Hd(x, z) : Hd);
       aufraeumen.push(gw.dispose);
       for (const f of gw.liste) {
         auftraege.push({ ...f, bauen: async () => {
@@ -3770,7 +3776,7 @@ export async function buildNrwLevel(ctx, loc, osm, U) {
     const maerkte = D.maerkte?.da.length ? [(h) => D.maerkte.bauen(h, D.maerkte.da)] : [];     // Schilder, Fahnen, Balken, Hecken an den Märkten
     for (const bauen of [...(D.ausstattung?.bauten || []), ...maerkte]) {
       try {
-        const teil = bauen(Hb, H);
+        const teil = bauen(Hb, H, lb);
         mapGroup.add(teil.group);
         for (const o of teil.obstacles) {
           if (o.poly && U.signedArea(o.poly) > 0) o.poly = U.reverseRing(o.poly);
