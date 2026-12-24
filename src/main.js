@@ -47,7 +47,7 @@ import { buildOverathTrackLevel } from './track-level.js?v=163';
 import { createRaceManager, RACE_TRACKS } from './race.js?v=2';
 import { createEventBoardSystem, DELIVERY_JOBS } from './events-boards.js?v=6';
 import { createCars } from './cars.js?v=5';
-import { createMalbesen, MALBESEN_AN } from './malbesen.js?v=4';
+import { createMalbesen, MALBESEN_AN } from './malbesen.js?v=5';
 
 // 3D-Shooter Soldaten-Template (GLTF-Modell mit Skelett & Animationen)
 let soldierTemplate = null;
@@ -1116,12 +1116,14 @@ const broom = createBroom({
   // Manöver gestartet: die Mitflieger spielen dieselbe Kurve und Animation nach (flyer.js)
   onMove: (m) => { const a = MOVE_ANIM[m.move]; if (ONCE.includes(a)) me.f?.playOnce(a); sendFlyFx({ type: 'move', move: m.move, dir: m.dir, startTime: Date.now(), pitch: +m.pitch.toFixed(3) }); },
 });
-// Mal-Besen (src/malbesen.js): Taste 7 im Erkundungsflug, dann Fenster (8) und Türen (9) als Rechtecke auf Hauswände
-// malen, nochmal 7 speichert die Liste als Datei. Schießt nicht. Vom Besen runter oder 0–6 = aus.
+// Mal-Besen (src/malbesen.js): Taste 7 im Erkundungsflug, dann rotes X (R, falsch hier), grünes X (G, muss hier hin),
+// Text (T), Fenster (8) und Türen (9) auf die Wände malen, nochmal 7 speichert alles als Datei. Schießt nicht.
+// Vom Besen runter oder 0–6 = aus.
 // Nur für Sven im Lokalmodus (MALBESEN_AN); auf dem Live-Server gibt es ihn nicht.
 const malbesen = createMalbesen({
   scene, camera, colliders: worldColliders, groundAt, toast: showToast,
   istAufBesen: () => broom.active && !hoverFlug.active,
+  beimSchreiben: () => { for (const k in keys) keys[k] = false; broom.setThrust(false); },   // Textfeld offen: stehen bleiben
 });
 // Hoverbike im Flug: nutzt die Besen-Physik (Tricks, Looping, alles), das 3D-Modell folgt der Kamera.
 // active = ob der Hover gerade fliegt (dann ist auch broom.active true)
@@ -2889,14 +2891,15 @@ addEventListener('keydown', e=>{
     return;
   }
   if (gameMode === 'explore' && state === 'playing' && !e.repeat && !dmActive) {   // Kistenfeld: 1/2 sind Waffen, keine Fahrzeuge
-    // Mal-Besen: 7 = an (setzt auf den Besen), nochmal 7 = speichern, 8 = Fenster, 9 = Tür, Rücktaste = letztes weg
+    // Mal-Besen: 7 = an (setzt auf den Besen), nochmal 7 = speichern, R = rotes X, G = grünes X, T = Text, 8 = Fenster,
+    // 9 = Tür, Rücktaste = Marke im Fadenkreuz oder die letzte weg
     if (MALBESEN_AN && e.code === 'Digit7') {
       if (malbesen.aktiv) malbesen.speichern();
       else { switchVehicle('broom'); if (broom.active && !hoverFlug.active) malbesen.an(); }
       return;
     }
-    if (malbesen.aktiv && e.code === 'Digit8') { malbesen.typ('fenster'); return; }
-    if (malbesen.aktiv && e.code === 'Digit9') { malbesen.typ('tuer'); return; }
+    const malTyp = malbesen.aktiv && { KeyR: 'falsch', KeyG: 'hierhin', KeyT: 'text', Digit8: 'fenster', Digit9: 'tuer' }[e.code];
+    if (malTyp) { malbesen.typ(malTyp); return; }
     if (malbesen.aktiv && e.code === 'Backspace') { e.preventDefault(); malbesen.zurueck(); return; }
     if (/^Digit[0-6]$/.test(e.code)) malbesen.aus();
     if (e.code === 'Digit0') { switchVehicle('foot'); return; }
@@ -2984,6 +2987,7 @@ addEventListener('wheel', e => {
 // yaw, pitch, ads, firing oben deklariert
 addEventListener('mousemove', e=>{
   if(document.pointerLockElement!==canvas) return;
+  if (malbesen.tippt) return;                             // Mal-Besen: beim Schreiben bleibt der Blick stehen
 
   // Pointer-Lock Delta-Spike Filter (verhindert das berüchtigte 180°-Umdrehen bei Klicks/schnellem Zielen)
   if(Math.abs(e.movementX) > 120 || Math.abs(e.movementY) > 120) return;
@@ -3008,10 +3012,10 @@ addEventListener('mousedown', e=>{
   if(document.pointerLockElement!==canvas) return;
   if (cars.driving) return;
   if (broom.active) {                     // Besen: links = Zauber, rechts = Schub, Mitte (Mausrad-Klick) = Energieball
-    if (malbesen.aktiv) {                 // Mal-Besen: links = Rechteck ziehen, rechts = Schub, kein Schuss
+    if (malbesen.aktiv) {                 // Mal-Besen: links = X, Text oder Rechteck, rechts = Schub, kein Schuss
+      e.preventDefault();                 // sonst verliert das Textfeld beim Klicken den Fokus
       if (e.button === 0) malbesen.start();
-      if (e.button === 2) broom.setThrust(true);
-      if (e.button === 1) e.preventDefault();
+      if (e.button === 2 && !malbesen.tippt) broom.setThrust(true);
       return;
     }
     if (e.button === 0 && gameMode !== 'explore') broom.fire(true);   // Erkundungsflug: keine Zauber, dafür die Minigun
