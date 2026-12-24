@@ -519,10 +519,10 @@ export function buildHaus28(Hb) {
   // ======================= Breite Gaube =======================
   {
     const V = -30.1, X0 = 245.0, X1 = 254.78, W = wand([X0, V], [X1, V]), gx = (q) => q - X0, st = (z) => 4.45 + 0.528 * (-29.75 - z), haupt = (z) => 6.8 - 0.974 * (z + 34.2);
-    const fenster = [252.87, 254.35, 2.79, 3.87], klein = [251.67, 252.01, 3.03, 3.80], tuer = [247.6, 249.6, 2.36, 4.06];
+    const fenster = [252.87, 254.35, 2.79, 3.87], fenster2 = [249.415, 250.895, 2.79, 3.87], klein = [251.67, 252.01, 3.03, 3.80], tuer = [245.27, 247.27, 2.36, 4.06];
     const loch = ([a, b, c, d]) => eck(gx(a), gx(b), c, d);
-    flaeche(gaube, W, [[0, 2.28], [gx(252.44), 2.28], [gx(252.44), 2.7], [W.l, 2.7], [W.l, 4.44], [0, 4.44]], { loch: [loch(fenster), loch(klein), loch(tuer)], mass: GAUBE });
-    for (const [q, name] of [[fenster, 'gaubenfenster'], [klein, 'milchglas'], [tuer, 'terrassentuer']]) { nische(W, gx(q[0]), gx(q[1]), q[2], q[3], 0.08, name, { col: farbe('#d9d4c6') }); leiste(W, gx(q[0]), gx(q[1]), q[2], q[3], -0.01, 0.03, 0.045, farbe('#d9d4c6')); }
+    flaeche(gaube, W, [[0, 2.28], [gx(252.44), 2.28], [gx(252.44), 2.7], [W.l, 2.7], [W.l, 4.44], [0, 4.44]], { loch: [loch(fenster), loch(fenster2), loch(klein), loch(tuer)], mass: GAUBE });
+    for (const [q, name] of [[fenster, 'gaubenfenster'], [fenster2, 'gaubenfenster'], [klein, 'milchglas'], [tuer, 'terrassentuer']]) { nische(W, gx(q[0]), gx(q[1]), q[2], q[3], 0.08, name, { col: farbe('#d9d4c6') }); leiste(W, gx(q[0]), gx(q[1]), q[2], q[3], -0.01, 0.03, 0.045, farbe('#d9d4c6')); }
     // Wangen an beiden Seiten, senkrechte Bretter
     for (const [q, n] of [[X1, [1, 0, 0]], [X0, [-1, 0, 0]]]) for (let i = 0; i < 16; i++) {
       const a = V - i * 0.25, b = a - 0.25, f = farbe('#737a7d').multiplyScalar(0.88 + r() * 0.2), unten = (z) => Math.min(st(z), haupt(z)) - 0.05; if (st(b) - haupt(b) < 0.01) break;

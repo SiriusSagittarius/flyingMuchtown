@@ -883,18 +883,7 @@ export const MUCH_SHOPS = {
     },
   },
   'Hauptstraße 30': {
-    name: 'Café-Bäckerei Heimann', wall: 'house2', tint: '#f3f0ea',
-    draw(P) {
-      const { W, top } = P, oH = Math.min(2.5, top - 0.75);
-      P.plaster('#f1eee8');
-      P.rect(0, W, -P.plinth, 0.55, '#46484b');                              // Brüstung des Wintergartens
-      P.rect(0, W, 0.5, 0.55, '#5c5f63');
-      P.window(0.10 * W, 0.82 * W, 0.55, oH, { frame: '#3d3f42', t: 0.06, mullions: Math.max(3, Math.round(W * 0.72 / 1.2) - 1), interior: 'cafe' });
-      P.door(0.86 * W, 0.97 * W, 0, oH, { frame: '#3d3f42', glass: true });
-      P.rect(0, W, oH, top, '#4b4640');                                      // Blende: dunkel mit gelbem Streifen
-      P.rect(0, W, top - 0.11, top - 0.04, '#e3a21c');
-      P.text('Cafe · Bäckerei · Heimann', 0.5 * W, (oH + top - 0.11) / 2, 0.32, { color: '#e3682b', weight: '700', font: SERIF, maxW: 0.9 * W });
-    },
+    name: 'Café-Bäckerei Heimann', wall: 'house2', tint: '#f3f0ea',       // Straßenseite: much-baecker.js
     // Rückseite in die offene Garagen-Parkbucht unterm Haus (links Abstellraum-Tür, rechts Kellertür + 1 Fenster)
     more: [
       {
@@ -1005,15 +994,6 @@ export const MUCH_SHOPS = {
           P.window(0.42 * W, 0.64 * W, yw0, yw1, { frame: '#f2f2ef', t: 0.06, mullions: 3, transom: 0.42 });
           P.window(0.74 * W, 0.88 * W, yw0, yw1, { frame: '#f2f2ef', t: 0.06, mullions: 1, transom: 0.42 });
           P.rect(0, W, top - 0.14, top, '#c8c6be');
-        },
-      },
-      {
-        name: 'Hauptstraße 32 (Ostseite)', face: 'O', near: [224.0, -30.7], jog: 0.6, full: true, px: 36,
-        draw(P) {
-          const { W, top } = P, pl = 0.95;
-          P.plaster('#e8e7e2', -P.plinth, top);
-          P.plinthBand('#7a7e84', pl);
-          // keine Fenster (Sven, Mal-Besen, 24.12.2026)
         },
       },
       {
