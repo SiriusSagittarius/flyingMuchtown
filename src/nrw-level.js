@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { pointInPoly, closestOnPoly } from './poly2d.js';
-import { MUCH_SHOPS, SHOP_TOP, drawShopAtlas, loadShopPhotos, shopPhotoOf, fotoMass, ladenfrontenStand } from './much-shops.js?v=68';
+import { MUCH_SHOPS, SHOP_TOP, drawShopAtlas, loadShopPhotos, shopPhotoOf, fotoMass, ladenfrontenStand } from './much-shops.js?v=69';
 import { buildMuchLandmarks, muchWallTextures } from './much-landmarks.js?v=4';
 import { ARAL, aralLadenHoehen, buildMuchTankstelle } from './much-tankstelle.js?v=3';
 import { buildSchulstrasse, LOGGIA20, mitTiefgarage, inTiefgarage, tiefgarageLoch, tiefgarageGelaende, dach16aPunkte, einbuchtungDach20 } from './much-schulstrasse.js?v=35';
@@ -1963,7 +1963,8 @@ function buildMuchCustomStructures(H) {
   const bayWall = new THREE.Color('#eae8e2'), bayCeil = new THREE.Color('#dbd8d0');
   const gmx = (gbA[0] + gbB[0]) / 2 - gtx * 0.2, gmz = (gbA[1] + gbB[1]) / 2 - gtz * 0.2;
   addOriBox(buf, gmx + gnx * (gDepth / 2), gY + 0.05, gmz + gnz * (gDepth / 2), gL - 0.1, 0.14, gDepth + 0.05, gtx, gtz, bayCeil);
-  addOriBox(buf, gbA[0] + gnx * (gDepth / 2) + gtx * 0.22, -5.85, gbA[1] + gnz * (gDepth / 2) + gtz * 0.22, 0.7, 3.4, gDepth, gtx, gtz, bayWall);
+  // links 0,9 m dick: bis dahin steigt das Gelände vom Stellplatz zum Hang an (1-m-Raster), dünner ragte in der Ecke Erde heraus
+  addOriBox(buf, gbA[0] + gnx * (gDepth / 2) + gtx * 0.32, -5.85, gbA[1] + gnz * (gDepth / 2) + gtz * 0.32, 0.9, 3.4, gDepth, gtx, gtz, bayWall);
   addOriBox(buf, gbB[0] + gnx * (gDepth / 2) - gtx * 0.42, -5.85, gbB[1] + gnz * (gDepth / 2) - gtz * 0.42, 0.24, 3.4, gDepth, gtx, gtz, bayWall);
 
   const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
@@ -3141,7 +3142,8 @@ export async function buildNrwLevel(ctx, loc, osm, U) {
       hangEbene = !!ebene;
       addBuildingWalls(buf, hull, b, floorY, tint, layer, frontNormal, front, doorDir);
       hangEbene = false;
-      if (D.fassaden && !/^Schulstraße (1[6-9]|20)(?!\d)/.test(b.addr || '')) unterbau(b, buf, hull);     // Schulstraße 16 bis 20 ist von Hand gebaut
+      // Schulstraße 16 bis 20 ist von Hand gebaut; exactMinY: darunter ist es offen (Svens Stellplatz hinter Hauptstraße 28/30, keine Garage)
+      if (D.fassaden && !b.exactMinY && !/^Schulstraße (1[6-9]|20)(?!\d)/.test(b.addr || '')) unterbau(b, buf, hull);
     }
     for (const [p, n] of b._stufen || []) {              // 2,25 m je Kachel Schiefer (much-gauben.js)
       const l = Math.hypot(n[0], n[2]) || 1, rx = n[2] / l, rz = -n[0] / l;

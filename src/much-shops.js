@@ -863,7 +863,9 @@ export const MUCH_SHOPS = {
           P.door(0.14 * W, 0.32 * W, top - 2.16, top - 0.16, { frame: '#f2f2ef', glass: true, double: true });
           P.window(0.45 * W, 0.62 * W, top - 1.72, top - 0.48, { frame: '#f2f2ef', t: 0.06, mullions: 1 });
           P.window(0.79 * W, 0.90 * W, top - 1.72, top - 0.48, { frame: '#f2f2ef', t: 0.06, mullions: 0 });
-          P.window(0.81 * W, 0.90 * W, 1.0, 2.0, { frame: '#2c2f34', t: 0.05 });
+          // Unten rechts eine Tür statt des Fensters, Lage und Größe von Sven (Mal-Besen, 24.12.2026); Schwelle bis in den Boden
+          P.rect(0.803 * W, 0.927 * W, -P.plinth, -0.28, '#7d8289');
+          P.door(0.803 * W, 0.927 * W, -0.28, 2.12, { frame: '#e5e5e1', panel: '#5d6268', double: true });
         },
       },
       {
@@ -872,10 +874,7 @@ export const MUCH_SHOPS = {
           const { W, top, eave } = P, eg = 2.3;
           P.plaster('#efede8', -P.plinth, eg);
           P.slate(0, W, eg, top);
-          P.rect(0, W, eave - 0.08, eave, '#2b2e33');
-          P.window(0.28 * W, 0.44 * W, eave - 2.4, eave - 1.15, { frame: '#f2f2ef', t: 0.06, mullions: 1 });
-          P.window(0.60 * W, 0.74 * W, eave - 2.4, eave - 1.15, { frame: '#f2f2ef', t: 0.06, mullions: 1 });
-          P.window(0.38 * W, 0.52 * W, eave + 0.55, Math.min(top - 0.35, eave + 1.55), { frame: '#f2f2ef', t: 0.06 });
+          P.rect(0, W, eave - 0.08, eave, '#2b2e33');                        // hier gibt es keine Fenster (Sven, Mal-Besen, 24.12.2026)
         },
       },
     ],
@@ -908,8 +907,7 @@ export const MUCH_SHOPS = {
       P.plaster('#f0efea', -P.plinth, sl);
       P.slate(0, W, sl, top);
       P.rect(0, W, top - 0.14, top, '#8f949a');
-      // Links ein Fenster, daneben erhöhte Tür mit Treppe nach rechts unten
-      P.window(0.42 * W, 0.52 * W, sl - 1.15, sl - 0.28, { frame: '#2a2d32', t: 0.05 });
+      // Erhöhte Tür mit Treppe nach rechts unten, links daneben kein Fenster (Sven, Mal-Besen, 24.12.2026)
       const ld = Math.max(1.0, sl - 2.05);
       P.door(0.56 * W, 0.69 * W, ld, Math.min(sl - 0.1, ld + 2.0), { frame: '#e5e5e1', panel: '#5d6268' });
       P.rect(0.54 * W, 0.72 * W, ld - 0.16, ld, '#7d8289');
@@ -969,15 +967,10 @@ export const MUCH_SHOPS = {
             for (let i = 0; i < n; i++) P.rect(x0 + i * dw, x0 + (i + 1) * dw, h0, h1, i % 2 ? '#c9382e' : '#f3f1ec');
             P.rect(x0, x1, h0, h0 + 0.04, 'rgba(0,0,0,0.2)');
           };
-          // Unten (lila): ein großes Schaufenster über die ganze Front; oben Markisen & Schiefer rechts
+          // Unten kein Schaufenster, oben links keine Fenster (Sven, Mal-Besen, 24.12.2026); rechts Schiefer mit einem Fenster und Markise
           P.plaster('#f1f0eb', -P.plinth, sl);
           P.plaster('#f1f0eb', sl, top, 0, sp);
           P.slate(sp, W, sl, top);
-          P.window(0.10 * W, 0.90 * W, 0.45, Math.min(2.75, sl - 0.35), { frame: '#f2f2ef', t: 0.07, mullions: 2, interior: 'shop' });
-          P.window(0.05 * W, 0.25 * W, sl - 0.1, sl + 1.05, { frame: '#f2f2ef', t: 0.06, mullions: 2 });
-          P.window(0.32 * W, 0.46 * W, sl - 0.1, sl + 1.05, { frame: '#f2f2ef', t: 0.06, mullions: 1 });
-          awning(0.05 * W, 0.19 * W, sl + 1.05, sl + 1.38);
-          awning(0.30 * W, 0.48 * W, sl + 1.05, sl + 1.38);
           P.window(0.53 * W, 0.65 * W, sl + 0.15, sl + 1.4, { frame: '#f2f2ef', t: 0.06, mullions: 1 });
           awning(0.49 * W, 0.67 * W, sl + 1.35, sl + 1.75);
           P.rect(0, W, top - 0.12, top, '#8f949a');
@@ -989,9 +982,8 @@ export const MUCH_SHOPS = {
           const { W, top } = P, sl = Math.max(2.2, top - 2.65);
           P.plaster('#f1f0eb', -P.plinth, sl);
           P.slate(0, W, sl, top);
-          // Links die Tür (grün markiert), rechts das Fenster
+          // Links die Tür (grün markiert), rechts kein Fenster (Sven, Mal-Besen, 24.12.2026)
           P.door(0.18 * W, 0.44 * W, 0, Math.min(2.25, sl - 0.3), { frame: '#e5e5e1', glass: true });
-          P.window(0.58 * W, 0.84 * W, sl - 1.15, sl - 0.25, { frame: '#2a2d32', t: 0.05 });
           P.rect(0, W, top - 0.12, top, '#8f949a');
         },
       },
@@ -1026,6 +1018,16 @@ export const MUCH_SHOPS = {
   },
   'id:DENW46AL1000UqIa_overhang': { // Überhängendes Obergeschoss über der offenen 5er-Parkbucht
     name: 'Hauptstraße 30 (Überhang)', wall: 'house2', tint: '#f3f0ea',
+    more: [
+      {
+        name: 'Hauptstraße 30 (Überhang Süd)', face: 'S', full: true, px: 48,
+        draw(P) {
+          // Drei schmale, hohe Fenster, Lage und Größe von Sven (Mal-Besen, 24.12.2026): alle gleich groß, in einer Reihe, gleicher Abstand
+          P.plaster('#e4ddd0');                                              // derselbe Ton wie die Seitenwände
+          for (const x of [3.56, 6.86, 10.16]) P.window(x - 0.3, x + 0.3, 0.2, 2.6, { frame: '#f2f2ef', t: 0.05 });
+        },
+      },
+    ],
   },
   'Hauptstraße 34': {
     // Westteil des Hauses (Schieferdach); der Ostteil mit Ziegeldach hat eine eigene Wand zur Straße
