@@ -4,7 +4,8 @@
  * Das amtliche Geländemodell kennt keine Brücken, am Kreisel knickten deshalb alle Straßen bis ins Bachbett ab. Wo Bäche, Teiche
  * und Brücken liegen, rechnet tools/much_bach.py aus (assets/nrw/much/wasser.json, der Aufbau steht dort). Hier entstehen daraus
  *  - Wasser: Streifen entlang der Bäche und Flächen für die Teiche, etwas breiter als das Bett; das Ufer schneidet das Gelände.
- *    Es spiegelt einen gemalten Himmel, die Wellen sind eine Bumpkarte, die mit der Strömung wandert (keine eigenen Shader)
+ *    Zum Ufer hin wird es flacher und durchsichtig. Von oben sieht man ins dunkle Wasser, flach darüber hinweg spiegeln sich
+ *    Böschung und Himmel. Die Wellen sind eine Bumpkarte, die mit der Strömung wandert
  *  - Brücken: Platte mit Kappen, Geländer, Widerlager bis zum Boden; Stege über schmale Wege aus Holz
  *  - Rohre: eine Stirnwand mit dunklem Loch, wo ein Bach unter einem Damm verschwindet oder wieder herauskommt, und Steine im Bett.
  *
@@ -26,21 +27,25 @@ const KORN = 0.8;            // Körnung im Beton: Kachel in Metern
 
 const mischen = (a, b, t) => a + (b - a) * t;
 
-/** Wellen als Bumpkarte (NormalMap), nahtlos: Summe von Sinuswellen mit ganzen Schwingungen je Kachel. */
+/** Wellen als Bumpkarte (NormalMap), nahtlos: Summe von Sinuswellen mit ganzen Schwingungen je Kachel, lange Wellen überwiegen. */
 function wellenTextur() {
   const N = 128, c = document.createElement('canvas'); c.width = c.height = N;
-  const g = c.getContext('2d'), bild = g.createImageData(N, N), W = [];
-  let s = 90210;
+  const g = c.getContext('2d'), bild = g.createImageData(N, N), W = [], D = new Float32Array(N * N * 2);
+  let s = 90210, summe = 0;
   const zufall = () => (s = (s * 16807) % 2147483647) / 2147483647;
-  for (let k = 0; k < 26; k++) {
-    const n = 1 + Math.floor(zufall() * 9), m = Math.round((zufall() * 2 - 1) * 9);
-    W.push([n * Math.PI * 2 / N, m * Math.PI * 2 / N, zufall() * 6.28, 1 / Math.hypot(n, m) ** 0.8]);
+  for (let k = 0; k < 22; k++) {
+    const n = 1 + Math.floor(zufall() * 7), m = Math.round((zufall() * 2 - 1) * 7);
+    W.push([n * Math.PI * 2 / N, m * Math.PI * 2 / N, zufall() * 6.28, 1 / Math.hypot(n, m) ** 1.45]);
   }
   for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
     let dx = 0, dy = 0;
     for (const [a, b, p, h] of W) { const w = Math.cos(a * x + b * y + p) * h; dx += a * w; dy += b * w; }
-    const nx = -dx * 2.2, ny = -dy * 2.2, l = Math.hypot(nx, ny, 1), i = (y * N + x) * 4;
-    bild.data[i] = (nx / l * 0.5 + 0.5) * 255; bild.data[i + 1] = (ny / l * 0.5 + 0.5) * 255; bild.data[i + 2] = (1 / l * 0.5 + 0.5) * 255; bild.data[i + 3] = 255;
+    D[(y * N + x) * 2] = dx; D[(y * N + x) * 2 + 1] = dy; summe += dx * dx + dy * dy;
+  }
+  const k = 0.42 / Math.sqrt(summe / (N * N));                                   // mittlere Neigung der Wellen in der Karte, das Material schwächt sie ab
+  for (let i = 0; i < N * N; i++) {
+    const nx = -D[i * 2] * k, ny = -D[i * 2 + 1] * k, l = Math.hypot(nx, ny, 1);
+    bild.data[i * 4] = (nx / l * 0.5 + 0.5) * 255; bild.data[i * 4 + 1] = (ny / l * 0.5 + 0.5) * 255; bild.data[i * 4 + 2] = (1 / l * 0.5 + 0.5) * 255; bild.data[i * 4 + 3] = 255;
   }
   g.putImageData(bild, 0, 0);
   const t = new THREE.CanvasTexture(c);
@@ -48,18 +53,37 @@ function wellenTextur() {
   return t;
 }
 
-/** Himmel für die Spiegelung: heller Dunst am Horizont, nach oben blau, unten die dunkle Böschung. */
-function himmelWuerfel() {
-  const seite = (malen) => { const c = document.createElement('canvas'); c.width = c.height = 32; malen(c.getContext('2d')); return c; };
-  const rundum = seite((g) => {
-    const v = g.createLinearGradient(0, 0, 0, 32);
-    v.addColorStop(0, '#7fa6c6'); v.addColorStop(0.38, '#b9cedb'); v.addColorStop(0.5, '#8b9a86'); v.addColorStop(0.62, '#4d5d42'); v.addColorStop(1, '#2f3a2a');
-    g.fillStyle = v; g.fillRect(0, 0, 32, 32);
-  });
-  const oben = seite((g) => { g.fillStyle = '#7299bd'; g.fillRect(0, 0, 32, 32); }), unten = seite((g) => { g.fillStyle = '#2f3a2a'; g.fillRect(0, 0, 32, 32); });
-  const t = new THREE.CubeTexture([rundum, rundum, oben, unten, rundum, rundum]);
-  t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true;
-  return t;
+/**
+ * Wasser: dunkel und klar von oben, flach gesehen eine Spiegelung (Fresnel) der Böschung, weiter oben des Himmels. Mehrere Lagen Wellen
+ * übereinander, in der Ferne ruhiger, damit nichts flimmert. zug = wie weit die Wellen quer und längs gestaucht sind, ufer = bis zu
+ * welcher Höhe sich die Böschung spiegelt (0 … 1), zeit = Uhr in s.
+ */
+function wasserStoff({ wellen, zeit, farbe, welle, zug, ufer = 0.5, spiegel = 1, name }) {
+  const m = new THREE.MeshPhongMaterial({ color: farbe, specular: '#20272b', shininess: 90, normalMap: wellen, normalScale: new THREE.Vector2(welle, welle), vertexColors: true, transparent: true, depthWrite: false });
+  m.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, { wsZeit: zeit, wsZug: { value: new THREE.Vector2(...zug) }, wsSpiegel: { value: spiegel }, wsRand: { value: ufer },
+      wsUfer: { value: new THREE.Color('#4a5a40') }, wsDunst: { value: new THREE.Color('#8ea3a8') }, wsBlau: { value: new THREE.Color('#5c88b0') } });
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', `#include <common>
+uniform float wsZeit, wsSpiegel, wsRand;
+uniform vec2 wsZug;
+uniform vec3 wsUfer, wsDunst, wsBlau;`)
+      .replace('#include <normal_fragment_maps>', `
+	float wsFern = length( vViewPosition );
+	vec2 wsOrt = vNormalMapUv * wsZug;
+	vec2 wsWelle = texture2D( normalMap, wsOrt ).xy - 0.5 + texture2D( normalMap, wsOrt.yx * 0.43 + vec2( wsZeit * 0.017, 0.4 - wsZeit * 0.011 ) ).yx - 0.5;
+	wsWelle += ( texture2D( normalMap, wsOrt * 2.9 + vec2( wsZeit * 0.05, wsZeit * 0.09 ) ).xy - 0.5 ) * 1.4 * ( 1.0 - smoothstep( 3.0, 16.0, wsFern ) );      // feines Kräuseln nur in der Nähe
+	normal = normalize( tbn * vec3( wsWelle * normalScale * ( 1.0 - 0.8 * smoothstep( 6.0, 60.0, wsFern ) ), 1.0 ) );`)
+      .replace('#include <envmap_fragment>', `
+	vec3 wsAuge = normalize( vViewPosition );
+	float wsFlach = 1.0 - max( dot( normal, wsAuge ), 0.0 ), wsBlank = wsSpiegel * ( 0.03 + 0.8 * wsFlach * wsFlach * wsFlach * wsFlach );
+	float wsHoch = abs( dot( reflect( - wsAuge, normal ), viewMatrix[ 1 ].xyz ) );
+	outgoingLight = mix( outgoingLight, mix( mix( wsUfer, wsDunst, smoothstep( 0.0, wsRand, wsHoch ) ), wsBlau, smoothstep( 0.3, 0.9, wsHoch ) ), wsBlank );
+	diffuseColor.a = min( 1.0, diffuseColor.a * ( 1.0 + wsBlank ) );`);
+  };
+  m.customProgramCacheKey = () => 'wasser1';
+  m.name = name;
+  return m;
 }
 
 /** Bohlen eines Holzstegs, quer zur Laufrichtung; Kachel 1 m. */
@@ -180,19 +204,17 @@ export function gewaesser(daten) {
    * und die Brücken (sofort fertig, ihre Stücke geben sie nur heraus), treffer: [{ mesh, box }] als Trefferflächen, obstacles, tick(), dispose() }
    */
   const bauen = (H) => {
-    const wellen = wellenTextur(), wellenTeich = wellen.clone(), himmel = himmelWuerfel(), korn = koernung(), bohlen = bohlenTextur(), staebe = stabTextur();
+    const wellen = wellenTextur(), wellenTeich = wellen.clone(), zeit = { value: 0 }, korn = koernung(), bohlen = bohlenTextur(), staebe = stabTextur();
     wellenTeich.needsUpdate = true;
-    const wasser = (normalMap, staerke, color, reflectivity = 0.42) => new THREE.MeshPhongMaterial({
-      color, specular: '#5f6a70', shininess: 70, normalMap, normalScale: new THREE.Vector2(staerke, staerke),
-      envMap: himmel, combine: THREE.MixOperation, reflectivity, vertexColors: true, transparent: true, depthWrite: false });
     const mats = {
-      bach: wasser(wellen, 0.55, '#35555a'), teich: wasser(wellenTeich, 0.3, '#31504f'), schatten: wasser(wellen, 0.55, '#1d2f31', 0.1),
+      bach: wasserStoff({ wellen, zeit, farbe: '#3d4a38', welle: 0.46, zug: [1.1, 0.5], name: 'bach' }), teich: wasserStoff({ wellen: wellenTeich, zeit, farbe: '#38483a', welle: 0.15, zug: [0.8, 0.8], ufer: 0.26, name: 'teich' }),
+      schatten: wasserStoff({ wellen, zeit, farbe: '#262d24', welle: 0.42, zug: [1.1, 0.5], spiegel: 0.35, name: 'bach unter Brücken' }),
       stein: new THREE.MeshLambertMaterial({ map: korn, vertexColors: true }),
       stahl: new THREE.MeshLambertMaterial({ vertexColors: true }),
       staebe: new THREE.MeshLambertMaterial({ map: staebe, transparent: true, alphaTest: 0.02, depthWrite: false }),
       bohlen: new THREE.MeshLambertMaterial({ map: bohlen, vertexColors: true }),
     };
-    const texturen = [wellen, wellenTeich, himmel, korn, bohlen, staebe];
+    const texturen = [wellen, wellenTeich, korn, bohlen, staebe];
 
     // ----- Felder: jeder Schritt eines Bachs kommt in das Feld seiner Mitte
     const felder = new Map();
@@ -219,8 +241,10 @@ export function gewaesser(daten) {
       f.teiche.push(t); weiten(f, t.minX, t.minZ, 0); weiten(f, t.maxX, t.maxZ, 0);
     }
 
-    // ----- Bach: fünf Punkte quer, am Rand durchsichtig; unter Brücken dunkel und ohne Himmel darin (eigenes Material)
-    const QUER = [-1, -0.62, 0, 0.62, 1], DECKUNG = [0.3, 0.78, 0.93, 0.78, 0.3];
+    /** Deckkraft nach Wassertiefe: am Ufer 0, ab einer Handbreit Tiefe fast dicht */
+    const deckung = (x, y, z) => { const t = Math.min(1, Math.max(0, (y - H(x, z)) / 0.2)); return 0.93 * t * (2 - t); };
+    // ----- Bach: jeden Meter neun Punkte quer; unter Brücken dunkel und fast ohne Spiegelung (eigenes Material)
+    const QUER = [-1, -0.82, -0.62, -0.36, 0, 0.36, 0.62, 0.82, 1], RAND = QUER.map((q) => Math.min(1, (1 - Math.abs(q)) * 4)), NQ = QUER.length;
     const streifen = (B, { b, von, bis }) => {
       const p = b.p, letzter = b.m - 1, an = (u) => {                               // Querschnitt an der Stelle u (Punkte haben ganze Zahlen)
         const i = Math.min(letzter - 1, Math.floor(u)), f = u - i, k = i * 4, v = Math.max(0, i - (f ? 0 : 1)) * 4, n = Math.min(letzter, i + 1) * 4, dx = p[n] - p[v], dz = p[n + 1] - p[v + 1], l = Math.hypot(dx, dz) || 1;
@@ -230,7 +254,8 @@ export function gewaesser(daten) {
       const dunkel = (u) => { const q = an(u); return !!bei(q.x, q.z); }, schnitte = [];
       for (let i = von; i <= bis; i++) {
         schnitte.push(i);
-        if (i === bis || dunkel(i) === dunkel(i + 1)) continue;
+        if (i === bis) continue;
+        if (dunkel(i) === dunkel(i + 1)) { schnitte.push(i + 0.5); continue; }
         let a = i, c = i + 1;
         const vorn = dunkel(i);
         for (let k = 0; k < 7; k++) { const m = (a + c) / 2; if (dunkel(m) === vorn) a = m; else c = m; }
@@ -242,17 +267,27 @@ export function gewaesser(daten) {
         const e = an(u), vor = n && schnitte[n - 1], v = n && an(vor);
         if (n) weg += Math.hypot(e.x - v.x, e.z - v.z);
         const c0 = B.pos.length / 3, I = n && dunkel((u + vor) / 2) ? B.schatten : B.idx;
-        for (let q = 0; q < 5; q++) {
-          const s = QUER[q] * e.w;
-          B.pos.push(e.x - e.tz * s, e.y, e.z + e.tx * s); B.uv.push(s / 2.6, weg / 2.6); B.col.push(1, 1, 1, DECKUNG[q]);
+        for (let q = 0; q < NQ; q++) {
+          const s = QUER[q] * e.w, x = e.x - e.tz * s, z = e.z + e.tx * s;
+          B.pos.push(x, e.y, z); B.uv.push(s / 2.6, weg / 2.6); B.col.push(1, 1, 1, deckung(x, e.y, z) * RAND[q]);
         }
-        if (n) for (let q = 0; q < 4; q++) { const a = c0 - 5 + q, d = c0 + q; I.push(a, a + 1, d, d, a + 1, d + 1); }
+        if (n) for (let q = 0; q < NQ - 1; q++) { const a = c0 - NQ + q, d = c0 + q; if (B.col[a * 4 + 3] + B.col[a * 4 + 7] + B.col[d * 4 + 3] + B.col[d * 4 + 7] > 0) I.push(a, a + 1, d, d, a + 1, d + 1); }
       });
     };
+    /** Teich: Raster mit 1 m, am Umriss und am flachen Ufer durchsichtig */
     const flaeche = (B, t) => {
-      const ring = paare(t.r), c0 = B.pos.length / 3;
-      for (const [x, z] of ring) { B.pos.push(x, t.y, z); B.uv.push(x / 3.2, z / 3.2); B.col.push(1, 1, 1, 0.92); }
-      for (const [a, b, c] of THREE.ShapeUtils.triangulateShape(ring.map(([x, z]) => new THREE.Vector2(x, z)), [])) B.idx.push(c0 + a, c0 + b, c0 + c);
+      const ring = paare(t.r), x0 = Math.floor(t.minX) - 1, z0 = Math.floor(t.minZ) - 1, nx = Math.ceil(t.maxX) + 2 - x0, nz = Math.ceil(t.maxZ) + 2 - z0, nr = new Int32Array(nx * nz).fill(-1), dicht = new Float32Array(nx * nz);
+      for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) if (pointInPoly(x0 + i, z0 + j, t.r)) dicht[j * nx + i] = deckung(x0 + i, t.y, z0 + j);
+      const punkt = (k) => {
+        if (nr[k] < 0) { const x = x0 + k % nx, z = z0 + Math.floor(k / nx); nr[k] = B.pos.length / 3; B.pos.push(x, t.y, z); B.uv.push(x / 3.2, z / 3.2); B.col.push(1, 1, 1, dicht[k]); }
+        return nr[k];
+      };
+      for (let j = 0; j + 1 < nz; j++) for (let i = 0; i + 1 < nx; i++) {
+        const k = j * nx + i, e = [k, k + 1, k + nx, k + nx + 1];
+        if (!e.some((q) => dicht[q] > 0)) continue;
+        const [a, b, c, d] = e.map(punkt);
+        B.idx.push(a, b, c, c, b, d);
+      }
     };
     const wasserMesh = (B, mat, name) => {
       const P = B.pos, I = [...B.idx, ...B.schatten];
@@ -413,6 +448,7 @@ export function gewaesser(daten) {
       const t = performance.now() / 1000;
       wellen.offset.set(Math.sin(t * 0.35) * 0.02, -(t * 0.27) % 1);              // rund 0,7 m/s bachabwärts
       wellenTeich.offset.set((t * 0.012) % 1, (t * 0.017) % 1);
+      zeit.value = t % 3600;
     };
     return { liste, treffer, obstacles, tick, dispose };
   };

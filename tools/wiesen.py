@@ -211,6 +211,35 @@ def im_schatten(roh, nd):
     return 0.5 * da + 0.5 * weich(da, 6), glatt(150, 128, hell)                              # im Zweifel entscheidet, was ringsum ist
 
 
+def gartenwege(roh, nd, sperre, fest, weide):
+    """
+    Schmale Wege durch Gärten und Wiesen (der Weg der Villa gegenüber vom Hazal): im Foto grau statt grün, im Infrarotbild fast
+    kahl, und auf beiden Seiten wächst es oder steht ein Haus (sonst ist es der Rand von einem Acker). Genommen werden sichere
+    Stücke und alles Schwächere, was daran hängt, dazu lange dünne Linien. Einzelne Flecken im Rasen zählen nicht, auf Weiden
+    nur lange Wege. fest = Häuser und Straßen, weide = laut Kataster überall Wiese
+    """
+    summe = roh.sum(-1) + 1
+    gruen, hell = (2 * roh[..., 1] - roh[..., 0] - roh[..., 2]) / summe, summe / 3
+    n1, g1 = ndi.uniform_filter(nd, 2), ndi.uniform_filter(gruen, 2)
+    um, ug, uh = (ndi.uniform_filter(a, 13) for a in (nd, gruen, hell))
+    stark = (n1 < 0.075) & (um > 0.10) & (g1 < 0.035) & (hell > 110)
+    schwach = (n1 < um - 0.05) & (n1 < 0.14) & (g1 < ug - 0.02) & (g1 < 0.05) & (hell > uh * 0.95) & (hell > 95)
+    nr, n = ndi.label((stark | schwach) & ~sperre, np.ones((3, 3)))
+    if not n:
+        return np.zeros(nd.shape, bool)
+    wuchs = ndi.uniform_filter(np.where(fest, 0.3, nd), 7)                                   # 2,5 m neben dem Weg, in vier Richtungen je beide Seiten
+    seiten = np.max([np.minimum(np.roll(wuchs, (z, x), (0, 1)), np.roll(wuchs, (-z, -x), (0, 1))) for z, x in ((0, 10), (10, 0), (7, 7), (7, -7))], 0)
+    zahl = lambda maske: np.bincount(nr.ravel(), maske.ravel(), n + 1)
+    flaeche, keim = zahl(np.ones(nd.shape)), zahl(stark)
+    lang = np.array([0] + [math.hypot(a.stop - a.start, b.stop - b.start) for a, b in ndi.find_objects(nr)])
+    ok = ((keim > 6) & (flaeche > 24)) | ((lang > 8 * PPM) & (flaeche < lang * 2 * PPM))
+    ok &= zahl(seiten > 0.12) > 0.6 * flaeche
+    ok &= (lang > 5 * PPM) | (zahl(ndi.maximum_filter(fest, 2 * PPM + 1)) > 0)
+    ok &= (zahl(weide) < 0.5 * flaeche) | ((lang > 14 * PPM) & (flaeche < lang * 3.5 * PPM))
+    ok[0] = False
+    return ndi.maximum_filter(ok[nr], footprint=np.array([[0, 1, 0], [1, 1, 1], [0, 1, 0]]))
+
+
 # ---------- Malen ----------
 
 def schatten_weg(img, roh, v, baum, bau, hoch, nicht):
@@ -289,6 +318,7 @@ def wiese(img, x0, z0, strassen, haus, baum, tief, roh):
     gras_da, dunkel = im_schatten(roh, nd)
     v = np.where(immer, v, v * (1 - dunkel) + np.minimum(v, gras_da) * dunkel)               # Weiden und Golfplatz bleiben auch im Schatten Wiese
     v[(art == A_ACKER) | (golf == TEICH)] = 0
+    weg = gartenwege(roh, nd, strasse | bau | baum | (golf >= BAHN_HELL) | (art == A_WALD), strasse | bau, immer)
     v[(art == A_WASSER) & (grob < 0.2)] = 0
     hell = img @ np.float32([0.299, 0.587, 0.114])
     h1 = weich(hell, PPM)
@@ -340,7 +370,7 @@ def wiese(img, x0, z0, strassen, haus, baum, tief, roh):
     v[belag] = 0
     v[strasse | bau] = 0
     zu = ndi.minimum_filter(ndi.maximum_filter(v, 5), 5)                                     # schmale Reste (Schatten, alte Trampelpfade) schließen
-    v = np.where(belag | strasse | bau | (art == A_WALD), v, np.maximum(v, zu))
+    v = np.where(belag | strasse | bau | (art == A_WALD), v, np.maximum(v, zu)) * (1 - weg)
     v = glatt(0.3, 0.7, weich(v, 1.6))                                                       # keine einzelnen Punkte, Ränder weich
     v[bau | belag] = 0
     v = np.where(golf >= BAHN_HELL, np.where(golf == TEICH, v, np.maximum(v, 0.999 * (~bau & ~strasse))), v)

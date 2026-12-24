@@ -168,20 +168,24 @@ export function buergersteige(daten) {
       if (!(await luft())) return null;
       const col = new THREE.Color('#' + s.c), dreh = s.d;
       if (s.b === 2) { bodenFlaeche(f.bord, s.r, H, { lift: TEER, T: 2, col: ASPHALT }); continue; }
-      if (s.b === 1) { bodenFlaeche(f.bucht, s.r, H, { lift: TEER + 0.005, kachel: 0.8, T: 2, col, dreh }); continue; }
+      if (s.b === 1) { bodenFlaeche(f.bucht, s.r, H, { lift: TEER + 0.016, kachel: 0.8, col, dreh }); continue; }
       const top = (x, z) => H(x, z) + hoch(x, z, s), hinten = col.clone().multiplyScalar(0.6);
-      bodenFlaeche(f.geh, s.r, top, { lift: 0, kachel: 0.8, T: s.ab.length || s.b ? 1 : 2, col, dreh });
-      // Kanten: vorn der Bordstein (senkrecht und als heller Streifen obenauf), hinten eine flache Kante zum Garten
+      bodenFlaeche(f.geh, s.r, top, { lift: 0, kachel: 0.8, col, dreh });
+      // Kanten: vorn der Bordstein (senkrecht und als heller Streifen obenauf), hinten eine flache Kante zum Garten.
+      // Geteilt wird genau dort, wo auch das Pflaster geteilt ist (ganze Meter), sonst sticht es durch den Bordstein.
       for (let i = 0; i < s.r.length; i++) {
         const art = s.k[i]; if (art === '0') continue;
         const [ax, az] = s.r[i], [bx, bz] = s.r[(i + 1) % s.r.length], L = Math.hypot(bx - ax, bz - az);
         if (L < 0.02) continue;
-        const ix = -(bz - az) / L * s.dreh, iz = (bx - ax) / L * s.dreh, m = Math.max(1, Math.ceil(L / (s.ab.length ? 1 : 2)));   // i = nach innen
-        for (let k = 0; k < m; k++) {
-          const px = ax + (bx - ax) * k / m, pz = az + (bz - az) * k / m, qx = ax + (bx - ax) * (k + 1) / m, qz = az + (bz - az) * (k + 1) / m;
-          const yp = top(px, pz), yq = top(qx, qz);
+        const ix = -(bz - az) / L * s.dreh, iz = (bx - ax) / L * s.dreh, ts = [0, 1];      // i = nach innen
+        for (const [p, q] of [[ax, bx], [az, bz]]) for (let g = Math.floor(Math.min(p, q)) + 1; g < Math.max(p, q); g++) ts.push((g - p) / (q - p));
+        ts.sort((a, b) => a - b);
+        if (art === '1') bodenFlaeche(f.bord, [[ax, az], [bx, bz], [bx + ix * STEIN, bz + iz * STEIN], [ax + ix * STEIN, az + iz * STEIN]], top, { lift: 0.006, col: BORDSTEIN });
+        for (let k = 0; k + 1 < ts.length; k++) {
+          if ((ts[k + 1] - ts[k]) * L < 1e-3) continue;
+          const px = ax + (bx - ax) * ts[k], pz = az + (bz - az) * ts[k], qx = ax + (bx - ax) * ts[k + 1], qz = az + (bz - az) * ts[k + 1];
+          const auf = art === '1' ? 0.006 : 0, yp = top(px, pz) + auf, yq = top(qx, qz) + auf;
           f.bord.quad([px, H(px, pz) - 0.03, pz], [qx, H(qx, qz) - 0.03, qz], [qx, yq, qz], [px, yp, pz], [-ix, 0, -iz], art === '1' ? BORDSTEIN : hinten);
-          if (art === '1') f.bord.quad([px, yp + 0.005, pz], [qx, yq + 0.005, qz], [qx + ix * STEIN, yq + 0.005, qz + iz * STEIN], [px + ix * STEIN, yp + 0.005, pz + iz * STEIN], [0, 1, 0], BORDSTEIN);
         }
       }
     }

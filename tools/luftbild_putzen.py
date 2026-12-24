@@ -21,8 +21,8 @@ Ergebnis in assets/nrw/much/:
     foto/<ix>_<iz>.webp   256 × 256 m ab x = ix·256, z = iz·256 und ringsum 16 m mehr, 25 cm je Bildpunkt (1152 × 1152), mit Alpha
     foto_weit.jpg         das ganze Gebiet, 1 m je Bildpunkt
     karte.jpg             das ganze Gebiet ungeputzt (mit Bäumen) für die Karte (Taste N), 50 cm je Bildpunkt
-    gras.bin              welches Gras je Quadratmeter wächst (src/much-wiese.js stellt dort Halme auf)
-Danach LUFTBILD_V in src/nrw-level.js hochzählen. Quelle: ../flying_aussortiert/much_quellen/luftbild_10cm und infrarot_25cm
+    gras.bin              welches Gras je halben Meter wächst (src/much-wiese.js stellt dort Halme auf)
+Vorher müssen buergersteige.json und boden_maske.bin.gz stimmen (siehe wiesen.py). Danach LUFTBILD_V und GRAS_V in src/nrw-level.js hochzählen. Quelle: ../flying_aussortiert/much_quellen/luftbild_10cm und infrarot_25cm
 (tools/much_holen.py luftbild infrarot).
 Braucht numpy, pillow, scipy.
 """

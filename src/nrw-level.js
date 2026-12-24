@@ -124,7 +124,7 @@ function kirchplatzNah(b) {
 export { WALL_LAYERS, styleFor, wallArrayTexture, buildingMaterial, TBuf, addWall, addBuildingWalls, addRoof, facesOut, seedOf, frontHeights };
 
 /** Stand der Luftbilder: bei neuen Bildern hochzählen, sonst zeigt der Browser die alten aus dem Zwischenspeicher. */
-export const LUFTBILD_V = '?v=7';
+export const LUFTBILD_V = '?v=8';
 /** Stand von Gelände, Häusern und Anbauten der großen Karte (tools/much_bauen.py, daecher_richten.py, anbaudaecher_finden.py). */
 const MUCH_V = '?v=2';
 
@@ -154,14 +154,14 @@ async function ladeGauben(dir) {
  */
 const GEH_V = '?v=3';
 const WASSER_V = '?v=1';       // wasser.json (tools/much_bach.py); ändert sich mit ihr auch das Gelände, MUCH_V hochzählen
-const GRAS_V = '?v=1';         // gras.bin (tools/wiesen.py)
+const GRAS_V = '?v=3';         // gras.bin (tools/wiesen.py)
 async function ladeAusstattung(dir) {
   const versuch = async (name, f) => { try { return await f(); } catch (err) { console.warn(name + ' nicht ladbar:', err); return null; } };
-  const [geh, spielplatz, halt, held, wasser, wiese] = await Promise.all([
+  const [geh, spielplatz, halt, held, wasser, wiese, villa] = await Promise.all([
     versuch('Bürgersteige', async () => {
       const [daten, m] = await Promise.all([
         fetch(dir + 'buergersteige.json' + GEH_V).then((r) => { if (!r.ok) throw new Error(`buergersteige.json: HTTP ${r.status}`); return r.json(); }),
-        import('./much-buergersteig.js?v=3'),
+        import('./much-buergersteig.js?v=4'),
       ]);
       return m.buergersteige(daten);
     }),
@@ -171,7 +171,7 @@ async function ladeAusstattung(dir) {
     versuch('Bäche und Brücken', async () => {
       const [daten, m] = await Promise.all([
         fetch(dir + 'wasser.json' + WASSER_V).then((r) => { if (!r.ok) throw new Error(`wasser.json: HTTP ${r.status}`); return r.json(); }),
-        import('./much-wasser.js?v=1'),
+        import('./much-wasser.js?v=2'),
       ]);
       return m.gewaesser(daten);
     }),
@@ -182,8 +182,9 @@ async function ladeAusstattung(dir) {
       ]);
       return m.wiesen(await entpacken(roh));
     }),
+    versuch('Hang vor Hauptstraße 35', () => import('./much-villa.js?v=2')),
   ]);
-  return { geh, wasser, wiese, bauten: [spielplatz, halt, held?.buildHeldweg].filter(Boolean), gepflastert: held?.HELDWEG_OHNE_ASPHALT || [] };
+  return { geh, wasser, wiese, villa, bauten: [spielplatz, halt, held?.buildHeldweg, villa?.buildVilla].filter(Boolean), gepflastert: held?.HELDWEG_OHNE_ASPHALT || [] };
 }
 
 /**
@@ -1580,6 +1581,7 @@ function applyMuchTerrainFixes(D) {
   tiefgarageGelaende(D);          // Schulstraße 16: Gelände neben der Tiefgaragen-Rampe eben (much-schulstrasse.js)
   try { D.maerkte?.gelaende(D); }  // Rossmann: das Geländemodell hat dort das begrünte Dach als Boden (much-maerkte.js)
   catch (err) { console.warn('Gelände bei Rossmann bleibt, wie es ist:', err); }
+  D.ausstattung?.villa?.villaGelaende(D);       // Mauern und Rampe gegenüber vom Hazal (much-villa.js)
 }
 
 /**
@@ -2797,7 +2799,8 @@ export async function buildNrwLevel(ctx, loc, osm, U) {
   // Hs(x, z, fuss) nimmt den Boden unter der Brücke, wenn die Füße deutlich tiefer sind als die Platte, sonst die Brücke
   const wasser = D.ausstattung?.wasser || null, lauf = wasser?.laufhoehe(Ht, geh);
   const Hd = wasser ? wasser.aufBruecken(H) : H;
-  const Hs = lauf ? lauf.hoehe : geh ? (x, z) => Ht(x, z) + geh.hoehe(x, z) : Ht;
+  const Hg = lauf ? lauf.hoehe : geh ? (x, z) => Ht(x, z) + geh.hoehe(x, z) : Ht, rampe = D.ausstattung?.villa?.villaHoehe;
+  const Hs = rampe ? (x, z, fuss) => rampe(x, z) ?? Hg(x, z, fuss) : Hg;       // Rampe und Treppe vor der Villa Hauptstraße 35
   if (geh) for (const l of osm.roadLines) { const w = geh.strassen[l.id]; if (w) { l.breitAlt = l.width; l.width = w; } }   // Hauptstraße: gemessene Fahrbahnbreite
   for (const l of osm.roadLines) l.linie = geh ? glaetten(l.pts) : l.pts;       // so wird sie gezeichnet; geh heißt Much
   for (const l of osm.roadLines) l.pflaster = !!D.ausstattung?.gepflastert.includes(l.id);       // Heldweg: Pflaster statt Asphalt (much-heldweg.js)
@@ -2910,6 +2913,7 @@ export async function buildNrwLevel(ctx, loc, osm, U) {
   if (much && !D.buildingFixesApplied) {
     applyMuchBuildingFixes(D.buildings);
     addMuchTankstellenLaden(D.buildings, H);
+    D.ausstattung?.villa?.villaUmbauen(D.buildings, D.gauben);
     if (D.maerkte) D.maerkte.da = D.maerkte.umbauen(D.buildings, ebeneNr, splitWallY);   // REWE, ALDI, Rossmann
     try { D.fassaden?.daecherOeffnen(D.buildings, D.fassaden.offen, quadWall, splitWallY, (b) => !!shopOf(b)); }      // Carports: Pfosten statt Kasten
     catch (err) { console.warn('Offene Dächer übersprungen:', err); }
@@ -2995,6 +2999,7 @@ export async function buildNrwLevel(ctx, loc, osm, U) {
     if (b._markt !== undefined) {                      // REWE, ALDI, Rossmann: fertige Wände und Dächer, null = nur Hindernis
       neu = {};
       if (b._markt) D.maerkte.zeichnen(b._markt, buf, hull, emitPolyUV);
+      if (b._huelle) hull.push(...b._huelle);          // Villa Hauptstraße 35: gezeichnet in much-villahaus.js, Treffer hier
     } else if (zeile || b._offen) {
       const cfg = shop ? { style: shop.wall, tint: shop.tint } : adressEintrag(b);        // Bauart und Farbe nach Svens Bildern gehen vor
       const mit = { b, buf, hull, gruppen: wandGruppen, flaeche: emitPolyUV, schnitt: splitWallY, H,

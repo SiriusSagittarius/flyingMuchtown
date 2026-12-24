@@ -77,8 +77,8 @@ Diese Datei wird nicht mit auf die Server geladen.
 
 ## Gebaut und ausprobiert, noch nicht auf den Servern
 
-Alles hier ist auf deinem Rechner drin (Version 361) und am 23.12. im Spiel ausprobiert. Es liegt nicht auf den Servern und
-ist nicht committet. Online läuft noch Version 345.
+Alles hier ist auf deinem Rechner drin (seit Version 361) und am 23.12. im Spiel ausprobiert. Es liegt nicht auf den Servern,
+online läuft noch Version 345.
 
 - **Spiel aufnehmen** (F9 oder Knopf im Pause-Menü), danach teilen, speichern oder bei YouTube/Facebook hochladen.
 - **Große Much-Karte** nach deinem Google-Maps-Ausschnitt: rund 3,0 × 1,7 km statt 1,3 × 0,9 km. Sie reicht von Hohr und
@@ -105,6 +105,23 @@ Beim Ausprobieren gefunden und behoben:
 - **Kaputte Wand am Kirchplatz** und **weiße Löcher am Horizont**.
 
 Noch nicht ausprobiert: Anmelden mit Google, Zimmer und Garage, ein echtes Handy.
+
+## Gebaut, aber noch nicht im laufenden Spiel ausprobiert
+
+Auf deinem Rechner drin (Version 369, 23.12.). Ich habe davon bisher nur gerechnete Bilder gesehen.
+
+- **Wiesen:** Golfplatz mit gemähten Bahnen, Grüns, Sand und Fahnen, dazu Weiden, Gärten und Waldboden. Rund um dich stehen
+  echte Halme: kurz im Garten, höher auf der Weide, am höchsten neben den Golfbahnen. Auf dem Handy gibt es nur die Fahnen.
+- **Wahnbachtal:** Bach mit Wasser, Teiche und die Brücken unten am Kreisel bei REWE und Tankstelle.
+- **Heldweg:** gepflastert bis zur Hauptstraße, 2 m hoher weißer Gitterzaun um die Kirche, 1 m hoher Maschendrahtzaun.
+- **Hauptstraße:** Bürgersteige und Flächen vor den Häusern gepflastert, Wiese nur gegenüber vom Hazal.
+- **Kreisel** mit Bürgersteig rundherum und Zebrastreifen.
+- **Bäume** stehen nicht mehr auf Bürgersteigen und Straßen.
+- **Villa gegenüber vom Hazal** (Hauptstraße 35) nach deinem Foto: Haus mit Erker, Balkon und dunklem Dach, davor Bruchsteinmauer,
+  Garage, Rampe mit Geländer, Treppe in den Garten, Hecke, Ahorne und der Steinkasten. Rampe und Treppe kann man laufen.
+  Geraten sind die Haustür an der rechten Hausseite und die drei weißen Tafeln rechts an der Mauer.
+- **Bordsteine** in ganz Much sind gerade Kanten, vorher stach das Pflaster durch.
+- **Dorfteich:** keine Grashalme mehr im Wasser.
 
 ## Womit ich anfangen würde
 
