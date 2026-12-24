@@ -3,7 +3,7 @@
  * Terrasse, Schriftband, Kübel, Stellplätze, Schildmast; daneben die Stufen vor dem Eingang von Nr. 28. Die Fassade dort bleibt die gemalte
  * aus much-shops.js (Sven, 24.12.: sie ist die aktuelle, und die Treppe hat kein Geländer). Lagen aus drei Fotos gerechnet, Straße im Norden.
  */
-import { farbe, dunkler, wandWeg } from './much-hausbau.js?v=1';
+import { farbe, dunkler, wandWeg } from './much-hausbau.js?v=3';
 
 const NR30 = 'DENW46AL1000UqIa', KANTE = -4.36;                           // KANTE: Pflaster vor der Treppe
 const FO = 244.22;                                                        // Westwand von Nr. 28

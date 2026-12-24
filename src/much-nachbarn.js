@@ -8,11 +8,18 @@
  *   nachbarnHoehe(x, z)               Laufhöhe auf Stufen und Podesten, sonst null
  *   buildNachbarn(Hb, H)              → { group, obstacles, treffer: [{ id, addr, street, nr, p }] }
  */
-import { Bilderbogen, baukasten } from './much-hausbau.js?v=1';
-import haus32 from './much-haus32.js?v=1';
-import baecker from './much-baecker.js?v=1';
+import { Bilderbogen, baukasten } from './much-hausbau.js?v=3';
+import haus32 from './much-haus32.js?v=3';
+import baecker from './much-baecker.js?v=3';
+import haus24 from './much-haus24.js?v=1';
+import haus26 from './much-haus26.js?v=1';
+import haus58 from './much-haus58.js?v=2';
+import haus59 from './much-haus59.js?v=1';
+import haus61 from './much-haus61.js?v=1';
+import haus62a from './much-haus62a.js?v=1';
+import haus64 from './much-haus64.js?v=1';
 
-const HAEUSER = [baecker, haus32];
+const HAEUSER = [baecker, haus32, haus26, haus24, haus58, haus59, haus61, haus62a, haus64];
 const fertig = new Map();                                                // Haus → Eintrag aus dem amtlichen Modell
 
 const jedes = (was, f) => { for (const h of HAEUSER) try { f(h); } catch (err) { console.warn(`${h.name}: ${was} übersprungen:`, err); } };

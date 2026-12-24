@@ -729,23 +729,6 @@ export const MUCH_SHOPS = {
       P.run([['Fußpflege', '#45484d', '300'], [' & ', '#9aa0a6', '300'], ['Kosmetik', '#e0383e', '700']], 0.4 * W, top - 0.45, 0.36, { maxW: 0.74 * W });
     },
   },
-  'Hauptstraße 26': {
-    name: 'Hirsch-Apotheke', wall: 'house2', tint: '#f2f3f5',
-    draw(P) {
-      const { W, top } = P, oH = Math.min(2.3, top - 1.0);
-      P.plaster('#edeff2'); P.plinthBand('#c6c9cd', 0.16);
-      P.window(0.04 * W, 0.3 * W, 0.28, oH, { frame: '#d32f2f', t: 0.1, interior: 'pharmacy' });
-      P.window(0.36 * W, 0.52 * W, 0.28, oH, { frame: '#d32f2f', t: 0.1, interior: 'pharmacy' });
-      P.door(0.58 * W, 0.82 * W, 0.04, oH, { frame: '#d32f2f', glass: true, double: true });
-      P.window(0.84 * W, 0.9 * W, 0.04, oH, { frame: '#d32f2f', t: 0.06 });
-      P.canopy(0, W, oH + 0.32, 0.14, '#4a4f56');
-      P.board(0.17 * W, 0.71 * W, top - 0.6, top - 0.05, { bg: '#ffffff', border: '#d7dade' });
-      P.run([['Hirsch', '#4a4d52', '300'], ['Apotheke', '#d32f2f', '700']], 0.355 * W, top - 0.4, 0.3, { maxW: 0.32 * W });
-      P.text('1831', 0.5 * W, top - 0.13, 0.075, { color: '#d32f2f', weight: '600' });
-      P.text('die erste Apotheke in Much', 0.36 * W, top - 0.52, 0.07, { color: '#d32f2f', maxW: 0.3 * W });
-      P.text('und Sanitätshaus', 0.6 * W, top - 0.36, 0.15, { color: '#4a4d52', weight: '300', maxW: 0.18 * W });
-    },
-  },
   'Hauptstraße 28': {
     // Westgiebel zum Vorplatz (WIRGES) + Nordfront zur Hauptstraße (Schaufenster mit Weihnachtsbaum & Badewanne)
     name: 'WIRGES Bad & Heizung', wall: 'fachwerk', tint: '#ffffff', face: 'W', full: true, photos: ['wirges_schild'],

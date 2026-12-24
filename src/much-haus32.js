@@ -4,7 +4,7 @@
  * Seite und Ostgaube sind aus zwei Fotos gerechnet, das Dach aus dem 3D-Fotomodell des Landes. Geraten: Südgaube und Balkon hinten.
  * Die Straßenseite bleibt die gemalte Front aus much-shops.js.
  */
-import { farbe, dunkler, dachStufen, wandWeg } from './much-hausbau.js?v=1';
+import { farbe, dunkler, dachStufen, wandWeg } from './much-hausbau.js?v=3';
 
 const ID = 'DENW46AL1000Tciv';
 // Traufe (außen), Knick 1,3 m weiter innen, First: Südost, Nordost, Nordwest, Südwest
