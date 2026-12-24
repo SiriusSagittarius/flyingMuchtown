@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { pointInPoly, closestOnPoly } from './poly2d.js';
-import { MUCH_SHOPS, SHOP_TOP, drawShopAtlas, loadShopPhotos, shopPhotoOf, fotoMass, ladenfrontenStand } from './much-shops.js?v=70';
+import { MUCH_SHOPS, SHOP_TOP, drawShopAtlas, loadShopPhotos, shopPhotoOf, fotoMass, ladenfrontenStand } from './much-shops.js?v=71';
 import { buildMuchLandmarks, muchWallTextures } from './much-landmarks.js?v=4';
 import { ARAL, aralLadenHoehen, buildMuchTankstelle } from './much-tankstelle.js?v=3';
 import { buildSchulstrasse, LOGGIA20, mitTiefgarage, inTiefgarage, tiefgarageLoch, tiefgarageGelaende, dach16aPunkte, einbuchtungDach20 } from './much-schulstrasse.js?v=35';
@@ -159,7 +159,7 @@ const WASSER_V = '?v=2';       // wasser.json (tools/much_bach.py); ändert sich
 const GRAS_V = '?v=6';         // gras.bin (tools/wiesen.py)
 async function ladeAusstattung(dir) {
   const versuch = async (name, f) => { try { return await f(); } catch (err) { console.warn(name + ' nicht ladbar:', err); return null; } };
-  const [geh, spielplatz, halt, held, wasser, wiese, villa, gruen, treppen, park, dachfenster] = await Promise.all([
+  const [geh, spielplatz, halt, held, wasser, wiese, villa, gruen, treppen, park, dachfenster, haus28, delta] = await Promise.all([
     versuch('Bürgersteige', async () => {
       const [daten, m, p] = await Promise.all([
         fetch(dir + 'buergersteige.json' + GEH_V).then((r) => { if (!r.ok) throw new Error(`buergersteige.json: HTTP ${r.status}`); return r.json(); }),
@@ -190,17 +190,19 @@ async function ladeAusstattung(dir) {
     versuch('Treppen', () => import('./much-treppen.js?v=1')),
     versuch('Parkplatz neben dem Hazal', () => import('./much-parkplatz.js?v=1')),
     versuch('Dachfenster', () => import('./much-dachfenster.js?v=1')),
+    versuch('Rückseite Hauptstraße 28', () => import('./much-haus28.js?v=1')),
+    versuch('Delta Optik', () => import('./much-delta.js?v=1')),
   ]);
   // Häuser, die much-spielplatz.js als offene Hütten baut (Fatimakapelle: Schutzhütte und Grillhütte)
   const ohneHaus = new Set(spielplatz ? ['DENW46AL1000UqOU', 'DENW46AL1000Uq8e'] : []);
-  return { geh, wasser, wiese, villa, gruen, treppen, park, ohneHaus, bauten: [spielplatz, halt, held?.buildHeldweg, villa?.buildVilla, gruen?.buildGruen, treppen?.buildTreppen, park?.buildPark, dachfenster?.buildDachfenster].filter(Boolean), gepflastert: held?.HELDWEG_OHNE_ASPHALT || [] };
+  return { geh, wasser, wiese, villa, gruen, treppen, park, haus28, delta, ohneHaus, bauten: [spielplatz, halt, held?.buildHeldweg, villa?.buildVilla, gruen?.buildGruen, treppen?.buildTreppen, park?.buildPark, dachfenster?.buildDachfenster, haus28?.buildHaus28, delta?.buildDelta].filter(Boolean), gepflastert: held?.HELDWEG_OHNE_ASPHALT || [] };
 }
 
 /**
  * Gemessene Fassaden für Much: Liste (tools/fassaden_finden.py) und Zeichner (much-fassaden.js). Klappt etwas nicht, sehen
  * die Häuser aus wie vorher (addBuildingWalls). FASSADEN_V nach dem Neuschreiben der Liste hochzählen.
  */
-const FASSADEN_V = '?v=11';
+const FASSADEN_V = '?v=12';
 async function ladeFassaden(dir) {
   try {
     const [liste, m] = await Promise.all([
@@ -1654,6 +1656,8 @@ function applyMuchTerrainFixes(D) {
   D.ausstattung?.gruen?.gruenGelaende(D);       // Mittelinsel des großen Kreisels (much-gruen.js)
   schulhofGelaende(D);                          // Platz ober- und unterhalb der Treppen am Schulhof (much-schulhof.js)
   D.ausstattung?.treppen?.treppenGelaende(D, hoehenFunktion(T, q));      // Hang unter den Stufen (much-treppen.js), nach allem anderen
+  D.ausstattung?.haus28?.haus28Gelaende(D);     // Ecke neben der Treppe hinter Hauptstraße 28 (much-haus28.js)
+  D.ausstattung?.delta?.deltaGelaende(D);       // Boden vor den Schaufenstern von Hauptstraße 60 (much-delta.js)
   D.ausstattung?.park?.parkGelaende(D, hoehenFunktion(T, q));            // Mauern am Parkplatz neben dem Hazal (much-parkplatz.js)
 }
 
@@ -1935,30 +1939,9 @@ function addOriBox(buf, cx, cy, cz, len, h, thick, tx, tz, col) {
   quad(p[1], p[2], q[2], q[1], [tx, 0, tz]);
 }
 
-/** Dachterrassen-Geländer (Hauptstr. 28) und offene Garage unterm Überhang (Hauptstr. 30). */
+/** Offene Garage unterm Überhang (Hauptstr. 30). Die Dachterrasse von Nr. 28 baut much-haus28.js. */
 function buildMuchCustomStructures(H) {
   const buf = new TBuf(false);
-  const y0 = 2.05;
-  const parapetCol = new THREE.Color('#2c3035');
-  const railCol = new THREE.Color('#6b737e');
-  const edges = [
-    [[244.28, -29.85], [244.26, -26.64]],
-    [[244.26, -26.64], [252.96, -26.55]],
-    [[252.96, -26.55], [253.50, -29.72]],
-  ];
-  for (const [a, b] of edges) {
-    const dx = b[0] - a[0], dz = b[1] - a[1], L = Math.hypot(dx, dz), tx = dx / L, tz = dz / L;
-    const mx = (a[0] + b[0]) / 2, mz = (a[1] + b[1]) / 2;
-    addOriBox(buf, mx, y0 + 0.11, mz, L + 0.14, 0.22, 0.15, tx, tz, parapetCol);
-    addOriBox(buf, mx, y0 + 1.07, mz, L + 0.04, 0.045, 0.045, tx, tz, railCol);
-    addOriBox(buf, mx, y0 + 0.63, mz, L + 0.04, 0.032, 0.032, tx, tz, railCol);
-    const n = Math.max(2, Math.round(L / 1.15));
-    for (let k = 0; k <= n; k++) {
-      const t = k / n;
-      addOriBox(buf, a[0] + dx * t, y0 + 0.54, a[1] + dz * t, 0.042, 1.08, 0.042, tx, tz, railCol);
-    }
-  }
-
   // Offene 5er-Garage / Parkbucht unterm Überhang (Hauptstraße 30): Decke & Seitenwände (ohne Pfeiler)
   const gbA = [227.28, -18.37], gbB = [240.16, -20.30];
   const gdx = gbB[0] - gbA[0], gdz = gbB[1] - gbA[1], gL = Math.hypot(gdx, gdz);
@@ -2899,10 +2882,10 @@ export async function buildNrwLevel(ctx, loc, osm, U) {
   // Hs(x, z, fuss) nimmt den Boden unter der Brücke, wenn die Füße deutlich tiefer sind als die Platte, sonst die Brücke
   const wasser = D.ausstattung?.wasser || null, lauf = wasser?.laufhoehe(Ht, geh);
   const Hd = wasser ? wasser.aufBruecken(H) : H;
-  const Hi = lauf ? lauf.hoehe : geh ? (x, z) => Ht(x, z) + geh.hoehe(x, z) : Ht, rampe = D.ausstattung?.villa?.villaHoehe, gruen = D.ausstattung?.gruen || null, treppen = D.ausstattung?.treppen || null, park = D.ausstattung?.park || null;
+  const Hi = lauf ? lauf.hoehe : geh ? (x, z) => Ht(x, z) + geh.hoehe(x, z) : Ht, rampe = D.ausstattung?.villa?.villaHoehe, gruen = D.ausstattung?.gruen || null, treppen = D.ausstattung?.treppen || null, park = D.ausstattung?.park || null, haus28 = D.ausstattung?.haus28 || null, delta = D.ausstattung?.delta || null;
   const Hg = gruen ? (x, z, fuss) => Hi(x, z, fuss) + gruen.inselHoehe(x, z) : Hi;      // Mittelinseln der Kreisverkehre
   const parkH = (x, z) => { const h = park?.parkHoehe(x, z) ?? null; return h === null ? null : h + (geh ? geh.hoehe(x, z) : 0); };
-  const Hw = much ? (x, z, fuss) => rampe?.(x, z) ?? schulhofHoehe(x, z) ?? treppen?.treppenHoehe(x, z) ?? parkH(x, z) ?? Hg(x, z, fuss) : Hg;       // Rampe und Treppe vor der Villa Hauptstraße 35, Treppen am Schulhof und im Ort
+  const Hw = much ? (x, z, fuss) => rampe?.(x, z) ?? schulhofHoehe(x, z) ?? treppen?.treppenHoehe(x, z) ?? haus28?.haus28Hoehe(x, z) ?? delta?.deltaHoehe(x, z) ?? parkH(x, z) ?? Hg(x, z, fuss) : Hg;       // Rampe und Treppe vor der Villa Hauptstraße 35, Treppen am Schulhof und im Ort
   const tritte = D.fassaden?.tritte() || null;                                          // Podeste und Stufen vor den Haustüren: zählen nur, wenn die Füße hoch genug sind
   const Hs = tritte ? (x, z, fuss) => (fuss === undefined ? Hw(x, z) : Math.max(Hw(x, z, fuss), tritte.hoehe(x, z, fuss))) : Hw;
   if (geh) for (const l of osm.roadLines) { const w = geh.strassen[l.id]; if (w) { l.breitAlt = l.width; l.width = w; } }   // Hauptstraße: gemessene Fahrbahnbreite
@@ -3020,6 +3003,8 @@ export async function buildNrwLevel(ctx, loc, osm, U) {
     applyMuchBuildingFixes(D.buildings);
     addMuchTankstellenLaden(D.buildings, H);
     D.ausstattung?.villa?.villaUmbauen(D.buildings, D.gauben);
+    D.ausstattung?.haus28?.haus28Umbauen(D.buildings, D.gauben);
+    D.ausstattung?.delta?.deltaUmbauen(D.buildings, D.gauben);
     if (D.maerkte) D.maerkte.da = D.maerkte.umbauen(D.buildings, ebeneNr, splitWallY);   // REWE, ALDI, Rossmann
     try { D.fassaden?.daecherOeffnen(D.buildings, D.fassaden.offen, quadWall, splitWallY, (b) => !!shopOf(b)); }      // Carports: Pfosten statt Kasten
     catch (err) { console.warn('Offene Dächer übersprungen:', err); }

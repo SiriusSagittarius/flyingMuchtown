@@ -852,86 +852,6 @@ export const MUCH_SHOPS = {
           P.rect(0.955 * W, 0.972 * W, -P.plinth, top, '#8b9198');
         },
       },
-      {
-        name: 'Hauptstraße 28 (Rückseite)', face: 'S', full: true, px: 40,
-        draw(P) {
-          const { W, top } = P, eg = 2.4;
-          P.plaster('#efede8', -P.plinth, eg);
-          P.slate(0, W, eg, top);
-          P.rect(0, W, top - 0.14, top, '#2b2e33');
-          // Tür links doppelte Breite; Mitte 1 Doppelfenster (1 Rahmen, 2 Fenster); rechts gleicher Rahmen, 1 Fenster
-          P.door(0.14 * W, 0.32 * W, top - 2.16, top - 0.16, { frame: '#f2f2ef', glass: true, double: true });
-          P.window(0.45 * W, 0.62 * W, top - 1.72, top - 0.48, { frame: '#f2f2ef', t: 0.06, mullions: 1 });
-          P.window(0.79 * W, 0.90 * W, top - 1.72, top - 0.48, { frame: '#f2f2ef', t: 0.06, mullions: 0 });
-          // Unten rechts eine Tür statt des Fensters, Lage und Größe von Sven (Mal-Besen, 24.12.2026); Schwelle bis in den Boden
-          P.rect(0.803 * W, 0.927 * W, -P.plinth, -0.28, '#7d8289');
-          P.door(0.803 * W, 0.927 * W, -0.28, 2.12, { frame: '#e5e5e1', panel: '#5d6268', double: true });
-        },
-      },
-      {
-        name: 'Hauptstraße 28 (Ostgiebel)', face: 'O', full: true, px: 40,
-        draw(P) {
-          const { W, top, eave } = P, eg = 2.3;
-          P.plaster('#efede8', -P.plinth, eg);
-          P.slate(0, W, eg, top);
-          P.rect(0, W, eave - 0.08, eave, '#2b2e33');
-          // Genau diese drei Fenster, Lage und Größe von Sven (Mal-Besen, 24.12.2026); das obere bündig mit dem darunter, sonst schneidet es das Dach an
-          P.window(5.4, 7.06, 5.39, 7.17, { frame: '#f2f2ef', t: 0.06, mullions: 1 });
-          P.window(5.4, 6.65, 8.49, 9.94, { frame: '#f2f2ef', t: 0.06, mullions: 1 });
-          P.rect(4.92, 5.61, 1.35, 1.65, '#f2f2ef'); P.glass(4.97, 5.56, 1.4, 1.6, {});
-        },
-      },
-    ],
-  },
-  'id:DENW46AL1000UqJI': {          // Oberer Anbau hinter Nr. 28 mit Dachterrasse (+2,05 m)
-    name: 'Hauptstraße 28 (Terrasse)', wall: 'slate', tint: '#e4e8ee', face: 'S', full: true, px: 40,
-    draw(P) {
-      const { W, top } = P;
-      P.slate(0, W, -P.plinth, top);
-      P.rect(0, W, top - 0.22, top, '#272a2f');
-      // Links nur Wand, rechts riesengroßes dreiteiliges Schiebefenster (wie weiß markiert)
-      P.window(0.27 * W, 0.92 * W, top - 1.98, top - 0.34, { frame: '#f2f2ef', t: 0.07, mullions: 2 });
-    },
-    more: [
-      {
-        name: 'Hauptstraße 28 (Terrasse Ost)', face: 'O', full: true, px: 40,
-        draw(P) {
-          const { W, top } = P;
-          P.slate(0, W, -P.plinth, top);
-          P.rect(0, W, top - 0.22, top, '#272a2f');
-          P.window(0.26 * W, 0.56 * W, top - 1.45, top - 0.65, { frame: '#f2f2ef', t: 0.06 });
-        },
-      },
-    ],
-  },
-  'id:DENW46AL1000UqJI_terrace': {  // Unterer Süd-Anbau hinter Nr. 28 (-0,85 m, weißes EG + Schiefer oben)
-    name: 'Hauptstraße 28 (Anbau)', wall: 'slate', tint: '#e4e8ee', face: 'S', full: true, px: 40,
-    draw(P) {
-      const { W, top } = P, sl = Math.max(2.0, top - 2.65);
-      P.plaster('#f0efea', -P.plinth, sl);
-      P.slate(0, W, sl, top);
-      P.rect(0, W, top - 0.14, top, '#8f949a');
-      // Erhöhte Tür mit Treppe nach rechts unten, links daneben kein Fenster (Sven, Mal-Besen, 24.12.2026)
-      const ld = Math.max(1.0, sl - 2.05);
-      P.door(0.56 * W, 0.69 * W, ld, Math.min(sl - 0.1, ld + 2.0), { frame: '#e5e5e1', panel: '#5d6268' });
-      P.rect(0.54 * W, 0.72 * W, ld - 0.16, ld, '#7d8289');
-      const ns = 7;
-      for (let i = 0; i < ns; i++) {
-        const sx0 = (0.71 + i * 0.036) * W, sy = ld * (1 - (i + 1) / ns);
-        P.rect(sx0, sx0 + 0.042 * W, Math.max(0, sy - 0.18), ld - (ld / ns) * i, '#7d8289');
-        P.rect(sx0, sx0 + 0.042 * W, ld - (ld / ns) * i - 0.03, ld - (ld / ns) * i, '#9ea4ac');
-      }
-    },
-    more: [
-      {
-        name: 'Hauptstraße 28 (Anbau Ost)', face: 'O', full: true, px: 40,
-        draw(P) {
-          const { W, top } = P, sl = Math.max(2.0, top - 2.65);
-          P.plaster('#f0efea', -P.plinth, sl);
-          P.slate(0, W, sl, top);
-          P.rect(0, W, top - 0.14, top, '#8f949a');
-        },
-      },
     ],
   },
   'id:DENW46AL1000Ur0U': {          // Verbindungsbau zwischen Nr. 28 und 30: vorn WIRGES-Eingang mit Treppe, zum Hof Parkett/Schiefer
@@ -961,37 +881,6 @@ export const MUCH_SHOPS = {
       P.slate(0, W, oH, top);
       P.rect(0, W, oH - 0.06, oH + 0.06, '#272b30');
     },
-    more: [
-      {
-        name: 'Hauptstraße 28 (Hof Süd)', face: 'S', near: [244, -17.4], jog: 1.2, full: true, px: 40,
-        draw(P) {
-          const { W, top } = P, sp = 0.48 * W, sl = Math.max(2.2, top - 2.65);
-          const awning = (x0, x1, h0, h1) => {
-            const n = Math.max(6, Math.round((x1 - x0) / 0.14)), dw = (x1 - x0) / n;
-            for (let i = 0; i < n; i++) P.rect(x0 + i * dw, x0 + (i + 1) * dw, h0, h1, i % 2 ? '#c9382e' : '#f3f1ec');
-            P.rect(x0, x1, h0, h0 + 0.04, 'rgba(0,0,0,0.2)');
-          };
-          // Unten kein Schaufenster, oben links keine Fenster (Sven, Mal-Besen, 24.12.2026); rechts Schiefer mit einem Fenster und Markise
-          P.plaster('#f1f0eb', -P.plinth, sl);
-          P.plaster('#f1f0eb', sl, top, 0, sp);
-          P.slate(sp, W, sl, top);
-          P.window(0.53 * W, 0.65 * W, sl + 0.15, sl + 1.4, { frame: '#f2f2ef', t: 0.06, mullions: 1 });
-          awning(0.49 * W, 0.67 * W, sl + 1.35, sl + 1.75);
-          P.rect(0, W, top - 0.12, top, '#8f949a');
-        },
-      },
-      {
-        name: 'Hauptstraße 28 (Hof Ost)', face: 'O', near: [247.6, -21.1], full: true, px: 40,
-        draw(P) {
-          const { W, top } = P, sl = Math.max(2.2, top - 2.65);
-          P.plaster('#f1f0eb', -P.plinth, sl);
-          P.slate(0, W, sl, top);
-          // Links die Tür (grün markiert), rechts kein Fenster (Sven, Mal-Besen, 24.12.2026)
-          P.door(0.18 * W, 0.44 * W, 0, Math.min(2.25, sl - 0.3), { frame: '#e5e5e1', glass: true });
-          P.rect(0, W, top - 0.12, top, '#8f949a');
-        },
-      },
-    ],
   },
   'Hauptstraße 30': {
     name: 'Café-Bäckerei Heimann', wall: 'house2', tint: '#f3f0ea',
@@ -2115,8 +2004,11 @@ function painter(g, W, top, plinth, seed, extra = {}) {
  */
 export function drawShopAtlas(items) {
   const PAD = 6, AW = 2048;
+  // Vor diesen standen früher weitere Fronten (Rückseite von Nr. 28, jetzt much-haus28.js): die übrigen behalten ihre Körnung
+  const FRUEHER = { 'Fahrschule Neukirchen': 2, 'Coiffeur Schulstraße 21': 2, 'Friseur Hauptstraße 39': 2, 'Hauptstraße 30 (Überhang Süd)': 2 };
   let platz = 0;
   const imgs = items.map((it) => {
+    platz += FRUEHER[it.shop.name] || 0;
     const c = document.createElement('canvas'), saat = it.shop.saat ?? 977 + platz++ * 7919;      // eigene Zahl (saat): spätere Fronten behalten ihre Körnung
     const ppm = it.px || SHOP_PX;
     c.width = Math.max(8, Math.min(AW - 2 * PAD, Math.round(it.width * ppm)));
