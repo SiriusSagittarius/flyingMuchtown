@@ -27,7 +27,7 @@ ZIEGEL, SCHIEFER, PUTZ = 0, 1, 2
 def gaubenhoehe(b, x, z, fl):
     """Höhe der Gaubendächer über x/z (-inf, wo keine ist)"""
     y = np.full(x.shape, -np.inf)
-    for gx, gz, dx, dz, w, tan, L, art, hT, v, _ in GAUBEN.get(b['id'], []):
+    for gx, gz, dx, dz, w, tan, L, art, hT, v, *_ in GAUBEN.get(b['id'], []):
         a = (x-gx)*-dz+(z-gz)*dx; s = -((x-gx)*dx+(z-gz)*dz); m = (np.abs(a) < w/2+0.35) & (s > -0.5) & (s < L+0.3)
         if not m.any(): continue
         y0 = G.dachhoehe(fl, np.array([gx-0.4*dx]), np.array([gz-0.4*dz]))[0][0]-tan*0.4
@@ -37,7 +37,7 @@ def gaubenhoehe(b, x, z, fl):
     return y
 
 def in_gaube(b, x, z):
-    for gx, gz, dx, dz, w, tan, L, art, hT, v, _ in GAUBEN.get(b['id'], []):
+    for gx, gz, dx, dz, w, tan, L, art, hT, v, *_ in GAUBEN.get(b['id'], []):
         u = (x-gx)*-dz+(z-gz)*dx; s = -((x-gx)*dx+(z-gz)*dz)
         if abs(u) < w/2+0.6 and -0.7 < s < min(L, v/tan if art else hT/max(0.05, tan-v))+0.6: return True
     return False

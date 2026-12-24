@@ -77,7 +77,7 @@ Diese Datei wird nicht mit auf die Server geladen.
 
 ## Gebaut und ausprobiert, noch nicht auf den Servern
 
-Alles hier ist auf deinem Rechner drin (Version 376) und im Spiel ausprobiert, zuletzt am 24.12. Es liegt nicht auf den Servern,
+Alles hier ist auf deinem Rechner drin (Version 378) und im Spiel ausprobiert, zuletzt am 24.12. Es liegt nicht auf den Servern,
 online läuft noch Version 345.
 
 - **Spiel aufnehmen** (F9 oder Knopf im Pause-Menü), danach teilen, speichern oder bei YouTube/Facebook hochladen.
@@ -89,7 +89,7 @@ online läuft noch Version 345.
   Land NRW und am Luftbild verglichen. Schulstraße 16–20 ist unverändert.
 - **Dächer:** Falsche Dächer im amtlichen Modell repariert, Anbauten reichen bis ans Hauptdach, rund 20 abgerissene kleine
   Gebäude sind weg.
-- **Fenster, Türen, Garagentore, Carports und Hausfarben** an 2369 Gebäuden, gemessen aus dem
+- **Fenster, Türen, Garagentore, Carports und Hausfarben** an 2379 Gebäuden, gemessen aus dem
   3D-Fotomodell vom Land NRW.
 - **REWE, ALDI und Rossmann** nach deinen Bildern.
 - **Bürgersteige, zehn Spielplätze und die Bushaltestellen**, auch in den neuen Ortsteilen. Das Wartehäuschen an der Ecke
@@ -108,6 +108,10 @@ online läuft noch Version 345.
   sind echt. Die Türen und Fenster darunter sind nach Regel gesetzt, weil man sie auf den Landesbildern nicht sieht.
 - **Garagen:** elf fehlende dazu, sieben fehlende Tore eingesetzt.
 - **Schulhof:** vier echte Treppen nach dem Luftbild, mit Mauern und Geländer. Man kann sie laufen.
+- **Treppen im Ort:** 16 öffentliche Treppen, zum Beispiel am Hofsberg, am Jägerweg, in den Gassen am Kirchplatz und vom Kreisel
+  hinunter zum Wahnbach. Man kann sie laufen. Die Stufenzahl ist an manchen Stellen nach der Steigung geschätzt.
+- **Altes Kloster** (Klosterstraße 6) nach deinem Foto: Giebel, breite Schiefergauben, Steinsockel, Sprossenfenster und das
+  Türmchen mit der grünen Kupferhaube. Geschätzt sind die Lage der Fenster, die Kellerfenster und die Haustür im Hof.
 - **Hauptstraße 63:** Zwischen dem Bürgersteig und dem tiefen Hof steht eine Mauer mit Hecke.
 
 Beim Ausprobieren gefunden und behoben:
@@ -123,7 +127,9 @@ Beim Ausprobieren gefunden und behoben:
 - **Straßen:** Am Ortsrand lagen sie bis zu 6 m neben der echten Straße und kippten seitlich in die Böschung. Jetzt liegen sie
   genau auf dem Luftbild und sind quer eben, die Bürgersteige auch. Bäche laufen in Rohren unter der Straße durch.
 - **Rossmann:** Im überdachten Eingang kam die Erde durch die Bodenplatte.
-- **Treppen vor Haustüren**, die in die Straße oder ins Nachbarhaus ragten, sind umgesetzt.
+- **Treppen vor Haustüren**, die in die Straße oder ins Nachbarhaus ragten, sind umgesetzt. Man steht jetzt auf den Stufen,
+  vorher lief man durch sie hindurch.
+- **Dunkle Schieferwände:** An 90 Häusern war eine ganze Wand aus Versehen Schiefer ohne Fenster, zum Beispiel an der Hauptstraße 38.
 - **Event-Tafel:** geht jetzt auch mit Esc oder T zu. Das ist online noch so.
 - **Bordsteine** sind gerade Kanten, vorher stach das Pflaster durch. Im **Dorfteich** wachsen keine Halme mehr.
 

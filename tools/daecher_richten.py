@@ -281,24 +281,29 @@ def halbebene(a, b, c, f):
     return Polygon([f.xz(*v) for v in (o-q*R, o+q*R, o+q*R+n*R, o-q*R+n*R)])
 def rechteck(r, f): a, b, c, d = [max(-300, min(300, v-m))+m for v, m in zip(r, np.repeat(np.array(f.st(*f.P.centroid.coords[0])).ravel(), 2))]; return Polygon([f.xz(*v) for v in ((a, c), (b, c), (b, d), (a, d))])
 def vielecke(g): return [p for p in (g.geoms if hasattr(g, 'geoms') else [g]) if p.geom_type == 'Polygon' and p.area > .02]
+def sicher(op, a, b):
+    """GEOS verschluckt sich manchmal an fast deckungsgleichen Kanten; dann noch einmal auf einem Raster von einem Tausendstelmillimeter"""
+    try: return op(a, b)
+    except shapely.errors.GEOSException: return op(a, b, grid_size=1e-6)
 def flaechen(teile, f):
     """[(Vieleck in x, z; Ebene (a, b, c) in s, t)]"""
+    und, minus = (lambda a, b: sicher(shapely.intersection, a, b)), (lambda a, b: sicher(shapely.difference, a, b))
     L = []
     for q in teile:
         R = f.P.intersection(q['g'] if 'g' in q else rechteck(q['r'], f)); E = ebenen(q['art'], q['p']); neu = []
         for i, e in enumerate(E):
             g = R
             for j, o in enumerate(E):
-                if j != i and g.area > 0: g = g.intersection(halbebene(o[0]-e[0], o[1]-e[1], o[2]-e[2], f))
+                if j != i and g.area > 0: g = und(g, halbebene(o[0]-e[0], o[1]-e[1], o[2]-e[2], f))
             if g.area > .02: neu.append((g, e))
-        if q['e']: L = [(g.difference(R), e) for g, e in L]+neu
+        if q['e']: L = [(minus(g, R), e) for g, e in L]+neu
         else:
             alt = L; L = []
             for g, e in alt:
-                for h, o in neu: g = g.difference(h.intersection(halbebene(o[0]-e[0], o[1]-e[1], o[2]-e[2], f)))
+                for h, o in neu: g = minus(g, und(h, halbebene(o[0]-e[0], o[1]-e[1], o[2]-e[2], f)))
                 L.append((g, e))
             for g, e in neu:
-                for h, o in alt: g = g.difference(h.intersection(halbebene(o[0]-e[0], o[1]-e[1], o[2]-e[2]-1e-6, f)))
+                for h, o in alt: g = minus(g, und(h, halbebene(o[0]-e[0], o[1]-e[1], o[2]-e[2]-1e-6, f)))
                 L.append((g, e))
     return [(p, e) for g, e in L for p in vielecke(make_valid(g.buffer(0)))]
 def ohne_loch(p):

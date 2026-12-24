@@ -1,11 +1,12 @@
 import * as THREE from 'three';
+import { KIRCHE_B, kircheBauen, kircheMalen } from './much-kirche.js?v=2';
 
 /**
  * Wahrzeichen in Much, die das LoD2-Modell nicht enthält – nachgebaut nach Street-View-Bildern (nur Vorlage für
  * Form, Farben und Lage der Details, nicht als Textur). Maße aus dem LoD2-Grundriss und dem 3D-Mesh von
  * Geobasis NRW (Befliegung Juni 2025, siehe tools/nrw_mesh_fetch.py).
- *  - Turm von St. Martinus: Im LoD2 ist die Kirche ein Klotz von 15 m Höhe, der Turm fehlt. Grundriss = die vier
- *    Turmecken im LoD2-Umriss, Traufe und Helmspitze aus dem Mesh (Spielkoordinaten wie in nrw-level.js).
+ *  - Turm von St. Martinus: Im LoD2 fehlt er. Grundriss = die vier Turmecken im LoD2-Umriss, Traufe und Helmspitze aus
+ *    dem Mesh (Spielkoordinaten wie in nrw-level.js). Fenster, Pfeiler und Gesimse vom Schiff: much-kirche.js.
  *  - Kugelbrunnen am Schnittpunkt Dr.-Wirtz-Straße / Hauptstraße (gegenüber Kreissparkasse, vor VR-Bank).
  * Dazu die Wandtexturen für Kirchenschiff und Bank (Ebenen im Fassaden-Array von nrw-level.js).
  * Turm und Brunnen sind EIN Mesh mit EINER Textur → ein Draw-Call.
@@ -15,6 +16,7 @@ export const MUCH_TOWER = {
   eave: 16.3,          // Oberkante Turmschaft (Spielkoordinaten, y)
   apex: 38.3,          // Helmspitze
 };
+const MUCH_SAEULE = { x: 376.4, z: -32.7 }, MUCH_WEGKREUZ = { x: 389.2, z: -30.6 };
 export const MUCH_FOUNTAIN = { x: 365.5, z: -65.0, r: 1.7, h: 0.55, ball: 0.7 };
 
 const PLASTER = '#d4856e';           // Altrosa/Lachs der Kirche (nach Foto)
@@ -51,40 +53,19 @@ function archPath(g, X, Y, sx, sy, xc, w, h0, h1) {
 // ---------------------------------------------------------------------------------------------------------------
 
 /**
- * Kirchenschiff: eine Kachel = 4 m breit × 8 m hoch ab Gebäudesockel (nrw-level.js streckt v nicht, sondern klemmt
- * oben → über 8 m glatter Putz). Basaltsockel, Rundbogenfenster mit Bleiverglasung, Sohlbank.
+ * Kirche: rosa geschlämmtes Mauerwerk, eine Kachel = 4 m × 8 m, läuft in beide Richtungen nahtlos weiter. Fenster, Türen und Gesimse
+ * sind eigene Flächen davor (much-kirche.js).
  */
 function churchWall() {
   const S = 256, c = canvas(S, S), g = c.getContext('2d'), rnd = rng(31);
-  const sx = S / 4, sy = S / 8, X = (m) => m * sx, Y = (h) => (8 - h) * sy;
   g.fillStyle = PLASTER; g.fillRect(0, 0, S, S);
-  speckle(g, 0, 0, S, S, 2600, 0.06, rnd);
-  const dirt = g.createLinearGradient(0, Y(2), 0, Y(0.8));
-  dirt.addColorStop(0, 'rgba(90,50,40,0)'); dirt.addColorStop(1, 'rgba(90,50,40,0.16)');
-  g.fillStyle = dirt; g.fillRect(0, Y(2), S, Y(0.8) - Y(2));
-  // Basaltsockel mit Quaderfugen
-  g.fillStyle = BASALT; g.fillRect(0, Y(0.8), S, S - Y(0.8));
-  for (let row = 0, h = 0; h < 0.8; row++, h += 0.27) {
-    for (let x = (row % 2) * -0.35; x < 4; x += 0.7) {
-      const l = 70 + rnd() * 18;
-      g.fillStyle = `rgb(${l | 0},${(l - 3) | 0},${(l - 7) | 0})`;
-      g.fillRect(X(x) + 1, Y(Math.min(0.8, h + 0.27)) + 1, X(0.7) - 2, (Math.min(0.8, h + 0.27) - h) * sy - 2);
+  const rund = (x, y, w, h) => { for (const dx of [0, -S]) for (const dy of [0, -S]) if (x + dx + w > 0 && y + dy + h > 0) g.fillRect(x + dx, y + dy, w, h); };   // über den Rand hinaus drüben weiter
+  for (let row = 0; row < 64; row++) {                 // die Steinlagen drücken durch den Anstrich
+    for (let x = rnd() * 20; x < S; x += 14 + rnd() * 16) {
+      const v = rnd() < 0.5; g.fillStyle = `rgba(${v ? '92,58,48' : '255,222,206'},${v ? 0.05 + rnd() * 0.12 : 0.02 + rnd() * 0.07})`; rund(x, row * 4, 10 + rnd() * 16, v ? 1 : 3);
     }
   }
-  g.fillStyle = '#8a847c'; g.fillRect(0, Y(0.86), S, 0.08 * sy);          // Sockelabdeckung
-  // Fenster: Laibung (dunkler Putz), Glas mit Verlauf, Bleiruten, Sohlbank
-  g.fillStyle = '#b36a58'; archPath(g, X, Y, sx, sy, 2, 1.42, 2.0, 5.35); g.fill();
-  const gl = g.createLinearGradient(0, Y(5.2), 0, Y(2.1));
-  gl.addColorStop(0, '#6c7f8c'); gl.addColorStop(0.45, '#3a4651'); gl.addColorStop(1, '#222a31');
-  g.fillStyle = gl; archPath(g, X, Y, sx, sy, 2, 1.18, 2.12, 5.2); g.fill();
-  g.save(); archPath(g, X, Y, sx, sy, 2, 1.18, 2.12, 5.2); g.clip();
-  g.strokeStyle = 'rgba(190,196,198,0.55)'; g.lineWidth = 1;
-  for (const xm of [1.6, 2.0, 2.4]) { g.beginPath(); g.moveTo(X(xm), Y(2.1)); g.lineTo(X(xm), Y(5.3)); g.stroke(); }
-  for (let h = 2.5; h < 5.2; h += 0.4) { g.beginPath(); g.moveTo(X(1.4), Y(h)); g.lineTo(X(2.6), Y(h)); g.stroke(); }
-  g.fillStyle = 'rgba(255,255,255,0.08)'; g.fillRect(X(1.45), Y(5.2), X(0.25), Y(2.1) - Y(5.2));
-  g.restore();
-  g.fillStyle = '#a49c92'; g.fillRect(X(1.25), Y(2.06), X(1.5), 0.12 * sy);  // Sohlbank
-  g.fillStyle = 'rgba(0,0,0,0.15)'; g.fillRect(X(1.3), Y(1.94), X(1.4), 0.05 * sy);
+  speckle(g, 0, 0, S, S, 2200, 0.05, rnd);
   return c;
 }
 
@@ -132,14 +113,14 @@ export function muchWallTextures() {
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-// Turm und Brunnen: ein Atlas 2048 × 1024
+// Turm, Brunnen und Kirche: ein Atlas 2560 × 1024, der rechte Streifen gehört much-kirche.js
 // ---------------------------------------------------------------------------------------------------------------
-const AW = 2048, AH = 1024, FACE_W = 300;
+const KIRCHE_X = 2048, AW = KIRCHE_X + KIRCHE_B, AH = 1024, FACE_W = 300;
 const REG = {
   spire: [1200, 0, 400, 1024],
   stone: [1600, 0, 224, 256], water: [1824, 0, 224, 256],
   bronze: [1600, 256, 224, 256], metal: [1824, 256, 224, 256],
-  gold: [1600, 512, 224, 128], soffit: [1824, 512, 224, 128],
+  gold: [1600, 512, 224, 128], soffit: [1824, 512, 224, 128], sandstein: [KIRCHE_X + 8, 895, 100, 40],
 };
 
 /** Eine Turmseite: w × hT Meter (ab Turmfuß), gr = Gelände über dem Fuß, kind = Himmelsrichtung. */
@@ -270,10 +251,10 @@ function drawAtlasExtras(g, rnd) {
 }
 
 /**
- * Turm von St. Martinus und Kugelbrunnen bauen. H(x, z) = Geländehöhe.
+ * Turm von St. Martinus, Kugelbrunnen und die Teile der Kirche bauen. H(x, z) = Geländehöhe, kirche = ihr Eintrag in buildings.json.
  * → { mesh, hull (unsichtbare Trefferhülle), obstacles, tall: { h, c } }
  */
-export function buildMuchLandmarks(H, hullMat) {
+export function buildMuchLandmarks(H, hullMat, kirche = null) {
   const T = MUCH_TOWER, rnd = rng(1902);
   const pos = [], nor = [], uv = [], hull = [];
   const UV = (px, py) => [px / AW, 1 - py / AH];
@@ -330,6 +311,13 @@ export function buildMuchLandmarks(H, hullMat) {
       [u0, 0], [u1, 0], [u1, 1], [u0, 1], [e.nx, 0, e.nz]);
   }
   drawAtlasExtras(g, rnd);
+  let reiter = null;                                 // Dachreiter der Kirche, das Kreuz darauf kommt unten
+  if (kirche?.t) {
+    try {
+      kircheMalen(g, KIRCHE_X, rng(1903));
+      reiter = kircheBauen({ quad, tri, UV, norm }, H, kirche, KIRCHE_X, [REG.spire[0] + 100, 500, 200, 500]);
+    } catch (err) { console.warn('Kirche ohne Fenster:', err); }
+  }
 
   // Helm: Unterseite der Traufe, kurzer Knick (aufgeschiebt), dann schlanke Pyramide bis zur Spitze
   const eaveSq = offset(0.55), baseSq = offset(0.04), yKnick = T.eave + 1.3;
@@ -360,6 +348,20 @@ export function buildMuchLandmarks(H, hullMat) {
   box(cx, T.apex + 1.0, cz, 0.06, 1.25, 0.06, 'metal');
   box(cx, T.apex + 1.55, cz, 0.55 * Math.abs(ax) + 0.06, 0.05, 0.55 * Math.abs(az) + 0.06, 'metal');
   box(cx, T.apex + 0.12, cz, 0.2, 0.2, 0.2, 'gold');
+
+  if (reiter) {
+    box(reiter.x, reiter.spitze + 0.4, reiter.z, 0.03, 0.5, 0.03, 'metal'); box(reiter.x, reiter.spitze + 0.55, reiter.z, 0.03, 0.025, 0.2, 'metal'); box(reiter.x, reiter.spitze + 0.02, reiter.z, 0.09, 0.09, 0.09, 'gold');
+  }
+
+  // ---------- Martinssäule vor der Tür im Norden, Wegekreuz auf dem Rasen: Lage und Größe aus zwei Fotos von Sven gepeilt ----------
+  const S = MUCH_SAEULE, sy = H(S.x, S.z), K = MUCH_WEGKREUZ, ky = H(K.x, K.z);
+  for (const [dy, hx, hy, hz] of [[0.05, 0.24, 0.15, 0.24], [0.95, 0.15, 0.85, 0.15], [1.8, 0.25, 0.05, 0.25]]) box(S.x, sy + dy, S.z, hx, hy, hz, 'sandstein', true);
+  box(S.x, sy + 1.2, S.z, 0.158, 0.13, 0.1, 'bronze');
+  for (const [dx, dy, dz, hx, hy, hz] of [[0, 2.15, 0, 0.19, 0.075, 0.06], [-0.14, 1.96, 0.04, 0.02, 0.13, 0.02], [-0.14, 1.96, -0.04, 0.02, 0.13, 0.02], [0.14, 1.96, 0.04, 0.02, 0.13, 0.02], [0.14, 1.96, -0.04, 0.02, 0.13, 0.02],
+    [-0.2, 2.27, 0, 0.045, 0.1, 0.035], [-0.27, 2.35, 0, 0.075, 0.035, 0.03], [0.21, 2.1, 0, 0.02, 0.1, 0.02], [0.02, 2.34, 0, 0.05, 0.13, 0.065], [0.02, 2.52, 0, 0.038, 0.045, 0.038], [0.09, 2.3, 0.05, 0.06, 0.12, 0.03]]) box(S.x + dx, sy + dy, S.z + dz, hx, hy, hz, 'bronze');
+  box(S.x + 0.06, sy + 1.95, S.z + 0.14, 0.05, 0.1, 0.05, 'gold');           // der Bettler
+  for (const [dy, hx, hy, hz] of [[0.1, 0.36, 0.25, 0.28], [0.95, 0.26, 0.65, 0.2], [1.64, 0.33, 0.05, 0.26], [1.78, 0.2, 0.1, 0.16], [2.3, 0.07, 0.5, 0.06], [2.5, 0.27, 0.07, 0.06]]) box(K.x, ky + dy, K.z, hx, hy, hz, 'sandstein', true);
+  box(K.x, ky + 1.15, K.z - 0.2, 0.12, 0.22, 0.01, 'metal');                 // Nische zur Straße hin
 
   // ---------- Kugelbrunnen ----------
   const F = MUCH_FOUNTAIN, gy = H(F.x, F.z), SEG = 28, rIn = F.r - 0.25, yTop = gy + F.h, yWater = yTop - 0.12;
@@ -408,13 +410,16 @@ export function buildMuchLandmarks(H, hullMat) {
   hg.computeBoundingSphere();
   const hullMesh = new THREE.Mesh(hg, hullMat);
   hullMesh.name = 'building';
-  hullMesh.userData = { addr: 'Kirchplatz 1', name: 'St. Martinus (Turm)' };
+  hullMesh.userData = { addr: 'Kirchplatz 1', name: 'St. Martinus' };
   // Kollision: Turmschaft bis zum Knick, Helm grob als schmaler Kern; Brunnen als Achteck
   const bounds = (pts) => ({ minX: Math.min(...pts.map(p => p[0])), maxX: Math.max(...pts.map(p => p[0])), minZ: Math.min(...pts.map(p => p[1])), maxZ: Math.max(...pts.map(p => p[1])) });
   const flat = (pts) => pts.flat();               // [x, z, x, z, …] wie die Gebäudeumrisse
   const core = P.map(p => [cx + (p[0] - cx) * 0.45, cz + (p[1] - cz) * 0.45]);
   const oct = Array.from({ length: 8 }, (_, k) => [F.x + Math.cos(k / 8 * Math.PI * 2) * F.r, F.z + Math.sin(k / 8 * Math.PI * 2) * F.r]);
+  const pfosten = (q, r) => [[-r, -r], [r, -r], [r, r], [-r, r]].map(([dx, dz]) => [q.x + dx, q.z + dz]);
+  const klotz = (q, r, h) => { const p = pfosten(q, r), y = H(q.x, q.z); return { ...bounds(p), minY: y - 1, maxY: y + h, top: h, poly: flat(p) }; };
   const obstacles = [
+    klotz(S, 0.24, 2.3), klotz(K, 0.32, 2.6),
     { ...bounds(eaveSq), minY: yb - 2, maxY: yKnick, top: yKnick - yb, poly: flat(eaveSq) },
     { ...bounds(core), minY: yKnick, maxY: T.apex - 4, top: T.apex - yb, poly: flat(core) },
     { ...bounds(oct), minY: gy - 1, maxY: yTop, top: F.h, poly: flat(oct) },

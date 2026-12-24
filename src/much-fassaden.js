@@ -403,7 +403,8 @@ export function fassadeBauen(o) {
     }
     // Sockel bis unter den Erdgeschossboden; steht am Hang ein ganzer Keller frei, nur ein Streifen über dem Boden
     let yS = sockel ? F0 - 0.06 : -Infinity;
-    if (yS > tief + 1.15) yS = tief + 0.6;
+    if (e.s) yS = e.s / 100;                                                  // gemessene Oberkante (Kloster, tools/kloster_bauen.py)
+    else if (yS > tief + 1.15) yS = tief + 0.6;
     if (yS < tief + 0.08) yS = -Infinity;
     const holz = balken && e.x.includes(k), unten = holz ? balken : wand, drueber = holz ? null : ueber;
     G.art = (y) => (drueber && y > yO ? drueber.art : unten.art);
@@ -445,7 +446,7 @@ export function fassadeBauen(o) {
     : rahmenArt === 1 ? ['#6b4630', '#5a3a24', '#7d583a'] : rahmenArt === 2 ? ['#3b4046', '#4b5056', '#f3f1ea']
     : ['#f3f1ea', '#f3f1ea', '#fafaf8', '#6b4630', '#5a3a24', '#3b4046', '#4b5056', '#2f4a3a', '#7a2f2a', '#2c3f57']));
   const t = rng(), tuerBild = 'oeff_haustuer' + (alt ? (t < 0.75 ? 3 : 2) : t < 0.48 ? 1 : t < 0.84 ? 2 : 3);
-  const sprossen = alt && rng() < 0.55, wohnt = /^31001_1/.test(b.fn || '');
+  const sprossen = (alt && rng() < 0.55) || !!e.k, wohnt = /^31001_1/.test(b.fn || '');
   const tor = e.t ? ['oeff_tor' + (e.t[0] + 1), farbe(e.t[1])] : ['oeff_tor1', rahmen];
   /** Steht vor dieser Stelle der Wand eine gemalte Ladenfront? */
   const verdeckt = (P, nx, nz, y0) => o.fronten.some(({ front: F, full, base, top }) => {

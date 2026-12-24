@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { pointInPoly, closestOnPoly } from './poly2d.js';
 import { MUCH_SHOPS, SHOP_TOP, drawShopAtlas, loadShopPhotos, shopPhotoOf, fotoMass, ladenfrontenStand } from './much-shops.js?v=68';
-import { buildMuchLandmarks, muchWallTextures } from './much-landmarks.js?v=2';
+import { buildMuchLandmarks, muchWallTextures } from './much-landmarks.js?v=4';
 import { ARAL, aralLadenHoehen, buildMuchTankstelle } from './much-tankstelle.js?v=3';
 import { buildSchulstrasse, LOGGIA20, mitTiefgarage, inTiefgarage, tiefgarageLoch, tiefgarageGelaende, dach16aPunkte, einbuchtungDach20 } from './much-schulstrasse.js?v=35';
 import { buildSchulhof, schulhofGelaende, schulhofHoehe, TREPPEN_LOECHER, VORDACH_SCHULE } from './much-schulhof.js?v=3';
@@ -96,7 +96,7 @@ const bayOf = (layer) => (layer === 9 ? 5.5 : layer === L_CHURCH ? 4.0 : 3.0);
 /**
  * Fassadenebenen, deren Kachel ein Fenster enthaelt. Nur fuer sie gilt Regel 1 aus CLAUDE.md:
  * die Wand muss auf GANZE Kacheln enden, sonst schneidet die Traufkante die oberste Fensterreihe durch.
- * Nicht dabei: 4 plain (fensterlos), 5 garage (Tor), 6 church (Shader klemmt die UV), 13-15 Giebel.
+ * Nicht dabei: 4 plain (fensterlos), 5 garage (Tor), 6 church (Kachel 4 m × 8 m), 13-15 Giebel.
  */
 const WINDOWED = new Set([0, 1, 2, 3, 7, 8, 9, 10, 11, 12, 21]);
 const hasWindows = (layer) => WINDOWED.has(layer);
@@ -128,18 +128,18 @@ export { WALL_LAYERS, styleFor, wallArrayTexture, buildingMaterial, TBuf, addWal
 /** Stand der Luftbilder: bei neuen Bildern hochzählen, sonst zeigt der Browser die alten aus dem Zwischenspeicher. */
 export const LUFTBILD_V = '?v=11';
 /** Stand von Gelände, Häusern und Anbauten der großen Karte (tools/much_bauen.py, daecher_richten.py, anbaudaecher_finden.py). */
-const MUCH_V = '?v=8';
+const MUCH_V = '?v=10';
 
 /**
  * Gauben für Much: gemessene Liste (tools/gauben_finden.py) und Zeichner (much-gauben.js). Klappt etwas nicht, bleiben
  * die Dächer glatt und der Rest der Karte lädt normal weiter. GAUBEN_V nach dem Neuschreiben der Liste hochzählen.
  */
-const GAUBEN_V = '?v=3';
+const GAUBEN_V = '?v=6';
 async function ladeGauben(dir) {
   try {
     const [liste, zeichner, kamine] = await Promise.all([
       fetch(dir + 'gauben.json' + GAUBEN_V).then((r) => { if (!r.ok) throw new Error(`gauben.json: HTTP ${r.status}`); return r.json(); }),
-      import('./much-gauben.js?v=5'),
+      import('./much-gauben.js?v=6'),
       fetch(dir + 'kamine.json' + GAUBEN_V).then((r) => (r.ok ? r.json() : null)).catch(() => null),    // Schornsteine (tools/kamine_finden.py)
     ]);
     return { haus: liste.g, bauen: zeichner.gaubenBauen, texturen: zeichner.gaubenTexturen(), kamine: kamine?.k || {}, kamineBauen: zeichner.kamineBauen, wangenBauen: zeichner.wangenBauen };
@@ -197,12 +197,12 @@ async function ladeAusstattung(dir) {
  * Gemessene Fassaden für Much: Liste (tools/fassaden_finden.py) und Zeichner (much-fassaden.js). Klappt etwas nicht, sehen
  * die Häuser aus wie vorher (addBuildingWalls). FASSADEN_V nach dem Neuschreiben der Liste hochzählen.
  */
-const FASSADEN_V = '?v=6';
+const FASSADEN_V = '?v=8';
 async function ladeFassaden(dir) {
   try {
     const [liste, m] = await Promise.all([
       fetch(dir + 'fassaden.json' + FASSADEN_V).then((r) => { if (!r.ok) throw new Error(`fassaden.json: HTTP ${r.status}`); return r.json(); }),
-      import('./much-fassaden.js?v=4'),
+      import('./much-fassaden.js?v=5'),
     ]);
     // Türen und Fenster unter Vordächern stehen beim Vordach und gehören zur Wand des Hauses dahinter
     for (const d of Object.values(liste.d)) for (const [id, ...w] of d.w || []) if (liste.h[id]) (liste.h[id].w ||= []).push(w);
@@ -217,7 +217,7 @@ async function ladeFassaden(dir) {
 /** REWE, ALDI und Rossmann in Much, nachgebaut (much-maerkte.js). Klappt etwas nicht, bleiben die Klötze aus dem LoD2. */
 async function ladeMaerkte() {
   try {
-    const m = await import('./much-maerkte.js?v=5');
+    const m = await import('./much-maerkte.js?v=6');
     return { texturen: m.maerkteTexturen(), gelaende: m.maerkteGelaende, loecher: m.maerkteLoecher, umbauen: m.maerkteUmbauen, zeichnen: m.marktZeichnen, bauen: m.buildMaerkte, da: [] };
   } catch (err) {
     console.warn('Märkte nicht ladbar – REWE, ALDI und Rossmann bleiben wie vorher:', err);
@@ -378,9 +378,6 @@ function buildingMaterial(arr, dop, dach = null) {
         '    vec2 enger = vec2( (vLayer >= 8.5) ? 5.5 / 3.0 : 1.0, 1.0 );',
         '    wallTexel = textureGrad( wallArray, vec3( fract(vMapUv * enger), upperLayer ), ofU * enger, ofV * enger );',
         '  }',
-        `} else if (abs(vLayer - ${L_CHURCH}.0) < 0.5) {`,
-        '  // Kirche: eine Kachel = 4 m × 8 m ab Sockel, darüber glatter Putz (oberste Zeile)',
-        `  wallTexel = texture( wallArray, vec3( vMapUv.x, clamp(vMapUv.y, 0.004, 0.996), ${L_CHURCH}.0 ) );`,
         `} else if (abs(vLayer - ${L_BANK}.0) < 0.5) {`,
         '  // Bank: unterstes Geschoss ab Straßenniveau = Glas-Erdgeschoss, alle anderen = Obergeschoss',
         '  bool eg = vMapUv.y >= 0.0 && vMapUv.y < 1.0;',
@@ -1118,8 +1115,10 @@ function pickDoor(us, p, umin, umax, ymin, au, bu, av, bv, cells, occ) {
  * Wände eines Gebäudes nach Fassadenebenen sortieren: Stücke, die in einer Ebene liegen und aneinanderstoßen, gehören zusammen.
  * → { groups: [{ nx, nz, hx, hz, hl, off, nrm, items: [{ p, nrm }] }], misc: fast waagrechte Stücke }. Die Nummern der Gruppen
  * stehen in fassaden.json: tools/fassaden_finden.py sortiert genauso, Änderungen hier gehören auch dorthin.
+ * eben: Abstand zusätzlich mit der Richtung der Gruppe messen. off allein täuscht: 400 m vom Nullpunkt reicht ein Viertelgrad für 1,7 m, und
+ * eine vorspringende Wand landet in der Gruppe der Wand dahinter. Nur die alten Fassaden (addBuildingWalls, Schulstraße) bleiben ohne.
  */
-function wandGruppen(b) {
+function wandGruppen(b, eben = true) {
   const groups = [], misc = [];
   for (const p of b.w) {
     const flip = !facesOut(p, b.g);
@@ -1132,6 +1131,7 @@ function wandGruppen(b) {
     for (let i = 0; i < p.length; i += 3) { mx += p[i]; mz += p[i + 2]; }
     const off = (mx / k) * nx + (mz / k) * nz;
     let grp = groups.find(g => g.nx * nx + g.nz * nz >= 0.985 && Math.abs(g.off - off) <= 0.35
+      && (!eben || Math.abs((mx / k) * g.nx + (mz / k) * g.nz - g.off) <= 0.35)
       && g.items.some(it => {
         let a0 = Infinity, a1 = -Infinity, b0 = Infinity, b1 = -Infinity;
         for (let i = 0; i < it.p.length; i += 3) { const u = (it.p[i] * g.hx + it.p[i + 2] * g.hz) / g.hl; if (u < a0) a0 = u; if (u > a1) a1 = u; }
@@ -1168,7 +1168,9 @@ function dachStufen(b, front) {
       let u0 = Infinity, u1 = -Infinity, tief = Infinity, hoch = -Infinity, dick = 0;
       for (let i = 0; i < p.length; i += 3) { const q = u(p, i); if (q < u0) u0 = q; if (q > u1) u1 = q; tief = Math.min(tief, p[i + 1]); hoch = Math.max(hoch, p[i + 1]); }
       if (hoch > b.y0 + 2.2) {                                         // vor der Wand ein Dach, über dem nur ein schmaler Streifen herausschaut
-        const vor = G.off + 0.3, weit = Math.max(4, Math.ceil((u1 - u0) / 0.5));
+        let vor = 0.3;                                                 // Lage dieser Wand, nicht G.off: in einer Gruppe stehen Wände auch mal 1 m versetzt
+        for (let i = 0; i < p.length; i += 3) vor += (p[i] * G.nx + p[i + 2] * G.nz) / (p.length / 3);
+        const weit = Math.max(4, Math.ceil((u1 - u0) / 0.5));
         let zu = true;
         for (let k = 0; k < weit && zu; k++) {
           const q = u0 + (u1 - u0) * (k + 0.5) / weit, s = spanne(p, q + 1e-4);
@@ -1195,7 +1197,7 @@ function dachStufen(b, front) {
 function addBuildingWalls(buf, hull, b, y0, tint, layer, frontNormal = null, front = null, doorDir = null) {
   const isHouseOrShop = layer <= 4 || layer === 7 || layer === 8;
   const frontFn = front || frontHeights([b]);
-  const { groups, misc } = wandGruppen(b);
+  const { groups, misc } = wandGruppen(b, false);
   buf.eg = y0;
 
   for (const m of misc) emitWallPart(buf, hull, m.p, m.nrm, m.hx, m.hz, m.hl, y0, tint, layer, false, false, undefined);
@@ -2450,11 +2452,7 @@ function kirchplatzBauen(D, S, hq, teile) {
   const [lx, lz] = linie[linie.length - 1]; zaunTer.push({ x: lx, z: lz, y: terr });
   const zaeune = [zaunTer];
   // Fahnen auf dem Rasen östlich der Treppe, Geländer auf der oberen Mauer (letzte 25 m)
-  const fahnen = [];
-  for (const sr of [18, 21.5, 25]) {                           // östlich der Rampe auf dem Rasen
-    const a = S.find((c) => E.s - c.s <= sr) || E;
-    fahnen.push({ x: a.x + a.nx * 5.5, z: a.z + a.nz * 5.5, ux: a.ux, uz: a.uz, nx: a.nx, nz: a.nz });
-  }
+  const fahnen = [[376.85, -43.6], [377.4, -41.5], [377.9, -39.4]].map(([x, z]) => ({ x, z, ux: -0.89, uz: 0.45 }));      // Reihe aus zwei Fotos von Sven gepeilt
   // Geländer (grün in Svens Bild): unten zwischen Fußweg und Rampe, quer am Ostende, oben im östlichen Teil
   const zaun = rs.filter((a) => a.s - s0 <= sEnde - AUF).map((a) => ({ x: a.x + a.nx * 2.9, z: a.z + a.nz * 2.9, y: yUnten(a) + 0.05 }));
   const quer = [];
@@ -3041,7 +3039,11 @@ export async function buildNrwLevel(ctx, loc, osm, U) {
       const ring = U.signedArea(g) > 0 ? U.reverseRing(g) : g.slice();
       const gb = U.bounds(ring);
       if (!b._umriss) buildingRings.push({ ring, b: gb });
-      if (within(gb, 2)) obstacles.push({ ...gb, minY: b.exactMinY ? b.y0 : b.y0 - 2, maxY: b.y1, top: b.y1 - b.y0, poly: ring });
+      if (!b.k && within(gb, 2)) obstacles.push({ ...gb, minY: b.exactMinY ? b.y0 : b.y0 - 2, maxY: b.y1, top: b.y1 - b.y0, poly: ring });
+    }
+    for (const [y1, ...g] of b.k || []) {        // Kirche: Mittelschiff, Seitenschiffe und Pfeiler sind verschieden hoch
+      const ring = U.signedArea(g) > 0 ? U.reverseRing(g) : g;
+      obstacles.push({ ...U.bounds(ring), minY: b.y0 - 2, maxY: y1, top: y1 - b.y0, poly: ring });
     }
     for (const g of b._umriss || []) {           // offenes Dach: Hindernis sind nur die Pfosten, Bäume bleiben trotzdem draußen
       const ring = U.signedArea(g) > 0 ? U.reverseRing(g) : g.slice(), gb = U.bounds(ring), t = b._offen.s && b._offen.b[0][0];
@@ -3114,7 +3116,7 @@ export async function buildNrwLevel(ctx, loc, osm, U) {
     // Much: gemessene Wände, Fenster, Türen und Tore. Was die Liste nicht kennt, bekommt die alte Fassade
     let neu = null;
     const zeile = D.fassaden?.haus[b.id];
-    b._stufen = MUCH_ORT && b._markt === undefined && !b._offen ? dachStufen(b, front) : null;
+    b._stufen = MUCH_ORT && b._markt === undefined && !b._offen && !b.t ? dachStufen(b, front) : null;      // b.t: Kirche, der Obergaden ist verputzt
     if (b._markt !== undefined) {                      // REWE, ALDI, Rossmann: fertige Wände und Dächer, null = nur Hindernis
       neu = {};
       if (b._markt) D.maerkte.zeichnen(b._markt, buf, hull, emitPolyUV);
@@ -3732,7 +3734,7 @@ export async function buildNrwLevel(ctx, loc, osm, U) {
   if (shopMesh) mapGroup.add(shopMesh);
   // ---------- Wahrzeichen in Much (Kirchturm, Kugelbrunnen): ein Draw-Call ----------
   if (much) {
-    const landmarks = buildMuchLandmarks(H, D.mat.hull);
+    const landmarks = buildMuchLandmarks(H, D.mat.hull, D.buildings.find((b) => b.t));
     mapGroup.add(landmarks.mesh);
     worldColliders.push(landmarks.hull); aufraeumen.push(() => landmarks.hull.geometry.dispose());
     for (const o of landmarks.obstacles) {

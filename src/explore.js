@@ -1,7 +1,7 @@
 // Optionale Rundflüge (Event-Tafeln): farbige Durchflug-Tore & Himmelsringe.
 // Startet ERST auf Wunsch über eine Event-Tafel (im freien Modus sind alle Tore/Säulen aus).
 import * as THREE from 'three';
-import { MUCH_TOWER } from './much-landmarks.js?v=2';
+import { MUCH_TOWER } from './much-landmarks.js?v=4';
 
 const PTS = 100;
 const COINS_GATE = 50;

@@ -118,7 +118,7 @@ def gruppen(b):
         if any(drin(m[0]+dx, m[2]+dz, r) for r in b['g']) and not any(drin(m[0]-dx, m[2]-dz, r) for r in b['g']): n = -n
         nx, nz = n[0]/hl, n[2]/hl; off = m[0]*nx+m[2]*nz; g = None
         for k in G:
-            if k['nx']*nx+k['nz']*nz >= 0.985 and abs(k['off']-off) <= 0.35:
+            if k['nx']*nx+k['nz']*nz >= 0.985 and abs(k['off']-off) <= 0.35 and abs(m[0]*k['nx']+m[2]*k['nz']-k['off']) <= 0.35:      # zweimal: fern vom Nullpunkt täuscht off bei leicht verdrehten Wänden
                 ub = q[:, 0]*k['nz']-q[:, 2]*k['nx']
                 if any(max(ub.min(), (t[:, 0]*k['nz']-t[:, 2]*k['nx']).min()) <= min(ub.max(), (t[:, 0]*k['nz']-t[:, 2]*k['nx']).max())+1.2 for t in k['p']): g = k; break
         if g is None: g = {'nx': nx, 'nz': nz, 'off': off, 'p': []}; G.append(g)

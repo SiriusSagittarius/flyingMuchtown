@@ -186,6 +186,7 @@ const BEKANNT = {
   'Hauptstraße 7': ['schiefer', 'dunkel', 'gaube_sprossen'],
   'Hauptstraße 21': ['schiefer', 'dunkel', 'gaube_fenster'],
   'Hauptstraße 26': ['schiefer', 'dunkel', 'gaube_fenster'],
+  'Klosterstraße 6': ['schiefer', 'dunkel', 'gaube_sprossen'],
   'Kirchstraße 14': ['brett', 'hell', 'gaube_fenster'],                 // cremefarbene Bretter auf dem Klinkerhaus
   'Schmerbachstraße 9': ['schiefer', 'hell', 'gaube_sprossen'],         // vier Giebelgauben je Seite
   'Schmerbachstraße 43': ['putz', 'dunkel', 'gaube_fenster_dunkel'],    // Neubau mit drei Flachdachgauben
@@ -262,7 +263,7 @@ function reihe(oben, wi, grund, rand, art, nMax, breite = 1.35) {
   return null;
 }
 
-function fensterSetzen(oben, wi, grund, rand, art, w, neubau) {
+function fensterSetzen(oben, wi, grund, rand, art, w, neubau, zahl) {
   const liste = [];
   const setze = (r) => {
     for (let i = 0; i < r.n; i++) {
@@ -271,9 +272,10 @@ function fensterSetzen(oben, wi, grund, rand, art, w, neubau) {
     }
   };
   // Schleppgaube: ein Fenster je knapp 2 m, am Neubau (dunkle Rahmen) weniger und breitere
-  const nMax = art === 0 ? Math.max(1, Math.round(2 * wi / (neubau ? 2.9 : 1.95))) : w < 3.2 ? 1 : w < 6.4 ? 2 : 3;
+  const nMax = zahl || (art === 0 ? Math.max(1, Math.round(2 * wi / (neubau ? 2.9 : 1.95))) : w < 3.2 ? 1 : w < 6.4 ? 2 : 3);
   const erste = reihe(oben, wi, grund, rand, art, nMax, art === 0 && neubau ? 1.9 : 1.35);
   if (!erste) return liste;
+  if (zahl) erste.feld = Math.min(3.65, 2 * wi / erste.n);                // Fenster gezählt: gleichmäßig über die ganze Breite
   setze(erste);
   if (art !== 1) return liste;
   // hohe Giebel: weitere Geschosse, ganz oben ein kleines Fenster
@@ -351,7 +353,7 @@ function grundhoehe(flaechen, [x, z, dx, dz, w, tan, , art, hT, v]) {
 }
 
 function eineGaube(o, st, g) {
-  const [x, z, dx, dz, w, tan, L, art, hT, v, bund] = g;
+  const [x, z, dx, dz, w, tan, L, art, hT, v, bund, zahl] = g;             // zahl: Fenster, wenn man sie auf einem Bild zählen kann
   const y0 = grundhoehe(o.flaechen, g);
   if (y0 === null) return false;
   const hw = w / 2, bau = art === 1 && bund && w >= 3.2 ? wieHaus(st, o) : st;
@@ -399,7 +401,7 @@ function eineGaube(o, st, g) {
   else for (let i = 0; i <= 8; i++) { const a = wi - wi * i / 4; kontur.push([a, wand(a)]); }
   // So viel Wand verdeckt der Dachrand (bei Schleppgauben liegt seine Unterkante um die Dachsteigung bis zur Wand tiefer)
   const rand = kH + 0.09 + (art === 0 ? Math.max(0, v) * (sW - sF) : 0);
-  const fenster = fensterSetzen(wand, wi, grund, rand, art, w, bau.fenster === 'gaube_fenster_dunkel');
+  const fenster = fensterSetzen(wand, wi, grund, rand, art, w, bau.fenster === 'gaube_fenster_dunkel', zahl);
   const balken = bau.fachwerk ? balkenSetzen(fenster, wi, unten, grund) : [];
   const alle = [...fenster, ...balken];
   const spalten = kanten(alle.flatMap((f) => [f.a0, f.a1]), -wi, wi), zeilen = kanten(alle.flatMap((f) => [f.h0, f.h1]), unten, wand(0));
@@ -515,11 +517,61 @@ export function gaubenBauen(o) {
 // ---------------------------------------------------------------------------------------------------------------
 // Schornsteine
 // ---------------------------------------------------------------------------------------------------------------
+/**
+ * Glockentürmchen auf dem First (Kloster, Klosterstraße 6): vier Seiten mit Brettern und Schalllöchern, geschweifte Haube aus grünem
+ * Kupfer, Stange mit Kugel und Wetterfahne. ecke(u, v, y): quer und längs von der Mitte aus. w = Breite, oben = Unterkante der Haube.
+ */
+function tuermchen(o, ecke, dx, dz, w, unten, oben) {
+  const nr = { brett: o.ebene('gaube_brett'), putz: o.ebene('gaube_putz') }, h = w / 2;
+  const KUPFER = farbe('#9ec6ba'), KANTE_K = farbe('#7fa89d'), HOLZ = farbe('#dfe3dc'), LADEN = farbe('#4b4f4c'), STANGE = farbe('#8d9390'), GOLD = farbe('#d9b45a');
+  const seiten = [[1, 0], [0, 1], [-1, 0], [0, -1]];                                       // nach außen in (u, v)
+  const welt = (a, b) => [-a * dz + b * dx, 0, a * dx + b * dz];
+  const flaeche = (p, ton, hint, ebene, m = 2) => {
+    const q = p.map((e) => ecke(...e)), l = (a, b) => Math.hypot(...a.map((k, i) => k - b[i]));
+    const b = l(q[0], q[1]) / m, t = l(q[1], q[2]) / m, uv = [[0, 0], [b, 0], [b, t], [0, t]];
+    for (const [i, j, k] of p.length > 3 ? [[0, 1, 2], [0, 2, 3]] : [[0, 1, 2]]) {
+      o.buf.tri(q[i], q[j], q[k], uv[i], uv[j], uv[k], ton, hint, ebene);
+      o.hull.push(...q[i], ...q[j], ...q[k]);
+    }
+  };
+  /** Ring aus vier Flächen: unten halbe Breite a auf Höhe y0, oben b auf y1 */
+  const ring = (a, b, y0, y1, ton, ebene, m) => {
+    for (const [su, sv] of seiten) {
+      const n = welt(su, sv), l = Math.hypot(y1 - y0, a - b) || 1;
+      flaeche([[su * a + sv * a, sv * a - su * a, y0], [su * a - sv * a, sv * a + su * a, y0], [su * b - sv * b, sv * b + su * b, y1], [su * b + sv * b, sv * b - su * b, y1]],
+        ton, [n[0] * (y1 - y0) / l, (a - b) / l, n[2] * (y1 - y0) / l], ebene, m);
+    }
+  };
+  ring(h, h, unten, oben, HOLZ, nr.brett, 2);
+  for (const [su, sv] of seiten) {                                                         // Schalllöcher: dunkle Öffnung, davor schräge Bretter
+    const n = welt(su, sv), y0 = oben - 1.12, y1 = oben - 0.2, b = 0.42;
+    const p = (a, y, d) => [su * (h + d) - sv * a, sv * (h + d) + su * a, y];
+    flaeche([p(-b, y0, 0.012), p(b, y0, 0.012), p(b, y1, 0.012), p(-b, y1, 0.012)], LADEN, n, nr.putz);
+    for (let i = 0; i < 5; i++) {
+      const y = y0 + 0.04 + i * 0.18;
+      flaeche([p(-b, y, 0.07), p(b, y, 0.07), p(b, y + 0.1, 0.02), p(-b, y + 0.1, 0.02)], HOLZ, [n[0], 0.5, n[2]], nr.putz);
+    }
+  }
+  // Haube: Traufe, dann nach innen geschweift (Halbmesser und Höhe aus dem 3D-Modell), die Spitze läuft in die Stange aus
+  const form = [[h + 0.16, -0.06], [h + 0.16, 0.04], [0.92, 0.32], [0.70, 0.62], [0.47, 0.95], [0.29, 1.3], [0.17, 1.75], [0.09, 2.5], [0.045, 3.9]];
+  flaeche([[-form[0][0], -form[0][0], oben - 0.06], [form[0][0], -form[0][0], oben - 0.06], [form[0][0], form[0][0], oben - 0.06], [-form[0][0], form[0][0], oben - 0.06]], KANTE_K, [0, -1, 0], nr.putz);
+  for (let i = 0; i + 1 < form.length; i++) ring(form[i][0], form[i + 1][0], oben + form[i][1], oben + form[i + 1][1], i ? KUPFER : KANTE_K, nr.putz, 3);
+  // Kugel, Kreuz und Fahne
+  const y = oben + 3.9;
+  ring(0.045, 0.16, y, y + 0.14, GOLD, nr.putz); ring(0.16, 0.16, y + 0.14, y + 0.22, GOLD, nr.putz); ring(0.16, 0.03, y + 0.22, y + 0.36, GOLD, nr.putz);
+  ring(0.028, 0.02, y + 0.36, y + 1.75, STANGE, nr.putz);
+  for (const s of [1, -1]) {
+    const n = welt(0, s);
+    flaeche([[0.03, s * 0.012, y + 0.78], [0.55, s * 0.012, y + 0.84], [0.55, s * 0.012, y + 1.2], [0.03, s * 0.012, y + 1.26]], STANGE, n, nr.putz);
+    flaeche([[-0.34, s * 0.012, y + 0.98], [-0.03, s * 0.012, y + 0.98], [-0.03, s * 0.012, y + 1.04], [-0.34, s * 0.012, y + 1.04]], STANGE, n, nr.putz);
+  }
+}
+
 const M_MAUER = 2, PLATTE = farbe('#a9a7a2'), ROHR = farbe('#8b7f75'), RUSS = farbe('#1d1c1b');
 
 /**
  * Alle Schornsteine eines Hauses (assets/nrw/much/kamine.json, gemessen von tools/kamine_finden.py) → Zahl.
- * Zeile: x, z, dx, dz (quer zum First), Breite am First, Tiefe, Oberkante, Art (0 Ziegel, 1 Schiefer, 2 Putz), Helligkeit 0–255.
+ * Zeile: x, z, dx, dz (quer zum First), Breite am First, Tiefe, Oberkante, Art (0 Ziegel, 1 Schiefer, 2 Putz, 3 Glockentürmchen), Helligkeit 0–255.
  * o: buf, hull, liste, dach(x, z) → Dachhöhe oder null, ebene(name). Körper bis unters Dach, darauf Abdeckplatte und Rohre.
  */
 export function kamineBauen(o) {
@@ -534,6 +586,7 @@ export function kamineBauen(o) {
     if (!Number.isFinite(unten)) unten = oben - 1.2;                                // steht außen am Haus
     unten = Math.max(unten, oben - 6) - 0.2;
     if (![x, z, dx, dz, w, t, oben].every(Number.isFinite) || oben - unten < 0.4) continue;
+    if (art === 3) { tuermchen(o, ecke, dx, dz, w, unten, oben); zahl++; continue; }
     /** Quader mit halben Maßen hu × hv um die Stelle (mu, mv), Seiten in Metern gekachelt; dazu Deckel und Boden. */
     const quader = (mu, mv, hu, hv, y0, y1, ebene, m, ton, deckel, boden) => {
       const nr = o.ebene(ebene), E = [[-hu, -hv], [hu, -hv], [hu, hv], [-hu, hv]].map(([u, v]) => [mu + u, mv + v]);
