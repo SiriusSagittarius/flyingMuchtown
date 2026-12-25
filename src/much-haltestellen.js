@@ -25,7 +25,7 @@ import { Kleinteile, farbe, plus, bank, eimer } from './much-kleinteile.js?v=1';
 const HALTESTELLEN = [
   { name: 'Rathaus', x: 17.85, z: -62.7, nx: -0.05, nz: 1, buergerbus: true,
     unterstand: { art: 'giebel', x: 15.4, z: -64.5, dx: -0.05, dz: 1, b: 4.5, t: 1.25 }, eimer: [[17.1, -62.75, -0.05, 1]], mast: [19.3, -65.4] },
-  { name: 'Rathaus', x: 110.2, z: -43.5, nx: 1, nz: 0.05, bank: [[105.4, -41.7, 0.05, -1]], eimer: [[107.0, -41.9, 0, -1]] },
+  { name: 'Rathaus', x: 108.3, z: -40.85, nx: 1, nz: 0.05 },                          // im Beet vor Haus 44 (Svens Bild vom 25.12.2026); Bank, Eimer und das zweite Schild zeichnet much-haupt44v.js
   { name: 'Kirche', x: 388.9, z: -61.3, nx: -0.98, nz: -0.2 },
   { name: 'Kirche', x: 480.6, z: -30.7, nx: 0.98, nz: 0.18 },
   { name: 'Schwimmbad', x: 659.0, z: 94.9, nx: -0.05, nz: -1, unterstand: { art: 'flach', x: 658.05, z: 98.0, dx: 1, dz: -0.05, b: 3.3, t: 1.9, dach: '#e9ebeb' }, eimer: [[657.9, 100.6, 1, 0]] },

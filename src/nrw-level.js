@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { pointInPoly, closestOnPoly } from './poly2d.js';
-import { MUCH_SHOPS, SHOP_TOP, drawShopAtlas, loadShopPhotos, shopPhotoOf, fotoMass, ladenfrontenStand } from './much-shops.js?v=73';
+import { MUCH_SHOPS, SHOP_TOP, drawShopAtlas, loadShopPhotos, shopPhotoOf, fotoMass, ladenfrontenStand } from './much-shops.js?v=80';
 import { buildMuchLandmarks, muchWallTextures } from './much-landmarks.js?v=4';
 import { ARAL, aralLadenHoehen, buildMuchTankstelle } from './much-tankstelle.js?v=3';
 import { buildSchulstrasse, LOGGIA20, mitTiefgarage, inTiefgarage, tiefgarageLoch, tiefgarageGelaende, dach16aPunkte, einbuchtungDach20 } from './much-schulstrasse.js?v=35';
@@ -154,7 +154,7 @@ async function ladeGauben(dir) {
  * Spielplätze, Bushaltestellen, den Heldweg, Bäche und Brücken, Wiesen, Treppen. Jedes Teil für sich: klappt eines nicht, fehlt nur das. GEH_V nach dem
  * Neuschreiben der Bürgersteig-Liste hochzählen.
  */
-const GEH_V = '?v=7';
+const GEH_V = '?v=12';
 const WASSER_V = '?v=2';       // wasser.json (tools/much_bach.py); ändert sich mit ihr auch das Gelände, MUCH_V hochzählen
 const GRAS_V = '?v=6';         // gras.bin (tools/wiesen.py)
 async function ladeAusstattung(dir) {
@@ -169,7 +169,7 @@ async function ladeAusstattung(dir) {
       return m.buergersteige(p ? p.parkPflaster(daten) : daten);
     }),
     versuch('Spielplätze', async () => (await import('./much-spielplatz.js?v=2')).buildSpielplaetze),
-    versuch('Haltestellen', async () => (await import('./much-haltestellen.js?v=4')).buildHaltestellen),
+    versuch('Haltestellen', async () => (await import('./much-haltestellen.js?v=5')).buildHaltestellen),
     versuch('Heldweg', () => import('./much-heldweg.js?v=1')),
     versuch('Bäche und Brücken', async () => {
       const [daten, m] = await Promise.all([
@@ -192,23 +192,23 @@ async function ladeAusstattung(dir) {
     versuch('Dachfenster', () => import('./much-dachfenster.js?v=1')),
     versuch('Rückseite Hauptstraße 28', () => import('./much-haus28.js?v=2')),
     versuch('Delta Optik', () => import('./much-delta.js?v=1')),
-    versuch('Häuser nach Svens Fotos', () => import('./much-nachbarn.js?v=7')),
+    versuch('Häuser nach Svens Fotos', () => import('./much-nachbarn.js?v=23')),
   ]);
   // Häuser, die much-spielplatz.js als offene Hütten baut (Fatimakapelle: Schutzhütte und Grillhütte)
   const ohneHaus = new Set(spielplatz ? ['DENW46AL1000UqOU', 'DENW46AL1000Uq8e'] : []);
-  return { geh, wasser, wiese, villa, gruen, treppen, park, haus28, delta, nachbarn, ohneHaus, bauten: [spielplatz, halt, held?.buildHeldweg, villa?.buildVilla, gruen?.buildGruen, treppen?.buildTreppen, park?.buildPark, dachfenster?.buildDachfenster, haus28?.buildHaus28, delta?.buildDelta, nachbarn?.buildNachbarn].filter(Boolean), gepflastert: held?.HELDWEG_OHNE_ASPHALT || [] };
+  return { geh, wasser, wiese, villa, gruen, treppen, park, haus28, delta, nachbarn, ohneHaus, bauten: [spielplatz, halt, held?.buildHeldweg, villa?.buildVilla, gruen?.buildGruen, treppen?.buildTreppen, park?.buildPark, dachfenster?.buildDachfenster, haus28?.buildHaus28, delta?.buildDelta, nachbarn?.buildNachbarn].filter(Boolean), gepflastert: [...(held?.HELDWEG_OHNE_ASPHALT || []), ...(nachbarn?.OHNE_ASPHALT || [])] };
 }
 
 /**
  * Gemessene Fassaden für Much: Liste (tools/fassaden_finden.py) und Zeichner (much-fassaden.js). Klappt etwas nicht, sehen
  * die Häuser aus wie vorher (addBuildingWalls). FASSADEN_V nach dem Neuschreiben der Liste hochzählen.
  */
-const FASSADEN_V = '?v=19';
+const FASSADEN_V = '?v=34';
 async function ladeFassaden(dir) {
   try {
     const [liste, m] = await Promise.all([
       fetch(dir + 'fassaden.json' + FASSADEN_V).then((r) => { if (!r.ok) throw new Error(`fassaden.json: HTTP ${r.status}`); return r.json(); }),
-      import('./much-fassaden.js?v=7'),
+      import('./much-fassaden.js?v=8'),
     ]);
     // Türen und Fenster unter Vordächern stehen beim Vordach und gehören zur Wand des Hauses dahinter
     for (const d of Object.values(liste.d)) for (const [id, ...w] of d.w || []) if (liste.h[id]) (liste.h[id].w ||= []).push(w);
@@ -3554,6 +3554,7 @@ export async function buildNrwLevel(ctx, loc, osm, U) {
     return null;
   };
   for (const roh of meta.trees || []) {
+    if (much && nachbarn?.BAUM_WEG?.has(roh[0] + ',' + roh[1])) continue;       // steht als schlanke Linde in much-gehweg76.js
     const t = [...(much && !KP_BAEUME.some(([a, b]) => roh[0] === a && roh[1] === b) ? vomGehweg(roh) : roh) || []];
     if (!t.length) continue;
     const mitte = much ? gruen?.baumAufInsel(roh[0], roh[1]) : undefined;      // auf den kleinen Kreiseln steht der Baum in der Mitte
@@ -3563,6 +3564,7 @@ export async function buildNrwLevel(ctx, loc, osm, U) {
     if (much && MUCH_OHNE_BAUM.some(([a, b]) => Math.abs(roh[0] - a) < 0.5 && Math.abs(roh[1] - b) < 0.5)) continue;
     if (much && inTiefgarage(x, z)) continue;          // Rampe und Blumenbeet hinter Schulstraße 16
     if (wasser?.ohneBaum(roh[0], roh[1])) continue;    // Stämme im Bach und auf Brücken
+    if (nachbarn?.nachbarnOhneBaum(x, z)) continue;    // steht in einem Vorbau, der im amtlichen Modell fehlt (much-nachbarn.js)
     if (insideBuilding(x, z, 0.3) || aufFahrbahn(x, z, 0.8, -1, true) || inMauer(x, z)) continue;       // kein Baum auf der Fahrbahn
     if (D._kirchplatz && Math.abs(x - 375) < 120 && Math.abs(z + 15) < 120 && aufKirchweg(D._kirchplatz, x, z)) continue;
     const tl = kachelAn(x, z);
@@ -3899,5 +3901,5 @@ export async function buildNrwLevel(ctx, loc, osm, U) {
   return { spawn, isFree: (x, z, r = 1) => !blocked(x, z, r) && !wasser?.imWasser(x, z, r), terrainAt: Hs, decke: lauf?.decke, tick,
     mapLayers: [kartenbild(lb.weit.tex, W, lb.weit.kopfueber, loc.karte), ...(B ? [kartenbild(lb.mitte.bild, B, lb.mitte.kopfueber, null)] : [])],   // Luftbild für die Karte (N)
     roads: osm.roadLines, kreisel: osm.kreiselInseln || [],
-    shops: shopMesh ? shopMesh.userData.shops : [] };
+    shops: [...(shopMesh ? shopMesh.userData.shops : []), ...(D.ausstattung?.nachbarn?.LAEDEN || [])] };       // gemalte Fronten und einzeln gebaute Häuser
 }

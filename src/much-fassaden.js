@@ -347,6 +347,7 @@ export function tritteRaster() {
  *    nah (in der Spielfläche: mit Stufen), belegt(x, z): dort ist ein Haus oder eine Straße, keine Stufen, rng, stufen (Flächen, die nrw-level.js zeichnet),
  *    tritte (tritteRaster): merkt sich Podeste und Stufen zum Daraufstehen.
  * Von Hand eingetragen (Haus 44, Sven 24.12.2026): e.p = Wandgruppen in glattem Putz, auch wenn das Haus sonst Fachwerk ist;
+ * e.r = Farbe der Fensterrahmen;
  * e.z = Flächen vor der Wand oder über dem Dach: [Ebene, Farbe, Kachel in m (0 = ein Bild je Fläche), vier Ecken x, y, z gegen den Uhrzeigersinn].
  */
 export function fassadeBauen(o) {
@@ -446,7 +447,7 @@ export function fassadeBauen(o) {
   // ---------- Fenster, Türen, Tore ----------
   const r = rng();
   const rahmenArt = r < (alt ? 0.9 : 0.68) ? 0 : r < (alt ? 0.98 : 0.87) ? 1 : 2;      // weiß, Holz, anthrazit
-  const rahmen = farbe(rahmenArt === 0 ? '#f6f6f3' : aus(rahmenArt === 1 ? ['#6b4a30', '#7d583a', '#57402c'] : ['#3b4046', '#4b5056']));
+  const rahmen = farbe(e.r ? e.r : rahmenArt === 0 ? '#f6f6f3' : aus(rahmenArt === 1 ? ['#6b4a30', '#7d583a', '#57402c'] : ['#3b4046', '#4b5056']));
   const tuer = farbe(aus(alt ? ['#2f4a3a', '#5a3a24', '#6b4630', '#f3f1ea', '#6e2c28', '#2c3f57']
     : rahmenArt === 1 ? ['#6b4630', '#5a3a24', '#7d583a'] : rahmenArt === 2 ? ['#3b4046', '#4b5056', '#f3f1ea']
     : ['#f3f1ea', '#f3f1ea', '#fafaf8', '#6b4630', '#5a3a24', '#3b4046', '#4b5056', '#2f4a3a', '#7a2f2a', '#2c3f57']));

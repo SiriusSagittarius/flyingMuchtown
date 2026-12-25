@@ -692,43 +692,6 @@ export const MUCH_SHOPS = {
   },
 
   // ---------- Südseite (gerade Hausnummern), von Osten nach Westen ----------
-  'Hauptstraße 22': {
-    name: 'Schuh & Fuß Haas', wall: 'house2', tint: '#f4f2ec',
-    draw(P) {
-      const { W, top } = P, oH = Math.min(2.35, top - 0.95);
-      P.plaster('#ecebe6');                                                  // weißer Rauputz (Schildbereich)
-      P.plaster('#e0bd55', -P.plinth, oH + 0.35);                             // ockergelbes Erdgeschoss
-      P.plinthBand('#b9b3a3', 0.22);
-      P.window(0.04 * W, 0.24 * W, 0.35, oH, { frame: '#dadde0', t: 0.06, interior: 'shoes' });
-      P.window(0.25 * W, 0.45 * W, 0.35, oH, { frame: '#dadde0', t: 0.06, interior: 'shoes' });
-      P.number('22', 0.475 * W, 1.65, 0.2);
-      P.door(0.5 * W, 0.585 * W, 0.15, oH, { frame: '#f1f1ef', panel: '#56676a' });
-      P.board(0.62 * W, 0.72 * W, 0.7, 2.25, { bg: '#f3f4f2', border: '#c7cac5' });     // Leistungstafel
-      P.text('SCHUH & FUSS', 0.67 * W, 2.08, 0.07, { color: '#4d5853', weight: '700', maxW: 0.09 * W });
-      ['Einlagen', 'Maßschuhe', 'Sportversorgung', 'Bandagen', 'Reparaturen'].forEach((s, i) => {
-        P.text('• ' + s, 0.67 * W, 1.85 - i * 0.2, 0.055, { color: '#4d5853', maxW: 0.09 * W });
-      });
-      P.canopy(0, 0.74 * W, oH + 0.3, 0.06, 'rgba(214,226,232,0.9)', true);   // Glasvordach
-      P.board(0.07 * W, 0.6 * W, top - 0.62, top - 0.06, { bg: '#e8eae6', border: '#c7cac5' });
-      P.text('SCHUH & FUSS', 0.22 * W, top - 0.28, 0.16, { color: '#4b524f', weight: '700', maxW: 0.24 * W });
-      P.text('Orthopädie - Schuhtechnik', 0.22 * W, top - 0.48, 0.075, { color: '#4b524f', maxW: 0.24 * W });
-      P.text('HAAS', 0.47 * W, top - 0.34, 0.42, { color: '#58a531', weight: '900', maxW: 0.22 * W });
-    },
-  },
-  'Hauptstraße 24': {
-    name: 'Fußpflege & Kosmetik', wall: 'brick', tint: '#ffffff',
-    draw(P) {
-      const { W, top } = P, oH = Math.min(2.35, top - 0.95);
-      P.plaster('#eff1f3'); P.plinthBand('#7b8086', 0.3);
-      P.window(0.05 * W, 0.44 * W, 0.35, oH, { frame: '#d6262d', t: 0.09, interior: 'display' });
-      P.steps(0.44 * W, 0.6 * W, 0, 0.18, 2, '#a9aaa8');
-      P.door(0.455 * W, 0.565 * W, 0.18, oH, { frame: '#d6262d', glass: true, label: 'EINGANG' });
-      P.window(0.57 * W, 0.645 * W, 0.18, oH, { frame: '#d6262d', t: 0.07 });
-      P.canopy(0, 0.8 * W, top - 0.64, 0.12, '#3a3e44');
-      P.board(0, 0.8 * W, top - 0.64, top - 0.03, { bg: '#fafafa' });
-      P.run([['Fußpflege', '#45484d', '300'], [' & ', '#9aa0a6', '300'], ['Kosmetik', '#e0383e', '700']], 0.4 * W, top - 0.45, 0.36, { maxW: 0.74 * W });
-    },
-  },
   'Hauptstraße 28': {
     // Westgiebel zum Vorplatz (WIRGES) + Nordfront zur Hauptstraße (Schaufenster mit Weihnachtsbaum & Badewanne)
     name: 'WIRGES Bad & Heizung', wall: 'fachwerk', tint: '#ffffff', face: 'W', full: true, photos: ['wirges_schild'],
@@ -1025,215 +988,22 @@ export const MUCH_SHOPS = {
       P.text('Vereinsheim', 8.7 * m, b0 + (top - b0) * 0.22, 0.08, { color: '#161616', maxW: 1.6 * m });
     },
   },
-  'Hauptstraße 38': {
-    // Von Osten: Durchfahrt zum Hof, Zahnärzte, Treppenhaus mit Hausnummer, Ernsting's family – Erdgeschoss auf einer
-    // Terrasse mit Sandsteinsockel und Geländer
-    name: "Zahnärzte Much · Ernsting's family", wall: 'house2', tint: '#f2e9c2', jog: 2.2,
-    draw(P) {
-      const { W, top } = P, m = W / 21.6, t0 = 0.6, oH = Math.min(2.75, top - 0.3);   // t0 = Höhe der Terrasse
-      P.plaster('#efe6bd');
-      const a0 = 0.3 * m, a1 = 3.1 * m, aH = Math.min(2.75, top - 0.25);       // Durchfahrt: dunkel, hinten der helle Hof
-      P.rect(a0, a1, -P.plinth, aH, '#2a2a28');
-      P.rect(a0 + 0.5, a1 - 0.5, -P.plinth, aH - 0.7, '#4a4c4a');
-      P.rect(a0 + 0.9, a1 - 0.9, -P.plinth, 1.0, '#8d918c');
-      P.stone(3.3 * m, W, -P.plinth, t0, [176, 160, 138]);                    // Sandsteinsockel, Treppe an der Durchfahrt
-      P.steps(3.3 * m, 4.6 * m, -P.plinth, t0, 4, '#a39a8c');
-      // Zahnärzte: Sandsteinrahmen, zwei Fenster und Tür
-      P.rect(3.3 * m, 9.3 * m, t0, top, '#bba98d');
-      P.window(3.6 * m, 5.4 * m, t0 + 0.1, oH - 0.45, { frame: '#5a5e63', t: 0.06, interior: 'shop' });
-      P.door(5.6 * m, 7.2 * m, t0, oH - 0.45, { frame: '#5a5e63', glass: true, double: true });
-      P.window(7.4 * m, 9.1 * m, t0 + 0.1, oH - 0.45, { frame: '#5a5e63', t: 0.06, interior: 'empty' });
-      P.board(3.6 * m, 5.4 * m, oH - 0.38, oH + 0.05, { bg: '#e7e7e4' });
-      P.text('ZAHNTECHNIK', 4.5 * m, oH - 0.16, 0.12, { color: '#3b3f44', weight: '600', spacing: 0.01, maxW: 1.6 * m });
-      P.board(5.5 * m, 7.9 * m, oH - 0.4, oH + 0.1, { bg: '#4a4d52' });
-      P.run([['ZAHNÄRZTE ', '#e8452c', '800'], ['MUCH', '#ffffff', '700']], 6.7 * m, oH - 0.23, 0.17, { maxW: 2.2 * m });
-      // Treppenhaus mit Hausnummer
-      P.rect(9.3 * m, 11.8 * m, t0, top, '#d9d6cc');
-      P.door(9.6 * m, 10.6 * m, t0, oH, { frame: '#7b8086', glass: true });
-      P.glass(10.7 * m, 11.6 * m, t0 + 0.1, top - 0.05, { light: true });
-      for (let k = 1; k < 4; k++) P.rect(10.7 * m, 11.6 * m, t0 + k * 0.9 - 0.025, t0 + k * 0.9 + 0.025, '#7b8086');
-      P.number('38', 9.45 * m, 2.1, 0.16);
-      // Ernsting's family: Schaufenster mit Kinderkleidung, Markise mit bunter Volantkante
-      const e0 = 11.9 * m, e1 = 21.4 * m;
-      P.window(e0, 15.6 * m, t0 + 0.05, oH, { frame: '#9ea3a8', t: 0.05, mullions: 1, interior: 'shop' });
-      P.door(15.75 * m, 16.95 * m, t0, oH, { frame: '#9ea3a8', glass: true });
-      P.window(17.1 * m, e1, t0 + 0.05, oH, { frame: '#9ea3a8', t: 0.05, mullions: 1, interior: 'shop' });
-      P.rect(e0 + 0.1, e0 + 1.2, t0 + 0.2, oH - 0.1, '#4f8fd0');              // Plakat (nur Farbfläche)
-      for (const [x, h] of [[13.6, 1.9], [14.6, 1.5], [18.0, 2.0], [19.8, 1.7]]) {   // „50 %“-Aufkleber
-        P.rect(x * m, x * m + 0.42, h, h + 0.32, '#d8262c');
-        P.text('50%', x * m + 0.21, h + 0.16, 0.12, { color: '#ffffff', weight: '800' });
-      }
-      clothes(P, 12.6 * m, 15.4 * m, t0 + 0.05, t0 + 1.15);
-      clothes(P, 17.6 * m, 20.9 * m, t0 + 0.05, t0 + 1.2);
-      awning(P, e0 - 0.2, e1 + 0.15, oH - 0.2, top);
-      P.board(9.4 * m, 11.7 * m, top - 0.42, top - 0.04, { bg: '#ffffff', border: '#e0e0e0', borderW: 0.015 });
-      P.text("Ernsting's family", 10.55 * m, top - 0.23, 0.12, { color: '#d43c2f', font: SCRIPT, weight: '700', maxW: 2.1 * m });
-      railing(P, 4.6 * m, W, t0, t0 + 0.95);
-    },
-  },
-  'Hauptstraße 40': {
-    name: 'Provinzial · Mucher Pflegedienst', wall: 'house2', tint: '#f7f7f5',
-    draw(P) {
-      const { W, top } = P, m = W / 9.2, oH = Math.min(2.7, top - 0.6), gr = '#1f8a3c';
-      P.plaster('#f6f6f4'); P.plinthBand('#9a9d9f', 0.12);
-      P.steps(3.0 * m, 5.6 * m, -P.plinth, 0.3, 2, '#b4b4b0');
-      P.window(0.25 * m, 1.72 * m, 0.25, oH, { frame: '#f4f4f2', t: 0.06, interior: 'shop' });
-      P.rect(1.72 * m, 1.95 * m, 0.25, oH, gr);
-      P.window(1.97 * m, 3.0 * m, 0.25, oH, { frame: '#f4f4f2', t: 0.06, interior: 'empty' });
-      P.door(3.1 * m, 4.05 * m, 0.3, oH, { frame: '#f4f4f2', glass: true });
-      P.number('40', 4.27 * m, oH - 0.4, 0.13);
-      P.door(4.45 * m, 5.45 * m, 0.3, oH, { frame: '#f4f4f2', glass: true });
-      P.rect(5.8 * m, 6.05 * m, 0.25, oH, gr);
-      P.window(6.08 * m, 8.45 * m, 0.25, oH, { frame: '#f4f4f2', t: 0.06, interior: 'cafe' });
-      P.text('Mucher Pflegedienst', 7.27 * m, oH - 0.6, 0.12, { color: '#ffffff', weight: '700', maxW: 1.9 * m });
-      const s0 = oH + 0.12, s1 = top - 0.04;                                  // Schilder: Provinzial (grün), Pflegedienst
-      P.board(0, 2.65 * m, s0, s1, { bg: '#d9dbdc' });
-      P.board(0, 1.55 * m, s0 + 0.04, s1 - 0.04, { bg: gr });
-      P.text('PROVINZIAL', 0.78 * m, (s0 + s1) / 2, 0.22, { color: '#ffffff', weight: '800', maxW: 1.4 * m });
-      P.board(1.6 * m, 2.6 * m, s0 + 0.06, s1 - 0.06, { bg: gr, border: '#ffffff', borderW: 0.015 });
-      P.text('Geschäftsstelle', 2.1 * m, (s0 + s1) / 2 + 0.06, 0.065, { color: '#ffffff', weight: '700', maxW: 0.9 * m });
-      P.text('Boris Wisser', 2.1 * m, (s0 + s1) / 2 - 0.06, 0.065, { color: '#ffffff', weight: '700', maxW: 0.9 * m });
-      P.board(2.65 * m, 3.75 * m, s0, s1, { bg: '#c9cbcd' });
-      P.board(3.75 * m, 9.15 * m, s0, s1, { bg: '#f1f2f4', border: '#d4d6d9', borderW: 0.015 });
-      P.text('Mucher Pflegedienst', 6.45 * m, (s0 + s1) / 2, 0.24, { color: '#2e3034', weight: '700', maxW: 4.4 * m });
-    },
-  },
-  'Hauptstraße 42': {
-    name: 'Lebenshilfe Rhein Sieg', wall: 'house2', tint: '#eef0f2',           // modern, Büro im Erdgeschoss, 4 m hinter Nr. 40
-    draw(P) {
-      const { W, top } = P, m = W / 9.5, oH = Math.min(2.55, top - 0.7), fr = '#3c4045';
-      P.plaster('#f3f4f5'); P.plinthBand('#8e9398', 0.12);
-      P.rect(0.3 * m, 6.0 * m, oH, top, '#5c6166');                           // dunkles Band über dem Büro
-      P.rect(0.4 * m, 5.9 * m, 0.1, oH, fr);
-      for (const [a, b] of [[0.45, 1.75], [1.8, 3.4], [3.45, 4.95]]) P.glass(a * m, b * m, 0.16, oH - 0.06, { light: true, interior: 'empty' });
-      P.door(5.0 * m, 5.85 * m, 0.1, oH, { frame: fr, glass: true });
-      P.text('Lebenshilfe Rhein Sieg e.V.', 3.0 * m, oH - 0.32, 0.13, { color: '#ffffff', weight: '700', maxW: 3.2 * m });
-      P.canopy(6.6 * m, 8.6 * m, oH + 0.15, 0.08, '#55595e');
-      P.door(7.0 * m, 8.1 * m, 0.12, oH - 0.05, { frame: '#4a4e53', panel: '#4a4e53' });
-      P.number('42', 8.35 * m, 1.9, 0.14);
-      P.rect(6.3 * m, 6.75 * m, 0.9, 1.5, '#9ea3a8');                          // Briefkästen
-    },
-  },
-  // Haus 44: langer Bau mit Fachwerkgiebeln. Vor dem Erdgeschoss liegt ein Laubengang unter einem Vordach mit dunklem
-  // Blendband; im LoD2 ist das Vordach ein eigener Block bis zum Boden („Überdachung“, ohne Hausnummer), der die
-  // Ladenwände verdeckt. Die Läden kommen deshalb auf seine Straßenseite: Ostteil (leerer Laden, ARTHEM, darüber
-  // Studienkreis), Mitte (Eingang „Haus 44“), Westteil (Bergische Apotheke, Ergotherapie).
+  // Nr. 38 zeichnet much-haupt38.js
+  'Hauptstraße 38': { name: "Zahnärzte Much · Ernsting's family", wall: 'house2', tint: '#f2e9c2' },
+  // Nr. 40 zeichnet much-haupt40.js
+  'Hauptstraße 40': { name: 'Provinzial · Mucher Pflegedienst', wall: 'house2', tint: '#f7f7f5' },
+  // Nr. 42 zeichnet much-haupt42.js
+  'Hauptstraße 42': { name: 'Lebenshilfe Rhein Sieg', wall: 'house2', tint: '#eef0f2' },
+  // Haus 44: die ganze Reihe (Apotheke, Lebenshilfe, ARTHEM, Studienkreis) zeichnet much-haupt44.js, das Vordach ist im LoD2 ein eigener Block
   'Hauptstraße 44': { name: 'Haus 44', wall: 'fachwerk', tint: '#ffffff' },
-  'id:DENW46AL2Yc0004A': {
-    name: 'Haus 44 (Ostteil)', wall: 'house2', tint: '#f4f4f2', near: [111.3, -38.8],
-    draw(P) {
-      const { W, top } = P, m = W / 19.7, f0 = 0.8, oH = Math.min(2.65, top - 0.6), fr = '#3a3d41';
-      P.plaster('#f3f3f1');
-      P.rect(1.0 * m, 15.9 * m, f0 - 0.05, oH, fr);
-      P.glass(1.1 * m, 4.95 * m, f0 + 0.05, oH - 0.08, {});                     // leerer Laden mit Lamellen
-      blinds(P, 1.1 * m, 4.95 * m, f0 + 0.05, oH - 0.08);
-      P.door(5.1 * m, 7.5 * m, f0, oH - 0.05, { frame: fr, glass: true, double: true });
-      P.rect(5.55 * m, 5.95 * m, f0 + 0.9, f0 + 1.35, '#ffffff');              // Aushang
-      for (const [a, b] of [[7.8, 10.5], [10.6, 13.2], [13.3, 15.8]]) P.glass(a * m, b * m, f0 + 0.05, oH - 0.08, { light: true });
-      for (const x of [8.4, 9.7, 11.3, 12.5, 15.2]) {                           // ARTHEM: Bilder auf Staffeleien
-        P.rect(x * m - 0.02, x * m + 0.02, f0 + 0.05, f0 + 1.45, '#a8865a');
-        P.rect(x * m - 0.3, x * m + 0.3, f0 + 0.75, f0 + 1.35, `hsl(${P.rnd() * 360 | 0},45%,${45 + P.rnd() * 20 | 0}%)`);
-      }
-      P.rect(13.75 * m, 13.75 * m + 0.9, f0 + 0.5, f0 + 1.4, '#1e1f23');
-      P.board(13.75 * m + 0.15, 13.75 * m + 0.75, f0 + 0.65, f0 + 1.25, { ellipse: true, bg: '#d4a62a' });
-      P.board(8.0 * m, 12.4 * m, oH - 0.55, oH - 0.14, { bg: '#f7f5ef' });
-      P.text('20 Jahre ARTHEM', 10.2 * m, oH - 0.345, 0.2, { color: '#3a3a3a', font: SERIF, maxW: 4.0 * m });
-      P.stone(0.9 * m, 5.0 * m, -P.plinth, f0 + 0.05, [150, 142, 128]);       // Steinmauern, Treppe in der Mitte
-      P.stone(7.6 * m, 15.9 * m, -P.plinth, f0, [150, 142, 128]);
-      P.steps(5.0 * m, 7.6 * m, -P.plinth, f0, 5, '#9c978e');
-      arcade(P, 15.9 * m, W, oH, [17.6 * m]);                                  // Laubengang zum Eingang „Haus 44“
-      P.rect(0.8 * m, W, oH, top, '#4d5156');                                  // Blendband mit Studienkreis-Schild
-      P.board(12.3 * m, 15.6 * m, oH + 0.08, top - 0.05, { bg: '#d8222a' });
-      P.text('Studienkreis', 13.95 * m, oH + (top - oH) * 0.6, 0.24, { color: '#ffffff', weight: '800', maxW: 3.0 * m });
-      P.text('Profi-Nachhilfe', 13.95 * m, oH + (top - oH) * 0.25, 0.08, { color: '#ffffff', weight: '600', maxW: 3.0 * m });
-    },
-    more: [{
-      name: 'Haus 44 (Eingang)', near: [99.1, -39.9],
-      draw(P) {
-        const { W, top } = P, oH = Math.min(2.65, top - 0.6);
-        arcade(P, 0, W, oH, []);
-        P.door(0.25, W - 0.25, 0, oH - 0.55, { frame: '#3a3d41', glass: true, double: true });
-        P.rect(0, W, oH, top, '#4d5156');
-        P.board(0.1, W - 0.1, oH + 0.08, top - 0.08, { bg: '#2f5fa8', border: '#ffffff', borderW: 0.02 });
-        P.text('Haus 44', W / 2, (oH + top) / 2, 0.24, { color: '#ffffff', weight: '700', maxW: W - 0.4 });
-      },
-    }, {
-      name: 'Haus 44 (Westteil)', near: [86.7, -40.05],
-      draw(P) {
-        const { W, top } = P, m = W / 19.8, oH = Math.min(2.65, top - 0.6), fr = '#3a3d41', blue = '#2f6fb5';
-        P.plaster('#f3f3f1');
-        arcade(P, 0, 4.0 * m, oH, [1.5 * m, 3.1 * m]);                         // Laubengang mit Schaukästen
-        P.rect(4.0 * m, W, -P.plinth, oH, fr);
-        for (const [a, b] of [[4.3, 6.2], [6.3, 8.2], [8.3, 10.1]]) P.glass(a * m, b * m, 0.35, oH - 0.08, { light: true, interior: 'pharmacy' });
-        P.door(10.3 * m, 11.6 * m, 0, oH - 0.05, { frame: fr, glass: true });
-        P.door(11.8 * m, 13.3 * m, 0, oH - 0.05, { frame: fr, glass: true });    // Ergotherapie: Tür und Milchglasfenster
-        P.rect(11.95 * m, 13.15 * m, 0.3, oH - 0.6, 'rgba(236,240,242,0.85)');
-        P.text('Praxis für', 12.55 * m, 1.75, 0.07, { color: blue, maxW: 1.1 * m });
-        P.text('Ergotherapie', 12.55 * m, 1.6, 0.07, { color: blue, maxW: 1.1 * m });
-        for (const [a, b] of [[13.45, 16.5], [16.6, 19.7]]) P.glass(a * m, b * m, 0.1, oH - 0.08, { frosted: 0.85 });
-        P.text('Praxis für Ergotherapie', 15.0 * m, 1.95, 0.15, { color: blue, font: SERIF, maxW: 2.8 * m });
-        P.text('Frank Erdmann', 15.0 * m, 1.0, 0.13, { color: blue, font: SERIF, maxW: 2.8 * m });
-        P.stone(5.5 * m, 10.2 * m, -P.plinth, 0.4, [168, 152, 130]);            // Steinmauern vor dem Laden
-        P.stone(13.4 * m, W, -P.plinth, 0.55, [168, 152, 130]);
-        P.rect(0, W, oH, top, '#55595e');                                      // Blendband, Apothekenschild darunter
-        P.board(4.35 * m, 9.9 * m, oH - 0.42, oH + 0.06, { bg: '#ffffff', border: '#d8dcd8', borderW: 0.015 });
-        P.text('Bergische Apotheke', 7.12 * m, oH - 0.18, 0.28, { color: '#43a047', style: 'italic', weight: '700', font: SERIF, maxW: 5.0 * m });
-      },
-    }],
-  },
+  'id:DENW46AL2Yc0004A': { name: 'Haus 44 (Vordach)', wall: 'house2', tint: '#f4f4f2' },
   'Hauptstraße 48': {
-    // Links daneben das Westende von Haus 44 (Apothekenschild), rechts die Einfahrt zum Parkplatz, dahinter der Rathaus-Grill
+    // Renani fashion trends: das ganze Haus zeichnet much-haupt48.js
     name: 'Renani fashion trends', wall: 'house2', tint: '#f1f1ef',
-    draw(P) {
-      const { W, top } = P, m = W / 10.95, oH = Math.min(2.6, top - 0.75), post = '#3b302b';
-      P.plaster('#f0f0ee'); P.plinthBand('#6f6a64', 0.15);
-      for (const [a, b] of [[1.5, 3.23], [3.53, 5.26], [6.62, 8.35], [8.65, 10.45]]) P.window(a * m, b * m, 0.15, oH, { frame: post, t: 0.05, interior: 'shop' });
-      P.rect(5.56 * m, 6.62 * m, 0, oH, '#2a2522');                             // Eingangsnische, Tür offen
-      P.door(5.66 * m, 6.52 * m, 0.02, oH - 0.3, { frame: post, open: true });
-      for (const [a, b] of [[1.0, 1.5], [3.23, 3.53], [5.26, 5.56], [6.54, 6.62], [8.35, 8.65], [10.45, 10.95]]) P.rect(a * m, b * m, -P.plinth, oH, post);
-      for (const x of [1.13, 3.29, 8.53, 10.8]) P.board(x * m - 0.13, x * m + 0.13, 2.0, 2.26, { ellipse: true, bg: '#f4f4f0' });   // Kugelleuchten
-      clothes(P, 1.2 * m, 3.1 * m, 0.25, 1.3);                                  // Kleiderständer vor den Fenstern
-      clothes(P, 3.7 * m, 5.1 * m, 0.25, 1.3);
-      clothes(P, 6.9 * m, 8.2 * m, 0.25, 1.3);
-      clothes(P, 9.0 * m, 10.6 * m, 0.25, 1.3);
-      P.rect(0.45 * m, W, oH, top - 0.12, '#3a3b3d');                           // Blende: dunkler Kasten, Mitte höher
-      P.rect(4.4 * m, 7.1 * m, oH, top, '#3a3b3d');
-      P.rect(0.45 * m, W, oH, oH + 0.05, '#2a2b2d');
-      P.board(4.59 * m, 6.92 * m, oH + 0.1, top - 0.05, { bg: '#fbfbfa' });
-      P.text('RENANI', 5.75 * m, oH + (top - oH) * 0.62, 0.26, { color: '#2b2b2b', font: SERIF, weight: '600', spacing: 0.03, maxW: 1.9 * m });
-      P.text('fashion trends', 5.75 * m, oH + (top - oH) * 0.27, 0.12, { color: '#2b2b2b', font: SERIF, weight: '400', maxW: 1.9 * m });
-    },
   },
   'Hauptstraße 50': {
-    // Rathaus-Grill: Eckhaus westlich der Einfahrt neben Renani; Erdgeschoss mit weißen Klinkerriemchen, oben gelber Putz.
-    // Linker Teil nach Foto (Ecke, Fenster, Speisekarte, Tür); den rechten Teil zeigt kein Bild – dort nur weitergeführt.
-    name: 'Rathaus-Grill', wall: 'house2', tint: '#f1e3a8',
-    draw(P) {
-      const { W, top } = P, oH = Math.min(2.3, top - 0.9), wood = '#b39b6c', s0 = oH + 0.42, s1 = Math.min(oH + 0.82, top - 0.12);
-      tiles(P, 0, W, -P.plinth, s1 + 0.1);
-      P.plaster('#efe0a6', s1 + 0.1, top);                                    // gelber Putz darüber
-      P.rect(0, W, -P.plinth, 0.05, '#b9b9b4');
-      P.rect(0.08, 0.2, -P.plinth, top, '#a7abae');                            // Fallrohr an der Ecke
-      const win = (x0, x1) => {
-        P.window(x0, x1, 0.2, oH, { frame: '#d7d7d3', t: 0.06, interior: 'cafe' });
-        P.rect(x0 - 0.06, x1 + 0.06, 0.12, 0.2, '#c9c9c5');
-      };
-      win(3.5, 5.3);
-      P.rect(5.85, 6.75, 1.0, 2.1, wood);                                      // Speisekartenkasten
-      P.rect(5.93, 6.67, 1.08, 2.02, '#f4f2ea');
-      P.steps(6.9, 9.0, -P.plinth, 0.1, 1, '#b5634a');                         // rotbraune Stufe
-      P.door(7.0, 8.9, 0.1, oH, { frame: wood, glass: true, double: true });
-      P.rect(9.1, 9.4, 1.3, 1.6, '#f0f0ee');                                   // Klingelkasten
-      for (const x0 of [10.6, 13.4]) if (x0 + 1.8 < W - 0.3) win(x0, x0 + 1.8);
-      const a = 2.0, b = Math.min(W - 0.2, 9.6);                               // Schild weiß mit grünem Rand, Lampen darüber
-      P.board(a, b, s0, s1, { bg: '#fbfbf8', border: '#2f6b3a', borderW: 0.03, radius: 0.12 });
-      P.text('SCHNELL-RESTAURANT', (a + b) / 2, s1 - 0.1, 0.085, { color: '#1d1d1d', weight: '700', spacing: 0.02, maxW: (b - a) * 0.5 });
-      P.text('Rathaus-Grill', (a + b) / 2, s0 + 0.14, 0.18, { color: '#1d1d1d', font: '"Old English Text MT", "UnifrakturMaguntia", Georgia, serif', weight: '700', maxW: (b - a) * 0.5 });
-      for (let x = 2.4; x < b; x += 1.0) {
-        P.rect(x - 0.015, x + 0.015, s1, top - 0.08, '#d9d9d6');
-        P.board(x - 0.14, x + 0.14, top - 0.16, top - 0.04, { ellipse: true, bg: '#f2f2f0', border: '#c9c9c6', borderW: 0.01 });
-      }
-    },
+    // Rathaus-Grill und Metzgerei Steimel: Straßenseite und Giebel zeichnet much-haupt50.js, hier nur der gelbe Putz der hinteren Wände
+    name: 'Rathaus-Grill', wall: 'house2', tint: '#efe4c0',
   },
 
   // ---------- Westlich vom Kirchplatz und gegenüber (Vorlage: Street-View-Bilder des Users vom 24.11.) ----------
@@ -1968,7 +1738,8 @@ function painter(g, W, top, plinth, seed, extra = {}) {
 export function drawShopAtlas(items) {
   const PAD = 6, AW = 2048;
   // Vor diesen standen früher weitere Fronten (Rückseite von Nr. 28, jetzt much-haus28.js): die übrigen behalten ihre Körnung
-  const FRUEHER = { 'Fahrschule Neukirchen': 2, 'Coiffeur Schulstraße 21': 2, 'Friseur Hauptstraße 39': 2, 'Hauptstraße 30 (Überhang Süd)': 2 };
+  // … der Rathaus-Grill (jetzt much-haupt50.js) vor Schulstraße 33a und Renani (much-haupt48.js) vor Schulstraße 14, die drei am Haus 44 (much-haupt44.js) vor Schulstraße 31
+  const FRUEHER = { 'Neuapostolische Kirche': 1, 'Schulstraße 33a (rechts)': 1, 'Schulstraße 14': 1, 'Schulstraße 4': 1, 'MEDO · Post & Kiosk': 1, 'Fahrschule Neukirchen': 2, 'Coiffeur Schulstraße 21': 2, 'Friseur Hauptstraße 39': 2, 'Hauptstraße 30 (Überhang Süd)': 2, 'Schulstraße 31': 3 };
   let platz = 0;
   const imgs = items.map((it) => {
     platz += FRUEHER[it.shop.name] || 0;
