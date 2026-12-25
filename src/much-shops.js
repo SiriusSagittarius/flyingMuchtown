@@ -958,36 +958,8 @@ export const MUCH_SHOPS = {
 
   // ---------- Südseite westlich vom Hazal: Parkplatz, dann Nr. 36–48 (Vorlage: Street-View-Bilder des Users, 24.11.) ----------
   // Die Fronten zeigen nach Norden: links im Bild = Osten. Nr. 38 und 44 springen oft kurz vor und zurück (jog).
-  'Hauptstraße 36': {
-    name: 'Billard-Vereinsheim', wall: 'house2', tint: '#f3e4a6',             // gelber Putz, schwarzes Blendband überm Laden
-    draw(P) {
-      const { W, top } = P, m = W / 16.5, b0 = Math.min(2.9, top - 0.45);   // b0 = Unterkante des Blendbands
-      P.plaster('#f4f3ef');                                                   // weiße Ladenrahmung
-      P.rect(0, W, -P.plinth, 0.08, '#c9c9c4');
-      const win = (x0, x1, h0, word) => {
-        P.window(x0, x1, h0, b0 - 0.08, { frame: '#1c1c1c', t: 0.05, interior: 'empty' });
-        blinds(P, x0 + 0.05, x1 - 0.05, h0 + 0.05, b0 - 0.13);
-        if (word) P.text(word, (x0 + x1) / 2, h0 + (b0 - h0) * 0.48, 0.24, { color: '#1a1a1a', weight: '800', spacing: 0.02, maxW: (x1 - x0) * 0.6 });
-      };
-      win(0.15 * m, 3.35 * m, 0.6, 'BILLARD');
-      win(3.5 * m, 6.9 * m, 0.6, 'DART');
-      P.rect(7.15 * m, 11.05 * m, 0, b0, '#1e1f21');                          // Eingang: Glastür mit Seitenteilen
-      P.glass(7.25 * m, 8.55 * m, 0.1, b0 - 0.45, { light: true });
-      P.door(8.6 * m, 9.95 * m, 0.02, b0 - 0.45, { frame: '#1e1f21', glass: true });
-      P.glass(10.0 * m, 10.95 * m, 0.1, b0 - 0.45, { light: true });
-      P.glass(7.25 * m, 10.95 * m, b0 - 0.4, b0 - 0.08, { light: true });
-      P.text('BILLARD', 9.27 * m, 1.55, 0.12, { color: '#1a1a1a', weight: '800', maxW: 1.1 * m });
-      P.board(7.6 * m, 8.4 * m, 0.45, 1.25, { ellipse: true, bg: '#1f4fa0', border: '#e8e8e8', borderW: 0.03 });
-      P.text('PBC Much e.V.', 8.0 * m, 0.85, 0.07, { color: '#ffffff', weight: '700', maxW: 0.6 * m });
-      win(11.6 * m, 16.1 * m, 0.25);
-      P.rect(0, W, b0, top, '#1b1b1c');                                       // Blendband
-      P.rect(12.8 * m, W, b0 - 0.12, b0 + 0.38, '#77705a');                   // kleines Vordach über dem rechten Fenster
-      P.rect(12.8 * m, W, b0 - 0.12, b0 - 0.06, '#57513f');
-      P.board(7.2 * m, 9.85 * m, b0 - 0.02, top - 0.02, { bg: '#f6f6f4', border: '#bdbdbd', borderW: 0.015 });
-      P.text('BILLARD', 8.7 * m, b0 + (top - b0) * 0.62, 0.2, { color: '#161616', weight: '800', spacing: 0.02, maxW: 1.6 * m });
-      P.text('Vereinsheim', 8.7 * m, b0 + (top - b0) * 0.22, 0.08, { color: '#161616', maxW: 1.6 * m });
-    },
-  },
+  // Nr. 36 zeichnet much-haupt36.js
+  'Hauptstraße 36': { name: 'Billard-Vereinsheim', wall: 'house2', tint: '#f3e9b7' },
   // Nr. 38 zeichnet much-haupt38.js
   'Hauptstraße 38': { name: "Zahnärzte Much · Ernsting's family", wall: 'house2', tint: '#f2e9c2' },
   // Nr. 40 zeichnet much-haupt40.js
@@ -1739,7 +1711,7 @@ export function drawShopAtlas(items) {
   const PAD = 6, AW = 2048;
   // Vor diesen standen früher weitere Fronten (Rückseite von Nr. 28, jetzt much-haus28.js): die übrigen behalten ihre Körnung
   // … der Rathaus-Grill (jetzt much-haupt50.js) vor Schulstraße 33a und Renani (much-haupt48.js) vor Schulstraße 14, die drei am Haus 44 (much-haupt44.js) vor Schulstraße 31
-  const FRUEHER = { 'Neuapostolische Kirche': 1, 'Schulstraße 33a (rechts)': 1, 'Schulstraße 14': 1, 'Schulstraße 4': 1, 'MEDO · Post & Kiosk': 1, 'Fahrschule Neukirchen': 2, 'Coiffeur Schulstraße 21': 2, 'Friseur Hauptstraße 39': 2, 'Hauptstraße 30 (Überhang Süd)': 2, 'Schulstraße 31': 3 };
+  const FRUEHER = { 'Neuapostolische Kirche': 1, 'Schulstraße 33a (rechts)': 1, 'Schulstraße 14': 1, 'Schulstraße 4': 2, 'MEDO · Post & Kiosk': 1, 'Fahrschule Neukirchen': 2, 'Coiffeur Schulstraße 21': 2, 'Friseur Hauptstraße 39': 2, 'Hauptstraße 30 (Überhang Süd)': 2, 'Schulstraße 31': 3 };
   let platz = 0;
   const imgs = items.map((it) => {
     platz += FRUEHER[it.shop.name] || 0;
