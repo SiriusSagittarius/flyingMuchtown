@@ -240,19 +240,8 @@ export const MUCH_SHOPS = {
       P.window(0.3 * W, W - 0.3, 0.5, oH, { frame: beam, t: 0.08, interior: 'shop' });
     },
   },
-  'Hauptstraße 29': {
-    name: 'Goldschmiede Peter Stapf', wall: 'slate', tint: '#ffffff', photos: ['hs29_eg'],
-    draw(P) {
-      if (P.photo('hs29_eg', 0, P.W, 0, P.top, P.plinth)) return;           // Erdgeschoss: Video des Users, 22.11.
-      const { W, top } = P, oH = Math.min(2.45, top - 0.8);
-      P.plaster('#e6e6e3'); P.plinthBand('#a6a9ac', 0.42);
-      P.steps(0.01 * W, 0.16 * W, 0, 0.42, 3, '#b9b9b6');
-      P.window(0.17 * W, 0.90 * W, 0.42, oH, { frame: '#596067', t: 0.06, mullions: 3, interior: 'gallery' });
-      P.board(0.2 * W, 0.92 * W, top - 0.6, top - 0.12, { bg: '#f1f1ee', border: '#c8c8c3' });
-      P.text('Peter Stapf', 0.42 * W, top - 0.36, 0.22, { color: '#474c52', font: SERIF, maxW: 0.38 * W });
-      P.text('GOLDSCHMIEDE', 0.76 * W, top - 0.36, 0.12, { color: '#8c7a45', weight: '600', spacing: 0.04, maxW: 0.26 * W });
-    },
-  },
+  // Nr. 29 (Goldschmiede) zeichnet much-nord29.js; hier nur die Wandfarbe für die Rückseite
+  'Hauptstraße 29': { name: 'Goldschmiede Peter Stapf', wall: 'slate', tint: '#ffffff' },
   'Hauptstraße 31': {
     // Laden im Westgiebel zum Platz vor der Tourist-Info; links davon stehen im Modell Garagen vor der Wand
     name: 'Strick & Chic', wall: 'house2', tint: '#f7f7f5', face: 'W',
@@ -1674,8 +1663,8 @@ function painter(g, W, top, plinth, seed, extra = {}) {
 export function drawShopAtlas(items) {
   const PAD = 6, AW = 2048;
   // Vor diesen standen früher weitere Fronten (Rückseite von Nr. 28, jetzt much-haus28.js): die übrigen behalten ihre Körnung
-  // … der Rathaus-Grill (jetzt much-haupt50.js) vor Schulstraße 33a und Renani (much-haupt48.js) vor Schulstraße 14, die drei am Haus 44 (much-haupt44.js) vor Schulstraße 31, die zwei am Hazal (much-haupt34.js) vor Hauptstraße 32
-  const FRUEHER = { 'Neuapostolische Kirche': 1, 'Hauptstraße 32': 2, 'Schulstraße 33a (rechts)': 1, 'Schulstraße 14': 1, 'Schulstraße 4': 2, 'MEDO · Post & Kiosk': 1, 'Fahrschule Neukirchen': 2, 'Coiffeur Schulstraße 21': 2, 'Friseur Hauptstraße 39': 2, 'Hauptstraße 30 (Überhang Süd)': 2, 'Schulstraße 31': 3 };
+  // … der Rathaus-Grill (jetzt much-haupt50.js) vor Schulstraße 33a und Renani (much-haupt48.js) vor Schulstraße 14, die drei am Haus 44 (much-haupt44.js) vor Schulstraße 31, die zwei am Hazal (much-haupt34.js) vor Hauptstraße 32, die Goldschmiede (much-nord29.js) vor Schulstraße 13
+  const FRUEHER = { 'Neuapostolische Kirche': 1, 'Schulstraße 13': 1, 'Hauptstraße 32': 2, 'Schulstraße 33a (rechts)': 1, 'Schulstraße 14': 1, 'Schulstraße 4': 2, 'MEDO · Post & Kiosk': 1, 'Fahrschule Neukirchen': 2, 'Coiffeur Schulstraße 21': 2, 'Friseur Hauptstraße 39': 2, 'Hauptstraße 30 (Überhang Süd)': 2, 'Schulstraße 31': 3 };
   let platz = 0;
   const imgs = items.map((it) => {
     platz += FRUEHER[it.shop.name] || 0;

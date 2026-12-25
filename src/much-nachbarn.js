@@ -1,7 +1,7 @@
 /**
  * Häuser in Much, die nach Svens Fotos einzeln gebaut sind (ab 24.12.2026). Jedes Haus steht in einer eigenen Datei und liefert
  *   { name, felder, malen(feld), umbauen(haeuser, gauben) → Haus oder false, bauen(B, H), gelaende(D), hoehe(x, z) }
- * (die letzten beiden nur, wenn nötig; fern, west, zeith und mitte: true = eigenes Netz). Alle übrigen zusammen benutzen einen Baukasten und einen Bilderbogen (much-hausbau.js), also je Stoff ein Netz.
+ * (die letzten beiden nur, wenn nötig; fern, west, zeith, mitte und nord: true = eigenes Netz). Alle übrigen zusammen benutzen einen Baukasten und einen Bilderbogen (much-hausbau.js), also je Stoff ein Netz.
  *
  *   nachbarnUmbauen(haeuser, gauben)  nimmt aus dem amtlichen Modell heraus, was hier gezeichnet wird
  *   nachbarnGelaende(D)               kleine Änderungen am Geländeraster
@@ -49,7 +49,9 @@ import haupt40 from './much-haupt40.js?v=1';
 import haupt38 from './much-haupt38.js?v=2';
 import haupt36 from './much-haupt36.js?v=1';
 import haupt34 from './much-haupt34.js?v=1';
-const HAEUSER = [baecker, haus32, haus26, haus24, haus58, haus59, haus61, haus62, haus62a, haus63, haus64, touristinfo, lindenweg3, scheune, lindenweg1, gelbes, hofsberg2, friedhof, bilder, lindenhof, hotel, adamsscheune, haus22, haus24vorn, adamsweg3, adamsweg1, gartenhuette, lindenweg, garagen, penny, norma, schmidt, haupt74, haupt72, haupt76a, haupt76, gehweg76, zeit2, zeithstrasse, haupt56, haupt54, haupt50, haupt48, haupt44, haupt44v, haupt42, haupt40, haupt38, haupt36, haupt34];
+import { nordbilder } from './much-nord.js?v=1';
+import nord29 from './much-nord29.js?v=1';
+const HAEUSER = [baecker, haus32, haus26, haus24, haus58, haus59, haus61, haus62, haus62a, haus63, haus64, touristinfo, lindenweg3, scheune, lindenweg1, gelbes, hofsberg2, friedhof, bilder, lindenhof, hotel, adamsscheune, haus22, haus24vorn, adamsweg3, adamsweg1, gartenhuette, lindenweg, garagen, penny, norma, schmidt, haupt74, haupt72, haupt76a, haupt76, gehweg76, zeit2, zeithstrasse, haupt56, haupt54, haupt50, haupt48, haupt44, haupt44v, haupt42, haupt40, haupt38, haupt36, haupt34, nordbilder, nord29];
 /**
  * Läden in diesen Häusern: Eingangsmarke (shops-interior.js) und Link (angebote.js) stehen 2,1 m vor center in Richtung normal. Bei gemalten Fronten
  * kommt die Liste aus much-shops.js, mit der gemalten Front verschwand dort auch der Eingang; hier steht deshalb die Tür des neuen Hauses.
@@ -62,6 +64,7 @@ export const LAEDEN = [
   { name: "Ernsting's family", center: [148.19, -38.19], normal: [0.0605, -0.998] },
   { name: 'Billard-Vereinsheim', center: [171.94, -34.77], normal: [0.0552, -0.9985] },
   { name: 'Hazal Grill & Pizzeria', center: [201.35, -37.16], normal: [0.0324, -0.9995] },
+  { name: 'Goldschmiede Peter Stapf', center: [255.6, -45.79], normal: [-0.0142, 0.9999] },
 ];
 const fertig = new Map();                                                // Haus → Eintrag aus dem amtlichen Modell
 
@@ -77,10 +80,10 @@ export const BAUM_WEG = new Set(HAEUSER.flatMap((h) => h.baumWeg || []));
 const MIT_HOEHE = HAEUSER.filter((h) => h.hoehe);
 export function nachbarnHoehe(x, z) { for (const h of MIT_HOEHE) { const y = h.hoehe(x, z); if (y !== null) return y; } return null; }
 
-/** Häuser mit fern: true (Krahmer Weg, 500 m weiter westlich) west: true (Hauptstraße ab Nr. 72 bis zum Kreisel) zeith: true (Allee Zeithstraße) und mitte: true (Hauptstraße 44 bis 54) bekommen eigene Netze und einen eigenen Bilderbogen, sie werden nur gezeichnet, wenn man hinsieht */
+/** Häuser mit fern: true (Krahmer Weg, 500 m weiter westlich) west: true (Hauptstraße ab Nr. 72 bis zum Kreisel) zeith: true (Allee Zeithstraße) mitte: true (Hauptstraße 34 bis 54) und nord: true (Hauptstraße 19 bis 33, die ungerade Seite) bekommen eigene Netze und einen eigenen Bilderbogen, sie werden nur gezeichnet, wenn man hinsieht */
 export function buildNachbarn(Hb, H) {
   const teile = [];
-  for (const [name, wahl, hoch] of [['nachbarn', (h) => !h.fern && !h.west && !h.zeith && !h.mitte, 4096], ['nachbarn_mitte', (h) => h.mitte, 4096], ['nachbarn_west', (h) => h.west, 2048], ['nachbarn_zeith', (h) => h.zeith, 512], ['nachbarn_fern', (h) => h.fern, 2048]]) {
+  for (const [name, wahl, hoch] of [['nachbarn', (h) => !h.fern && !h.west && !h.zeith && !h.mitte && !h.nord, 4096], ['nachbarn_mitte', (h) => h.mitte, 4096], ['nachbarn_nord', (h) => h.nord, 2048], ['nachbarn_west', (h) => h.west, 2048], ['nachbarn_zeith', (h) => h.zeith, 512], ['nachbarn_fern', (h) => h.fern, 2048]]) {
     const da = HAEUSER.filter((h) => fertig.has(h) && wahl(h)); if (!da.length) continue;
     const bogen = new Bilderbogen(2048, hoch); for (const h of da) if (h.felder) bogen.dazu(h.felder, h.malen);
     bogen.packen(); const B = baukasten(Hb, bogen);
