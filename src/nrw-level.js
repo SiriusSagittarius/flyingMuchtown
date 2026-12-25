@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { pointInPoly, closestOnPoly } from './poly2d.js';
-import { MUCH_SHOPS, SHOP_TOP, drawShopAtlas, loadShopPhotos, shopPhotoOf, fotoMass, ladenfrontenStand } from './much-shops.js?v=81';
+import { MUCH_SHOPS, SHOP_TOP, drawShopAtlas, loadShopPhotos, shopPhotoOf, fotoMass, ladenfrontenStand } from './much-shops.js?v=82';
 import { buildMuchLandmarks, muchWallTextures } from './much-landmarks.js?v=4';
 import { ARAL, aralLadenHoehen, buildMuchTankstelle } from './much-tankstelle.js?v=3';
 import { buildSchulstrasse, LOGGIA20, mitTiefgarage, inTiefgarage, tiefgarageLoch, tiefgarageGelaende, dach16aPunkte, einbuchtungDach20 } from './much-schulstrasse.js?v=35';
@@ -164,7 +164,7 @@ async function ladeAusstattung(dir) {
       const [daten, m, p] = await Promise.all([
         fetch(dir + 'buergersteige.json' + GEH_V).then((r) => { if (!r.ok) throw new Error(`buergersteige.json: HTTP ${r.status}`); return r.json(); }),
         import('./much-buergersteig.js?v=5'),
-        import('./much-parkplatz.js?v=1').catch(() => null),
+        import('./much-parkplatz.js?v=2').catch(() => null),
       ]);
       return m.buergersteige(p ? p.parkPflaster(daten) : daten);
     }),
@@ -188,11 +188,11 @@ async function ladeAusstattung(dir) {
     versuch('Hang vor Hauptstraße 35', () => import('./much-villa.js?v=3')),
     versuch('Kreisel und Büsche', () => import('./much-gruen.js?v=3')),
     versuch('Treppen', () => import('./much-treppen.js?v=1')),
-    versuch('Parkplatz neben dem Hazal', () => import('./much-parkplatz.js?v=1')),
+    versuch('Parkplatz neben dem Hazal', () => import('./much-parkplatz.js?v=2')),
     versuch('Dachfenster', () => import('./much-dachfenster.js?v=1')),
     versuch('Rückseite Hauptstraße 28', () => import('./much-haus28.js?v=2')),
     versuch('Delta Optik', () => import('./much-delta.js?v=1')),
-    versuch('Häuser nach Svens Fotos', () => import('./much-nachbarn.js?v=24')),
+    versuch('Häuser nach Svens Fotos', () => import('./much-nachbarn.js?v=25')),
   ]);
   // Häuser, die much-spielplatz.js als offene Hütten baut (Fatimakapelle: Schutzhütte und Grillhütte)
   const ohneHaus = new Set(spielplatz ? ['DENW46AL1000UqOU', 'DENW46AL1000Uq8e'] : []);
@@ -203,7 +203,7 @@ async function ladeAusstattung(dir) {
  * Gemessene Fassaden für Much: Liste (tools/fassaden_finden.py) und Zeichner (much-fassaden.js). Klappt etwas nicht, sehen
  * die Häuser aus wie vorher (addBuildingWalls). FASSADEN_V nach dem Neuschreiben der Liste hochzählen.
  */
-const FASSADEN_V = '?v=35';
+const FASSADEN_V = '?v=36';
 async function ladeFassaden(dir) {
   try {
     const [liste, m] = await Promise.all([

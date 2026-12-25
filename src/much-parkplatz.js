@@ -197,7 +197,7 @@ export function buildPark(Hb, H, lb) {
   mauer(teilen(Z0, Z1, 27).map((z) => [links(z), z, LINKSOBEN(z), zwischen(amWeg, z + 37) - 0.55]), 0.22, BEIGE, farbe('#aaa796'), 1.0);
   zaun([links(-37.45), -37.45], [links(-34.1), -34.1], lo, 1.0);
   zaun([links(-34.1), -34.1], [links(-11.3), -11.3], lo, 1.4);
-  K.box(186.9, H(186.9, -37.85) - 0.2, -37.85, 0.3, 0.46, 0.36, 1, 0, farbe('#a49c8c'));                   // Steinblock am Ende
+  K.box(186.5, H(186.5, -37.4) - 0.2, -37.4, 0.3, 0.5, 0.36, 1, 0, farbe('#8a8476'));                     // Steinblock am Ende, neben dem Mast (much-haupt34.js)
   // ---- Das grüne Tor: linker Flügel zu, rechter Flügel offen an der Hauswand vom Hazal ----
   const A = [187.42, -33.18], tx = 0.99797, tz = 0.06368, tor = (s) => [A[0] + tx * s, A[1] + tz * s];
   const yt = Math.max(H(...tor(0.6)), H(...tor(2.3)), H(...tor(4.4))) + 0.07, pf = ([x, z], h, b, col) => { const y = H(x, z); K.balken([x, y - 0.4, z], [x, y + h, z], b, b, col, [tx, 0, tz]); K.hindKreis(x, z, b * 0.7, y - 0.5, y + h, 0.3); };
@@ -206,7 +206,7 @@ export function buildPark(Hb, H, lb) {
   K.balken(T(2.25, 0), T(2.25, 1.78), 0.07, 0.055, GRUEN, [tx, 0, tz]);                                   // Mittelstab
   K.balken(T(4.52, 0), T(4.52, 1.95), 0.16, 0.08, GRUEN, [tx, 0, tz]);                                    // breiter Pfosten am Ende, darauf die 34
   const VORN = [tz, -tx];                                                                                // zur Straße
-  tafel(T, 0.95, 1.12, 0.38, 0.28, 'orange', VORN); tafel(T, 1.65, 1.1, 0.42, 0.31, 'hazal', VORN); tafel(T, 3.3, 1.1, 0.42, 0.31, 'hazal', VORN); tafel(T, 4.52, 1.35, 0.13, 0.17, 'nr', VORN);
+  tafel(T, 0.26, 1.33, 0.4, 0.3, 'hazal', VORN); tafel(T, 2.18, 1.27, 0.38, 0.31, 'hazal', VORN); tafel(T, 3.2, 1.18, 0.4, 0.3, 'hazal', VORN); tafel(T, 3.72, 1.3, 0.4, 0.31, 'orange', VORN);      // Lagen nach Svens Bild vom 25.12. tafel(T, 4.52, 1.35, 0.13, 0.17, 'nr', VORN);
   const S = tor(8.52);                                                                                   // grauer Stahlpfosten an der Wand vom Hazal
   pf(S, 2.0, 0.1, STAHL);
   const O = fluegel([S[0] - 0.02, S[1] + 0.12], [S[0] + 0.1, S[1] + 3.9], yt - 0.12, 1.78);

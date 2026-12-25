@@ -862,45 +862,9 @@ export const MUCH_SHOPS = {
     ],
   },
   'Hauptstraße 34': {
-    // Westteil des Hauses (Schieferdach); der Ostteil mit Ziegeldach hat eine eigene Wand zur Straße
-    name: 'Hazal Grill & Pizzeria', wall: 'slate', tint: '#ffffff', near: [205.8, -35.4],
-    draw(P) {
-      const { W, top } = P, oH = 2.62, m = W / 11.4;                        // Maße nach Foto, auf die Wandbreite gestreckt
-      P.stone(0, W, -P.plinth, top, [194, 188, 170]);                        // heller Verblendstein
-      P.rect(0, W, top - 0.1, top, '#8e887b');                               // Abdeckung oben
-      const poster = (x0, x1) => {                                           // Angebotsplakat: gelbe Kopfzeile, Speisenfotos
-        const w = Math.min(x1 - x0, 1.15), a = (x0 + x1 - w) / 2, n = Math.max(2, Math.round(w / 0.3)), cw = (w - 0.1) / n;
-        P.rect(a, a + w, 0.6, 1.46, '#1b1a19');
-        P.rect(a + 0.05, a + w - 0.05, 1.33, 1.41, '#f2c21b');
-        for (let r = 0; r < 2; r++) for (let c = 0; c < n; c++) {
-          P.rect(a + 0.07 + c * cw, a + 0.03 + (c + 1) * cw, 0.97 - r * 0.27, 1.22 - r * 0.27,
-            ['#c8742c', '#e3a24f', '#a8432a', '#d9b26a', '#8f5a2b'][(P.rnd() * 5) | 0]);
-        }
-        P.rect(a, a + w, 0.6, 0.65, '#e2531f');
-      };
-      for (const [a, b] of [[0.25, 2.0], [2.05, 3.8], [4.7, 5.85], [5.9, 7.05], [7.65, 8.35]]) {
-        P.window(a * m, b * m, 0.5, oH, { frame: '#f4f4f2', t: 0.07, transom: 0.42 });
-        poster(a * m + 0.1, b * m - 0.1);
-      }
-      P.steps(8.3 * m, 9.35 * m, 0, 0.14, 1, '#a9a69f');
-      P.door(8.35 * m, 9.25 * m, 0.14, oH, { frame: '#f4f4f2', glass: true, transom: 0.42 });
-      const s0 = oH + 0.14, s1 = top - 0.16;                                 // Schild: Abendhimmel-Verlauf
-      P.board(3.4 * m, 8.0 * m, s0, s1, { grad: ['#e8692a', '#f7b43c', '#c8361d'] });
-      P.text('Hazal', 4.75 * m, (s0 + s1) / 2, 0.34, { color: '#161514', font: SCRIPT, weight: '700', stroke: '#fbe7c0', maxW: 2.0 * m });
-      P.text('GRILL & PIZZERIA', 6.75 * m, (s0 + s1) / 2 - 0.02, 0.22, { color: '#ffffff', weight: '800', shadow: 'rgba(90,25,0,0.7)', maxW: 2.3 * m });
-    },
+    // Den Hazal selbst zeichnet much-haupt34.js; hier bleiben die beiden Fronten der Villa Nr. 32 im selben amtlichen Haus
+    name: 'Hazal Grill & Pizzeria', wall: 'slate', tint: '#ffffff',
     more: [
-      {
-        name: 'Hazal (Ecke)', near: [198.25, -36.95],                          // vorspringendes Eckstück im Westen
-        draw(P) {
-          const { W, top } = P;
-          P.stone(0, W, -P.plinth, top, [194, 188, 170]);
-          P.rect(0, W, top - 0.1, top, '#8e887b');
-          P.board(W - 0.85, W - 0.1, 2.15, 2.95, { grad: ['#e8692a', '#f7b43c', '#c8361d'], border: '#f4f4f2', borderW: 0.03 });
-          P.text('Hazal', W - 0.475, 2.72, 0.16, { color: '#161514', font: SCRIPT, weight: '700', maxW: 0.66 });
-          P.text('PIZZA · GRILL', W - 0.475, 2.38, 0.07, { color: '#ffffff', weight: '800', maxW: 0.66 });
-        },
-      },
       {
         // Hauptstraße 32 (Ostteil desselben LoD2-Komplexes, direkt neben Bäckerei Heimann)
         name: 'Hauptstraße 32', face: 'N', near: [218.0, -36.6], jog: 0.5, full: true, px: 44,
@@ -1710,8 +1674,8 @@ function painter(g, W, top, plinth, seed, extra = {}) {
 export function drawShopAtlas(items) {
   const PAD = 6, AW = 2048;
   // Vor diesen standen früher weitere Fronten (Rückseite von Nr. 28, jetzt much-haus28.js): die übrigen behalten ihre Körnung
-  // … der Rathaus-Grill (jetzt much-haupt50.js) vor Schulstraße 33a und Renani (much-haupt48.js) vor Schulstraße 14, die drei am Haus 44 (much-haupt44.js) vor Schulstraße 31
-  const FRUEHER = { 'Neuapostolische Kirche': 1, 'Schulstraße 33a (rechts)': 1, 'Schulstraße 14': 1, 'Schulstraße 4': 2, 'MEDO · Post & Kiosk': 1, 'Fahrschule Neukirchen': 2, 'Coiffeur Schulstraße 21': 2, 'Friseur Hauptstraße 39': 2, 'Hauptstraße 30 (Überhang Süd)': 2, 'Schulstraße 31': 3 };
+  // … der Rathaus-Grill (jetzt much-haupt50.js) vor Schulstraße 33a und Renani (much-haupt48.js) vor Schulstraße 14, die drei am Haus 44 (much-haupt44.js) vor Schulstraße 31, die zwei am Hazal (much-haupt34.js) vor Hauptstraße 32
+  const FRUEHER = { 'Neuapostolische Kirche': 1, 'Hauptstraße 32': 2, 'Schulstraße 33a (rechts)': 1, 'Schulstraße 14': 1, 'Schulstraße 4': 2, 'MEDO · Post & Kiosk': 1, 'Fahrschule Neukirchen': 2, 'Coiffeur Schulstraße 21': 2, 'Friseur Hauptstraße 39': 2, 'Hauptstraße 30 (Überhang Süd)': 2, 'Schulstraße 31': 3 };
   let platz = 0;
   const imgs = items.map((it) => {
     platz += FRUEHER[it.shop.name] || 0;

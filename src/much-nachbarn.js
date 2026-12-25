@@ -48,7 +48,8 @@ import haupt42 from './much-haupt42.js?v=1';
 import haupt40 from './much-haupt40.js?v=1';
 import haupt38 from './much-haupt38.js?v=2';
 import haupt36 from './much-haupt36.js?v=1';
-const HAEUSER = [baecker, haus32, haus26, haus24, haus58, haus59, haus61, haus62, haus62a, haus63, haus64, touristinfo, lindenweg3, scheune, lindenweg1, gelbes, hofsberg2, friedhof, bilder, lindenhof, hotel, adamsscheune, haus22, haus24vorn, adamsweg3, adamsweg1, gartenhuette, lindenweg, garagen, penny, norma, schmidt, haupt74, haupt72, haupt76a, haupt76, gehweg76, zeit2, zeithstrasse, haupt56, haupt54, haupt50, haupt48, haupt44, haupt44v, haupt42, haupt40, haupt38, haupt36];
+import haupt34 from './much-haupt34.js?v=1';
+const HAEUSER = [baecker, haus32, haus26, haus24, haus58, haus59, haus61, haus62, haus62a, haus63, haus64, touristinfo, lindenweg3, scheune, lindenweg1, gelbes, hofsberg2, friedhof, bilder, lindenhof, hotel, adamsscheune, haus22, haus24vorn, adamsweg3, adamsweg1, gartenhuette, lindenweg, garagen, penny, norma, schmidt, haupt74, haupt72, haupt76a, haupt76, gehweg76, zeit2, zeithstrasse, haupt56, haupt54, haupt50, haupt48, haupt44, haupt44v, haupt42, haupt40, haupt38, haupt36, haupt34];
 /**
  * Läden in diesen Häusern: Eingangsmarke (shops-interior.js) und Link (angebote.js) stehen 2,1 m vor center in Richtung normal. Bei gemalten Fronten
  * kommt die Liste aus much-shops.js, mit der gemalten Front verschwand dort auch der Eingang; hier steht deshalb die Tür des neuen Hauses.
@@ -60,6 +61,7 @@ export const LAEDEN = [
   { name: 'Renani fashion trends', center: [71.45, -42.22], normal: [0.05, -0.999] },
   { name: "Ernsting's family", center: [148.19, -38.19], normal: [0.0605, -0.998] },
   { name: 'Billard-Vereinsheim', center: [171.94, -34.77], normal: [0.0552, -0.9985] },
+  { name: 'Hazal Grill & Pizzeria', center: [201.35, -37.16], normal: [0.0324, -0.9995] },
 ];
 const fertig = new Map();                                                // Haus → Eintrag aus dem amtlichen Modell
 
