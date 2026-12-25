@@ -6,7 +6,7 @@
  * Hinten bleibt das amtliche Modell. Wandrahmen: V Straßenfront (s von Westen nach Osten), G Ostgiebel über dem Dach von Nr. 27.
  */
 import { farbe, dunkler, wand, finde, xz, begraben, linieWeg, ohneGaube, teile } from './much-strasse.js?v=1';
-import { nord, kranz } from './much-nord.js?v=1';
+import { nord, kranz } from './much-nord.js?v=2';
 
 const V = wand([247.89, -45.9], [257.07, -45.77]), L = V.l, SO = 0.1, G = wand(xz(V, L, SO), [257.2, -55.74]);
 /** Dach vorn: Höhe über der Wand, First */
@@ -58,7 +58,7 @@ export default {
     for (let i = 0; i < 5; i++) { const t = (i + 0.5) / 5, v = Math.min(EB, 0.3 + (FO - 0.3) * t), h = -9.95 + (FO + 9.95) * t; b.k.push([1.23 + (FY - 1.23) * (i + 1) / 5, ...[xz(V, 0, v), xz(V, L, v), xz(V, L, h), xz(V, 0, h)].flat()]); }
     return b;
   },
-  gelaende(D) { const { x0, z0, nx, hmin, scale } = D.meta.terrain, i = (x, z) => (z - z0) * nx + x - x0; for (const [x, y] of [[246, -4.27], [247, -4.46]]) D.q[i(x, -46)] = Math.round((y - hmin) / scale); for (let x = 248; x <= 257; x++) for (const z of [-46, -47, -48]) D.q[i(x, z)] = D.q[i(x, -45)]; },   // an der Hauswand lag der Gehweg einen halben Meter zu hoch
+  gelaende(D) { const { x0, z0, nx } = D.meta.terrain, i = (x, z) => (z - z0) * nx + x - x0; for (let x = 248; x <= 257; x++) for (const z of [-46, -47, -48]) D.q[i(x, z)] = D.q[i(x, -45)]; },   // an der Hauswand lag der Gehweg einen halben Meter zu hoch
   hoehe(x, z) {
     if (!bereit || x < 247.5 || x > 257.5 || z < -47.4 || z > -45.4) return null; const [s, o] = V.lage(x, z);
     if (o > 0 && o < HO[4] + 0.02 && s > 0.15 && s < 1.54) return HY[3]; if (o > 0.04 || o < EB - 0.05 || s < E0 - 0.05 || s > E2 + 0.05) return null; for (const [, e, y] of STUFEN) if (s < e) return y; return STUFEN[6][2];
@@ -83,7 +83,7 @@ export default {
     // blaugrauer Sockel mit zwei Kellerlöchern, rechts und links der Eingänge
     B.mauer('putz', V, [1.31, E0, -5.3, -3.58], BLAU, [2.5, 4.45].map((s) => ({ q: [s, s + 0.45, -4.33, -4.02], bogen: 0.05, tief: 0.12, bild: 'n29_kl', col: BLAUD })), { o: 0.03 }); k(V, 1.31, E0, -3.6, -3.576, 0.036, BLAU); k(V, 0, 0.35, -5.3, -3.62, 0.03, BLAU, -0.1); k(V, E1, L, -5.3, -3.52, 0.06, BLAU, -0.05);
     // Rahmen der Haustür
-    k(V, -0.9, 0, -4.9, -4.27, 0.012, farbe('#8f9394'), -0.1); k(V, 0.18, 1.44, -1.56, -1.43, 0.08, BLAU); k(V, 0.22, 0.35, -3.72, -1.56, 0.05, BLAU); k(V, 1.31, 1.41, -3.72, -1.56, 0.05, BLAU);
+    k(V, 0.18, 1.44, -1.56, -1.43, 0.08, BLAU); k(V, 0.22, 0.35, -3.72, -1.56, 0.05, BLAU); k(V, 1.31, 1.41, -3.72, -1.56, 0.05, BLAU);
 
     // ======================= Schaufenster =======================
     N.auslage(V, 2.74, 4.85, -3.42, -1.72, 0.6, { o: -0.08, boden: farbe('#33383c') }); for (const [a, e] of [[2.8, 3.66], [3.92, 4.82]]) k(V, a, e, -3.42, -3.405, -0.15, farbe('#dfe3df'), -0.44); k(V, 2.62, 4.96, -1.61, -1.53, 0.075, BLAU); for (const [a, e, o] of [[2.63, 2.74, 0.035], [4.85, 4.94, 0.035], [3.68, 3.88, 0.02]]) k(V, a, e, -3.48, -1.6, o, BLAU, -0.13); k(V, 2.63, 4.94, -1.72, -1.6, 0.03, BLAU, -0.13); k(V, 2.6, 4.97, -3.55, -3.41, 0.075, BLAU, -0.13);

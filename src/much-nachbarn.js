@@ -49,9 +49,10 @@ import haupt40 from './much-haupt40.js?v=1';
 import haupt38 from './much-haupt38.js?v=2';
 import haupt36 from './much-haupt36.js?v=1';
 import haupt34 from './much-haupt34.js?v=1';
-import { nordbilder } from './much-nord.js?v=1';
-import nord29 from './much-nord29.js?v=1';
-const HAEUSER = [baecker, haus32, haus26, haus24, haus58, haus59, haus61, haus62, haus62a, haus63, haus64, touristinfo, lindenweg3, scheune, lindenweg1, gelbes, hofsberg2, friedhof, bilder, lindenhof, hotel, adamsscheune, haus22, haus24vorn, adamsweg3, adamsweg1, gartenhuette, lindenweg, garagen, penny, norma, schmidt, haupt74, haupt72, haupt76a, haupt76, gehweg76, zeit2, zeithstrasse, haupt56, haupt54, haupt50, haupt48, haupt44, haupt44v, haupt42, haupt40, haupt38, haupt36, haupt34, nordbilder, nord29];
+import { nordbilder } from './much-nord.js?v=2';
+import nord29 from './much-nord29.js?v=2';
+import nord31 from './much-nord31.js?v=1';
+const HAEUSER = [baecker, haus32, haus26, haus24, haus58, haus59, haus61, haus62, haus62a, haus63, haus64, touristinfo, lindenweg3, scheune, lindenweg1, gelbes, hofsberg2, friedhof, bilder, lindenhof, hotel, adamsscheune, haus22, haus24vorn, adamsweg3, adamsweg1, gartenhuette, lindenweg, garagen, penny, norma, schmidt, haupt74, haupt72, haupt76a, haupt76, gehweg76, zeit2, zeithstrasse, haupt56, haupt54, haupt50, haupt48, haupt44, haupt44v, haupt42, haupt40, haupt38, haupt36, haupt34, nordbilder, nord29, nord31];
 /**
  * Läden in diesen Häusern: Eingangsmarke (shops-interior.js) und Link (angebote.js) stehen 2,1 m vor center in Richtung normal. Bei gemalten Fronten
  * kommt die Liste aus much-shops.js, mit der gemalten Front verschwand dort auch der Eingang; hier steht deshalb die Tür des neuen Hauses.
@@ -64,6 +65,7 @@ export const LAEDEN = [
   { name: "Ernsting's family", center: [148.19, -38.19], normal: [0.0605, -0.998] },
   { name: 'Billard-Vereinsheim', center: [171.94, -34.77], normal: [0.0552, -0.9985] },
   { name: 'Hazal Grill & Pizzeria', center: [201.35, -37.16], normal: [0.0324, -0.9995] },
+  { name: 'Strick & Chic', center: [237.5, -48.5], normal: [-1, 0] },
   { name: 'Goldschmiede Peter Stapf', center: [255.6, -45.79], normal: [-0.0142, 0.9999] },
 ];
 const fertig = new Map();                                                // Haus → Eintrag aus dem amtlichen Modell

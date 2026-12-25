@@ -4,7 +4,7 @@
  *   ADVENT           Kränze und Lichterketten von den Fotos; false nimmt sie überall heraus
  *   nordbilder       Wandbilder, die sich mehrere Häuser teilen (alter Schiefer)
  *   kranz, lichtband Maler für Kränze und Lichter
- *   nord(B)          Bauteile: kachel, fach, fang, poller, lichter, auslage, wuerfel, platte
+ *   nord(B)          Bauteile: kachel, fach, fugen, fang, poller, lichter, auslage, wuerfel, platte
  */
 import { farbe, dunkler, xz } from './much-strasse.js?v=1';
 
@@ -71,6 +71,8 @@ export const nord = (B) => {
     B.flaeche('beton', Q, typeof umriss[0] === 'number' ? B.eck(...umriss) : umriss, { loch: [...F, ...loch.map((l) => (typeof l[0] === 'number' ? B.eck(...l) : l))], o, col: holz, fest });
     for (const f of F) { B.laibung(Q, f, o, o - tief, dunkler(holz, 1.15)); B.flaeche('putz', Q, f, { o: o - tief, col: putz }); }
   };
+  /** waagerechte Fugen auf Höhen ys zwischen s0 und s1, Löcher [s0, s1, y0, y1] bleiben frei */
+  N.fugen = (Q, s0, s1, ys, loch, col, { o = 0.004, h = 0.012 } = {}) => { for (const y of ys) { let s = s0; for (const [a, e] of [...loch.filter((l) => l[2] < y && l[3] > y - 0.001).sort((p, q) => p[0] - q[0]), [s1, s1]]) { if (a - s > 0.02) K.quad(Q.E(s, y, o), Q.E(a, y, o), Q.E(a, y + h, o), Q.E(s, y + h, o), Q.n, col); s = Math.max(s, e); } } };
   /** Schneefanggitter: h hoch, Stäbe alle d Meter, alle st Meter ein Halter, der nach hinten aufs Dach greift */
   N.fang = (Q, s0, s1, o, y, { h = 0.2, d = 0.1, st = 0.62, steig = 0.64, col = farbe('#4d5052') } = {}) => {
     for (const t of [0.06, 1]) K.balken(Q.E(s0, y + h * t, o), Q.E(s1, y + h * t, o), 0.01, 0.014, col); const n = Math.round((s1 - s0) / d), m = Math.max(1, Math.round((s1 - s0) / st));

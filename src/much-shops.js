@@ -242,36 +242,8 @@ export const MUCH_SHOPS = {
   },
   // Nr. 29 (Goldschmiede) zeichnet much-nord29.js; hier nur die Wandfarbe für die Rückseite
   'Hauptstraße 29': { name: 'Goldschmiede Peter Stapf', wall: 'slate', tint: '#ffffff' },
-  'Hauptstraße 31': {
-    // Laden im Westgiebel zum Platz vor der Tourist-Info; links davon stehen im Modell Garagen vor der Wand
-    name: 'Strick & Chic', wall: 'house2', tint: '#f7f7f5', face: 'W',
-    draw(P) {
-      const { W, top } = P, oH = Math.min(2.45, top - 0.9), x0 = Math.max(0.3 * W, W - 4.5), x1 = W - 0.12;
-      P.plaster('#f4f4f1');
-      P.stone(0, x0 - 0.25, -P.plinth, 0.9, [178, 174, 162]);                // Bruchsteinsockel links
-      P.window(x0 - 1.5, x0 - 0.95, 2.5, 3.0, { frame: '#f1f1ef', t: 0.05 });
-      P.rect(x0, x1, -P.plinth, oH + 0.08, '#1c1b1a');                        // schwarze Ladenfront
-      const dw = Math.min(1.2, (x1 - x0) * 0.28), dc = (x0 + x1) / 2;
-      P.window(x0 + 0.07, dc - dw / 2 - 0.05, 0.1, oH, { frame: '#1c1b1a', t: 0.06, interior: 'shop' });
-      P.door(dc - dw / 2, dc + dw / 2, 0.02, oH, { frame: '#1c1b1a', glass: true });
-      P.window(dc + dw / 2 + 0.05, x1 - 0.07, 0.1, oH, { frame: '#1c1b1a', t: 0.06, interior: 'shop' });
-      const s0 = oH + 0.12, s1 = top - 0.04, sc = (s0 + s1) / 2;
-      P.board(x0 - 0.06, W - 0.02, s0, s1, { bg: '#f6f5f1', border: '#d6d3cc' });            // weißes Schildband
-      P.board(dc - 1.05, dc + 1.05, sc - 0.3, sc + 0.3, { bg: '#f3e9d2', border: '#5c3a26', borderW: 0.04, ellipse: true });
-      P.text('Strick & Chic', dc, sc, 0.22, { color: '#6d2b1d', font: SCRIPT, weight: '700', maxW: 1.7 });
-    },
-    more: [{
-      name: 'Strick & Chic (Straßenseite)',
-      draw(P) {                     // von links: Ecke zum Laden mit Auslegerschild, Schaufenster, Haustür
-        const { top } = P, oH = Math.min(2.4, top - 0.9);
-        P.plaster('#f4f4f1'); P.plinthBand('#9a9c9e', 0.3);
-        P.board(0.1, 0.9, oH - 0.1, oH + 0.42, { bg: '#f3e9d2', border: '#5c3a26', borderW: 0.03, ellipse: true });
-        P.text('Strick & Chic', 0.5, oH + 0.16, 0.11, { color: '#6d2b1d', font: SCRIPT, weight: '700', maxW: 0.66 });
-        P.window(1.05, 2.55, 0.7, oH, { frame: '#2a2522', t: 0.07, interior: 'shop' });
-        P.door(3.3, 4.2, 0.3, oH, { frame: '#2a2522', panel: '#3b3532' });
-      },
-    }],
-  },
+  // Nr. 31 (Strick & Chic) zeichnet much-nord31.js; hier nur die Wandfarbe für die Rückseite
+  'Hauptstraße 31': { name: 'Strick & Chic', wall: 'house2', tint: '#f7f7f5' },
   'Hauptstraße 33': {
     name: 'Gemeinde Much · Tourist-Information', wall: 'house2', tint: '#e6dcc8',
     draw(P) {
@@ -1663,8 +1635,8 @@ function painter(g, W, top, plinth, seed, extra = {}) {
 export function drawShopAtlas(items) {
   const PAD = 6, AW = 2048;
   // Vor diesen standen früher weitere Fronten (Rückseite von Nr. 28, jetzt much-haus28.js): die übrigen behalten ihre Körnung
-  // … der Rathaus-Grill (jetzt much-haupt50.js) vor Schulstraße 33a und Renani (much-haupt48.js) vor Schulstraße 14, die drei am Haus 44 (much-haupt44.js) vor Schulstraße 31, die zwei am Hazal (much-haupt34.js) vor Hauptstraße 32, die Goldschmiede (much-nord29.js) vor Schulstraße 13
-  const FRUEHER = { 'Neuapostolische Kirche': 1, 'Schulstraße 13': 1, 'Hauptstraße 32': 2, 'Schulstraße 33a (rechts)': 1, 'Schulstraße 14': 1, 'Schulstraße 4': 2, 'MEDO · Post & Kiosk': 1, 'Fahrschule Neukirchen': 2, 'Coiffeur Schulstraße 21': 2, 'Friseur Hauptstraße 39': 2, 'Hauptstraße 30 (Überhang Süd)': 2, 'Schulstraße 31': 3 };
+  // … der Rathaus-Grill (jetzt much-haupt50.js) vor Schulstraße 33a und Renani (much-haupt48.js) vor Schulstraße 14, die drei am Haus 44 (much-haupt44.js) vor Schulstraße 31, die zwei am Hazal (much-haupt34.js) vor Hauptstraße 32, die Goldschmiede (much-nord29.js) vor Schulstraße 13, Strick & Chic (much-nord31.js) vor der Garage an der Hangmauer
+  const FRUEHER = { 'Neuapostolische Kirche': 1, 'Garage an der Hangmauer': 2, 'Schulstraße 13': 1, 'Hauptstraße 32': 2, 'Schulstraße 33a (rechts)': 1, 'Schulstraße 14': 1, 'Schulstraße 4': 2, 'MEDO · Post & Kiosk': 1, 'Fahrschule Neukirchen': 2, 'Coiffeur Schulstraße 21': 2, 'Friseur Hauptstraße 39': 2, 'Hauptstraße 30 (Überhang Süd)': 2, 'Schulstraße 31': 3 };
   let platz = 0;
   const imgs = items.map((it) => {
     platz += FRUEHER[it.shop.name] || 0;
