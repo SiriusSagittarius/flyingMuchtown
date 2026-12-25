@@ -9,11 +9,11 @@ import { loadCTreePack, buildCTreeInstances } from './tree-pack.js?v=1';
 import {
   Buf, getMats, mulberry32, pick, PLASTER, signedArea, bounds,
   centroid, orientedBox, villageSpec, ROAD_W, PATH_W, showOsmCredit,
-} from './osm-level.js?v=227';
+} from './osm-level.js?v=228';
 import {
   WALL_LAYERS, styleFor, wallArrayTexture, buildingMaterial,
   TBuf, addBuildingWalls, addRoof, seedOf, frontHeights,
-} from './nrw-level.js?v=226';
+} from './nrw-level.js?v=227';
 import { pointInPoly } from './poly2d.js';
 
 const UP = [0, 1, 0];

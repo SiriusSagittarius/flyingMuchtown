@@ -191,55 +191,9 @@ export const MUCH_SHOPS = {
     // Hinterer Westteil desselben Gebäudes (7 m zurück, davor Bildstock): dunkelblau verschieferter Giebel (nur mit Foto)
     more: [{ name: 'Hauptstraße 25 (Schiefergiebel)', near: [267.45, -53.6], photo: 'hs25w' }],
   },
-  // Klement nach Svens Street-View-Bild (18.12.2026): unten dunkle Holzfront mit Schaufenstern und offener Tür, darüber
-  // weißes Schildband, oben weißes Fachwerk mit grün gerahmten Fenstern, Westlotto- und Presse-Schild.
-  'Hauptstraße 27': {
-    name: 'Michael Klement GmbH (duo)', wall: 'fachwerk', tint: '#fbf6ec', full: true,
-    draw(P) {
-      const { W, top } = P, beam = '#24231f', wd = '#2b2a26', X = (f) => f * W;
-      const eave = Math.min(P.eave, top), gf = Math.min(3.0, eave - 1.8), oH = gf - 0.55;
-      P.plaster('#f7f6f2');
-      P.rect(0, W, -P.plinth, gf - 0.45, wd);                                         // dunkle Holzfront
-      P.rect(0, X(0.62), -P.plinth, 0.35, '#e9e7e1');                                 // helle Brüstung unter dem Fenster
-      P.window(X(0.03), X(0.33), 0.4, oH, { frame: wd, t: 0.07, interior: 'shop' });
-      P.window(X(0.36), X(0.6), 0.4, oH, { frame: wd, t: 0.07, interior: 'shop' });
-      P.rect(X(0.62), X(0.68), -P.plinth, oH + 0.1, '#1a1917');                         // Pfosten
-      P.door(X(0.69), X(0.8), 0.05, oH, { frame: wd, open: true });
-      P.window(X(0.81), X(0.97), 0.5, oH, { frame: wd, t: 0.06, interior: 'poster' });
-      P.rect(X(0.81), X(0.97), -P.plinth, 0.45, '#e9e7e1');
-      P.rect(0, W, gf - 0.45, gf - 0.38, beam);
-      P.board(X(0.02), X(0.6), gf - 0.38, gf + 0.12, { bg: '#fbfbf8', border: '#d6d2c9' });   // Schildband
-      P.text('MICHAEL KLEMENT GMBH', X(0.33), gf - 0.08, 0.2, { color: '#a83b2d', weight: '600', spacing: 0.02, maxW: X(0.5) });
-      P.text('SCHREIBEN · LESEN · SCHENKEN · LERNEN · SPIELEN', X(0.33), gf - 0.27, 0.06, { color: '#a83b2d', maxW: X(0.5) });
-      P.text('duo', X(0.06), gf - 0.12, 0.12, { color: '#3d7fc4', weight: '800' });
-      P.board(X(0.61), X(0.75), gf - 0.06, gf + 0.12, { bg: '#f4f4f2', border: '#555', borderW: 0.015 });
-      P.text('PRESSE', X(0.68), gf + 0.03, 0.1, { color: '#222', weight: '800', maxW: X(0.12) });
-      P.text('27', X(0.84), gf - 0.3, 0.12, { color: '#c0392b', weight: '800' });
-      for (const f of [0, 0.3, 0.5, 0.62, 0.8, 1]) P.rect(Math.max(0, X(f) - 0.08), Math.min(W, X(f) + 0.08), gf - 0.38, eave, beam);
-      P.rect(0, W, gf + 0.12, gf + 0.24, beam);
-      const mid = gf + 0.6;
-      P.rect(0, W, eave - 0.14, eave, '#7a2f22');                                       // rotbraunes Traufbrett
-      for (const [x0, x1] of [[0.07, 0.24], [0.33, 0.47], [0.66, 0.77], [0.84, 0.94]]) {
-        P.window(X(x0), X(x1), mid, Math.min(eave - 0.3, mid + 1.15), { frame: '#2f5f3a', t: 0.07, mullions: 1 });
-      }
-      P.rect(X(0.5), X(0.62), gf + 0.5, Math.min(eave - 0.1, gf + 1.7), '#a5c23a');      // Westlotto-Schild
-      P.rect(X(0.53), X(0.59), gf + 0.95, gf + 1.3, '#c8102e');
-      P.rect(X(0.53), X(0.59), gf + 0.65, gf + 0.95, '#1d4f9c');
-      P.board(X(0.53), X(0.6), gf + 0.25, gf + 0.45, { bg: '#2f6fc4', ellipse: true });  // blaues Rundschild
-    },
-  },
-  // Anbau rechts von Klement: niedriges Fachwerk mit großem Schaufenster, rotbraunes Traufbrett (Sven 18.12.2026)
-  'id:DENW46AL1000UrBd': {
-    name: 'Klement (Anbau)', wall: 'fachwerk', tint: '#fbf6ec', face: 'S',
-    draw(P) {
-      const { W, top } = P, beam = '#24231f', oH = Math.min(2.2, top - 0.5);
-      P.plaster('#f7f6f2'); P.plinthBand('#3a3936', 0.25);
-      for (const x of [0, 0.25 * W, W - 0.16]) P.rect(x, x + 0.16, 0.25, top, beam);
-      P.rect(0, W, top - 0.3, top, '#7a2f22');
-      P.rect(0, W, 0.7, 0.8, beam);
-      P.window(0.3 * W, W - 0.3, 0.5, oH, { frame: beam, t: 0.08, interior: 'shop' });
-    },
-  },
+  // Nr. 27 (Klement) mit Anbau zeichnet much-nord27.js; hier nur die Wandfarbe für die Rückseite
+  'Hauptstraße 27': { name: 'Michael Klement GmbH (duo)', wall: 'house2', tint: '#f7f7f5' },
+  'id:DENW46AL1000UrBd': { name: 'Klement (Anbau)', wall: 'house2', tint: '#f7f7f5' },
   // Nr. 29 (Goldschmiede) zeichnet much-nord29.js; hier nur die Wandfarbe für die Rückseite
   'Hauptstraße 29': { name: 'Goldschmiede Peter Stapf', wall: 'slate', tint: '#ffffff' },
   // Nr. 31 (Strick & Chic) zeichnet much-nord31.js; hier nur die Wandfarbe für die Rückseite
@@ -1635,8 +1589,8 @@ function painter(g, W, top, plinth, seed, extra = {}) {
 export function drawShopAtlas(items) {
   const PAD = 6, AW = 2048;
   // Vor diesen standen früher weitere Fronten (Rückseite von Nr. 28, jetzt much-haus28.js): die übrigen behalten ihre Körnung
-  // … der Rathaus-Grill (jetzt much-haupt50.js) vor Schulstraße 33a und Renani (much-haupt48.js) vor Schulstraße 14, die drei am Haus 44 (much-haupt44.js) vor Schulstraße 31, die zwei am Hazal (much-haupt34.js) vor Hauptstraße 32, die Goldschmiede (much-nord29.js) vor Schulstraße 13, Strick & Chic (much-nord31.js) vor der Garage an der Hangmauer
-  const FRUEHER = { 'Neuapostolische Kirche': 1, 'Garage an der Hangmauer': 2, 'Schulstraße 13': 1, 'Hauptstraße 32': 2, 'Schulstraße 33a (rechts)': 1, 'Schulstraße 14': 1, 'Schulstraße 4': 2, 'MEDO · Post & Kiosk': 1, 'Fahrschule Neukirchen': 2, 'Coiffeur Schulstraße 21': 2, 'Friseur Hauptstraße 39': 2, 'Hauptstraße 30 (Überhang Süd)': 2, 'Schulstraße 31': 3 };
+  // … der Rathaus-Grill (jetzt much-haupt50.js) vor Schulstraße 33a und Renani (much-haupt48.js) vor Schulstraße 14, die drei am Haus 44 (much-haupt44.js) vor Schulstraße 31, die zwei am Hazal (much-haupt34.js) vor Hauptstraße 32, die Goldschmiede (much-nord29.js) vor Schulstraße 13, Strick & Chic (much-nord31.js) vor der Garage an der Hangmauer, Klement (much-nord27.js) vor Schulstraße 35 und vor der Garage
+  const FRUEHER = { 'Neuapostolische Kirche': 1, 'Garage an der Hangmauer': 3, 'Schulstraße 35': 1, 'Schulstraße 13': 1, 'Hauptstraße 32': 2, 'Schulstraße 33a (rechts)': 1, 'Schulstraße 14': 1, 'Schulstraße 4': 2, 'MEDO · Post & Kiosk': 1, 'Fahrschule Neukirchen': 2, 'Coiffeur Schulstraße 21': 2, 'Friseur Hauptstraße 39': 2, 'Hauptstraße 30 (Überhang Süd)': 2, 'Schulstraße 31': 3 };
   let platz = 0;
   const imgs = items.map((it) => {
     platz += FRUEHER[it.shop.name] || 0;

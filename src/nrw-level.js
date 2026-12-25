@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { pointInPoly, closestOnPoly } from './poly2d.js';
-import { MUCH_SHOPS, SHOP_TOP, drawShopAtlas, loadShopPhotos, shopPhotoOf, fotoMass, ladenfrontenStand } from './much-shops.js?v=84';
+import { MUCH_SHOPS, SHOP_TOP, drawShopAtlas, loadShopPhotos, shopPhotoOf, fotoMass, ladenfrontenStand } from './much-shops.js?v=85';
 import { buildMuchLandmarks, muchWallTextures } from './much-landmarks.js?v=4';
 import { ARAL, aralLadenHoehen, buildMuchTankstelle } from './much-tankstelle.js?v=3';
 import { buildSchulstrasse, LOGGIA20, mitTiefgarage, inTiefgarage, tiefgarageLoch, tiefgarageGelaende, dach16aPunkte, einbuchtungDach20 } from './much-schulstrasse.js?v=35';
@@ -192,7 +192,7 @@ async function ladeAusstattung(dir) {
     versuch('Dachfenster', () => import('./much-dachfenster.js?v=1')),
     versuch('Rückseite Hauptstraße 28', () => import('./much-haus28.js?v=2')),
     versuch('Delta Optik', () => import('./much-delta.js?v=1')),
-    versuch('Häuser nach Svens Fotos', () => import('./much-nachbarn.js?v=27')),
+    versuch('Häuser nach Svens Fotos', () => import('./much-nachbarn.js?v=28')),
   ]);
   // Häuser, die much-spielplatz.js als offene Hütten baut (Fatimakapelle: Schutzhütte und Grillhütte)
   const ohneHaus = new Set(spielplatz ? ['DENW46AL1000UqOU', 'DENW46AL1000Uq8e'] : []);
@@ -203,7 +203,7 @@ async function ladeAusstattung(dir) {
  * Gemessene Fassaden für Much: Liste (tools/fassaden_finden.py) und Zeichner (much-fassaden.js). Klappt etwas nicht, sehen
  * die Häuser aus wie vorher (addBuildingWalls). FASSADEN_V nach dem Neuschreiben der Liste hochzählen.
  */
-const FASSADEN_V = '?v=38';
+const FASSADEN_V = '?v=39';
 async function ladeFassaden(dir) {
   try {
     const [liste, m] = await Promise.all([
