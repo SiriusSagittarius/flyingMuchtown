@@ -5,6 +5,7 @@
  * A/D lenken zusätzlich. Auf dem Handy lenkt der Joystick, Wischen dreht nur die Kamera.
  */
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { getSharedGLTFLoader } from './gltf-loader.js?v=1';
 
 const FERRARI_URL = new URL('../assets/models/gallery/vehicles/ferrari.glb', import.meta.url).href;
@@ -19,10 +20,56 @@ const MAUS_VOLL = 0.45;   // rad zwischen Blick und Fahrzeug, ab dem die Maus vo
 const glbCache = new Map();
 let aoTexCache = null;
 
+/**
+ * Die vielen kleinen Netze eines Fahrzeugs je Material zusammenfassen, bewegliche Teile (Räder, Lenker) für sich. Das Rad hat über
+ * 300 Netze, jedes war ein eigener Zeichenaufruf und noch einer für den Schatten. einzeln: Netze, die der Bau unten beim Namen nennt.
+ */
+function buendeln(scene, { beweglich = [], einzeln = [] } = {}) {
+  const wurzel = scene.getObjectByName('RootNode') || scene;      // der Ferrari wird ab hier weiterverwendet
+  wurzel.updateWorldMatrix(true, true);
+  const traeger = (o) => { for (let k = o; k && k !== wurzel; k = k.parent) if (beweglich.includes(k.name)) return k; return wurzel; };
+  const gruppen = new Map();
+  wurzel.traverse((o) => {
+    if (!o.isMesh || o.isSkinnedMesh || Array.isArray(o.material) || o.morphTargetInfluences || einzeln.includes(o.name)) return;
+    for (let k = o; k; k = k.parent) if (!k.visible || /^Shadow/i.test(k.name)) return;
+    const h = traeger(o), g = o.geometry;
+    const art = Object.entries(g.attributes).map(([n, a]) => n + a.itemSize + a.array.constructor.name + a.normalized).sort().join();
+    const key = `${h.uuid} ${o.material.uuid} ${!!g.index} ${art}`;
+    if (!gruppen.has(key)) gruppen.set(key, { h, netze: [] });
+    gruppen.get(key).netze.push(o);
+  });
+  const inv = new THREE.Matrix4(), m = new THREE.Matrix4();
+  for (const { h, netze } of gruppen.values()) {
+    if (netze.length < 2) continue;
+    inv.copy(h.matrixWorld).invert();
+    const geos = netze.map((o) => {
+      const g = o.geometry.clone().applyMatrix4(m.multiplyMatrices(inv, o.matrixWorld));
+      if (m.determinant() < 0) {                                  // gespiegeltes Teil: Dreiecke andersherum
+        if (!g.index) g.setIndex([...Array(g.attributes.position.count).keys()]);
+        const ix = g.index;
+        for (let i = 0; i + 2 < ix.count; i += 3) { const a = ix.getX(i); ix.setX(i, ix.getX(i + 1)); ix.setX(i + 1, a); }
+      }
+      return g;
+    });
+    const geo = geos.every((g) => !!g.index === !!geos[0].index) ? mergeGeometries(geos, false) : null;
+    for (const g of geos) g.dispose();
+    if (!geo) continue;
+    const netz = new THREE.Mesh(geo, netze[0].material);
+    for (const o of netze) { for (const k of [...o.children]) o.parent.attach(k); o.removeFromParent(); }
+    h.add(netz);
+  }
+  return scene;
+}
+const BUENDEL = {
+  [BIKE_URL]: { beweglich: ['Lenker', 'RadVorn', 'RadHinten'] },
+  [SLEIGH_URL]: {},
+  [FERRARI_URL]: { beweglich: ['wheel_fl', 'wheel_fr', 'wheel_rl', 'wheel_rr'], einzeln: ['body', 'trim', 'glass', 'lights_red', 'rim_fl', 'rim_fr', 'rim_rl', 'rim_rr'] },
+};
+
 function loadCachedGLB(url, renderer) {
   if (!glbCache.has(url)) {
     const loader = getSharedGLTFLoader(renderer);
-    glbCache.set(url, loader.loadAsync(url).then((g) => g.scene));
+    glbCache.set(url, loader.loadAsync(url).then((g) => (BUENDEL[url] ? buendeln(g.scene, BUENDEL[url]) : g.scene)));
   }
   return glbCache.get(url).then((scene) => scene.clone(true));
 }
@@ -331,6 +378,13 @@ export function buildBikeModel({ renderer = null } = {}) {
     const assembly = new THREE.Group();
     bikeScene.rotation.y = -Math.PI / 2; // Front nach -Z ausrichten
     bikeScene.traverse((o) => { if (/^Shadow/i.test(o.name)) o.visible = false; });
+    // Im Modell sind Lenker und Vorderrad um 40 Grad eingeschlagen, das Rad fuhr also immer mit schiefem Vorderrad
+    // (Sven, 26.12.2026). Um die Lenkachse (örtlich z) geradestellen; ihre Neigung bleibt.
+    const steuer = bikeScene.getObjectByName('Lenker');
+    if (steuer) {
+      const z = new THREE.Vector3(0, 0, 1), achse = z.clone().applyQuaternion(steuer.quaternion);
+      steuer.quaternion.setFromUnitVectors(z, achse).multiply(new THREE.Quaternion().setFromAxisAngle(z, Math.PI));
+    }
     assembly.add(bikeScene);
 
     assembly.updateMatrixWorld(true);
@@ -344,6 +398,8 @@ export function buildBikeModel({ renderer = null } = {}) {
     const b = new THREE.Box3().setFromObject(assembly);
     const ctr = new THREE.Vector3();
     b.getCenter(ctr);
+    const hinten = bikeScene.getObjectByName('RadHinten');       // seitlich nach dem Hinterrad ausrichten, nicht nach Lenker und Pedalen
+    if (hinten) ctr.x = new THREE.Box3().setFromObject(hinten).getCenter(new THREE.Vector3()).x;
     bikeScene.position.set(-ctr.x, -b.min.y, -ctr.z);
 
     // Lenker inkl. Gabel & Vorderrad sauber im lokalen Raum von `assembly` (parent === null) neu verankern

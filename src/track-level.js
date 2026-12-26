@@ -9,7 +9,7 @@ import { loadCTreePack, buildCTreeInstances } from './tree-pack.js?v=3';
 import {
   Buf, getMats, mulberry32, pick, PLASTER, signedArea, bounds,
   centroid, orientedBox, villageSpec, ROAD_W, PATH_W, showOsmCredit,
-} from './osm-level.js?v=271';
+} from './osm-level.js?v=272';
 import {
   WALL_LAYERS, styleFor, wallArrayTexture, buildingMaterial,
   TBuf, addBuildingWalls, addRoof, seedOf, frontHeights,

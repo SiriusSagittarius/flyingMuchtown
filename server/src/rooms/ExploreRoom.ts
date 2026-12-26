@@ -33,11 +33,14 @@ export class Flyer extends Schema {
   @type('string') wf = '';
   /** Zählt die Schüsse zu Fuß (0 … 65535, dann von vorn). Steigt die Zahl, sehen und hören die anderen die Schüsse. */
   @type('uint16') sn = 0;
+  /** Fahrzeug: '' (Besen oder zu Fuß) oder eines aus FAHRZEUGE. Damit sitzt man bei den anderen nicht mehr immer auf dem Besen. */
+  @type('string') fz = '';
 }
 
 export const ANIMS = new Set(['Ride', 'Hover', 'LeanLeft', 'LeanRight', 'HoldTight', 'Roll', 'Boost', 'Trick', 'Spit',
   'FidgetStretch', 'FidgetYawn', 'FidgetTap', 'Wave', 'Handstand', 'LieDown', 'Dance']);
 export const GAENGE = new Set(['stehen', 'ducken', 'liegen', 'gehen', 'rennen', 'rueck', 'schleich', 'kriechen']);
+const FAHRZEUGE = new Set(['moto', 'car', 'bike', 'sleigh', 'hover']);
 const MOVES: Record<string, string[]> = { looping: ['fwd', 'back'], roll: ['left', 'right'], spiral: ['left', 'right', 'fwd', 'back'], trick: [''],
   wave: [''], handstand: [''], liedown: [''], dance: [''] };
 export const num = (v: unknown, lim = 1e6) => (typeof v === 'number' && Number.isFinite(v) ? Math.max(-lim, Math.min(lim, v)) : 0);
@@ -106,6 +109,7 @@ export class ExploreRoom extends Room<ExploreState> {
       if (typeof d?.gs === 'number' && Number.isFinite(d.gs)) p.gs = Math.max(0, Math.min(12, d.gs));
       if (typeof d?.wf === 'string' && /^[a-z0-9_]{0,40}$/.test(d.wf)) p.wf = d.wf;
       if (typeof d?.sn === 'number' && Number.isInteger(d.sn) && d.sn >= 0 && d.sn <= 65535) p.sn = d.sn;
+      if (typeof d?.fz === 'string' && (d.fz === '' || FAHRZEUGE.has(d.fz))) p.fz = d.fz;
     });
 
     // Ereignisse an die anderen weiterreichen (nur bekannte Felder, Zahlen begrenzt)

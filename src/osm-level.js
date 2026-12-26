@@ -620,7 +620,7 @@ export function getMats() {
       fachwerk_gable: [std({ map: T.fachwerk_gable, vertexColors: true }), 3, 3],
       slate_gable: [std({ map: T.slate_gable, vertexColors: true, roughness: 0.7 }), 3, 3],
       house_gable: [std({ map: T.house_gable, vertexColors: true }), 3, 3],
-      shop: [std({ map: T.shop, vertexColors: true, roughness: 0.55 }), 3, 3],
+      shop: [std({ vertexColors: true, roughness: 0.55 }), 3, 3],
       plain: [std({ map: T.plain, vertexColors: true }), 3, 3],
       church: [std({ map: T.church, vertexColors: true }), 3, 3.5],
       fachwerk_shop: [std({ map: T.fachwerk_shop, vertexColors: true }), 3, 3],
