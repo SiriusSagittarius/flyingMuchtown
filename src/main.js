@@ -5,11 +5,11 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 import { Net } from './net.js?v=9';
-import { AudioManager } from './audio.js?v=12';
+import { AudioManager } from './audio.js?v=13';
 import { Music } from './music.js?v=4';
-import { Arsenal, buildGrenadeMesh, makeMuzzleFlash } from './arsenal.js?v=87';
+import { Arsenal, buildGrenadeMesh, makeMuzzleFlash } from './arsenal.js?v=89';
 import { createArmory } from './armory.js?v=21';
-import { Arsenal2 } from './arsenal2.js?v=29';
+import { Arsenal2 } from './arsenal2.js?v=30';
 import { createBroom, BROOM_SPEED, BROOM_BOOST } from './broom.js?v=8';
 import { createAutopilot } from './autopilot.js?v=1';
 import { createGuide } from './guide.js?v=13';
@@ -20,13 +20,14 @@ import { createAnsprechen } from './ansprechen.js?v=1';
 import { createAufnahme } from './aufnahme.js?v=1';
 import { createEnergyBalls } from './energyball.js?v=3';
 import { createProjectiles } from './projectiles.js?v=1';
+import { createMitschuss } from './mitschuss.js?v=1';
 import { loadFlyerTemplate, createFlyer, createMuzzleFlash, flickerFlash, CHARACTERS, CHAR_IDS, charId, FIDGETS, ONCE, SPIN_MAX, SPIN_UP, SPIN_DOWN } from './flyer.js?v=11';
 import { loadWalker, createWalker, backeFigur, haltungAus, zustandAus } from './walker.js?v=4';
 import { MOVE_ANIM, MOVE_THIRD_PERSON } from './flight-moves.js?v=2';
 import { createExplore } from './explore.js?v=9';
 import { createTouch, isTouchDevice } from './touch.js?v=9';
 import { buildAtriumLevel } from './atrium-level.js?v=3';
-import { buildOsmLevel, showOsmCredit } from './osm-level.js?v=270';
+import { buildOsmLevel, showOsmCredit } from './osm-level.js?v=271';
 import { buildKistenfeldLevel, KISTENFELD_HALB, KISTENFELD_SONNE } from './kistenfeld-level.js?v=1';
 import { pointInPoly, closestOnPoly, segHitsPoly } from './poly2d.js';
 import { NavMap } from './navmap.js?v=13';
@@ -37,13 +38,13 @@ import { auth } from './auth.js?v=1';
 import { createPresence } from './presence.js?v=1';
 import { createProfile, VEHICLE_CATALOG, OUTFIT_CATALOG } from './profile.js?v=6';
 import { spielstand } from './spielstand.js?v=1';
-import { createZimmer } from './zimmer.js?v=7';
+import { createZimmer } from './zimmer.js?v=8';
 import { buildDrohne } from './drohne.js?v=1';
 import { applyOutfitToFlyer } from './outfit.js?v=5';
 import { createVehicleController, buildHoverModel } from './vehicles.js?v=7';
 import { createShopSystem } from './shops-interior.js?v=19';
 import { angebotBei, angeboteSetzen, angebotOeffnen } from './angebote.js?v=5';
-import { buildOverathTrackLevel } from './track-level.js?v=238';
+import { buildOverathTrackLevel } from './track-level.js?v=239';
 import { createRaceManager, RACE_TRACKS } from './race.js?v=2';
 import { createEventBoardSystem, DELIVERY_JOBS } from './events-boards.js?v=8';
 import { createCars } from './cars.js?v=5';
@@ -62,18 +63,62 @@ let zombieTemplate = null;     // echtes Zombie-Modell (verschlüsselt in assets
 // ----------------------------------------------------------------------------
 const $ = (id) => document.getElementById(id);
 const canvas = $('game');
+/**
+ * Ladebild mit Balken. Sven, 26.12.2026: „lieber der Ladebalken ein bisschen länger, aber dafür alles geladen, wenn es losgeht“. Der Balken bleibt, bis die
+ * ganze Karte steht, auf der Grafikkarte liegt und die ersten Bilder flüssig laufen (torTick), auch nach dem Klick auf „Gast“.
+ * Hinter dem Startmenü bleibt das letzte Bild des Intros stehen (Sven, 16.12.2026), bis gespielt wird.
+ */
+const LADE_TEILE = {                          // Anteil am Balken (grob nach Dauer) und was darunter steht
+  programm: [6, 'Spiel wird geladen'], karte: [44, 'Häuser werden gebaut'], rest: [20, 'Umgebung wird gebaut'], grafik: [18, 'Grafik wird vorbereitet'],
+  waffen: [12, 'Waffen werden geladen'], zimmer: [100, 'Dein Zimmer wird geladen'],
+};
 const boot = {
-  el: $('boot'), bar: $('boot-bar'), status: $('boot-status'),
-  say(t){ this.status.textContent = t; },
-  prog(f){ this.bar.style.width = Math.round(Math.max(0,Math.min(1,f))*100) + '%'; },
-  // Sven, 16.12.2026: "warum lasst du nicht einfach das letzte bild von dem intro stehen" - das
-  // angehaltene Intro bleibt hinter dem Startmenue stehen (statt Himmel und Ersatzwiese), bis gespielt wird.
-  done(){
-    const v = $('boot-video'); if (v) v.pause();
-    if (v && v.classList.contains('ready')) this.el.classList.add('standbild');
-    else this.weg();
+  el: $('boot'), bar: $('boot-bar'), status: $('boot-status'), video: $('boot-video'), zeile: $('ladezeile'),
+  teile: {}, anteil: 0,
+  raum: 0,                                    // > 0: das Zimmer lädt, so lange zeigt der Balken dessen Stand
+  /** Neuer Ladevorgang aus diesen Teilen (LADE_TEILE), der Balken beginnt bei ab (0…1) */
+  neu(namen, ab = 0){ this.teile = Object.fromEntries(namen.map((n) => [n, 0])); this.ab = ab; this.anteil = ab; this.zeigen(); },
+  /** Teil name ist zu f (0…1) fertig; der Balken läuft nie zurück */
+  teil(name, f){
+    if (!(name in this.teile) || f <= this.teile[name]) return;
+    this.teile[name] = Math.min(1, f);
+    let ist = 0, soll = 0;
+    for (const n in this.teile) { soll += LADE_TEILE[n][0]; ist += LADE_TEILE[n][0] * this.teile[n]; }
+    this.anteil = Math.max(this.anteil, this.ab + (1 - this.ab) * ist / soll);
+    this.zeigen();
   },
-  weg(){ if (!this.el.isConnected || this.el.classList.contains('hide')) return; this.el.classList.add('hide'); setTimeout(()=>this.el.remove(), 700); },
+  zeigen(){
+    const offen = this.raum ? 'zimmer' : Object.keys(this.teile).find((n) => this.teile[n] < 1), f = this.raum || this.anteil;
+    this.bar.style.transform = `scaleX(${f})`;
+    const was = offen === 'karte' && currentMapId !== 'much' ? 'Karte wird gebaut' : LADE_TEILE[offen]?.[1];
+    this.status.textContent = offen ? `${was} … ${Math.floor(f * 100)} %` : 'Los geht’s …';
+    if (this.zeile) { this.zeile.querySelector('i').style.transform = `scaleX(${this.anteil})`; this.zeile.querySelector('span').textContent = this.status.textContent; }
+  },
+  /** Mit Balken vor das Spiel legen */
+  auf(){
+    const k = this.el.classList;
+    if (this.el.style.display !== 'none' && !k.contains('hide') && !k.contains('standbild')) return;
+    clearTimeout(this.uhr);
+    this.el.style.transition = 'none'; this.el.style.display = ''; k.remove('hide', 'standbild'); void this.el.offsetWidth; this.el.style.transition = '';
+    this.video?.play?.().catch(() => {});
+  },
+  /** Startmenü: Balken weg, das angehaltene Intro bleibt dahinter stehen (statt Himmel und Ersatzwiese) */
+  standbild(){
+    this.auf(); this.festhalten();
+    if ($('boot-video')?.classList.contains('ready')) this.el.classList.add('standbild'); else this.weg();
+  },
+  /** Das letzte Bild des Intros festhalten und das Video ganz beenden: Verschwände es erst beim Losspielen, stockte das Spiel kurz danach */
+  festhalten(){
+    const v = this.video; if (!v?.videoWidth || !v.classList.contains('ready')) return;
+    const c = document.createElement('canvas'); c.width = v.videoWidth; c.height = v.videoHeight; c.id = v.id; c.className = v.className;
+    try { c.getContext('2d').drawImage(v, 0, 0); } catch { return; }
+    v.pause(); v.replaceWith(c); v.removeAttribute('src'); v.load(); this.video = null;
+  },
+  weg(){
+    if (this.el.classList.contains('hide')) return;
+    this.el.classList.add('hide'); this.video?.pause();
+    this.uhr = setTimeout(() => { this.el.style.display = 'none'; }, 700);
+  },
 };
 const ui = {
   start: $('start'), pause: $('pause'), gameover: $('gameover'),
@@ -107,6 +152,12 @@ renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.05;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;   // r183 stellt PCFSoft beim ersten Bild ohnehin hierauf um (sonst passen vorab übersetzte Shader nicht)
+// Ruhige Schatten, Teil 1 (Teil 2: sonneMitfuehren): three.js würfelt die fünf Proben je Bildpunkt aus, das Muster klebt am Bildschirm und krabbelt
+// beim Gehen über den Boden. Hier fest statt gewürfelt; am Rand der Schattenkarte (90 m) laufen die Schatten weich aus, statt aufzutauchen.
+THREE.ShaderChunk.shadowmap_pars_fragment = THREE.ShaderChunk.shadowmap_pars_fragment
+  .replaceAll('interleavedGradientNoise( gl_FragCoord.xy ) * PI2', '0.0')
+  .replace(/(float getShadow\( sampler2DShadow[\s\S]*?)(return mix\( 1\.0, shadow, shadowIntensity \);)/,
+    '$1vec2 rand = abs( shadowCoord.xy * 2.0 - 1.0 ); shadow = mix( shadow, 1.0, smoothstep( 0.86, 0.99, max( rand.x, rand.y ) ) );\n$2');
 
 const scene = new THREE.Scene();
 const HORIZON = new THREE.Color('#f0a24e');           // Dämmerungs-Horizont (Sky-Bottom)
@@ -165,6 +216,20 @@ sun.shadow.camera.left = -90; sun.shadow.camera.right = 90;
 sun.shadow.camera.top = 90; sun.shadow.camera.bottom = -90;
 sun.shadow.bias = -0.0004;
 scene.add(sun, sun.target);
+// Ruhige Schatten, Teil 2: Die Sonne wandert mit dem Spieler, aber nur um ganze Punkte der Schattenkarte (18 cm). Vorher rückte sie um Bruchteile
+// davon weiter, dabei sprangen bei jedem Schritt alle Schattenkanten.
+const SONNE_AB = { desert: [40, 48, -40], night: [-30, 38, -30], much: [50, 75, -50], kistenfeld: KISTENFELD_SONNE.clone().multiplyScalar(80).toArray() };
+SONNE_AB.osm = SONNE_AB.much_overath = SONNE_AB.wersch = SONNE_AB.much;
+const _sAb = new THREE.Vector3(), _sX = new THREE.Vector3(), _sY = new THREE.Vector3(), _sZ = new THREE.Vector3();
+function sonneMitfuehren(ort){
+  _sAb.fromArray(SONNE_AB[currentMapId] || [-60, 20.3, -40]);
+  _sZ.copy(_sAb).normalize(); _sX.set(0, 1, 0).cross(_sZ).normalize(); _sY.crossVectors(_sZ, _sX);   // Achsen der Schattenkarte
+  const q = (sun.shadow.camera.right - sun.shadow.camera.left) / sun.shadow.mapSize.x;
+  const x = Math.round(ort.dot(_sX) / q) * q, y = Math.round(ort.dot(_sY) / q) * q, z = Math.round(ort.dot(_sZ));
+  sun.target.position.set(0, 0, 0).addScaledVector(_sX, x).addScaledVector(_sY, y).addScaledVector(_sZ, z);
+  sun.position.copy(sun.target.position).add(_sAb);
+  sun.target.updateMatrixWorld();
+}
 
 // ----------------------------------------------------------------------------
 // Prozedurale Texturen (Canvas → keine Dateien, kein Copyright)
@@ -505,6 +570,33 @@ const crates = createPickups({
   onPickup: () => onCratePickup(),
 });
 
+// Steht die Karte ganz (gebaut und auf der Grafikkarte)? Bis dahin liegt das Ladebild vor dem Spiel (torTick)
+let weltFertig = false, weltDa = Promise.resolve(), weltGut = null;
+const REST_MAX = 45000;                       // sehr langsames Gerät: so lange höchstens auf den Rest der Karte warten, er kommt dann beim Spielen dazu
+const warte = (ms) => new Promise((r) => setTimeout(r, ms));
+/** Ab jetzt wird eine neue Karte geladen. Wer noch auf die alte wartet, wartet auf die neue mit. */
+function weltNeu(){
+  const alt = weltGut;
+  weltFertig = false; weltDa = new Promise((r) => { weltGut = r; });
+  if (alt) weltDa.then(alt);
+  if (state !== 'boot') boot.neu(['karte', 'rest', 'grafik']);
+}
+function weltSteht(marke){
+  if (marke !== mapLoadToken || weltFertig) return;
+  weltFertig = true;
+  for (const n of ['karte', 'rest', 'grafik']) boot.teil(n, 1);
+  document.body.classList.remove('laedt');
+  const gut = weltGut; weltGut = null; gut?.();
+}
+/** Rest der Karte abwarten, dann alles auf die Grafikkarte bringen */
+async function weltAbschliessen(info, marke){
+  boot.teil('karte', 1);
+  await Promise.race([info?.rest, warte(REST_MAX)]);
+  if (marke !== mapLoadToken) return;
+  boot.teil('rest', 1);
+  await warmUpGpu(true, (f) => boot.teil('grafik', f));
+  if (marke === mapLoadToken && !TOUCH) info?.allesOben?.();
+}
 function loadMap(mapId = 'much') {
   currentMapId = mapId;
   if (cars.driving) leaveCar();
@@ -538,6 +630,7 @@ function loadMap(mapId = 'much') {
   skyRig.visible = true;                                // das Kistenfeld hat einen eigenen Himmel
   kistenfeld = null;
   const loadToken = ++mapLoadToken;
+  weltNeu();
 
   if (mapId === 'much_overath') {
     buildOverathTrackLevel({
@@ -545,7 +638,7 @@ function loadMap(mapId = 'much') {
       isActive: () => loadToken === mapLoadToken,
       setTerrain: (fn) => { if (loadToken === mapLoadToken) terrainAt = fn; },
       setTick: (fn) => { if (loadToken === mapLoadToken) mapTick = fn; },
-    }).then((info) => {
+    }).then(async (info) => {
       if (!info || loadToken !== mapLoadToken) return;
       trackData = info;
       mapSpawn = { ...info.spawn };
@@ -553,12 +646,14 @@ function loadMap(mapId = 'much') {
       yaw = mapSpawn.yaw; pitch = 0;
       player.vy = 0;
       nav?.setLevel({ layers: [], roads: info.roads });
-      if (pendingRaceId === 'much_overath') {
+      await weltAbschliessen(info, loadToken);
+      if (loadToken !== mapLoadToken) return;
+      weltSteht(loadToken);
+      if (pendingRaceId === 'much_overath') {               // erst jetzt: sonst liefe der Countdown hinter dem Ladebalken
         pendingRaceId = null;
         startRaceTrack('much_overath', info.checkpoints, info.spawn);
       }
-      warmUpGpu(false);
-    });
+    }).catch((err) => console.warn('Karte:', err)).finally(() => weltSteht(loadToken));
 
   } else if (mapId === 'atrium') {
     // -------------------------------------------------------------
@@ -580,8 +675,10 @@ function loadMap(mapId = 'much') {
       setTerrain: (fn) => { if (loadToken === mapLoadToken) terrainAt = fn; },
       setTick: (fn) => { if (loadToken === mapLoadToken) mapTick = fn; },
       startPunkt: mapId === 'much' ? (profile.spawnPoint || DEFAULT_SPAWN) : null,   // rund um diesen Punkt wird zuerst gebaut
-      imSpiel: () => state === 'playing',                 // läuft das Spiel, baut die Karte in kleineren Häppchen weiter
-    }, mapId === 'osm' ? 'potsdamer' : mapId).then(info => {
+      imSpiel: () => state === 'playing' && !tor.zu,      // läuft das Spiel, baut die Karte in kleineren Häppchen weiter
+      melde: (f) => { if (loadToken === mapLoadToken) boot.teil('karte', f); },
+      meldeRest: (f) => { if (loadToken === mapLoadToken) boot.teil('rest', f); },
+    }, mapId === 'osm' ? 'potsdamer' : mapId).then(async (info) => {
       if (!info || loadToken !== mapLoadToken) return;
       trackData = info;
       mapSpawn = { ...info.spawn };
@@ -598,18 +695,21 @@ function loadMap(mapId = 'much') {
       angeboteSetzen(info.shops, groundAt);              // echte Seiten der Läden (angebote.js), andere Karten: keine
       eventBoards?.buildBoardsForMap(mapId);
       if (explore?.active) explore.setup(currentMapId, getMapBounds(), info.roads || []);
-      if (pendingRaceId && pendingRaceId !== 'much_overath') {
-        const rid = pendingRaceId; pendingRaceId = null;
-        startRaceTrack(rid);
-      }
       // Gegner der laufenden Welle an den Startpunkt holen (große Karten: alle, sonst nur die in Häusern)
       const big = getMapBound() > 120;
       for (const e of enemies) {
         if (e.dead || (!big && !pointBlocked(e.g.position.x, e.g.position.z, 1.2))) continue;
         const p = freeSpotNear(mapSpawn.x, mapSpawn.z); e.g.position.set(p.x, groundAt(p.x, p.z), p.z);
       }
-      warmUpGpu(true).then(zimmerVorladen);               // inkl. Geometrie aller Kacheln (große Karten), danach das Zimmer
-    });
+      await weltAbschliessen(info, loadToken);
+      if (loadToken !== mapLoadToken) return;
+      weltSteht(loadToken);
+      if (pendingRaceId && pendingRaceId !== 'much_overath') {
+        const rid = pendingRaceId; pendingRaceId = null;
+        startRaceTrack(rid);
+      }
+      zimmerVorladen();
+    }).catch((err) => console.warn('Karte:', err)).finally(() => weltSteht(loadToken));
 
   } else if (mapId === 'kistenfeld') {
     // -------------------------------------------------------------
@@ -834,7 +934,8 @@ function loadMap(mapId = 'much') {
   player.vy = 0;
   player.onGround = true;
   if (!['osm', 'much', 'much_overath'].includes(mapId)) placeCars([]);   // OSM-Karten parken die Autos nach dem Laden
-  setTimeout(warmUpGpu, 0);         // nach dem Aufbau (OSM-/NRW-Karten wärmen nach dem Laden nochmals vor)
+  if (['osm', 'much', 'wersch', 'much_overath'].includes(mapId)) setTimeout(warmUpGpu, 0);      // schon mal die Shader der Figuren, die Karte folgt (weltAbschliessen)
+  else setTimeout(() => weltAbschliessen(null, loadToken).finally(() => weltSteht(loadToken)), 0);
 }
 // ---------- Profil, Coins, Lebenspunkte/Panzerung, Fahrzeuge, Geschäfte & Rennen ----------
 const profile = createProfile();
@@ -862,8 +963,8 @@ const inMuchCityWeaponBan = () => currentMapId === 'much' && !activeCombatMissio
 // Knopf im Startdialog). So fragt das Spiel beim Start nie nach einem Punkt; aendern kann man ihn im Menue.
 const DEFAULT_SPAWN = { x: 255, z: -44, yaw: Math.PI, label: 'Hauptstraße / Wohnung' };
 function applyProfileSpawnToWorld() {
-  const sp = profile.spawnPoint;
-  if (!sp || currentMapId !== 'much') return;
+  const sp = profile.spawnPoint || DEFAULT_SPAWN;         // noch keiner gewählt: die Vorgabe, dort beginnt auch jeder Gast
+  if (currentMapId !== 'much') return;
   const B = getMapBounds();
   const minX = (B.minX ?? -B.x) + 4, maxX = (B.maxX ?? B.x) - 4;
   const minZ = (B.minZ ?? -B.z) + 4, maxZ = (B.maxZ ?? B.z) - 4;
@@ -1419,8 +1520,8 @@ function hoverUnterSoldat(f, dt){
 }
 /**
  * Die laufende Figur anlegen, sobald sie zum ersten Mal gebraucht wird. Die Animationen kommen aus
- * dem US-Soldaten (3,9 MB) - der soll nicht beim Spielstart mitgeladen werden, sondern erst beim
- * ersten Druck auf O. Danach werden sie einmal auf den Besen-Soldaten umgerechnet (rund 0,2 s).
+ * dem US-Soldaten (3,9 MB) - am PC laedt er hinter dem Ladebalken mit (bootUp), auf dem Handy erst
+ * beim ersten Druck auf O. Danach werden sie einmal auf den Besen-Soldaten umgerechnet (rund 0,2 s).
  * Geht das schief, laeuft wie frueher der US-Soldat selbst.
  */
 function fussFigur(){
@@ -1434,7 +1535,7 @@ function fussFigur(){
   return f;
 }
 /** Vorlage der Figur zu Fuss (eigene und die der Mitspieler); startet beim ersten Aufruf das Laden. */
-function fussVorlage(){
+function fussVorlage(dann){
   if (!fuss.tmpl) {
     if (!fuss.laden) {
       fuss.laden = loadWalker(new GLTFLoader())
@@ -1443,6 +1544,7 @@ function fussVorlage(){
           try { fuss.tmpl = ziel ? backeFigur(q, ziel) : q; }
           catch (e) { console.warn('Umrechnen auf den Besen-Soldaten ging nicht, US-Soldat bleibt:', e); fuss.tmpl = q; }
           console.log('\u2705 Figur zu Fu\u00df geladen:', fuss.tmpl.gebacken ? 'Besen-Soldat mit' : 'US-Soldat mit', fuss.tmpl.animations.length, 'Animationen');
+          dann?.();
         })
         .catch((e) => { console.warn('Animationen zu Fu\u00df nicht ladbar:', e); });
     }
@@ -1460,25 +1562,12 @@ function fussWaffe(f){
   if (id === fuss.waffeId) return;
   if (fuss.waffe) { fuss.waffe.parent?.remove(fuss.waffe); fuss.waffe = null; }
   fuss.waffeId = id;
-  fuss.waffe = id ? waffeInDieHand(f, arsenal.activeSlot?.entry?.group) : null;
-}
-/** Kopie einer Waffe (Gruppe aus dem Arsenal) in die rechte Hand einer Figur zu Fuss haengen. */
-function waffeInDieHand(f, grp){
-  if (!grp || !f.hand) return null;
-  const k = grp.clone();
-  k.visible = true;
-  k.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; } });
-  // Lage in der Hand je Modell (walker.js): der Besen-Soldat rechnet in Zentimetern, daher der Massstab
-  k.position.fromArray(f.waffe.pos);
-  k.rotation.fromArray(f.waffe.rot);
-  k.scale.multiplyScalar(f.waffe.scale ?? 1);
-  f.hand.add(k);
-  return k;
+  fuss.waffe = mitschuss.inDieHand(f, id);
 }
 /**
  * Mitspieler zu Fuss (Sven, 14.12.2026: "meine mitspieler sehen nonstop wie ich auf dem besen sitze"):
  * statt der Besenfigur laeuft derselbe Besen-Soldat wie bei einem selbst, in der Haltung, die er
- * meldet (gang), mit seiner Waffe, wenn sie hier geladen ist. Die Figur haengt in a.g, das auf
+ * meldet (gang), mit seiner Waffe (mitschuss.js). Die Figur haengt in a.g, das auf
  * (Augenhoehe - Kopfhoehe der Besenfigur) steht - die Fuesse liegen also fest darunter, je Haltung.
  */
 const FUSS_AUGE = { stehen: STAND_HEIGHT, gehen: STAND_HEIGHT, rennen: STAND_HEIGHT, rueck: STAND_HEIGHT,
@@ -1504,13 +1593,7 @@ function fussBeiMitspieler(a, p, dt){
   a.fussY = a.fussY === undefined ? ziel : a.fussY + (ziel - a.fussY) * Math.min(1, dt * 10);   // Ducken/Aufstehen weich
   w.stelle(0, a.fussY, 0, p.ry);
   w.update(dt, zustandAus(gang, p.gs || 0));
-  const wf = p.wf || '';
-  if (wf !== a.walkerWaffe) {
-    const grp = wf ? arsenal.slots?.get(wf)?.entry?.group : null;
-    if (a.walkerWaffeObj) { a.walkerWaffeObj.parent?.remove(a.walkerWaffeObj); a.walkerWaffeObj = null; }
-    a.walkerWaffeObj = waffeInDieHand(w, grp);
-    a.walkerWaffe = wf;
-  }
+  mitschuss.haelt(a, p.wf || '', dt, exploreTeam);       // im Deathmatch nur, was hier schon geladen ist
 }
 /**
  * Ein Bild der eigenen Figur zu Fuss. Nur in der 3. Person gebraucht: in der Ich-Ansicht steckt
@@ -1834,7 +1917,13 @@ function onFlyFx(d){
   if (!(exploreTeam || dmActive) || !d || !d.from) return;
   const f = remoteAvatars.get(d.from)?.flyer;
   if (d.type === 'move') { f?.playMove(d.move, d.dir, +d.pitch || 0); return; }
-  if (d.type === 'gl') { const pos = vec3(d.pos), dir = vec3(d.dir); if (pos && dir) { granateAbschiessen(pos, dir, true); audio.shot?.('granatwerfer'); } return; }
+  if (d.type === 'gl' || d.type === 'gw') {                // Granate eines Mitspielers: aus dem Granatwerfer oder von Hand geworfen
+    const pos = vec3(d.pos), dir = vec3(d.dir); if (!pos || !dir) return;
+    if (d.type === 'gw') { granateWerfen(pos, dir, true); return; }
+    granateAbschiessen(pos, dir, true);
+    audio.shot?.('granatwerfer', dmActive ? undefined : mitschuss.hoer(pos));      // in Much leiser mit dem Abstand
+    return;
+  }
   if (d.type === 'spit') {
     const dir = vec3(d.dir); if (!dir) return;
     f?.playOnce('Spit');
@@ -1961,6 +2050,7 @@ renderer.autoClear = false;
 const fill = new THREE.PointLight('#ffd2a0', 2.8, 58, 1.4);
 fill.position.set(0, 0.4, -3); camera.add(fill);
 
+let schussNr = 0;                                          // eigene Schüsse zu Fuß, 0 … 65535
 const arsenal1 = new Arsenal({
   renderer,
   camera,
@@ -1980,6 +2070,8 @@ const arsenal1 = new Arsenal({
       updateAmmo();
       return;
     }
+
+    schussNr = (schussNr + 1) & 0xffff;                    // zählt für die anderen mit (figurDaten → mitschuss.js)
 
     // Sichtbares Geschoss der Waffe (Manifest "projectile"), sonst eine Leuchtspur. Es startet an der
     // Muendung, die man im Bild sieht - nicht in der Bildmitte, wo man es nie zu sehen bekam.
@@ -2164,6 +2256,8 @@ function impact(pos, color='#ffcf7a', n=SPARK_N){
 }
 // Sichtbare Geschosse der Waffen: Leuchtspur, Bolzen, Puls, Plasma, Raygun, Laser (src/projectiles.js)
 const projectiles = createProjectiles(scene, camera);
+// Waffen und Schüsse der Mitspieler zu Fuß (src/mitschuss.js)
+const mitschuss = createMitschuss({ scene, camera, renderer, arsenal1, arsenal2, projectiles, audio, wand: () => worldColliders, einfach: TOUCH });
 
 // ----------------------------------------------------------------------------
 // Feinde (Bots)
@@ -2681,18 +2775,21 @@ function throwGrenade() {
   updateGrenadeHud();
   audio.knife();
 
-  const m = grenadeTemplate.clone();
-  m.position.copy(camera.position).addScaledVector(fwd, 0.4);
-  scene.add(m);
-
-  const dir = new THREE.Vector3();
+  const from = camera.position.clone().addScaledVector(fwd, 0.4), dir = new THREE.Vector3();
   camera.getWorldDirection(dir);
   dir.y += 0.22;
   dir.normalize();
-
-  const v = dir.clone().multiplyScalar(17);
+  granateWerfen(from, dir);
+  if (exploreTeam) sendFlyFx({ type: 'gw', pos: arr3(from), dir: arr3(dir) });
+}
+/** Granate fliegt, hüpft und geht nach 2,2 s hoch. fremd = von einem Mitspieler geworfen (nur zum Ansehen). */
+function granateWerfen(from, dir, fremd = false) {
+  const m = grenadeTemplate.clone();
+  m.position.copy(from);
+  scene.add(m);
+  const v = dir.clone().normalize().multiplyScalar(17);
   const spin = new THREE.Vector3(Math.random()*12, Math.random()*12, Math.random()*12);
-  activeGrenades.push({ m, v, spin, fuse: 2.2 });
+  activeGrenades.push({ m, v, spin, fuse: 2.2, fremd });
 }
 
 function updateGrenades(dt) {
@@ -2711,12 +2808,12 @@ function updateGrenades(dt) {
       g.v.x *= 0.65;
       g.v.z *= 0.65;
       g.spin.multiplyScalar(0.7);
-      if (Math.abs(g.v.y) > 0.8) audio.play('hit_metal', { volume: 0.35 });
+      if (Math.abs(g.v.y) > 0.8 && !g.fremd) audio.play('hit_metal', { volume: 0.35 });
     }
     pushOutObstacles(g.m.position, 0.25);
 
     if (g.fuse <= 0) {
-      explodeGrenade(g.m.position);
+      explodeGrenade(g.m.position, { fremd: g.fremd });
       scene.remove(g.m);
       activeGrenades.splice(i, 1);
     }
@@ -2737,7 +2834,7 @@ function dmGedeckt(pos, p) {
 }
 
 function explodeGrenade(pos, o = {}) {
-  audio.explode();
+  audio.explode(o.fremd && !dmActive ? mitschuss.hoer(pos) : undefined);
   const selfNah = camera.position.distanceTo(pos);
   if (!o.fremd || selfNah < 14) damageFeedback();
   impact(pos, '#ff9030', 35);
@@ -3224,9 +3321,40 @@ function damageFeedback(){
 // ----------------------------------------------------------------------------
 let state = 'boot'; // boot | ready | playing | paused | over
 let playMode = null;  // im Startmenü gewählt: 'konto' (Fortschritt gespeichert) | 'gast' (nichts gespeichert)
+// Ladebild vor dem Spiel: Nach jedem Losspielen aus dem Menü erst öffnen, wenn der Ort steht und die ersten Bilder flüssig laufen
+const tor = { zu: true, gut: 0, seit: 0, warteSeit: 0 };
+const platzBereit = () => (zimmer.active ? zimmer.bereit : shops.active || weltFertig);
+/** Je Bild; ms: Zeit seit dem letzten Bild. false = es wird noch geladen, das Spiel steht so lange */
+function torTick(ms){
+  if (state === 'ready' || state === 'boot') return weltFertig;
+  const jetzt = performance.now();
+  if (!platzBereit()) {
+    tor.warteSeit ||= jetzt;
+    if (zimmer.active) {                                 // Zimmer: nur ein Modell, der Balken läuft nach der Uhr
+      boot.raum = 0.02 + 0.93 * (1 - Math.exp((tor.warteSeit - jetzt) / 2500));
+      boot.zeigen();
+    } else if (boot.raum) { boot.raum = 0; boot.zeigen(); }
+    tor.zu = true; tor.gut = tor.seit = 0;
+    if (jetzt - tor.warteSeit > 150) boot.auf();         // ist es gleich so weit, blitzt der Balken nicht auf
+    return false;
+  }
+  tor.warteSeit = 0;
+  if (boot.raum) { boot.raum = 1; boot.zeigen(); boot.raum = 0; }
+  if (!tor.zu) return true;
+  tor.seit ||= jetzt;
+  tor.gut = ms < 45 ? tor.gut + 1 : 0;
+  if (tor.gut >= 4 || jetzt - tor.seit > 2500) { tor.zu = false; tor.seit = 0; boot.weg(); }
+  else if (jetzt - tor.seit > 600) boot.auf();            // dauert es doch einmal länger: Balken zeigen
+  return true;
+}
 function setOverlay(){ music.setMode(state==='playing' ? 'game' : (state==='paused' || state==='map') ? 'pause' : 'menu');
   ui.start.style.display = state==='ready'?'flex':'none';
-  if (state === 'playing') { $('optModal').style.display = 'none'; $('impModal').style.display = 'none'; boot.weg(); }
+  if (state === 'playing') { $('optModal').style.display = 'none'; $('impModal').style.display = 'none'; }
+  if (state === 'ready') {
+    tor.zu = true; tor.gut = tor.seit = 0;
+    if (!weltFertig) boot.standbild();                   // z. B. nach dem Deathmatch: Much wird hinter dem Menü wieder aufgebaut
+  }
+  document.body.classList.toggle('laedt', !weltFertig);  // Balken im Startmenü (#ladezeile)
   const home = $('pauseHomeBtn'); if (home) home.style.display = (playMode === 'konto' && !zimmer.active) ? '' : 'none';
   ui.pause.style.display = state==='paused'?'flex':'none';
   ui.gameover.style.display = state==='over'?'flex':'none';
@@ -3909,6 +4037,7 @@ function update(dt){
 
   // FX updaten (Pools — nichts wird alloziert/disposed)
   projectiles.update(dt);
+  mitschuss.update(dt);
   for(const m of tracerPool){ if(!m.visible) continue; m.userData.life-=dt; m.material.opacity=Math.max(0,m.userData.life/0.08);
     if(m.userData.life<=0) m.visible=false; }
   for(const s of sparkPool){ if(!s.pts.visible) continue; s.life-=dt; const pos=s.geo.attributes.position.array;
@@ -3917,20 +4046,7 @@ function update(dt){
     if(s.life<=0) s.pts.visible=false; }
 
   // Sonne folgt Spieler (Schatten-Frustum bleibt zentriert), außer im Atrium & Halle
-  if (currentMapId !== 'warehouse' && currentMapId !== 'atrium') {
-    if (currentMapId === 'desert') {
-      sun.position.set(camera.position.x + 40, 50, camera.position.z - 40);
-    } else if (currentMapId === 'night') {
-      sun.position.set(camera.position.x - 30, 40, camera.position.z - 30);
-    } else if (currentMapId === 'osm' || currentMapId === 'much' || currentMapId === 'much_overath' || currentMapId === 'wersch') {
-      sun.position.set(camera.position.x + 50, camera.position.y + 75, camera.position.z - 50);
-    } else if (currentMapId === 'kistenfeld') {
-      sun.position.copy(camera.position).addScaledVector(KISTENFELD_SONNE, 80);   // Schatten passend zur Sonne am Himmel
-    } else {
-      sun.position.set(camera.position.x - 60, 22, camera.position.z - 40);
-    }
-    sun.target.position.copy(camera.position); sun.target.updateMatrixWorld();
-  }
+  if (currentMapId !== 'warehouse' && currentMapId !== 'atrium') sonneMitfuehren(camera.position);
 }
 
 function gameOver(){
@@ -4478,7 +4594,8 @@ document.addEventListener('pointerlockerror', () => { if (state === 'map') { sta
 let last = performance.now(), lastMenuBild = 0;
 function frame(now){
   requestAnimationFrame(frame);
-  const dt = Math.min(0.05, (now-last)/1000); last=now;
+  const dt = Math.min(0.05, (now-last)/1000), laeuft = torTick(now - last); last=now;
+  if (!laeuft) return;                                   // es wird noch geladen: das Spiel steht, der Rechner baut die Karte
   if(state==='playing') update(dt);
   else {
     broom.quiet(); vehicles.quiet(); cars.quiet();   // Pause/Menü: Flugwind & Motor aus
@@ -4579,19 +4696,20 @@ function setRenderScale(pr){
   renderer.setPixelRatio(pr);
   renderer.setSize(innerWidth, innerHeight);
 }
+let warmlauf = false;                                          // hinter dem Ladebild (ersteBilder): Auflösung schon vor dem Start passend machen
 function adaptResolution(){
   const now = performance.now();
   if (resCtl.lastT) resCtl.dts.push(now - resCtl.lastT);
   resCtl.lastT = now;
-  if (now - resCtl.lastAdjust < 1500) return;                  // ~1,5 s sammeln
+  if (now - resCtl.lastAdjust < (warmlauf ? 300 : 1500)) return;                  // ~1,5 s sammeln, beim Warmlaufen kürzer
   const samples = resCtl.samples, dts = resCtl.dts;
   resCtl.lastAdjust = now;
-  const usable = state === 'playing' && !(FIXED_PR > 0) && now - lastMapLoadT > 2500;
+  const usable = (warmlauf || (state === 'playing' && now - lastMapLoadT > 2500)) && !(FIXED_PR > 0);
   const pr = renderer.getPixelRatio();
   let next = pr;
-  if (usable && resCtl.ext && samples.length >= 20) {
+  if (usable && resCtl.ext && samples.length >= (warmlauf ? 6 : 20)) {
     samples.sort((a, b) => a - b);
-    const gpu = samples[Math.floor(samples.length * 0.8)];     // 80-%-Wert: Spitzen zählen, Ausreißer nicht
+    const gpu = samples[Math.floor(samples.length * (warmlauf ? 0.5 : 0.8))];     // 80-%-Wert: Spitzen zählen, Ausreißer nicht
     resCtl.avg = gpu;
     // GPU-Zeit wächst etwa mit der Pixelzahl (∝ pr²): runter, wenn es eng wird; hoch, wenn die Prognose ins Budget passt
     if (gpu > GPU_HIGH) next = Math.max(MIN_PR, pr * Math.max(0.75, Math.sqrt(GPU_TARGET / gpu)));
@@ -4630,27 +4748,30 @@ const warmBits = (() => {           // typische Effekt-Materialien, die erst sp�
 // das beim Laden von Much mehrere Sekunden lang alles blockiert. Ein neuer Aufruf löst einen laufenden ab.
 let warmLauf = 0;
 const warmPause = () => (globalThis.scheduler?.yield ? globalThis.scheduler.yield() : new Promise((r) => setTimeout(r, 0)));
-async function warmUpGpu(withGeometry = false){
+async function warmUpGpu(withGeometry = false, melde = () => {}){
   lastMapLoadT = performance.now();
   const lauf = ++warmLauf;
   try {
     await renderer.compileAsync(warmBits, camera, scene);   // mit Licht/Nebel der Spielszene
     if (lauf !== warmLauf) return;
+    melde(0.05);
     await renderer.compileAsync(scene, camera);             // auch unsichtbare Pools (Funken, Leuchtspuren)
     if (lauf !== warmLauf) return;
+    melde(0.3);
     const vc = arsenal.vmCtx;                               // Waffe in der Hand (eigene Szene)
     if (vc?.viewScene) await renderer.compileAsync(vc.viewScene, vc.viewCamera);
     const texs = new Set();
     scene.traverse(o => {
       for (const m of [].concat(o.material || [])) for (const v of Object.values(m)) if (v && v.isTexture) texs.add(v);
     });
-    let t0 = performance.now();
+    let t0 = performance.now(), n = 0;
     for (const t of texs) {
       if (lauf !== warmLauf) return;
+      melde(0.3 + 0.3 * n++ / texs.size);
       renderer.initTexture(t);
       if (performance.now() - t0 > 25) { await warmPause(); t0 = performance.now(); }
     }
-    if (withGeometry) await uploadMapGeometry(lauf);
+    if (withGeometry) await uploadMapGeometry(lauf, (f) => melde(0.6 + 0.4 * f));
   } catch (err) { console.warn('GPU-Vorwärmen:', err); }
   if (lauf === warmLauf) lastMapLoadT = performance.now();
 }
@@ -4660,9 +4781,10 @@ async function warmUpGpu(withGeometry = false){
 const warmTarget = new THREE.WebGLRenderTarget(1, 1);
 // Als Bildschirm behandeln: sonst übersetzt three.js jedes Material ein zweites Mal für dieses 1×1-Ziel (gut 3 s beim Laden, nie wieder gebraucht)
 warmTarget.isXRRenderTarget = true; warmTarget.texture.colorSpace = renderer.outputColorSpace;
-async function uploadMapGeometry(lauf){
-  const items = [];
-  mapGroup.traverse(o => { if (o.isMesh) items.push(o); });
+async function uploadMapGeometry(lauf, melde = () => {}){
+  // gruppen: Stücke weit weg sind ausgeblendet, für das Hochladen müssen sie kurz an sein. Das Handy spart Grafikspeicher, dort kommen sie erst beim Hinfliegen
+  const items = [], gruppen = [];
+  mapGroup.traverse(o => { if (o.isMesh) items.push(o); else if (o !== mapGroup && !TOUCH) gruppen.push(o); });
   const passes = Math.max(1, ...items.map(o => o.userData.lodGeos?.length || 1));
   // Lichter bleiben (sonst entstehen Shader für eine andere Lichtzahl), alles andere außerhalb der Karte ruht
   const mitLicht = (o) => { let ja = false; o.traverse((c) => { if (c.isLight) ja = true; }); return ja; };
@@ -4671,11 +4793,13 @@ async function uploadMapGeometry(lauf){
   for (let p = 0; p < passes; p++) {
     for (let i = 0; i < items.length; ) {
       if (lauf !== warmLauf) return;
+      melde((p + i / items.length) / passes);
       const t0 = performance.now();
-      const saved = items.map(o => [o, o.frustumCulled, o.geometry, o.visible]);
+      const saved = items.map(o => [o, o.frustumCulled, o.geometry, o.visible]), aus = gruppen.filter(o => !o.visible);
       const andere = ohneLicht.filter(c => c.visible && c.parent === scene);
       const ende = Math.min(items.length, i + n);
       for (const o of items) o.visible = false;
+      for (const o of aus) o.visible = true;
       for (let k = i; k < ende; k++) {
         const o = items[k], g = o.userData.lodGeos;
         if (p > 0 && !(g && p < g.length)) continue;
@@ -4692,6 +4816,7 @@ async function uploadMapGeometry(lauf){
         renderer.setRenderTarget(prevTarget);
         renderer.shadowMap.autoUpdate = schatten;
         for (const c of andere) c.visible = true;
+        for (const o of aus) o.visible = false;
         for (const [o, fc, g, vis] of saved) { o.frustumCulled = fc; o.geometry = g; o.visible = vis; }
       }
       i = ende;
@@ -5010,48 +5135,62 @@ function setupGarageAndRaceUI() {
 }
 
 // ----------------------------------------------------------------------------
-// Waffen (Waffen-Testmodus und Kampfmodi): erst nach der ersten Eingabe bauen (Klick, Taste, Berührung), dann
-// stückweise im Hintergrund. Beim Laden hat das Bauen die Seite sonst mehrere Sekunden blockiert. Das
-// Waffen-Inventar baut bei Bedarf sofort (arsenal1.init wartet auf einen laufenden Aufbau).
+// Waffen (Waffen-Testmodus und Kampfmodi): stückweise beim Laden, hinter dem Balken. Vorher ging es erst mit dem ersten Klick los, dann hing das Spiel
+// gerade nach „Gast“. Auf dem Handy gibt es zu Fuß keine Waffen, dort werden sie auch nicht gebaut. Das Waffen-Inventar baut bei Bedarf sofort
+// (arsenal1.init wartet auf einen laufenden Aufbau).
 // ----------------------------------------------------------------------------
-const WAFFEN_ANSTOSS = ['pointerdown', 'keydown', 'touchstart'];
-let waffenGestartet = false;
-function waffenBauen(){
-  if (waffenGestartet || !WAFFEN_AN) return;
-  waffenGestartet = true;
-  for (const ev of WAFFEN_ANSTOSS) removeEventListener(ev, waffenAnstoss, true);
-  arsenal1.init().then(() => {
-    updateAmmo(); updateWeaponHud();
-    const vc = arsenal.vmCtx;                       // Shader der Waffe in der Hand im Hintergrund übersetzen
-    if (vc?.viewScene) renderer.compileAsync(vc.viewScene, vc.viewCamera).catch(() => {});
-  }).catch((e) => console.warn('Arsenal init:', e));
+async function waffenBauen(){
+  if (!WAFFEN_AN || TOUCH) return;
   try {
+    await arsenal1.init((f) => boot.teil('waffen', 0.8 * f));
+    updateAmmo(); updateWeaponHud();
     const lo2 = JSON.parse(localStorage.getItem('fm.loadout2') || 'null');
     for (const platz of ['primary', 'secondary']) if (lo2?.[platz] && arsenal2.findWeapon(lo2[platz])) arsenal2.loadout[platz] = lo2[platz];
-    if (localStorage.getItem('fm.arsenal') === '2') arsenalWechsel(arsenal2).catch((e) => console.warn('Waffen 2:', e));
-  } catch { /* privat oder kaputt */ }
+    if (localStorage.getItem('fm.arsenal') === '2') await arsenalWechsel(arsenal2);
+    const vc = arsenal.vmCtx;                       // Shader der Waffe in der Hand übersetzen
+    if (vc?.viewScene) await renderer.compileAsync(vc.viewScene, vc.viewCamera);
+  } catch (e) { console.warn('Waffen:', e); }
+  boot.teil('waffen', 1);
 }
-function waffenAnstoss(){ setTimeout(waffenBauen, 400); }   // erst nach dem Bild, das auf die Eingabe antwortet
-if (WAFFEN_AN) for (const ev of WAFFEN_ANSTOSS) addEventListener(ev, waffenAnstoss, true);
 
 // ----------------------------------------------------------------------------
 // Ladesequenz (Stufen-Balken) → Start
 // ----------------------------------------------------------------------------
+const LADE_MAX = 60000;
+/**
+ * Das Spiel hinter dem Ladebild kurz warmlaufen lassen, am Startplatz und mit den eigenen Figuren: Was dabei zum ersten Mal gebraucht wird (Schatten,
+ * Waffe in der Hand), stockt später nicht mehr. Dabei stellt sich auch die Auflösung auf die Grafikkarte ein, sonst wären die ersten Sekunden zäh.
+ * Fertig nach 20 flüssigen Bildern, höchstens 2,5 s.
+ */
+async function ersteBilder(){
+  const figuren = [me.f?.g, fuss.f?.g].filter(Boolean), beginn = performance.now();
+  try {
+    camera.position.set(mapSpawn.x, groundAt(mapSpawn.x, mapSpawn.z) + player.height, mapSpawn.z);
+    camera.rotation.set(0, mapSpawn.yaw, 0, 'YXZ'); camera.updateMatrixWorld(true);
+    sonneMitfuehren(camera.position);
+    for (const g of figuren) { g.position.set(camera.position.x, camera.position.y - player.height, camera.position.z); g.visible = true; g.updateMatrixWorld(true); }
+    for (let gut = 0, letzte = beginn, i = 0; gut < 20 && letzte - beginn < 2500; i++) {
+      if (i === 6) { warmlauf = true; resCtl.samples.length = resCtl.dts.length = 0; resCtl.lastAdjust = letzte; }      // die ersten Bilder laden noch hoch, sie zählen nicht
+      mapTick?.(camera); renderFrame();
+      if (i < 2 && WAFFEN_AN && !TOUCH && arsenal.ready) arsenal.render(renderer);
+      const jetzt = await new Promise((r) => requestAnimationFrame(() => r(performance.now())));
+      gut = jetzt - letzte < 40 && jetzt - beginn > 900 ? gut + 1 : 0; letzte = jetzt;
+    }
+  } catch (err) { console.warn('Erste Bilder:', err); }
+  warmlauf = false;
+  for (const g of figuren) g.visible = false;
+}
 async function bootUp(){
   try {
     audio.ensure();
-    boot.say('Welt aufbauen…'); boot.prog(0.2);
+    boot.neu(['programm', 'karte', 'rest', 'grafik', ...(WAFFEN_AN && !TOUCH ? ['waffen'] : [])], 0.08);      // die ersten 8 %: Programmteile (index.html)
     const startCfg = MAP_CONFIGS.find((m) => m.id === currentMapId);
     if (!startCfg || startCfg.comingSoon || profile.level < (startCfg.minLevel || 1)) {
       currentMapId = 'much';
       localStorage.setItem('rod.map', 'much');
     }
-    loadMap(currentMapId);
-    await new Promise(r=>setTimeout(r, 80));
-
-    // Waffen baut das Spiel erst nach der ersten Eingabe (waffenBauen), nicht beim Laden
-
-    boot.say(KAMPF_SICHTBAR ? 'Soldaten-Gegner laden…' : 'Mitflieger laden…'); boot.prog(0.7);
+    loadMap(currentMapId);                              // läuft im Hintergrund, weltDa meldet, wann sie steht
+    boot.teil('programm', 0.3);
     const gltfLoader = new GLTFLoader();
     for (const c of CHAR_IDS) try {
       flyerTemplates[c] = await loadFlyerTemplate(gltfLoader, { minigun: MINIGUN_AN, url: CHARACTERS[c].glb });
@@ -5077,7 +5216,9 @@ async function bootUp(){
       console.warn('Soldier model fallback:', e);
     }
 
-    boot.say(KAMPF_SICHTBAR ? 'Zombies laden…' : 'Muchtown vorbereiten…'); boot.prog(0.8);
+    boot.teil('programm', 0.7);
+    selfFlyer();                                        // eigene Figur auf dem Besen und zu Fuß schon anlegen: sie werden mit vorgewärmt
+    if (!TOUCH) fussVorlage(() => fussFigur());
     if (KAMPF_SICHTBAR) try {
       zombieTemplate = await loadZombieTemplate();
       console.log('✅ Zombie-Modell geladen:', [...zombieTemplate.clips.keys()].join(', '), `(${zombieTemplate.skins.length} Hautvarianten)`);
@@ -5085,18 +5226,19 @@ async function bootUp(){
       console.warn('Zombie-Modell nicht gefunden – Ersatz-Zombies. Anleitung: README, Abschnitt „Zombie-Modell“.', e.message);
     }
 
-    boot.say(KAMPF_SICHTBAR ? 'Waffenkammer & Karten vorbereiten…' : 'Karten vorbereiten…'); boot.prog(0.9);
+
     setupArmoryUI();
     setupMapUI();
     setupGarageAndRaceUI();
     syncProfileUi();
-    await new Promise(r=>setTimeout(r, 80));
-
-    boot.say('Bereit'); boot.prog(1);
+    boot.teil('programm', 1);
+    // Jetzt erst auf alles andere warten. Dauert es sehr lange, kommt das Menü schon vorher, der Balken läuft darin weiter
+    await Promise.race([Promise.all([weltDa.then(() => auth.signedIn && zimmer.vorladen()), waffenBauen()]), warte(LADE_MAX)]);
+    if (weltFertig) await ersteBilder();
   } catch (err) {
     console.error('Bootup error:', err);
   } finally {
-    boot.done();
+    boot.standbild();
     updateHealth(); updateAmmo(); updateScore(); updateWeaponHud(); updateGrenadeHud();
     updateStanceHud();
     ui.stanceWrap?.addEventListener('click', () => {
@@ -5109,7 +5251,7 @@ async function bootUp(){
     setupGameModeAndMusicListeners();
     startWave();
     state='ready'; setOverlay();
-    warmUpGpu();                    // Gegner + Waffen sind jetzt da → ihre Shader/Texturen vorab hochladen
+
     requestAnimationFrame(frame);
   }
 }
@@ -5246,6 +5388,7 @@ function syncRemote(dt){
       a.flyer.update(dt, p);
       if (a.flyer.firing) { a.mgT = (a.mgT || 0) - dt; if (a.mgT <= 0) { a.mgT += 1 / 12; remoteMgShot(a, p); } } else a.mgT = 0;
       fussBeiMitspieler(a, p, dt);                         // zu Fuß: laufender Soldat statt Besen
+      if (exploreTeam) mitschuss.folge(a, p, dt);          // seine Schüsse (im Deathmatch kommen sie als 'shot')
       if (a.dmBox) {                                       // Deathmatch: Trefferkasten passend zur Haltung, Getroffene weg
         a.g.visible = !p.dead;
         dmKastenStellen(a, p);
@@ -5312,7 +5455,7 @@ function figurDaten(){
     mg: MINIGUN_AN && fly.mgFire && broom.active, pt: Math.round(pitch * 100) / 100,
     // zu Fuß: die anderen sehen den laufenden Soldaten (fussBeiMitspieler), mit Haltung, Tempo und Waffe
     fuss: exZuFuss(), gang: exZuFuss() ? haltungAus(fuss.st) : '', gs: Math.round((fuss.st.speed || 0) * 10) / 10,
-    wf: exZuFuss() && zuFussWaffe() ? (arsenal.currentWeapon?.id || '') : '' };
+    wf: exZuFuss() && zuFussWaffe() ? (arsenal.currentWeapon?.id || '') : '', sn: schussNr };
 }
 /** Erkundungsflug im Team: eigene Lage senden, Mitflieger nachziehen, Namensschilder mit Abstand. */
 function exploreNetUpdate(dt){
@@ -6034,8 +6177,12 @@ function startDeathmatch(gewaehlt = false){
   arsenal.refill?.(); updateAmmo(); updateWeaponHud();
   lock();                                                // noch in der Klick-Geste: Maus einfangen
   setOverlay();
-  showBanner('⚔️ DEATHMATCH · WERSCH');
-  net.connect(net.defaultUrl(), name, 'arena', { map: DM_KARTE, char: selChar, kasse: profile.coins, vorrat: localStorage.getItem('fm.dmVorrat') || '' })
+  // Erst mitspielen, wenn die Karte steht: vorher wäre man für die anderen schon ein Ziel
+  weltDa.then(() => {
+    if (!dmActive) return null;
+    showBanner('⚔️ DEATHMATCH · WERSCH');
+    return net.connect(net.defaultUrl(), name, 'arena', { map: DM_KARTE, char: selChar, kasse: profile.coins, vorrat: localStorage.getItem('fm.dmVorrat') || '' });
+  })
     .then(() => {
       if (!dmActive) { net.disconnect(); return; }
       mpActive = true; mpFrozen = false; mpSpawned = false; frags = 0; lastMyHp = 100;

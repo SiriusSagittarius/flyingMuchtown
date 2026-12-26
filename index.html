@@ -32,7 +32,7 @@
     /* ---------- Ladefenster (Boot) ---------- */
     #boot { z-index: 100; overflow: hidden;
       background: radial-gradient(120% 120% at 50% 35%, #16202a 0%, #0a1016 60%, #05070a 100%);
-      transition: opacity .6s ease; }
+      transition: opacity .45s ease; }
     #boot-video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; z-index: 0;
       pointer-events: none; opacity: 0; transition: opacity .5s ease; }
     #boot-video.ready { opacity: 1; }
@@ -50,8 +50,16 @@
     #boot-emblem { font-size: 2.4rem; filter: drop-shadow(0 2px 10px rgba(255,138,61,.5)); }
     #boot-track { width: min(440px, 66vw); height: 5px; border-radius: 5px;
       background: rgba(255,255,255,.16); overflow: hidden; }
-    #boot-bar { height: 100%; width: 0%; border-radius: 5px;
-      background: linear-gradient(90deg, var(--accent), var(--accent-2)); transition: width .35s ease; }
+    /* transform statt width: Das übernimmt die Grafikkarte, der Balken läuft auch weiter, während gerade gerechnet wird; der Glanz zeigt, dass es weitergeht */
+    #boot-bar, #ladezeile i { display: block; height: 100%; width: 100%; border-radius: 5px; transform: scaleX(0); transform-origin: 0 50%;
+      background: linear-gradient(90deg, var(--accent), var(--accent-2)); transition: transform .45s linear; }
+    #boot-track::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, rgba(255,255,255,.6), transparent);
+      transform: translateX(-100%); animation: ladeglanz 1.5s linear infinite; }
+    @keyframes ladeglanz { to { transform: translateX(100%); } }
+    /* Startmenü, solange im Hintergrund noch geladen wird */
+    #ladezeile { display: none; width: min(360px, 100%); font-size: 12.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+    body.laedt #ladezeile { display: block; }
+    #ladezeile div { height: 4px; border-radius: 4px; background: rgba(255,255,255,.14); overflow: hidden; margin-bottom: 6px; }
     #boot-status { font-size: .8rem; letter-spacing: .06em; color: #e2ebf2; min-height: 1.1em;
       text-shadow: 0 2px 8px rgba(0,0,0,.85); font-variant-numeric: tabular-nums; }
     #boot-tip { position: fixed !important; bottom: 1.6rem; font-size: .7rem; color: #c7d2dc; letter-spacing: .08em; text-shadow: 0 2px 8px rgba(0,0,0,.9); }
@@ -893,6 +901,9 @@
         <button class="btn sm-back" id="smBackBtn">◀ Zurück</button>
       </div>
 
+      <!-- Balken, falls im Hintergrund noch geladen wird (main.js, boot) -->
+      <div id="ladezeile"><div><i></i></div><span></span></div>
+
       <!-- LAN-Mehrspieler: nur mit den Kampfmodi (KAMPF_SICHTBAR in src/main.js), im Menü nicht zu sehen -->
       <div hidden><button class="btn" id="mpBtn">🌐 Mehrspieler (LAN)</button><div class="hint" id="mpStatus"></div></div>
     </div>
@@ -1120,7 +1131,7 @@
     <div id="boot-title">FLYING <span>MUCH</span></div>
     <div id="boot-sub">Muchtown von oben entdecken</div>
     <div id="boot-track"><div id="boot-bar"></div></div>
-    <div id="boot-status">Initialisiere…</div>
+    <div id="boot-status">Spiel wird geladen …</div>
     <div id="boot-tip">W — Schub · Maus — lenken · Leertaste/C — hoch/runter · Mausrad — Spirale · Handy: quer halten und neigen</div>
   </div>
 
@@ -1131,6 +1142,15 @@
     function __rec(m){ window.__err.push(m); document.body && (document.body.dataset.err = (document.body.dataset.err||'') + m + ' | '); }
     addEventListener('error', e => __rec(String(e.message || (e.error && e.error.stack) || e)));
     addEventListener('unhandledrejection', e => __rec('REJECT: ' + String((e.reason && e.reason.stack) || e.reason)));
+    // Der Balken läuft schon, während die Programmteile kommen (die ersten 8 %), danach übernimmt main.js
+    try {
+      let teile = 0;
+      new PerformanceObserver((liste, o) => {
+        if (window.__ROD__) { o.disconnect(); return; }
+        teile += liste.getEntries().length;
+        document.getElementById('boot-bar').style.transform = `scaleX(${Math.min(.08, teile / 90 * .08)})`;
+      }).observe({ type: 'resource', buffered: true });
+    } catch { /* alter Browser: der Balken beginnt etwas später */ }
   </script>
   <script type="importmap">
   {
@@ -1142,6 +1162,6 @@
     }
   }
   </script>
-  <script type="module" src="./src/main.js?v=459"></script>
+  <script type="module" src="./src/main.js?v=462"></script>
 </body>
 </html>

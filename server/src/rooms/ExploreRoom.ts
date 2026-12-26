@@ -31,6 +31,8 @@ export class Flyer extends Schema {
   @type('string') gang = '';
   @type('number') gs = 0;
   @type('string') wf = '';
+  /** Zählt die Schüsse zu Fuß (0 … 65535, dann von vorn). Steigt die Zahl, sehen und hören die anderen die Schüsse. */
+  @type('uint16') sn = 0;
 }
 
 export const ANIMS = new Set(['Ride', 'Hover', 'LeanLeft', 'LeanRight', 'HoldTight', 'Roll', 'Boost', 'Trick', 'Spit',
@@ -51,7 +53,7 @@ export class ExploreState extends Schema {
 /**
  * Erkundungsflug im Team (ohne Gegner): Bis zu 24 Spieler fliegen zusammen über die Karte, sehen sich gegenseitig
  * und teilen ihre Funde. Die Position meldet jeder Client selbst (~20x/s).
- * Ereignisse ('fx': Manöver, Energieball, Treffer) reicht der Server nur geprüft an die anderen weiter. Ein Treffer
+ * Ereignisse ('fx': Manöver, Energieball, Granaten, Treffer) reicht der Server nur geprüft an die anderen weiter. Ein Treffer
  * bremst den Getroffenen kurz aus oder trifft seinen Schild, Lebenspunkte gibt es nicht.
  * Ein Raum gilt für eine Karte; leert er sich, schließt Colyseus ihn und die Funde beginnen von vorn.
  *
@@ -101,6 +103,7 @@ export class ExploreRoom extends Room<ExploreState> {
       if (typeof d?.gang === 'string' && (d.gang === '' || GAENGE.has(d.gang))) p.gang = d.gang;
       if (typeof d?.gs === 'number' && Number.isFinite(d.gs)) p.gs = Math.max(0, Math.min(12, d.gs));
       if (typeof d?.wf === 'string' && /^[a-z0-9_]{0,40}$/.test(d.wf)) p.wf = d.wf;
+      if (typeof d?.sn === 'number' && Number.isInteger(d.sn) && d.sn >= 0 && d.sn <= 65535) p.sn = d.sn;
     });
 
     // Ereignisse an die anderen weiterreichen (nur bekannte Felder, Zahlen begrenzt)
@@ -118,6 +121,9 @@ export class ExploreRoom extends Room<ExploreState> {
       } else if (d.type === 'spit') {
         const pos = vec(d.pos), dir = vec(d.dir);
         if (pos && dir) out = { type: 'spit', id: Math.trunc(num(d.id)), pos, dir };
+      } else if (d.type === 'gl' || d.type === 'gw') {                  // Granate: aus dem Granatwerfer oder von Hand geworfen
+        const pos = vec(d.pos), dir = vec(d.dir);
+        if (pos && dir) out = { type: d.type, pos, dir };
       } else if (d.type === 'hit' || d.type === 'shieldHit') {
         const point = vec(d.point), target = String(d.target ?? '').slice(0, 32);
         if (point && this.state.players.has(target)) {

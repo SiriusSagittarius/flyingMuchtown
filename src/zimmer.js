@@ -276,10 +276,10 @@ export function createZimmer({ profile, canvas, renderer = null, audio = null, t
    * Betritt man den Raum danach, ist alles da: kein Warten auf den Download, kein Ruckler beim ersten Bild.
    */
   function vorladenDatei(datei) {
-    if (vorrat.has(datei)) return;
+    if (vorrat.has(datei)) return vorrat.get(datei).fertig;
     const p = (loader ??= getSharedGLTFLoader(renderer)).loadAsync(modellUrl(datei));
     vorrat.set(datei, p);
-    p.then(async (gltf) => {
+    return p.fertig = p.then(async (gltf) => {
       const texs = new Set();
       gltf.scene.traverse((o) => {
         for (const m of [].concat(o.material || [])) for (const v of Object.values(m)) if (v?.isTexture) texs.add(v);
@@ -463,7 +463,7 @@ export function createZimmer({ profile, canvas, renderer = null, audio = null, t
     const { x0, x1, z0, z1 } = v.bounds, H = v.H;
     const sc = new THREE.Scene();
     sc.background = new THREE.Color('#2a2622');
-    const c = { vorlage: vid, scene: sc, hotspots: [], boxes: [], mixers: [], bounds: v.bounds, start: v.start, starts: {} };
+    const c = { vorlage: vid, scene: sc, hotspots: [], boxes: [], mixers: [], bounds: v.bounds, start: v.start, starts: {}, fertig: false };   // fertig: das Modell steht drin
     umgebung(sc, 0.5);
     sc.add(new THREE.HemisphereLight('#fff8ec', '#6b5a48', 1.15));
     for (const [x, y, z] of v.licht) { const l = new THREE.PointLight('#ffe9c4', 2.4, 12, 1.2); l.position.set(x, y, z); sc.add(l); }
@@ -516,7 +516,7 @@ export function createZimmer({ profile, canvas, renderer = null, audio = null, t
       addPlane(sc, x1 - x0, H, wand, mitte[0], H / 2, z1);
       addPlane(sc, z1 - z0, H, wand, x0, H / 2, mitte[1], Math.PI / 2);
       collectPickables(c);
-    });
+    }).finally(() => { c.fertig = true; });
     return c;
   }
 
@@ -1332,18 +1332,21 @@ export function createZimmer({ profile, canvas, renderer = null, audio = null, t
     get where() { return where; },
     get scene() { return cur()?.scene || null; },
     get camera() { return camera; },
+    /** Steht der Raum? Solange nicht, bleibt der Ladebalken (main.js) */
+    get bereit() { return cur()?.fertig !== false; },
     /** Läuft gerade die Kettenreaktion (oder das Bild wird abgehängt)? */
     get beschaeftigt() { return sperre; },
     /** Ins Zimmer (oder gleich in die Garage / den Geheimraum) gehen. */
     enter(w = 'zimmer') { active = true; ptr = null; mouse = null; go(w); },
-    /** Eigenes Zimmer im Hintergrund laden, danach den Geheimraum, wenn er schon entdeckt ist. */
+    /** Eigenes Zimmer im Hintergrund laden, danach den Geheimraum, wenn er schon entdeckt ist. Erfüllt, wenn das Zimmer da ist. */
     vorladen() {
       const vid = vorlageFuer(profile.level);
-      if (!room || room.vorlage !== vid) vorladenDatei(VORLAGEN[vid].datei);
+      const da = !room || room.vorlage !== vid ? vorladenDatei(VORLAGEN[vid].datei) : null;
       if (!geheimraum && geheimLesen().offen) {
         const erst = vorrat.get(VORLAGEN[vid].datei);
         if (erst) erst.finally(() => vorladenDatei('geheimraum')).catch(() => {}); else vorladenDatei('geheimraum');
       }
+      return da;
     },
     exit() {
       if (!active) return;

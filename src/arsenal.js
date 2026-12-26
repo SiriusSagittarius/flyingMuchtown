@@ -1541,14 +1541,14 @@ export class Arsenal {
   /**
    * Baut alle Waffen einmal (Geometrie, Abnutzungs-Masken, Hände) und rüstet die Primärwaffe aus.
    * Wer aufruft, während schon gebaut wird, wartet auf denselben Aufbau. Nach jeder Waffe bekommt der Browser
-   * kurz frei (zeichnen, Klicks), am Stück würde die Seite sonst sekundenlang hängen.
+   * kurz frei (zeichnen, Klicks), am Stück würde die Seite sonst sekundenlang hängen. melde(0…1): Stand für den Ladebalken.
    */
-  init() {
+  init(melde) {
     if (this.ready) return Promise.resolve();
-    return (this._initP ??= this._baue().finally(() => { this._initP = null; }));
+    return (this._initP ??= this._baue(melde).finally(() => { this._initP = null; }));
   }
 
-  async _baue() {
+  async _baue(melde = () => {}) {
     const pause = () => (globalThis.scheduler?.yield ? globalThis.scheduler.yield() : new Promise((r) => setTimeout(r, 0)));
     this.loading = true;
     try {
@@ -1580,6 +1580,7 @@ export class Arsenal {
       const ref = buildRifle();
       this.ref = ref;
       const list = [];
+      const alle = CATALOG.filter((w) => !w.deferred).length;
       for (const w of CATALOG) {
         let model;
         if (w.deferred) continue;   // wird erst beim Ausruesten geladen (loadWeapon)
@@ -1598,9 +1599,11 @@ export class Arsenal {
         w.prepare?.(model, ref);
         await handschuhDran(w, model);
         list.push([model, w.def]);
+        melde(0.7 * list.length / alle);
         await pause();
       }
       this.vmCtx = await createViewmodelStueckweise(this.renderer, this.camera, list, pause);
+      melde(0.95);
       this.vm = this.vmCtx.vm;
       this.vm.onClipEvent = (name, clip) => this._onClipEvent(name, clip);
       for (const w of CATALOG) {
@@ -1673,6 +1676,19 @@ export class Arsenal {
     } finally {
       this._loadingIds.delete(id);
     }
+  }
+
+  /**
+   * Die geladene Waffe als stilles Modell fuer die Spielwelt (in der Hand einer Figur, siehe mitschuss.js):
+   * { gruppe, muendung }. Ursprung ist der Griff, -z vorn, Meter. Geometrie und Material bleiben geteilt.
+   */
+  standModell(id) {
+    const e = this.slots.get(id)?.entry;
+    if (!e?.group) return null;
+    const gruppe = e.group.clone();
+    gruppe.visible = true;
+    gruppe.getObjectByName('muendungsfeuer')?.removeFromParent();
+    return { gruppe, muendung: e.muzzle.clone() };
   }
 
   /** Gewaehlte Aufsaetze einer Waffe als { platz: id }; leer, wenn keine. */

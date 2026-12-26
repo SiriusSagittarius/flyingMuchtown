@@ -9,7 +9,7 @@
  *   buildNachbarn(Hb, H)              → { group, obstacles, treffer: [{ id, addr, street, nr, p }] }
  */
 import * as THREE from 'three';
-import { holen, kartenStand, merken } from './kartenspeicher.js?v=2';
+import { holen, kartenStand, merken } from './kartenspeicher.js?v=3';
 import { Bilderbogen, baukasten, zusammensetzen } from './much-hausbau.js?v=5';
 import haus32 from './much-haus32.js?v=5';
 import baecker from './much-baecker.js?v=5';
@@ -151,7 +151,7 @@ export function vorholen() {
   })();
 }
 /** Häuser mit fern: true (Krahmer Weg, 500 m weiter westlich) west: true (Hauptstraße ab Nr. 72 bis zum Kreisel) zeith: true (Allee Zeithstraße) mitte: true (Hauptstraße 34 bis 54) nord: true (Hauptstraße 13 bis 33, die ungerade Seite) und hinten: true (Lindenweg 1 und Hofsberg, hinter Nr. 28) und linden: true (Lindenstraße, Kirchstraße) bekommen eigene Netze und einen eigenen Bilderbogen, sie werden nur gezeichnet, wenn man hinsieht */
-export async function buildNachbarn(Hb, H) {
+export async function buildNachbarn(Hb, H, _lb, hilfe) {
   const teile = [], { stand, alt, bilder } = await (geholt || vorholen()), neu = []; geholt = null;
   if (alt) {                                                              // schon einmal gerechnet: nur auspacken
     try {
@@ -161,17 +161,22 @@ alt.forEach((a, i) => teile.push({ ...zusammensetzen(a.name, a.stuecke, bilder[i
     } catch (err) { console.info('Gespeicherte Häuser passen nicht, sie werden neu gebaut:', String(err)); teile.length = 0; }
   }
 
+  const n = HAEUSER.filter((h) => fertig.has(h)).length; let k = 0;
   for (const [name, wahl, hoch] of [['nachbarn', (h) => !h.fern && !h.west && !h.zeith && !h.mitte && !h.nord && !h.hinten && !h.linden && !h.platz, 4096], ['nachbarn_platz', (h) => h.platz, 4096], ['nachbarn_mitte', (h) => h.mitte, 4096], ['nachbarn_nord', (h) => h.nord, 4096], ['nachbarn_hinten', (h) => h.hinten, 2048], ['nachbarn_linden', (h) => h.linden, 1024], ['nachbarn_west', (h) => h.west, 2048], ['nachbarn_zeith', (h) => h.zeith, 512], ['nachbarn_fern', (h) => h.fern, 2048]]) {
     const da = HAEUSER.filter((h) => fertig.has(h) && wahl(h)); if (!da.length) continue;
     const bogen = new Bilderbogen(2048, hoch); for (const h of da) if (h.felder) bogen.dazu(h.felder, h.malen);
     bogen.packen(); const B = baukasten(Hb, bogen);
-    for (const h of da) B.haus(fertig.get(h), () => { try { h.bauen(B, H); } catch (err) { console.warn(h.name + ' nur zum Teil gebaut:', err); } });
+    for (const h of da) {
+      B.haus(fertig.get(h), () => { try { h.bauen(B, H); } catch (err) { console.warn(h.name + ' nur zum Teil gebaut:', err); } });
+      hilfe?.melde(++k / n);                                              // nach jedem Haus kurz Luft: der Ladebalken läuft weiter
+      if (hilfe && !(await hilfe.luft())) return { group: new THREE.Group(), obstacles: [], treffer: [] };      // inzwischen andere Karte gewählt
+    }
     const t = B.fertig(name); teile.push(t); neu.push({ name, stuecke: t.stuecke, obstacles: t.obstacles, treffer: t.treffer, bild: t.bild }); delete t.stuecke; delete t.bild;
   }
-  if (stand) setTimeout(() => ablegen(stand, neu), 6000);
+  if (stand) ablegen(stand, neu);
   return zusammen(teile);
 }
-/** Für den nächsten Start ablegen, sobald das Spiel läuft; die Bilderbögen verlustfrei als PNG */
+/** Für den nächsten Start ablegen, während die Karte noch hinter dem Ladebalken weitergebaut wird; die Bilderbögen verlustfrei als PNG */
 async function ablegen(stand, neu) {
   try {
     for (const a of neu) if (a.bild) { const c = a.bild.image; a.bild = c.toBlob ? await new Promise((r) => c.toBlob(r, 'image/png')) : await c.convertToBlob({ type: 'image/png' }); if (!a.bild) return; }

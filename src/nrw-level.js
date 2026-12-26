@@ -7,7 +7,7 @@ import { buildSchulstrasse, LOGGIA20, mitTiefgarage, inTiefgarage, tiefgarageLoc
 import { buildSchulhof, schulhofGelaende, schulhofHoehe, TREPPEN_LOECHER, VORDACH_SCHULE } from './much-schulhof.js?v=5';
 import { loadCTreePack } from './tree-pack.js?v=3';
 import { baumfeld } from './baumfeld.js?v=1';
-import { kartenTeile } from './kartenspeicher.js?v=2';
+import { kartenTeile } from './kartenspeicher.js?v=3';
 import { halbe, normalen8 } from './knapp.js?v=1';
 import { bildTextur, Luftbild, WELT, dachLage, abstandZu, gelaendeLesen, hoehenFunktion, belagRaster, bodenLoecher, gelaendeKacheln, wiesenRand, gelaendeRing, entpacken, CHUNK } from './nrw-boden.js?v=9';
 
@@ -197,7 +197,7 @@ async function ladeAusstattung(dir) {
     versuch('Dachfenster', () => import('./much-dachfenster.js?v=2')),
     versuch('Rückseite Hauptstraße 28', () => import('./much-haus28.js?v=7')),
     versuch('Delta Optik', () => import('./much-delta.js?v=3')),
-    versuch('Häuser nach Svens Fotos', () => import('./much-nachbarn.js?v=65')),
+    versuch('Häuser nach Svens Fotos', () => import('./much-nachbarn.js?v=66')),
   ]);
   // Häuser, die much-spielplatz.js als offene Hütten baut (Fatimakapelle: Schutzhütte und Grillhütte)
   const ohneHaus = new Set(spielplatz ? ['DENW46AL1000UqOU', 'DENW46AL1000Uq8e'] : []);
@@ -2850,12 +2850,15 @@ function trefferRaster() {
 }
 
 /**
- * Baut die Karte in mapGroup. ctx: aus main.js (startPunkt {x, z}: dort zuerst bauen, imSpiel(): wird gerade gespielt?), loc: Eintrag aus
+ * Baut die Karte in mapGroup. ctx: aus main.js (startPunkt {x, z}: dort zuerst bauen, imSpiel(): wird gerade gespielt?, melde(0…1) und
+ * meldeRest(0…1): Fortschritt für den Ladebalken, erst rund um den Start, dann der Rest), loc: Eintrag aus
  * OSM_LOCATIONS, osm: Straßen und Mauern, U: Hilfsfunktionen aus osm-level.js.
- * @returns {Promise<null | {spawn, isFree, terrainAt, tick}>}  null = Daten fehlen → Aufrufer baut flach weiter
+ * @returns {Promise<null | {spawn, isFree, terrainAt, tick, rest, allesOben}>}  null = Daten fehlen → Aufrufer baut flach weiter; rest: Promise, erfüllt,
+ * wenn die ganze Karte steht; allesOben(): alles liegt schon auf der Grafikkarte, ab jetzt darf es sofort zu sehen sein
  */
 export async function buildNrwLevel(ctx, loc, osm, U) {
   const { mapGroup, obstacles, worldColliders, ground, ARENA, isActive = () => true, setTerrain, setTick } = ctx;
+  const melde = ctx.melde || (() => {}), meldeRest = ctx.meldeRest || (() => {});
   const cTreePromise = loadCTreePack();
   const frontenPromise = ladeGebackeneFronten(loc.nrw, loc.fronten);
   const start = ctx.startPunkt || { x: osm.spawnHint?.[0] || 0, z: osm.spawnHint?.[1] || 0 };
@@ -2867,6 +2870,7 @@ export async function buildNrwLevel(ctx, loc, osm, U) {
   const cTreePack = await cTreePromise;
   const fronten = await frontenPromise;
   D.ausstattung?.nachbarn?.vorholen();
+  melde(0.3);
   if (!isActive()) return null;
   // Stückweise bauen: nach ~30 ms Rechnen bekommt der Browser kurz frei (zeichnen, Klicks). Am Stück hing die Seite
   // beim Laden von Much sonst rund zwei Sekunden. Die Karte bleibt bis zum ersten Bild unsichtbar (kein halber Ort im
@@ -3774,7 +3778,9 @@ export async function buildNrwLevel(ctx, loc, osm, U) {
   const spaeter = [], erst = [];
   for (const a of auftraege) { a.d = abstandZu(a, start.x, start.z); (!gross || a.muss || a.d < NAHBAU ? erst : spaeter).push(a); }
   erst.sort((a, b) => a.d - b.d);
-  for (const a of erst) {
+  melde(0.5);
+  for (const [i, a] of erst.entries()) {
+    melde(0.5 + 0.12 * i / erst.length);
     try { if (!(await ausfuehren(a))) return null; }
     catch (err) { console.warn('Stück der Karte übersprungen:', err); }      // ein Fehler darin kostet nur dieses Stück
   }
@@ -3817,9 +3823,12 @@ export async function buildNrwLevel(ctx, loc, osm, U) {
     // Spielplätze, Bushaltestellen (Sven, 23.12.): was auf dem Gehweg steht, steht auf dem Pflaster
     const Hb = geh ? (x, z) => Hd(x, z) + geh.hoehe(x, z) : Hd;
     const maerkte = D.maerkte?.da.length ? [(h) => D.maerkte.bauen(h, D.maerkte.da)] : [];     // Schilder, Fahnen, Balken, Hecken an den Märkten
-    for (const bauen of [...(D.ausstattung?.bauten || []), ...maerkte]) {
+    const bauten = [...(D.ausstattung?.bauten || []), ...maerkte];
+    for (const [i, bauen] of bauten.entries()) {
+      const nr = bauen === D.ausstattung?.nachbarn?.buildNachbarn;      // die Häuser nach Fotos: beim ersten Besuch das Meiste
+      if (!nr) melde(0.62 + 0.06 * i / bauten.length);
       try {
-        const teil = await bauen(Hb, H, lb);
+        const teil = await bauen(Hb, H, lb, { luft, melde: (f) => { if (nr) melde(0.68 + 0.3 * f); } });
         mapGroup.add(teil.group);
         for (const t of teil.treffer || []) {              // Trefferhüllen einzeln gebauter Häuser (much-nachbarn.js)
           const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(t.p, 3)); g.computeBoundingBox(); g.computeBoundingSphere();
@@ -3943,6 +3952,7 @@ export async function buildNrwLevel(ctx, loc, osm, U) {
     const t0 = performance.now(), n = spaeter.length;
     if (await luft()) boden.belagDa(); else return;
     while (spaeter.length) {
+      meldeRest(1 - spaeter.length / n);
       if (!(await luft())) return;
       let k = 0, dk = Infinity;
       spaeter.forEach((a, i) => { const d = abstandZu(a, ort.x, ort.z); if (d < dk) { dk = d; k = i; } });
@@ -3952,18 +3962,21 @@ export async function buildNrwLevel(ctx, loc, osm, U) {
       catch (err) { console.warn('Stück der Karte übersprungen:', err); }
     }
     console.log(`🏔️ "${loc.label}": die übrigen ${n} Stücke sind nach ${((performance.now() - t0) / 1000).toFixed(1)} s fertig.`);
-    vorrat?.ablegen(isActive);
+    if (ctx.imSpiel?.()) vorrat?.ablegen(isActive); else await vorrat?.ablegen(isActive, 0);      // hinter dem Ladebalken gleich, beim Spielen erst nach einer Pause
   };
+  /** Liegt alles schon auf der Grafikkarte (uploadMapGeometry in main.js), muss nichts mehr einzeln nachkommen */
+  const allesOben = () => { for (const k of stuecke) k.gezeigt = true; };
 
   mapGroup.visible = true;                            // erst jetzt: bis hierher war die fertige Karte unsichtbar
   if (setTerrain) setTerrain(Hs);
   if (setTick) setTick(tick);
   console.log(`🏔️ NRW-Kulisse "${loc.label}": ${count} LoD2-Gebäude, ${(meta.trees || []).length} Bäume, ${kacheln.size} Kacheln, ${erst.length} von ${auftraege.length} Stücken gebaut, ` +
     `Gelände ${T.nx - 1} × ${T.nz - 1} m, Spielfläche ${bMaxX - bMinX} × ${bMaxZ - bMinZ} m.`);
-  if (spaeter.length) weiterbauen();
+  melde(1);
+  const rest = spaeter.length ? weiterbauen().catch((err) => console.warn('Rest der Karte:', err)).finally(() => meldeRest(1)) : Promise.resolve();
   const W = lb.weit.lage, B = lb.mitte?.lage;
   const kartenbild = (tex, L, kopfueber, datei) => ({ image: tex.image, x0: L.x0, z0: L.z0, x1: L.x0 + L.b, z1: L.z0 + L.t, kopfueber, karte: datei && loc.nrw + datei });
-  return { spawn, isFree: (x, z, r = 1) => !blocked(x, z, r) && !wasser?.imWasser(x, z, r), terrainAt: Hs, decke: lauf?.decke, tick,
+  return { spawn, isFree: (x, z, r = 1) => !blocked(x, z, r) && !wasser?.imWasser(x, z, r), terrainAt: Hs, decke: lauf?.decke, tick, rest, allesOben,
     mapLayers: [kartenbild(lb.weit.tex, W, lb.weit.kopfueber, loc.karte), ...(B ? [kartenbild(lb.mitte.bild, B, lb.mitte.kopfueber, null)] : [])],   // Luftbild für die Karte (N)
     roads: osm.roadLines, kreisel: osm.kreiselInseln || [],
     shops: [...(shopMesh ? shopMesh.userData.shops : []), ...(D.ausstattung?.nachbarn?.LAEDEN || [])] };       // gemalte Fronten und einzeln gebaute Häuser

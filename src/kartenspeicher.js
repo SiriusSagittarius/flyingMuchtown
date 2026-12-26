@@ -69,13 +69,13 @@ export function kartenTeile(rand) {
     },
     dazu(name, wert, vorn) { frisch = true; neu[vorn ? 'nah' : 'fern'].teile[name] = wert; },
     kopf(name, wert) { frisch = true; neu.nah[name] = wert; },
-    /** Nur wenn alles frisch gebaut ist; sonst bleibt der alte Stand */
-    async ablegen(da) {
+    /** Nur wenn alles frisch gebaut ist; sonst bleibt der alte Stand. ruhe: so lange (ms) erst warten, damit es beim Spielen nicht stockt */
+    async ablegen(da, ruhe = 3000) {
       const s = await stand; if (!frisch || !s || await nah) return;
-      await pause(3000);
+      await pause(ruhe);
       for (const k of ['fern', 'nah']) {                                   // „nah“ zuletzt: nur damit gilt der Speicher als vollständig
         if (!da()) return;
-        const p = packen(neu[k]); neu[k] = null; await pause(500);
+        const p = packen(neu[k]); neu[k] = null; await pause(ruhe / 6);
         if (!(await merken('karte_' + k, s, p))) return;
       }
     },

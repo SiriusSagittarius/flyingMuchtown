@@ -2,6 +2,11 @@
 // Ldt echte High-End-Audiodateien (WAV/MP3) als AudioBuffer vor
 // und bietet simultanes Abspielen mit Gain, Pitch-Variation & Fallback.
 
+/** Geräusch eines Mitspielers: abstand (m) macht es leiser und dumpfer, seite (-1 links … 1 rechts) legt es auf die Lautsprecher. */
+function fern({ abstand = 0, seite = 0 } = {}) {
+  return { laut: Math.max(0, 1 - abstand / 260) ** 1.6, tiefpass: abstand < 25 ? 0 : Math.max(700, 9000 - abstand * 48), seite: seite * 0.8 };
+}
+
 export class AudioManager {
   constructor() {
     this.ctx = null;
@@ -155,7 +160,7 @@ export class AudioManager {
 
     const buffer = this.buffers.get(name);
     if (!buffer) {
-      this._fallback(name);
+      this._fallback(name, options.fern);
       return;
     }
 
@@ -165,7 +170,8 @@ export class AudioManager {
       pitchJitter = 0.04,
       volJitter = 0.05,
       tiefpass = 0,      // Hz; > 0 legt einen Tiefpass dazwischen (Schalldaempfer: dumpfer Knall)
-    } = options;
+      seite = 0,         // -1 links … 1 rechts
+    } = options;         // fern (0 … 1): Lautstärke des Ersatztons, wenn die Datei fehlt
 
     const source = this.ctx.createBufferSource();
     source.buffer = buffer;
@@ -177,22 +183,39 @@ export class AudioManager {
     const finalVol = this.volume * volume * (1.0 + (Math.random() * 2 - 1) * volJitter);
     gainNode.gain.setValueAtTime(Math.max(0, finalVol), this.ctx.currentTime);
 
+    let ziel = this.ctx.destination;
+    if (seite && this.ctx.createStereoPanner) {
+      const pan = this.ctx.createStereoPanner();
+      pan.pan.setValueAtTime(Math.max(-1, Math.min(1, seite)), this.ctx.currentTime);
+      pan.connect(ziel);
+      ziel = pan;
+    }
+
     if (tiefpass > 0) {
       const f = this.ctx.createBiquadFilter();
       f.type = 'lowpass';
       f.frequency.setValueAtTime(tiefpass, this.ctx.currentTime);
       f.Q.setValueAtTime(0.7, this.ctx.currentTime);
-      source.connect(f).connect(gainNode).connect(this.ctx.destination);
+      source.connect(f).connect(gainNode).connect(ziel);
     } else {
-      source.connect(gainNode).connect(this.ctx.destination);
+      source.connect(gainNode).connect(ziel);
     }
     source.start(this.ctx.currentTime);
   }
 
   /**
    * Schuss der Waffe. opts.laut < 1: gedaempft (Schalldaempfer) - leiser, dumpfer, etwas hoeher.
+   * opts.abstand, opts.seite: Schuss eines Mitspielers, leiser und dumpfer mit dem Abstand (fern).
    */
   shot(weaponIdOrType = 'rifle', opts = {}) {
+    if (opts.abstand !== undefined) {
+      const weg = fern(opts), k = 'shot_' + weaponIdOrType, plopp = weaponIdOrType === 'granatwerfer';
+      if (weg.laut < 0.02) return;
+      const name = plopp ? 'shot_schrot' : this.buffers.has(k) ? k : weaponIdOrType === 'pistol' ? 'shot_pistol' : 'shot_rifle';
+      this.play(name, { volume: 0.85 * weg.laut, fern: weg.laut, pitch: plopp ? 0.55 : 1, pitchJitter: 0.04, seite: weg.seite,
+        tiefpass: plopp ? Math.min(700, weg.tiefpass || 700) : weg.tiefpass });
+      return;
+    }
     const laut = opts.laut ?? 1;
     const daempfer = laut < 1 ? { tiefpass: 1500, pitch: 1.08 } : {};
     // Granatwerfer (Waffen 2): dumpfes "Plopp" statt Knall - der Schrotschuss tiefer und gedaempft
@@ -283,8 +306,11 @@ export class AudioManager {
     }
   }
 
-  explode() {
-    this.play('explosion', { volume: 1.1 });
+  /** Explosion. opts.abstand, opts.seite: von einem Mitspieler, wie bei shot. */
+  explode(opts = {}) {
+    const weg = opts.abstand !== undefined ? fern(opts) : null;
+    if (weg && weg.laut < 0.02) return;
+    this.play('explosion', weg ? { volume: 1.1 * weg.laut, fern: weg.laut, tiefpass: weg.tiefpass, seite: weg.seite } : { volume: 1.1 });
   }
 
   pickup() {
@@ -357,10 +383,10 @@ export class AudioManager {
     o.stop(t + dur);
   }
 
-  _fallback(name) {
+  _fallback(name, laut = 1) {
     if (name.startsWith('shot')) {
-      this.blip(220, 0.09, 'sawtooth', 0.05);
-      this.blip(90, 0.12, 'square', 0.05);
+      this.blip(220, 0.09, 'sawtooth', 0.05 * laut);
+      this.blip(90, 0.12, 'square', 0.05 * laut);
     } else if (name === 'dry_fire') {
       this.blip(160, 0.05, 'square', 0.04);
     } else if (name.startsWith('hit') || name.startsWith('flesh')) {
@@ -368,7 +394,7 @@ export class AudioManager {
     } else if (name.startsWith('vox')) {
       this.blip(95, 0.35, 'sawtooth', 0.06);
     } else if (name === 'explosion') {
-      this.blip(60, 0.35, 'sawtooth', 0.09);
+      this.blip(60, 0.35, 'sawtooth', 0.09 * laut);
     }
   }
 }

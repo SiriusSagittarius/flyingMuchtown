@@ -14,6 +14,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
+import { clone as klonMitKnochen } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { messeSitze, fitAttachment, ladeAufsatz, wirkungVon, PLAETZE, passendeAufsaetze } from './attachments.js?v=19';
 import { loadWeaponManifest } from './weapon-manifest.js?v=12';
 
@@ -855,6 +856,125 @@ function drehLaufBauen(root, cfg, mass) {
 /*  Arsenal                                                                                       */
 /* ---------------------------------------------------------------------------------------------- */
 
+/* ---------------------------------------------------------------------------------------------- */
+/*  Stilles Modell fuer die Spielwelt (Waffe in der Hand einer Figur, siehe mitschuss.js)         */
+/* ---------------------------------------------------------------------------------------------- */
+
+const STAND_BILD = 512;                // Kantenlaenge der Bilder: in der Hand einer Figur ist die Waffe klein im Bild
+const luft = () => (globalThis.scheduler?.yield ? globalThis.scheduler.yield() : new Promise((r) => setTimeout(r, 0)));
+
+/** Material mit verkleinerten Bildern (spart Grafikspeicher, wenn Mitspieler verschiedene Waffen tragen). */
+function standMaterial(m) {
+  const neu = m.clone();
+  const fertig = new Map();
+  for (const k of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'aoMap', 'emissiveMap']) {
+    const t = m[k], bild = t?.image;
+    if (!bild?.width) continue;
+    if (!fertig.has(t)) {
+      const f = Math.min(1, STAND_BILD / Math.max(bild.width, bild.height)), c = document.createElement('canvas');
+      c.width = Math.max(1, Math.round(bild.width * f)); c.height = Math.max(1, Math.round(bild.height * f));
+      c.getContext('2d').drawImage(bild, 0, 0, c.width, c.height);
+      const klein = t.clone();
+      klein.source = new THREE.Source(c);
+      klein.needsUpdate = true;
+      fertig.set(t, klein);
+    }
+    neu[k] = fertig.get(t);
+  }
+  return neu;
+}
+
+/**
+ * root (eine Kopie, ohne Eltern) in Ruhehaltung stellen, die Arme weglassen und den Rest festbacken: ein Netz je Material.
+ * Rahmen wie bei den Waffen aus arsenal.js: Ursprung am Griff, -z vorn, Meter. Wo der Griff ist, zeigen die Haende im
+ * Modell: Beim Gewehr haelt ihn die hintere, bei der Pistole beide.
+ */
+async function standBauen(root, w, idle, mass) {
+  root.getObjectByName('muendungsfeuer')?.removeFromParent();
+  const mixer = new THREE.AnimationMixer(root);
+  mixer.clipAction(idle).play();
+  mixer.update(0);
+  root.updateMatrixWorld(true);
+  const zumRahmen = mass.rahmen.clone().invert();
+  // Huelle der vermessenen Waffe: was weit davon weg geparkt ist (Patronen, Ersatzmagazin), bleibt draussen
+  const huelle = new THREE.Box3().setFromArray(mass.rahmenPunkte).expandByScalar(0.03);
+  const netze = [], teile = new Map(), haende = [];
+  (function sammle(o) { if (!o.visible) return; if (o.isMesh) netze.push(o); o.children.forEach(sammle); })(root);
+  const p = new THREE.Vector3(), q = new THREE.Vector3(), n = new THREE.Vector3();
+  for (const o of netze) {
+    if (/^aufsatz-/.test(o.name)) continue;
+    const g = o.geometry, pos = g.attributes.position, m = zumRahmen.clone().multiply(o.matrixWorld);
+    if (istArm(o, w)) {                                    // nur messen, wo die Haende sind
+      const si = g.attributes.skinIndex, sw = g.attributes.skinWeight;
+      if (o.isSkinnedMesh) for (let i = 0; i < pos.count; i += 5) {
+        let k = 0, best = -1;
+        for (let c = 0; c < 4; c++) { const x = sw.getComponent(i, c); if (x > best) { best = x; k = si.getComponent(i, c); } }
+        const b = o.skeleton.bones[k];
+        if (b && armZone(b) === 0) haende.push(o.getVertexPosition(i, new THREE.Vector3()).applyMatrix4(m));
+      }
+      continue;
+    }
+    if (w.ohne && w.ohne.test(o.name)) continue;
+    const mat = Array.isArray(o.material) ? o.material[0] : o.material;
+    if (!teile.has(mat)) teile.set(mat, { pos: [], nor: [], uv: [], idx: [] });
+    const t = teile.get(mat), ab = t.pos.length / 3, nor = g.attributes.normal, uv = g.attributes.uv;
+    const drin = new Uint8Array(pos.count);
+    for (let i = 0; i < pos.count; i++) {
+      o.getVertexPosition(i, p);
+      if (nor) {                                           // Normale: ein Punkt daneben auf demselben Weg durchs Skelett
+        q.fromBufferAttribute(pos, i).addScaledVector(n.fromBufferAttribute(nor, i), 0.01 * mass.Lb);
+        if (o.isSkinnedMesh) o.applyBoneTransform(i, q);
+        q.applyMatrix4(m);
+      }
+      p.applyMatrix4(m);
+      drin[i] = huelle.containsPoint(p) ? 1 : 0;
+      t.pos.push(p.x, p.y, p.z);
+      if (nor) { q.sub(p).normalize(); t.nor.push(q.x, q.y, q.z); } else t.nor.push(0, 1, 0);
+      t.uv.push(uv ? uv.getX(i) : 0, uv ? uv.getY(i) : 0);
+    }
+    const ix = g.index, zahl = ix ? ix.count : pos.count;
+    for (let i = 0; i + 2 < zahl; i += 3) {
+      const a = ix ? ix.getX(i) : i, b = ix ? ix.getX(i + 1) : i + 1, c = ix ? ix.getX(i + 2) : i + 2;
+      if (drin[a] && drin[b] && drin[c]) t.idx.push(ab + a, ab + b, ab + c);
+    }
+    await luft();
+  }
+  mixer.stopAllAction(); mixer.uncacheRoot(root);
+  // Griff: zwei Haufen von Handpunkten entlang der Waffe suchen, der hintere (groesseres z) haelt den Griff
+  const griff = new THREE.Vector3(0, -0.075, w.laenge * 0.62);
+  let eine = w.laenge < 0.4;
+  if (haende.length > 20) {
+    let v = Infinity, h = -Infinity;
+    for (const x of haende) { v = Math.min(v, x.z); h = Math.max(h, x.z); }
+    for (let r = 0; r < 12; r++) {
+      let sv = 0, nv = 0, sh = 0, nh = 0;
+      for (const x of haende) if (Math.abs(x.z - v) < Math.abs(x.z - h)) { sv += x.z; nv++; } else { sh += x.z; nh++; }
+      if (nv) v = sv / nv;
+      if (nh) h = sh / nh;
+    }
+    eine ||= h - v < 0.12;
+    griff.set(0, 0, 0); let k = 0;
+    for (const x of haende) if (eine || Math.abs(x.z - v) >= Math.abs(x.z - h)) { griff.add(x); k++; }
+    griff.multiplyScalar(1 / k);
+  }
+  const mess = griff.toArray().map((x) => +x.toFixed(3));
+  griff.set(0, eine ? -0.036 : -0.075, griff.z);           // Seele ueber dem Griff wie bei den Waffen aus arsenal.js
+  const gruppe = new THREE.Group();
+  gruppe.name = `stand-${w.id}`;
+  for (const [mat, t] of teile) {
+    if (!t.idx.length) continue;
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(t.pos, 3));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(t.nor, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(t.uv, 2));
+    g.setIndex(t.idx);
+    g.translate(-griff.x, -griff.y, -griff.z);
+    gruppe.add(new THREE.Mesh(g, standMaterial(mat)));
+    await luft();
+  }
+  return { gruppe, muendung: griff.clone().negate(), mess };
+}
+
 const IDLE_INSPECT_AFTER = 7;
 
 /** Gemerkte Aufsatzwahl der Waffen 2 (eigener Schluessel, damit Waffenkammer 1 nichts verliert). */
@@ -1077,11 +1197,13 @@ export class Arsenal2 {
     return p;
   }
 
-  async _lade(w) {
+  /** Datei laden, Arme einfaerben, Bewegungen anlegen und in Ruhehaltung vermessen. Dazwischen bekommt der Browser Luft. */
+  async _roh(w) {
     const gltf = await loader().loadAsync(`${PFAD}${w.datei}.glb?v=${GLB_V}`);
     const root = gltf.scene;
     root.traverse((o) => { if (o.isMesh) { o.frustumCulled = false; o.castShadow = false; } });
     einheitsArme(root, w);
+    await luft();
     // Fest angebaute Aufsaetze (Zielfernrohr, Schalldaempfer) ausblenden - Sven, 15.12.2026:
     // "entfernen alle aufsaetze von den waffen auch fest montierte". An ihre Stelle kommen die
     // Aufsaetze aus attachments.js. vermesse() ueberspringt unsichtbare Netze von selbst.
@@ -1113,7 +1235,14 @@ export class Arsenal2 {
     // Ruhehaltung anlegen und vermessen
     aktionen.idle.play();
     mixer.update(0);
+    await luft();
     const mass = vermesse(root, w);
+    await luft();
+    return { root, mixer, aktionen, mass };
+  }
+
+  async _lade(w) {
+    const { root, mixer, aktionen, mass } = await this._roh(w);
     const drehLauf = w.drehLauf ? drehLaufBauen(root, w, mass) : null;
 
     const halter = new THREE.Group();
@@ -1156,6 +1285,39 @@ export class Arsenal2 {
         .catch((err) => console.warn(`[waffen2] Aufsaetze fuer ${w.name}:`, err?.message ?? err));
     }
     return slot;
+  }
+
+  /**
+   * Eine Waffe als stilles Modell fuer die Spielwelt: { gruppe, muendung }, Ursprung am Griff, -z vorn, Meter. Ist sie im
+   * Blickfeld schon geladen, wird sie von dort abgenommen. Sonst (Waffe eines Mitspielers) nur dafuer geladen und der
+   * Rest gleich wieder weggeworfen. null, wenn es nicht geht.
+   */
+  standModell(id) {
+    this._stand ??= new Map();
+    if (!this._stand.has(id)) this._stand.set(id, this._standLaden(id).catch((err) => {
+      console.warn(`[waffen2] ${id} fuer die Welt:`, err?.message ?? err);
+      return null;
+    }));
+    return this._stand.get(id);
+  }
+
+  async _standLaden(id) {
+    const slot = this.slots.get(id) ?? await this._ladend.get(id), w = this.findWeapon(id);
+    if (slot) return standBauen(klonMitKnochen(slot.entry.root), w, slot.entry.aktionen.idle.getClip(), slot.entry.mass);
+    if (!w || w.unavailable) return null;
+    const { root, mixer, aktionen, mass } = await this._roh(w);
+    mixer.stopAllAction();
+    const stand = await standBauen(root, w, aktionen.idle.getClip(), mass);
+    root.traverse((o) => {
+      if (!o.isMesh) return;
+      o.geometry.dispose();
+      for (const m of Array.isArray(o.material) ? o.material : [o.material]) {
+        for (const t of Object.values(m)) if (t?.isTexture) { t.dispose(); t.image?.close?.(); }
+        m.dispose();
+        for (const [alt, neu] of _armMats) if (neu === m) _armMats.delete(alt);
+      }
+    });
+    return stand;
   }
 
   /* ---------------- Animationen ---------------- */
