@@ -234,3 +234,7 @@ schuss_raygun_1.mp3 | "raygun" (Quelle beim Download nicht im Dateinamen)
 schuss_pistole_schwer_1.mp3 | freesound_community "desert eagle" (90136)
 schuss_schrot_1.mp3 | freesound_community "doom shotgun 2017" (80549)
 schuss_mg_1.mp3 | beetpro "machine gun mgs2 sound effect 8" (11006)
+
+Explosionen, am 26.12.2026 neu gemischt (knall_bauen.py bei den Originalen in flying_aussortiert/audio/sfx):
+explosion_1.mp3 | unfa „Outdoor Clean Explosions“ (freesound.org, CC0) + Bass und Nachhall aus explosion_*.wav
+explosion_2.mp3 | unfa „Outdoor Clean Explosions“ (freesound.org, CC0) + Bass und Nachhall aus explosion_*.wav

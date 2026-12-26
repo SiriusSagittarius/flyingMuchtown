@@ -5,8 +5,8 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 import { Net } from './net.js?v=9';
-import { AudioManager } from './audio.js?v=13';
-import { Music } from './music.js?v=4';
+import { AudioManager } from './audio.js?v=14';
+import { Music } from './music.js?v=5';
 import { Arsenal, buildGrenadeMesh, makeMuzzleFlash } from './arsenal.js?v=89';
 import { createArmory } from './armory.js?v=21';
 import { Arsenal2 } from './arsenal2.js?v=30';
@@ -20,7 +20,7 @@ import { createAnsprechen } from './ansprechen.js?v=1';
 import { createAufnahme } from './aufnahme.js?v=1';
 import { createEnergyBalls } from './energyball.js?v=3';
 import { createProjectiles } from './projectiles.js?v=1';
-import { createMitschuss } from './mitschuss.js?v=1';
+import { createMitschuss } from './mitschuss.js?v=2';
 import { loadFlyerTemplate, createFlyer, createMuzzleFlash, flickerFlash, CHARACTERS, CHAR_IDS, charId, FIDGETS, ONCE, SPIN_MAX, SPIN_UP, SPIN_DOWN } from './flyer.js?v=11';
 import { loadWalker, createWalker, backeFigur, haltungAus, zustandAus } from './walker.js?v=4';
 import { MOVE_ANIM, MOVE_THIRD_PERSON } from './flight-moves.js?v=2';
@@ -579,7 +579,7 @@ function weltNeu(){
   const alt = weltGut;
   weltFertig = false; weltDa = new Promise((r) => { weltGut = r; });
   if (alt) weltDa.then(alt);
-  if (state !== 'boot') boot.neu(['karte', 'rest', 'grafik']);
+  if (state !== 'boot') boot.neu(['karte', 'rest', ...(dmActive ? ['waffen'] : []), 'grafik']);
 }
 function weltSteht(marke){
   if (marke !== mapLoadToken || weltFertig) return;
@@ -594,6 +594,11 @@ async function weltAbschliessen(info, marke){
   await Promise.race([info?.rest, warte(REST_MAX)]);
   if (marke !== mapLoadToken) return;
   boot.teil('rest', 1);
+  if (dmActive) {                                       // Deathmatch: die Waffen der anderen, sie laden seit der Waffenwahl
+    await Promise.race([mitschuss.vorladen(dmWaffen(), (f) => boot.teil('waffen', f)), warte(REST_MAX)]);
+    if (marke !== mapLoadToken) return;
+    boot.teil('waffen', 1);
+  }
   await warmUpGpu(true, (f) => boot.teil('grafik', f));
   if (marke === mapLoadToken && !TOUCH) info?.allesOben?.();
 }
@@ -1593,7 +1598,7 @@ function fussBeiMitspieler(a, p, dt){
   a.fussY = a.fussY === undefined ? ziel : a.fussY + (ziel - a.fussY) * Math.min(1, dt * 10);   // Ducken/Aufstehen weich
   w.stelle(0, a.fussY, 0, p.ry);
   w.update(dt, zustandAus(gang, p.gs || 0));
-  mitschuss.haelt(a, p.wf || '', dt, exploreTeam);       // im Deathmatch nur, was hier schon geladen ist
+  mitschuss.haelt(a, p.wf || '', dt);
 }
 /**
  * Ein Bild der eigenen Figur zu Fuss. Nur in der 3. Person gebraucht: in der Ich-Ansicht steckt
@@ -1921,7 +1926,7 @@ function onFlyFx(d){
     const pos = vec3(d.pos), dir = vec3(d.dir); if (!pos || !dir) return;
     if (d.type === 'gw') { granateWerfen(pos, dir, true); return; }
     granateAbschiessen(pos, dir, true);
-    audio.shot?.('granatwerfer', dmActive ? undefined : mitschuss.hoer(pos));      // in Much leiser mit dem Abstand
+    audio.shot?.('granatwerfer', mitschuss.hoer(pos));      // leiser mit dem Abstand
     return;
   }
   if (d.type === 'spit') {
@@ -2780,7 +2785,7 @@ function throwGrenade() {
   dir.y += 0.22;
   dir.normalize();
   granateWerfen(from, dir);
-  if (exploreTeam) sendFlyFx({ type: 'gw', pos: arr3(from), dir: arr3(dir) });
+  sendFlyFx({ type: 'gw', pos: arr3(from), dir: arr3(dir) });
 }
 /** Granate fliegt, hüpft und geht nach 2,2 s hoch. fremd = von einem Mitspieler geworfen (nur zum Ansehen). */
 function granateWerfen(from, dir, fremd = false) {
@@ -2834,7 +2839,7 @@ function dmGedeckt(pos, p) {
 }
 
 function explodeGrenade(pos, o = {}) {
-  audio.explode(o.fremd && !dmActive ? mitschuss.hoer(pos) : undefined);
+  audio.explode(mitschuss.hoer(pos));
   const selfNah = camera.position.distanceTo(pos);
   if (!o.fremd || selfNah < 14) damageFeedback();
   impact(pos, '#ff9030', 35);
@@ -6230,8 +6235,11 @@ const dmPerkMeshes = new Map();       // Perk-ID → Gruppe (Kapsel + Leuchten)
 const dmRauchWolken = [];
 let dmNimmT = 0, dmKasseT = 0, dmKasseGemeldet = -1, dmHudT = 0;
 
+/** Alle Waffen, die man im Deathmatch wählen kann. */
+const dmWaffen = () => ['primary', 'secondary'].flatMap((platz) => arsenal2.weaponsOfClass(platz)).map((w) => w.id);
 /** Waffen vor dem Deathmatch wählen: Hauptwaffe und Zweitwaffe, dann „Los“. */
 function dmWaffenwahl(weiter){
+  mitschuss.vorladen(dmWaffen());                          // was die anderen in der Hand halten können: schon holen, während man aussucht
   $('dmWahl')?.remove();
   if (document.pointerLockElement) document.exitPointerLock();
   const box = document.createElement('div'); box.id = 'dmWahl';
@@ -6374,6 +6382,7 @@ function dmPerkMeldung(d){
 
 /** Andere Spieler mit Tarn-Doping: fast durchsichtig (Materialien werden dafür einmal je Figur kopiert). */
 function dmTarnung(a, an){
+  if (a.walkerWaffeObj) a.walkerWaffeObj.visible = !an;    // seine Waffe verrät ihn nicht
   if (!!a.tarnAn === an) return;
   a.tarnAn = an;
   if (an && !a.tarnMats) {

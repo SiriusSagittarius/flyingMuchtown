@@ -218,9 +218,9 @@ export class ArenaRoom extends Room<ArenaState> {
       if (d.type === 'spit') {
         const pos = vec(d.pos), dir = vec(d.dir);
         if (pos && dir) out = { type: 'spit', id: Math.trunc(num(d.id)), pos, dir };
-      } else if (d.type === 'gl') {                 // Granatwerfer: Abschuss zum Mitansehen (Schaden kommt über 'hit')
+      } else if (d.type === 'gl' || d.type === 'gw') {   // Granate, aus dem Granatwerfer oder von Hand: zum Mitansehen (Schaden kommt über 'hit')
         const pos = vec(d.pos), dir = vec(d.dir);
-        if (pos && dir) out = { type: 'gl', pos, dir };
+        if (pos && dir) out = { type: d.type, pos, dir };
       } else if (d.type === 'hit' || d.type === 'shieldHit') {
         const point = vec(d.point), target = String(d.target ?? '').slice(0, 32);
         if (point && this.state.players.has(target)) {

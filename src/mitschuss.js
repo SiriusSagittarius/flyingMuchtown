@@ -5,7 +5,8 @@
 // sie, schießt hier seine Figur: Mündungsblitz, Geschoss bis zur nächsten Wand und der Knall, leiser und dumpfer mit dem
 // Abstand und aus der richtigen Richtung. Granaten kommen einzeln als Ereignis (onFlyFx in main.js).
 //
-// Die Waffe in der Hand einer Figur (Mitspieler und die eigene in der 3. Person) kommt auch von hier, siehe inDieHand.
+// Die Waffe in der Hand einer Figur (Mitspieler und die eigene in der 3. Person) kommt auch von hier, siehe inDieHand. Im
+// Deathmatch genauso (Sven, 26.12.2026); dort holt vorladen alle wählbaren Waffen schon, während man seine eigene aussucht.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { createMuzzleFlash } from './flyer.js?v=11';
@@ -40,6 +41,8 @@ export function createMitschuss({ scene, camera, renderer, arsenal1, arsenal2, p
   const modelle = new Map();              // Kennung -> { gruppe, muendung } oder null (geht nicht)
   const laedt = new Map();                // Kennung -> Promise
   const waffe = (id) => arsenal2.findWeapon(id) ?? arsenal1.findWeapon(id);
+  const vorrat = new THREE.Group();       // unsichtbar in der Szene: so kommen die Modelle mit jeder Karte auf die Grafikkarte (warmUpGpu)
+  vorrat.visible = false; scene.add(vorrat);
 
   async function laden(id) {
     const w = waffe(id);
@@ -57,6 +60,7 @@ export function createMitschuss({ scene, camera, renderer, arsenal1, arsenal2, p
     }
     if (m) {
       m.gruppe.traverse((o) => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; o.frustumCulled = false; } });
+      vorrat.add(m.gruppe);
       try { await renderer.compileAsync(m.gruppe, camera, scene); } catch { /* dann eben beim ersten Bild */ }
     }
     modelle.set(id, m);
@@ -66,6 +70,10 @@ export function createMitschuss({ scene, camera, renderer, arsenal1, arsenal2, p
     if (!laedt.has(id)) laedt.set(id, laden(id).catch((err) => { console.warn('[mitschuss]', id, err); modelle.set(id, null); return null; }));
     return laedt.get(id);
   };
+  /** Diese Waffen holen, bevor jemand sie zeigt, eine nach der anderen. melde(0 … 1) */
+  async function vorladen(ids, melde = () => {}) {
+    for (let i = 0; i < ids.length; i++) { await holen(ids[i]); melde((i + 1) / ids.length); }
+  }
 
   /**
    * Waffe (Kennung) in die rechte Hand einer Figur zu Fuß hängen (walker.js). Kommt sofort zurück; ist das Modell noch
@@ -90,8 +98,8 @@ export function createMitschuss({ scene, camera, renderer, arsenal1, arsenal2, p
     return halter;
   }
 
-  /** Mitspieler a hält die Waffe wf: passende Waffe in die Hand seiner Figur (a.walker), alte weg. laden: auch nachladen. */
-  function haelt(a, wf, dt, nachladen) {
+  /** Mitspieler a hält die Waffe wf: passende Waffe in die Hand seiner Figur (a.walker), alte weg. */
+  function haelt(a, wf, dt) {
     if (wf !== a.walkerWaffe) {
       a.walkerWaffeObj?.removeFromParent();
       a.walkerWaffeObj = null; a.walkerWaffe = wf; a.walkerWaffeT = 0;
@@ -100,7 +108,7 @@ export function createMitschuss({ scene, camera, renderer, arsenal1, arsenal2, p
     // Wer am Mausrad dreht, hat jede Waffe nur kurz in der Hand: Nachgeladen wird erst, wenn er eine behält
     a.walkerWaffeT += dt;
     const bereit = modelle.has(wf) || (!arsenal2.findWeapon(wf) && arsenal1.slots.has(wf));
-    if (bereit || (nachladen && a.walkerWaffeT > WAFFE_WARTEN && a.g.position.distanceTo(camera.position) < WAFFE_NAH)) {
+    if (bereit || (a.walkerWaffeT > WAFFE_WARTEN && a.g.position.distanceTo(camera.position) < WAFFE_NAH)) {
       a.walkerWaffeObj = inDieHand(a.walker, wf);
     }
   }
@@ -167,5 +175,5 @@ export function createMitschuss({ scene, camera, renderer, arsenal1, arsenal2, p
     for (const s of blitze) if (s.visible && (s.userData.t -= dt) <= 0) s.visible = false;
   }
 
-  return { inDieHand, haelt, folge, hoer, update };
+  return { inDieHand, haelt, vorladen, folge, hoer, update };
 }

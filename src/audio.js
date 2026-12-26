@@ -2,7 +2,7 @@
 // Ldt echte High-End-Audiodateien (WAV/MP3) als AudioBuffer vor
 // und bietet simultanes Abspielen mit Gain, Pitch-Variation & Fallback.
 
-/** Geräusch eines Mitspielers: abstand (m) macht es leiser und dumpfer, seite (-1 links … 1 rechts) legt es auf die Lautsprecher. */
+/** Geräusch irgendwo in der Welt: abstand (m) macht es leiser und dumpfer, seite (-1 links … 1 rechts) legt es auf die Lautsprecher. */
 function fern({ abstand = 0, seite = 0 } = {}) {
   return { laut: Math.max(0, 1 - abstand / 260) ** 1.6, tiefpass: abstand < 25 ? 0 : Math.max(700, 9000 - abstand * 48), seite: seite * 0.8 };
 }
@@ -92,6 +92,8 @@ export class AudioManager {
       ['shot_magnum', './audio/sfx/schuss_pistole_schwer_1.mp3'],
       ['shot_schrot', './audio/sfx/schuss_schrot_1.mp3'],
       ['shot_mg', './audio/sfx/schuss_mg_1.mp3'],
+      ['explosion_0', './audio/sfx/explosion_1.mp3'],
+      ['explosion_1', './audio/sfx/explosion_2.mp3'],
       ['mag_out', './audio/sfx/magazin_raus.mp3'],
       ['mag_in', './audio/reload.mp3'],             // Magazin rein (Pixabay, vom User; vorher sfx/magazin_rein.wav)
       ['bolt', './audio/sfx/verschluss_vor.mp3'],
@@ -306,11 +308,11 @@ export class AudioManager {
     }
   }
 
-  /** Explosion. opts.abstand, opts.seite: von einem Mitspieler, wie bei shot. */
+  /** Explosion, eine von zwei Aufnahmen. opts.abstand, opts.seite wie bei shot: weiter weg leiser und dumpfer. */
   explode(opts = {}) {
-    const weg = opts.abstand !== undefined ? fern(opts) : null;
-    if (weg && weg.laut < 0.02) return;
-    this.play('explosion', weg ? { volume: 1.1 * weg.laut, fern: weg.laut, tiefpass: weg.tiefpass, seite: weg.seite } : { volume: 1.1 });
+    const weg = fern(opts);
+    if (weg.laut < 0.02) return;
+    this.play(Math.random() < 0.5 ? 'explosion_0' : 'explosion_1', { volume: 1.1 * weg.laut, fern: weg.laut, pitchJitter: 0.07, tiefpass: weg.tiefpass, seite: weg.seite });
   }
 
   pickup() {
@@ -393,7 +395,7 @@ export class AudioManager {
       this.blip(400, 0.04, 'triangle', 0.04);
     } else if (name.startsWith('vox')) {
       this.blip(95, 0.35, 'sawtooth', 0.06);
-    } else if (name === 'explosion') {
+    } else if (name.startsWith('explosion')) {
       this.blip(60, 0.35, 'sawtooth', 0.09 * laut);
     }
   }

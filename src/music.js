@@ -86,7 +86,8 @@ export class Music {
   }
 
   _tick(now) {
-    const dt = Math.min(0.1, (now - this._last) / 1000);
+    // Das erste Bild kann schon vor _last begonnen haben: Eine Lautstärke unter 0 ist ein Fehler, danach blieb die Musik stumm
+    const dt = Math.max(0, Math.min(0.1, (now - this._last) / 1000));
     this._last = now;
     for (const track of ['menu', 'game']) {
       const target = this._target(track), cur = this.level[track];
