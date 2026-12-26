@@ -5,15 +5,15 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 import { Net } from './net.js?v=9';
-import { AudioManager } from './audio.js?v=16';
+import { AudioManager } from './audio.js?v=17';
 import { Music } from './music.js?v=5';
-import { Arsenal, buildGrenadeMesh, makeMuzzleFlash } from './arsenal.js?v=97';
+import { Arsenal, buildGrenadeMesh, makeMuzzleFlash } from './arsenal.js?v=98';
 import { createBoost } from './boost.js?v=2';
-import { createArmory } from './armory.js?v=25';
-import { Arsenal2 } from './arsenal2.js?v=38';
+import { createArmory } from './armory.js?v=26';
+import { Arsenal2 } from './arsenal2.js?v=39';
 import { createBroom, BROOM_SPEED, BROOM_BOOST } from './broom.js?v=10';
 import { createAutopilot } from './autopilot.js?v=1';
-import { createGuide } from './guide.js?v=15';
+import { createGuide } from './guide.js?v=16';
 import { createWishlist } from './wishlist.js?v=3';
 import { createPinnwand } from './pinnwand.js?v=3';
 import { createChat } from './chat.js?v=3';
@@ -21,14 +21,16 @@ import { createAnsprechen } from './ansprechen.js?v=1';
 import { createAufnahme } from './aufnahme.js?v=1';
 import { createEnergyBalls } from './energyball.js?v=3';
 import { createProjectiles } from './projectiles.js?v=1';
-import { createMitschuss } from './mitschuss.js?v=2';
+import { createMitschuss } from './mitschuss.js?v=3';
+import { createMitfahrer, haengeUnter, setzeAuf } from './mitfahrer.js?v=2';
+import { createKnall } from './knall.js?v=1';
 import { loadFlyerTemplate, createFlyer, createMuzzleFlash, flickerFlash, CHARACTERS, CHAR_IDS, charId, FIDGETS, ONCE, SPIN_MAX, SPIN_UP, SPIN_DOWN } from './flyer.js?v=11';
 import { loadWalker, createWalker, backeFigur, haltungAus, zustandAus } from './walker.js?v=4';
 import { MOVE_ANIM, MOVE_THIRD_PERSON } from './flight-moves.js?v=2';
 import { createExplore } from './explore.js?v=9';
 import { createTouch, isTouchDevice } from './touch.js?v=11';
 import { buildAtriumLevel } from './atrium-level.js?v=3';
-import { buildOsmLevel, showOsmCredit } from './osm-level.js?v=271';
+import { buildOsmLevel, showOsmCredit } from './osm-level.js?v=272';
 import { buildKistenfeldLevel, KISTENFELD_HALB, KISTENFELD_SONNE } from './kistenfeld-level.js?v=1';
 import { pointInPoly, closestOnPoly, segHitsPoly } from './poly2d.js';
 import { NavMap } from './navmap.js?v=13';
@@ -39,13 +41,13 @@ import { auth } from './auth.js?v=1';
 import { createPresence } from './presence.js?v=1';
 import { createProfile, VEHICLE_CATALOG, OUTFIT_CATALOG } from './profile.js?v=6';
 import { spielstand } from './spielstand.js?v=1';
-import { createZimmer } from './zimmer.js?v=10';
+import { createZimmer } from './zimmer.js?v=11';
 import { buildDrohne } from './drohne.js?v=1';
 import { applyOutfitToFlyer } from './outfit.js?v=5';
-import { createVehicleController, buildHoverModel } from './vehicles.js?v=9';
-import { createShopSystem } from './shops-interior.js?v=21';
+import { createVehicleController, buildHoverModel } from './vehicles.js?v=10';
+import { createShopSystem } from './shops-interior.js?v=22';
 import { angebotBei, angeboteSetzen, angebotOeffnen } from './angebote.js?v=5';
-import { buildOverathTrackLevel } from './track-level.js?v=239';
+import { buildOverathTrackLevel } from './track-level.js?v=240';
 import { createRaceManager, RACE_TRACKS } from './race.js?v=2';
 import { createEventBoardSystem, DELIVERY_JOBS } from './events-boards.js?v=8';
 import { createCars } from './cars.js?v=5';
@@ -461,6 +463,17 @@ function dmBoxTrifft(a, pt, schild){
   _dmP.copy(pt).applyMatrix4(_dmInv.copy(a.dmBox.matrixWorld).invert());
   const r = schild ? 0.9 : 0.6;                         // halbe Kante + Ballgröße, in Kasten-Einheiten grob
   return Math.abs(_dmP.x) < r && Math.abs(_dmP.y) < r && Math.abs(_dmP.z) < r;
+}
+/** Schaden je Treffer im Deathmatch: jede Waffe hat ihren eigenen (vorher machten alle gleich viel), der Kopf zählt doppelt. */
+const dmSchaden = (dmg, kopf) => Math.round(dmg * 1.2 * (kopf ? 2 : 1));
+const _dmKopf = new THREE.Vector3();
+/** Geht der Schuss-Strahl durch den Kopf der Figur? Der Kasten selbst ist breiter und höher als der Körper. */
+function dmKopfTrifft(a){
+  if (!a?.walker?.g.visible) return false;
+  if (a.kopfKnochen === undefined) { a.kopfKnochen = null; a.walker.g.traverse((o) => { if (o.isBone && /Head$/.test(o.name)) a.kopfKnochen = o; }); }
+  if (!a.kopfKnochen) return false;
+  a.kopfKnochen.getWorldPosition(_dmKopf).y += 0.1;
+  return ray.ray.distanceToPoint(_dmKopf) < 0.2;
 }
 /** Spieler an einen Deathmatch-Startplatz setzen (auf den Boden). */
 function dmAnStartplatz(){
@@ -1297,7 +1310,9 @@ function boostBild(dt){
       a.turboV = (a.turboV || 0) + ((a.turboP ? a.turboP.distanceTo(a.g.position) / dt : 0) - (a.turboV || 0)) * (1 - Math.exp(-6 * dt));
       (a.turboP ??= new THREE.Vector3()).copy(a.g.position);
     }
-    l.push({ von: a.flyer, modell: a.flyer.model.getObjectByName('Besen'), bezug: a.flyer.body, knochen: a.flyer.model.getObjectByName('Besen_Knochen'), art: 'besen', an: p.anim === 'Boost' && a.turboV > 52 && !p.fuss && !p.dead });
+    const turbo = p.anim === 'Boost' && a.turboV > 52 && !p.fuss && !p.dead, hv = a.fz === 'hover' && a.fahrzeug?.geladen ? a.fahrzeug : null;
+    if (hv) l.push({ von: hv, modell: hv.root, bezug: hv.root, art: 'hover', an: turbo });
+    else l.push({ von: a.flyer, modell: a.flyer.model.getObjectByName('Besen'), bezug: a.flyer.body, knochen: a.flyer.model.getObjectByName('Besen_Knochen'), art: 'besen', an: turbo });
   }
   boost.bild(dt, l);
 }
@@ -1518,12 +1533,14 @@ function selfFlyer(){
 /** Ein Bild, nach Flug und Kollision: Figur animieren und so hinstellen, dass Kamera_FP auf der Kamera sitzt. */
 function selfUpdate(dt){
   const on = broom.active;   // auch das Hoverbike fliegt mit der Besen-Physik
-  document.body.classList.toggle('fliegt', on && MINIGUN_AN);   // Fadenkreuz nur im Flug (index.html)
+  document.body.classList.toggle('fliegt', on && MINIGUN_AN);   // im Flug: Fadenkreuz ja, Waffenleiste nein (index.html)
   ui.crosshair.classList.toggle('feuer', on && fly.mgFire);     // Ring geht beim Feuern kurz auf
+  if (vehicles.active && !on) { selbstImFahrzeug(dt); return; }
   const f = on ? selfFlyer() : me.f;
   if (!f) return;
   f.g.visible = on && !drohne.aktiv;               // Drohnenflug: statt der Figur fliegt die Drohne (drohneUpdate)
   if (!on) { me.tp = 0; me.off.set(0, 0, 0); if (me.head) me.head.scale.setScalar(1); return; }
+  if (me.koerperY !== undefined) { f.body.position.set(0, me.koerperY, 0); me.koerperY = undefined; }   // kommt gerade aus einem Fahrzeug
   besenZeigen(f, !hoverFlug.active);
   const tpWant = camThird || broom.turbo || (broom.moving && MOVE_THIRD_PERSON.has(broom.move)) ? 1 : 0;
   me.turbo = (me.turbo || 0) + ((broom.turbo ? 1 : 0) - (me.turbo || 0)) * (1 - Math.exp(-3 * dt));      // Turbo: Kamera weiter weg, die Flamme ist lang
@@ -1547,6 +1564,20 @@ function selfUpdate(dt){
   f.g.updateMatrixWorld(true);
   if (hoverFlug.active) hoverUnterSoldat(f, dt);
 }
+/** Eigene Figur als Fahrer in Motorrad, Auto, Rad und Schlitten (mitfahrer.js): Vorher fuhren sie ohne Fahrer. */
+function selbstImFahrzeug(dt){
+  document.body.classList.remove('fliegt'); ui.crosshair.classList.remove('feuer');
+  const f = selfFlyer(), v = vehicles.modell;
+  if (!f || !v) return;
+  me.koerperY ??= f.body.position.y;
+  me.tp = 0; me.off.set(0, 0, 0); me.anim = 'Ride';
+  if (me.head) me.head.scale.setScalar(1);
+  f.g.visible = v.root.visible;
+  besenZeigen(f, false);
+  f.animate(dt, '', 'Ride', { lean: 0, sh: false, she: 1, mg: false, fs: 0.3 });
+  f.g.position.copy(v.root.position);
+  setzeAuf(f, vehicles.active, v, me.koerperY);
+}
 /** Teile, die nur auf den Besen gehoeren: auf dem Hoverbike weg, danach wieder wie vorher. */
 const BESEN_TEILE = ['Besen', 'Halterung', 'Minigun', 'Minigun_Laeufe'];
 function besenZeigen(f, an){
@@ -1555,26 +1586,13 @@ function besenZeigen(f, an){
   for (const [o, war] of f.besenSicht) o.visible = an ? war : false;
   f.besenAn = an;
 }
-/**
- * Hoverbike unter den fliegenden Soldaten: gleiche Lage wie seine Figur (Nase in Blickrichtung),
- * der Sattel (vehicles.js, sattelVon) knapp unter der Huefte. So macht das Bike jede Bewegung mit.
- */
-const _hSitz = new THREE.Vector3();
+/** Hoverbike unter den fliegenden Soldaten: So macht das Bike jede Bewegung mit (haengeUnter in mitfahrer.js). */
 function hoverUnterSoldat(f, dt){
   const hm = hoverFlug.modell;
   if (!hm) return;
   hm.mixer?.update(dt * 1.5);
   if (hm.glow) hm.glow.visible = false;
-  const huefte = f.model.getObjectByName('mixamorigHips') || f.model.getObjectByName('mixamorig:Hips')
-    || f.model.getObjectByName('Besen_Knochen');
-  if (!huefte) return;
-  huefte.getWorldPosition(_sv2);
-  f.body.getWorldQuaternion(hm.root.quaternion);
-  _hSitz.copy(hm.sitz ?? _sv3.set(0, 0.9, 0.2));
-  _hSitz.y += 0.06;                                  // Huefte liegt etwas ueber der Sitzflaeche
-  _hSitz.applyQuaternion(hm.root.quaternion);
-  hm.root.position.copy(_sv2).sub(_hSitz);
-  hm.root.updateMatrixWorld(true);
+  haengeUnter(f, hm);
 }
 /**
  * Die laufende Figur anlegen, sobald sie zum ersten Mal gebraucht wird. Die Animationen kommen aus
@@ -1860,8 +1878,9 @@ function flyHud(){
   const el = $('flyHud'); if (!el) return;
   const bars = Math.round(fly.shE * 4);
   const sh = fly.shOn ? `🛡 Schild an · ${Math.ceil(fly.shT)} s · ${'▮'.repeat(bars)}${'▯'.repeat(4 - bars)}`
-    : fly.shCd > 0 ? `🛡 Schild lädt · ${Math.ceil(fly.shCd)} s` : '🛡 X: Schild';
-  const txt = `${sh}<br>💥 V / Mausrad-Klick: Energieball${MINIGUN_AN ? '<br>🔫 linke Maustaste: Minigun' : ''}`;
+    : fly.shCd > 0 ? `🛡 Schild lädt · ${Math.ceil(fly.shCd)} s` : `🛡 ${broom.active ? 'X' : 'Q'}: Schild`;
+  const txt = !broom.active ? (dmActive ? sh : '') : `${sh}<br>💥 V / Mausrad-Klick: Energieball${MINIGUN_AN ? '<br>🔫 linke Maustaste: Minigun' : ''}`;
+  el.classList.toggle('leer', !txt);
   if (el.dataset.t !== txt) { el.innerHTML = txt; el.dataset.t = txt; }
   el.classList.toggle('on', fly.shOn);
 }
@@ -2260,10 +2279,12 @@ function hitscanShot(dmg, o = {}) {
     end = eHit.point;
     const obj = eHit.object;
     if (obj.userData.remoteId) {
+      const kopf = dmActive && dmKopfTrifft(remoteAvatars.get(obj.userData.remoteId));
       treffen = () => {
-        net.sendHit(obj.userData.remoteId, MP_HIT_DMG);
+        net.sendHit(obj.userData.remoteId, dmActive ? dmSchaden(dmg, kopf) : MP_HIT_DMG);
         impact(end, '#ff6a5a', 12);
-        showHitmarker(false);
+        showHitmarker(kopf);
+        if (kopf) showPop('KOPFTREFFER', true);
         audio.hit(true);
       };
     } else {
@@ -2288,7 +2309,7 @@ function hitscanShot(dmg, o = {}) {
       if (!g) impact(end, o.worldColor || '#ffcf7a', 8);
       if (kl && kf === kistenfeld) kf.klecks(kl.obj, end, kl.n, dmFarbe);
       if (ziel && kf === kistenfeld && kf.zielscheibe(ziel)) { dmZiele++; dmBoardT = 0; showHitmarker(false); audio.hit(true); }
-      else audio.hit(false);
+      else audio.einschlag(mitschuss.hoer(end));
     };
   } else {
     end = ray.ray.at(120, new THREE.Vector3());
@@ -2343,8 +2364,12 @@ function impact(pos, color='#ffcf7a', n=SPARK_N){
 }
 // Sichtbare Geschosse der Waffen: Leuchtspur, Bolzen, Puls, Plasma, Raygun, Laser (src/projectiles.js)
 const projectiles = createProjectiles(scene, camera);
+// Explosionen und die Rauchspur der Granaten (src/knall.js)
+const knall = createKnall({ scene, bildhoehe: () => renderer.domElement.height });
 // Waffen und Schüsse der Mitspieler zu Fuß (src/mitschuss.js)
 const mitschuss = createMitschuss({ scene, camera, renderer, arsenal1, arsenal2, projectiles, audio, wand: () => worldColliders, einfach: TOUCH });
+// Womit die Mitspieler fahren (src/mitfahrer.js)
+const mitfahrer = createMitfahrer({ scene, camera, renderer, groundAt: (x, z) => groundAt(x, z), besenZeigen });
 
 // ----------------------------------------------------------------------------
 // Feinde (Bots)
@@ -2818,6 +2843,32 @@ function onCratePickup() {
   showPop(got || grenades > hadGrenades ? '📦 + MUNITION' : '📦 MUNITION VOLL', false);
 }
 
+/** Alles wieder voll: beide Arsenale (sonst bleibt die zweite Waffe leer) und die Granaten. */
+function allesVoll() {
+  arsenal1.refill?.(); arsenal2.refill?.();
+  grenades = 3; updateGrenadeHud();
+}
+/**
+ * Nachschub: In Much und im Deathmatch liegen keine Munitionskisten, wer alles verschossen hatte, stand mit leerer Waffe da.
+ * In Much ist die Reserve gleich wieder voll. Im Deathmatch kommt alle 8 s ein Magazin dazu und alle 15 s eine Granate.
+ */
+let nachMagT = 0, nachGranT = 0;
+function nachschub(dt) {
+  if (state !== 'playing' || !zuFussWaffe() || !(gameMode === 'explore' || dmActive)) return;
+  const st = arsenal.activeSlot?.state, w = arsenal.activeSlot?.definition;
+  if (st && !w.melee && st.reserve < w.reserveAmmo) {
+    nachMagT += dt;
+    if (!dmActive ? st.reserve < w.reserveAmmo / 2 || nachMagT > 3 : nachMagT > 8) {
+      nachMagT = 0;
+      st.reserve = dmActive ? Math.min(w.reserveAmmo, st.reserve + w.magazineSize) : w.reserveAmmo;
+      updateAmmo();
+    }
+  } else nachMagT = 0;
+  if (grenades < 3) {
+    if ((nachGranT += dt) > (dmActive ? 15 : 4)) { nachGranT = 0; grenades++; updateGrenadeHud(); }
+  } else nachGranT = 0;
+}
+
 function updateAmmo() {
   const w = arsenal.currentWeapon;
   if (broom.active) {                       // Zauber vom Besen brauchen keine Munition
@@ -2843,6 +2894,8 @@ function updateWeaponHud() {
   if (ui.weaponName && w) {
     ui.weaponName.textContent = broom.active ? 'Flugbesen' : w.name;
   }
+  const t = $('weaponKeys');
+  if (t) t.textContent = `${dmActive ? '[1][2]' : '[Q]'} Waffe · Mausrad: alle`;
 }
 
 // ----------------------------------------------------------------------------
@@ -2860,7 +2913,7 @@ function throwGrenade() {
   if (grenades <= 0 || state !== 'playing') return;
   grenades--;
   updateGrenadeHud();
-  audio.knife();
+  audio.granateWurf();
 
   const from = camera.position.clone().addScaledVector(fwd, 0.4), dir = new THREE.Vector3();
   camera.getWorldDirection(dir);
@@ -2887,6 +2940,7 @@ function updateGrenades(dt) {
     g.m.position.addScaledVector(g.v, dt);
     g.m.rotation.x += g.spin.x * dt;
     g.m.rotation.y += g.spin.y * dt;
+    knall.spur(g, g.m.position, dt);
 
     const gFloor = getFloorHeight(g.m.position.x, g.m.position.z, g.m.position.y) + 0.065;
     if (g.m.position.y < gFloor) {
@@ -2895,7 +2949,7 @@ function updateGrenades(dt) {
       g.v.x *= 0.65;
       g.v.z *= 0.65;
       g.spin.multiplyScalar(0.7);
-      if (Math.abs(g.v.y) > 0.8 && !g.fremd) audio.play('hit_metal', { volume: 0.35 });
+      if (Math.abs(g.v.y) > 0.8) audio.granateAufprall(mitschuss.hoer(g.m.position));
     }
     pushOutObstacles(g.m.position, 0.25);
 
@@ -2924,8 +2978,7 @@ function explodeGrenade(pos, o = {}) {
   audio.explode(mitschuss.hoer(pos));
   const selfNah = camera.position.distanceTo(pos);
   if (selfNah < 14) wackeln();                           // nah dran: das Bild wackelt. Rot wird es nur, wenn man wirklich getroffen ist
-  impact(pos, '#ff9030', 35);
-  impact(pos.clone().setY(pos.y + 0.6), '#5a5048', 18);   // Rauch/Dreck
+  knall.explosion(pos);
   if (o.fremd) return;                                   // Granate eines Mitspielers: nur Bild und Knall, Schaden meldet der Schütze
   if (dmActive) {                                        // Deathmatch: Mitspieler im Umkreis treffen (Schaden nimmt nach außen ab)
     const R = GL_RADIUS;
@@ -2979,6 +3032,7 @@ function updateFlugGranaten(dt) {
     g.v.y -= GL_GRAV * dt;
     pos.addScaledVector(g.v, dt);
     g.m.lookAt(_glLook.copy(pos).add(g.v));
+    knall.spur(g, pos, dt);
     let boom = null;
     // Wände, Dächer, Stämme: Strahl über das Wegstück dieses Bildes
     _glSeg.subVectors(pos, _glPrev);
@@ -3025,6 +3079,13 @@ function meleeAttack() {
   setTimeout(() => {
     if (state !== 'playing') return;
     ray.setFromCamera(new THREE.Vector2(0, 0), camera);
+    if (dmActive) {
+      const h = ray.intersectObjects(remoteHitboxes, false)[0], id = h?.object.userData.remoteId;
+      if (!mpFrozen && id && h.distance < 2.6) {
+        net.sendHit(id, 60); audio.knife(true); impact(h.point, '#ff3333', 14); showHitmarker(false);
+      }
+      return;
+    }
     const hits = ray.intersectObjects(enemyMeshes, false);
     if (hits[0] && hits[0].distance < 3.5) {
       const e = hits[0].object.userData.enemyRef?.userData.rec;
@@ -3155,10 +3216,11 @@ addEventListener('keydown', e=>{
   // Auf dem Besen: keine Waffen- und Haltungstasten (C und Strg heißen dort sinken)
   if (broom.active && /^(KeyR|Digit[12]|KeyE|KeyV|KeyC|KeyX|KeyY|KeyZ|ControlLeft|ControlRight)$/.test(e.code)) return;
   // Waffenverbot zu Fuss in Much City - im Waffen-Testmodus aufgehoben, sonst sieht man nichts
-  if (!zuFussWaffe() && (gameMode === 'explore' || !KAMPF_SICHTBAR || inMuchCityWeaponBan()) && /^(KeyR|Digit[12]|KeyG|KeyE|KeyV|KeyX|KeyY|KeyZ)$/.test(e.code)) return;
+  if (!zuFussWaffe() && (gameMode === 'explore' || !KAMPF_SICHTBAR || inMuchCityWeaponBan()) && /^(KeyR|KeyQ|Digit[12]|KeyG|KeyE|KeyV|KeyX|KeyY|KeyZ)$/.test(e.code)) return;
   if(e.code==='KeyR') arsenal.reload();
   if(e.code==='Digit1') waffePlatz('primary');
   if(e.code==='Digit2') waffePlatz('secondary');
+  if(e.code==='KeyQ' && !e.repeat && !dmActive) waffePlatz(arsenal.activeId === waffenWahl.primary ? 'secondary' : 'primary');   // Much: 1 bis 6 sind Fahrzeuge
   if(e.code==='KeyG') throwGrenade();
   if(e.code==='KeyM') toggleMusic();
   if(e.code==='KeyE' || e.code==='KeyV') meleeAttack();
@@ -3485,7 +3547,7 @@ document.addEventListener('pointerlockchange', ()=>{
 });
 $('startCard')?.addEventListener('click', (e) => e.stopPropagation());
 // Anleitung: wie man den Besen steuert (Startmenü „📖 Anleitung“, Pause „📖 Anleitung & Steuerung“)
-const guide = createGuide({ touch: TOUCH, minigun: MINIGUN_AN, kampf: KAMPF_SICHTBAR });
+const guide = createGuide({ touch: TOUCH, minigun: MINIGUN_AN, kampf: KAMPF_SICHTBAR || WAFFEN_IN_MUCH, autos: AUTOS_AN });
 $('guideBtn')?.addEventListener('click', (e) => { e.stopPropagation(); guide.open(); });
 // Wunschliste: Vorschläge der Spieler, Material per Mail (src/wishlist.js, Einträge pflegt der Entwickler in wunschliste.json)
 const wishlist = createWishlist();
@@ -3571,8 +3633,7 @@ function resetRun(){
   crates.clear();
   setStance('stand');
   player.hp=player.maxHp; updateHealth(); score=0; kills=0; updateKills(); combo=1; updateScore();
-  grenades = 3; updateGrenadeHud();
-  arsenal1.refill?.(); arsenal2.refill?.(); if (WAFFEN_AN && !TOUCH) waffePlatz('primary');
+  allesVoll(); if (WAFFEN_AN && !TOUCH) waffePlatz('primary');
   updateAmmo(); updateWeaponHud();
   camera.position.set(mapSpawn.x,groundAt(mapSpawn.x,mapSpawn.z)+player.height,mapSpawn.z); yaw=mapSpawn.yaw; pitch=0; wave=0; aliveTarget=0;
 }
@@ -4115,6 +4176,8 @@ function update(dt){
   // FX updaten (Pools — nichts wird alloziert/disposed)
   projectiles.update(dt);
   mitschuss.update(dt);
+  knall.update(dt);
+  nachschub(dt);
   for(const m of tracerPool){ if(!m.visible) continue; m.userData.life-=dt; m.material.opacity=Math.max(0,m.userData.life/0.08);
     if(m.userData.life<=0) m.visible=false; }
   for(const s of sparkPool){ if(!s.pts.visible) continue; s.life-=dt; const pos=s.geo.attributes.position.array;
@@ -4684,7 +4747,7 @@ function frame(now){
     if (!armoryOffen()) arsenal.update(dt, { speed: 0, grounded: true, sprinting: false, moving: false, aiming: false });
     else if (armoryOffen() && arsenalAktiv === arsenal1) arsenal1.update(dt, { speed: 0, grounded: true, sprinting: false, moving: false, aiming: false });
   }
-  selfUpdate(state === 'playing' && !shops.active && !zimmer.active && !vehicles.active ? dt : 0);
+  selfUpdate(state === 'playing' && !shops.active && !zimmer.active ? dt : 0);
   boostBild(state === 'playing' && !shops.active && !zimmer.active ? dt : 0);
   if (drohne.aktiv) drohneUpdate(state === 'playing' ? dt : 0);
   fussUpdate(state === 'playing' && !shops.active && !zimmer.active ? dt : 0);
@@ -5431,7 +5494,7 @@ function makeFlyerAvatar(char, id){
 function clearRemotes(){
   for(const [,a] of remoteAvatars) {
     if (a.mixer) a.mixer.stopAllAction();
-    scene.remove(a.g);
+    scene.remove(a.g); mitfahrer.weg(a);
     for (const m of (a.ownMats || [])) m.dispose();
   }
   remoteAvatars.clear();
@@ -5445,7 +5508,7 @@ function syncRemote(dt){
     let a = remoteAvatars.get(id);
     const pc = charId(p.char);
     if (a && a.flyer && a.char !== pc) {                   // Figur gewechselt: altes Modell entfernen, unten neu bauen
-      scene.remove(a.g); for (const m of (a.ownMats || [])) m.dispose();
+      scene.remove(a.g); mitfahrer.weg(a); for (const m of (a.ownMats || [])) m.dispose();
       const i = remoteHitboxes.indexOf(a.hitbox); if (i >= 0) remoteHitboxes.splice(i, 1);
       remoteAvatars.delete(id); a = null;
     }
@@ -5465,6 +5528,7 @@ function syncRemote(dt){
       a.flyer.update(dt, p);
       if (a.flyer.firing) { a.mgT = (a.mgT || 0) - dt; if (a.mgT <= 0) { a.mgT += 1 / 12; remoteMgShot(a, p); } } else a.mgT = 0;
       fussBeiMitspieler(a, p, dt);                         // zu Fuß: laufender Soldat statt Besen
+      mitfahrer.zeige(a, p, dt);                           // Motorrad, Auto, Rad, Schlitten, Hoverbike statt Besen
       if (exploreTeam) mitschuss.folge(a, p, dt);          // seine Schüsse (im Deathmatch kommen sie als 'shot')
       if (a.dmBox) {                                       // Deathmatch: Trefferkasten passend zur Haltung, Getroffene weg
         a.g.visible = !p.dead;
@@ -5493,7 +5557,7 @@ function syncRemote(dt){
   for(const [id,a] of remoteAvatars){
     if(!players.get(id)){
       if (a.mixer) a.mixer.stopAllAction();
-      scene.remove(a.g);
+      scene.remove(a.g); mitfahrer.weg(a);
       for (const m of (a.ownMats || [])) m.dispose();
       const i=remoteHitboxes.indexOf(a.hitbox);
       if(i>=0) remoteHitboxes.splice(i,1);
@@ -5532,14 +5596,17 @@ function figurDaten(){
     mg: MINIGUN_AN && fly.mgFire && broom.active, pt: Math.round(pitch * 100) / 100,
     // zu Fuß: die anderen sehen den laufenden Soldaten (fussBeiMitspieler), mit Haltung, Tempo und Waffe
     fuss: exZuFuss(), gang: exZuFuss() ? haltungAus(fuss.st) : '', gs: Math.round((fuss.st.speed || 0) * 10) / 10,
-    wf: exZuFuss() && zuFussWaffe() ? (arsenal.currentWeapon?.id || '') : '', sn: schussNr };
+    wf: exZuFuss() && zuFussWaffe() ? (arsenal.currentWeapon?.id || '') : '', sn: schussNr,
+    fz: hoverFlug.active ? 'hover' : vehicles.active || '' };                 // Fahrzeug (mitfahrer.js)
 }
 /** Erkundungsflug im Team: eigene Lage senden, Mitflieger nachziehen, Namensschilder mit Abstand. */
 function exploreNetUpdate(dt){
   const now = performance.now();
   if (now - exLastSend >= MP_MOVE_MS) {
-    exLastSend = now; const p = cars.driving ? cars.seat(_seatV) : camera.position;   // im Auto: Fahrerplatz
-    net.sendMove(p.x, p.y, p.z, cars.driving ? cars.heading + Math.PI : yaw, false, figurDaten());
+    exLastSend = now;
+    const fahrt = vehicles.active ? vehicles : null;          // Fahrzeug am Boden: seine Stelle, nicht die der Kamera dahinter
+    const p = cars.driving ? cars.seat(_seatV) : fahrt ? _seatV.copy(fahrt.position).setY(fahrt.position.y + CHARACTERS.soldat.head) : camera.position;   // im Auto: Fahrerplatz
+    net.sendMove(p.x, p.y, p.z, cars.driving ? cars.heading + Math.PI : fahrt ? fahrt.heading : yaw, false, figurDaten());
   }
   syncRemote(dt);
   for (const a of remoteAvatars.values()) {                   // Fahrt der Mitflieger (für den Begleitflug des Autopiloten)
@@ -6150,7 +6217,7 @@ function syncMyHealth(){
   // Die Todesmeldung kommt oft kurz vor dem neuen Zustand an: in der ersten Sekunde ist "nicht tot" noch der alte Stand.
   if(mpFrozen && !me.dead && !dmPause() && !(dmActive && performance.now() - dmTotT < 1000)){ dmMoerder = ''; _dmKam.id = ''; if (dmActive && currentMapId === DM_KARTE) dmAnStartplatz(); else camera.position.set(me.x,me.y,me.z);
     mpFrozen=false; lastMyHp=me.hp;          // Respawn
-    if (dmActive) { player.vy = 0; arsenal.refill?.(); updateAmmo(); updateWeaponHud(); } }
+    if (dmActive) { player.vy = 0; allesVoll(); updateAmmo(); updateWeaponHud(); } }
 }
 function mpUpdate(dt){
   syncMyHealth();
@@ -6161,10 +6228,9 @@ function mpUpdate(dt){
   syncRemote(dt);
 }
 
-net.on('shot', s=>{ const m=new THREE.Vector3(s.x,s.y,s.z).addScaledVector(new THREE.Vector3(s.dx,s.dy,s.dz),1.0); impact(m,'#ffd98a',6);
-     const laut = dmActive ? 0.7 * Math.max(0.04, 1 - camera.position.distanceTo(m) / 140) : 0.7;   // Deathmatch: weit weg = leise
-     audio.play('shot_rifle', { volume: laut, pitch:0.95 });
-     if (dmActive) dmFremderKlecks(s); })
+net.on('shot', s=>{ const a = remoteAvatars.get(s.id), p = net.getPlayer(s.id);
+     if (!dmActive || !a?.flyer || !p) return;
+     dmFremderKlecks(s, mitschuss.schuss(a, p, _dmD.set(s.dx, s.dy, s.dz))); })
    .on('killed', k=>{
      if (dmActive) dmBeute(k);                            // halbes Bargeld wechselt den Besitzer
      if(k.victim===net.sessionId){ mpFrozen=true; dmMoerder = k.killer; dmMoerderName = k.killerName || 'Gegner'; dmTotT = performance.now(); _dmKam.id = ''; if (dmActive) { firing=false; arsenal.setTrigger(false); fly.mgFire = false;
@@ -6251,7 +6317,7 @@ function startDeathmatch(gewaehlt = false){
   setCamView(false);
   setStance('stand');
   player.hp = 100; updateHealth();
-  arsenal.refill?.(); updateAmmo(); updateWeaponHud();
+  allesVoll(); updateAmmo(); updateWeaponHud();
   lock();                                                // noch in der Klick-Geste: Maus einfangen
   setOverlay();
   // Erst mitspielen, wenn die Karte steht: vorher wäre man für die anderen schon ein Ziel
@@ -6514,9 +6580,9 @@ function dmRundeTick(){
     else if (war === 'ende') { dmAnfang(); showBanner('NEUE RUNDE · ALLE GEGEN ALLE'); }
   }
   const spielt = state === 'playing';
-  const uhr = dmKasten('dmUhr', 'position:fixed;top:14px;left:max(50%,625px);transform:translateX(-50%);z-index:50;color:#fff;font:800 20px system-ui;'
+  const uhr = dmKasten('dmUhr', 'position:fixed;top:14px;left:max(50%,410px);transform:translateX(-50%);z-index:50;color:#fff;font:800 20px system-ui;'
     + 'background:rgba(8,14,20,.72);border-radius:10px;padding:5px 14px;pointer-events:none;white-space:nowrap');
-  const ut = `⏱ ${dmUhr(st.zeit)} · bis ${st.ziel} Kills`;
+  const ut = `⏱ ${dmUhr(st.zeit)} · ${net.getPlayer(net.sessionId)?.kills || 0} von ${st.ziel} Kills`;
   if (uhr.textContent !== ut) uhr.textContent = ut;
   uhr.style.color = st.zeit <= 30 ? '#ff9a7a' : '#fff';
   uhr.style.display = spielt && dmPhase === 'runde' ? 'block' : 'none';
@@ -6548,7 +6614,7 @@ function dmAnfang(){
   if (broom.active) { broom.dismount(); fly.mgFire = false; }
   dmAnStartplatz(); mpFrozen = false; dmMoerder = ''; _dmKam.id = '';
   const ich = net.getPlayer(net.sessionId); if (ich) { lastMyHp = player.hp = ich.hp; updateHealth(); }
-  arsenal.refill?.(); updateAmmo(); updateWeaponHud();
+  allesVoll(); updateAmmo(); updateWeaponHud();
 }
 
 /** Jedes Bild im Deathmatch: Doping-Kapseln zeigen und aufsammeln, Rauch auflösen, Anzeige, Bargeld melden. */
@@ -6623,12 +6689,9 @@ function dmExtrasAufraeumen(){
 }
 
 /** Schuss eines anderen Spielers: Farbklecks dort, wo sein Strahl die Karte trifft (in seiner Farbe). */
-const _dmRay = new THREE.Raycaster(), _dmO = new THREE.Vector3(), _dmD = new THREE.Vector3();
-function dmFremderKlecks(s){
+const _dmD = new THREE.Vector3();
+function dmFremderKlecks(s, h){
   if (!kistenfeld) return;
-  _dmRay.set(_dmO.set(s.x, s.y, s.z), _dmD.set(s.dx, s.dy, s.dz).normalize());
-  _dmRay.far = 150;
-  const h = _dmRay.intersectObjects(worldColliders, false)[0];
   if (h?.face) kistenfeld.klecks(h.object, h.point, h.face.normal.clone().transformDirection(h.object.matrixWorld), farbIndex(s.id));
 }
 

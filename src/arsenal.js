@@ -1759,8 +1759,13 @@ export class Arsenal {
     if (have) return have;
     const w = this.findWeapon(id);
     if (!w || !w.deferred || w.unavailable || !this.vm) return null;
-    if (this._loadingIds?.has(id)) return null;
-    (this._loadingIds ??= new Set()).add(id);
+    // lädt sie schon jemand (Mitspieler, Vorladen im Deathmatch), auf dasselbe Laden warten
+    this._ladend ??= new Map();
+    if (!this._ladend.has(id)) this._ladend.set(id, this._ladeWaffe(id, w).finally(() => this._ladend.delete(id)));
+    return this._ladend.get(id);
+  }
+
+  async _ladeWaffe(id, w) {
     try {
       const model = await ladeGlbWaffe(w);
       w.prepare?.(model, this.ref);
@@ -1780,8 +1785,6 @@ export class Arsenal {
       console.warn(`[arsenal] ${w.name} nicht geladen (${w.glb?.url}):`, err?.message ?? err);
       w.unavailable = true;
       return null;
-    } finally {
-      this._loadingIds.delete(id);
     }
   }
 
@@ -1795,6 +1798,12 @@ export class Arsenal {
     const gruppe = e.group.clone();
     gruppe.visible = true;
     gruppe.getObjectByName('muendungsfeuer')?.removeFromParent();
+    // Arme der Ich-Ansicht (SkinnedMesh) haben an der Figur nichts zu suchen, ihre leeren Knochen auch nicht
+    const weg = [];
+    gruppe.traverse((o) => { if (o.isSkinnedMesh) weg.push(o); });
+    for (const o of weg) o.removeFromParent();
+    const leer = (o) => { for (const k of [...o.children]) leer(k); if (o !== gruppe && !o.isMesh && !o.children.length) o.removeFromParent(); };
+    leer(gruppe);
     return { gruppe, muendung: e.muzzle.clone() };
   }
 

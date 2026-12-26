@@ -240,3 +240,4 @@ explosion_1.mp3 | unfa „Outdoor Clean Explosions“ (freesound.org, CC0) + Bas
 explosion_2.mp3 | unfa „Outdoor Clean Explosions“ (freesound.org, CC0) + Bass und Nachhall aus explosion_*.wav
 raygun_zelle.mp3 | selbst erzeugt (tools/blender/raygun/ton.py), 26.12.2026
 boost_start.mp3, boost_loop.mp3, boost_crash.mp3 | Kenney „Sci-fi Sounds“ (kenney.nl, CC0) + selbst erzeugt (tools/boost/ton.py), 26.12.2026
+einschlag_beton_1-3.mp3, granate_aufprall_1-3.mp3, granate_wurf.mp3 | selbst erzeugt (tools/sfx_build.py), 26.12.2026

@@ -9,7 +9,7 @@ const rows = (list) => list.map(([keys, text]) => `<div class="g-k">${keys}</div
 const sec = (title, list, note = '') =>
   `<section><h3>${title}</h3>${list.length ? `<div class="g-grid">${rows(list)}</div>` : ''}${note ? `<p class="g-note">${note}</p>` : ''}</section>`;
 
-function pcHtml({ minigun, kampf }) {
+function pcHtml({ minigun, kampf, autos }) {
   return [
     sec('Fliegen', [
       [k('Maus'), 'lenken: Du fliegst dorthin, wohin du schaust'],
@@ -52,13 +52,13 @@ function pcHtml({ minigun, kampf }) {
       ['„💬 Pinnwand“ unter ⚙️ Optionen', 'Beiträge lesen und schreiben, die stehen bleiben'],
     ], 'Lesen kann jeder. Schreiben geht nur mit Google-Anmeldung, dabei steht nur dein Spielname da.'),
     sec('Fahrzeuge, Geschäfte & Rennen', [
-      [`${k('1')} ${k('2')} ${k('3')}`, 'Zwischen 🧹 Besen, 🏍️ Motorrad und 🚗 Auto wechseln (falls gekauft)'],
+      [`${k('1')} … ${k('6')}`, '🧹 Besen, 🏍️ Motorrad, 🚗 Auto, 🚲 Fahrrad, 🛷 Schlitten, 🚀 Hoverbike (falls gekauft)'],
       [k('B'), 'Absteigen und zu Fuß gehen (oder wieder aufsteigen)'],
       [k('Maus'), 'Im Fahrzeug: lenken wie beim Besen, dahin, wohin du schaust (A/D gehen auch)'],
       [k('F'), 'Vor einer Ladentür in Much: Geschäft betreten (Klamotten, Döner, Apotheke, Billardhalle, Fahrschule)'],
       [k('Leertaste'), 'Im Auto / Motorrad: Handbremse · Im Billard: Stoßen'],
     ], 'Durchfliege Straßen-Tore und gewinne Rennen für Coins (🪙), kaufe Outfits, Essen, Medizin (❤️ & 🛡️) oder Fahrzeuge!'),
-    sec('Autos: BMW M5 und Mercedes CLK', [
+    autos ? sec('Autos: BMW M5 und Mercedes CLK', [
       [k('F'), 'einsteigen, wenn du zu Fuß neben einem Auto stehst. Die Autos parken am Straßenrand nahe dem Start.'],
       [k('E'), 'Tür, Motorhaube oder Kofferraum öffnen und schließen: hinschauen und E drücken'],
       [`${k('W')} ${k('S')}`, 'Gas / Bremse, im Stand mit S rückwärts'],
@@ -72,17 +72,18 @@ function pcHtml({ minigun, kampf }) {
       [`${k('1')} … ${k('6')}`, 'im Auto: Türen, Motorhaube (5) und Kofferraum (6)'],
       [k('R'), 'Auto wieder aufrichten, wenn es feststeckt'],
       [`${k('F')} oder ${k('B')}`, 'aussteigen'],
-    ]),
+    ]) : '',
     sec('Sonstiges', [
       [k('M'), 'Musik an / aus'],
       [k('Esc'), 'Pause. Dort kannst du den Flug beenden und dich in die Bestenliste eintragen.'],
     ]),
-    kampf ? sec('Zu Fuß und im Kampf (andere Spielmodi)', [
+    kampf ? sec('Zu Fuß mit Waffe', [
       [`${k('W')} ${k('A')} ${k('S')} ${k('D')}`, 'laufen'],
       [k('Maus'), 'umsehen'],
       [k('linke Maustaste'), 'schießen'],
       [k('rechte Maustaste'), 'zielen'],
-      [`${k('1')} ${k('2')} oder ${k('Mausrad')}`, 'Waffe wechseln'],
+      [k('Q'), 'zwischen deinen zwei Waffen wechseln (im Deathmatch mit 1 und 2, dort ist Q der Schild)'],
+      [k('Mausrad'), 'alle Waffen durchblättern'],
       [k('R'), 'nachladen'],
       [k('G'), 'Granate'],
       [k('E'), 'Nahkampf'],
@@ -140,7 +141,7 @@ const GOAL = `<p class="g-goal">Flieg oder fahr durch Much und passiere die <b>1
   Sammle <b>Coins (🪙)</b>, besuche die begehbaren Läden an der Hauptstraße (Klamotten, Döner, Apotheke, Billardhalle) und schalte <b>Motorrad &amp; Auto</b> frei.</p>
   <p class="g-goal">Das <b>Radar</b> oben rechts zeigt 250 m weit: blaue Punkte sind Mitflieger, goldene Rauten offene Tore, grüne Ringe Renn-Checkpoints.</p>`;
 
-export function createGuide({ touch = false, minigun = true, kampf = false } = {}) {
+export function createGuide({ touch = false, minigun = true, kampf = false, autos = false } = {}) {
   const root = document.createElement('div');
   root.id = 'guide'; root.className = 'ovp';
   root.innerHTML = `
@@ -152,7 +153,7 @@ export function createGuide({ touch = false, minigun = true, kampf = false } = {
       </div>
       <div class="g-body">
         ${GOAL}
-        <div class="g-page" data-page="pc">${pcHtml({ minigun, kampf })}</div>
+        <div class="g-page" data-page="pc">${pcHtml({ minigun, kampf, autos })}</div>
         <div class="g-page" data-page="touch">${touchHtml()}</div>
         <button type="button" class="btn g-close g-close-bottom">◀ Zurück</button>
       </div>

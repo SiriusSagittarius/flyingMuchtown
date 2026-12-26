@@ -257,6 +257,7 @@ export const ALLE_WAFFEN2 = [
     // kurz: weit vor dem Gesicht gehalten, beim Zielen gut einen Unterarm weit weg
     hinten: -0.2, lage: { y: 0.035 }, linie: [0.0154, 0.48],
     linksNurBeimLaden: true,
+    aermel: { gerade: true, breit: 0.14 },
     nahe: 0.13,   // Bildebene weiter vorn: die Oberarme dieses Pakets reichen bis neben das Gesicht
     titel: 'FPS pistol animations', ...CRANSH, lizenz: 'CC-BY-4.0', quelle: SF + 'fps-pistol-animations-0d7a343dcb6f401197a73c91aee93f6d',
     clips: {
@@ -1557,7 +1558,7 @@ export class Arsenal2 {
     k.vz += 0.9 * ck * (1 - this.adsT * 0.5);
     k.vp += 1.2 * ck * (1 - this.adsT * 0.4);
     this._flash(s);
-    this.audio?.shot?.(w.sound);
+    this.audio?.shot?.(w.sound, s.mods?.laut < 1 ? { laut: s.mods.laut } : undefined);
     if (!s.entry.aktionen.repetieren) this._huelse(s);       // Repetierer: erst wenn der Verschluss aufgeht
     this.onShotFired?.(w, w);
   }

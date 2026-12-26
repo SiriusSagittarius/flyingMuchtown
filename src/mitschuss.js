@@ -137,14 +137,20 @@ export function createMitschuss({ scene, camera, renderer, arsenal1, arsenal2, p
 
   /* ---------------- Schüsse -------------------------------------------------------------------- */
 
-  /** Ein Schuss von Mitspieler a (Zustand p): von seinem Auge in Blickrichtung zielen, von der Waffe aus fliegen. */
-  function schuss(a, p) {
+  /**
+   * Ein Schuss von Mitspieler a (Zustand p): von seinem Auge in Blickrichtung (oder richtung, im Deathmatch schickt er sie mit)
+   * zielen, von der Waffe aus fliegen. Gibt den Treffer an der Wand zurück oder null.
+   */
+  function schuss(a, p, richtung = null) {
     _auge.set(p.x, p.y, p.z);
     const d = camera.position.distanceTo(_auge), w = waffe(p.wf);
     if (d < HOEREN) audio.shot?.(w?.sound || 'rifle', hoer(_auge));
-    if (d > SICHT) return;
-    const pt = p.pt || 0, c = Math.cos(pt);
-    _dir.set(-Math.sin(p.ry) * c, Math.sin(pt), -Math.cos(p.ry) * c);
+    if (d > SICHT) return null;
+    if (richtung) _dir.copy(richtung).normalize();
+    else {
+      const pt = p.pt || 0, c = Math.cos(pt);
+      _dir.set(-Math.sin(p.ry) * c, Math.sin(pt), -Math.cos(p.ry) * c);
+    }
     strahl.set(_auge, _dir); strahl.far = WEIT;
     const h = strahl.intersectObjects(wand(), true)[0];
     _ziel.copy(_auge).addScaledVector(_dir, h ? h.distance : WEIT);
@@ -154,6 +160,8 @@ export function createMitschuss({ scene, camera, renderer, arsenal1, arsenal2, p
     const g = w?.projectile || { type: 'kugel' };
     projectiles.fire(g.type, _von, _ziel, { farbe: g.color, speed: g.speed, groesse: g.size, schrot: g.pellets, streuung: g.spread, treffer: !!h });
     if (g.type === 'kugel') blitz(_von);                    // Bolzen blitzen nicht, Energiewaffen leuchten selbst
+    if (h && camera.position.distanceTo(h.point) < 25) audio.einschlag?.(hoer(h.point));   // schlägt nah bei mir ein
+    return h ?? null;
   }
 
   /** Je Bild und Mitspieler: neue Schüsse abspielen. Die Zahl kommt 20-mal je Sekunde, schnelle Waffen schießen dazwischen mehrmals. */
@@ -175,5 +183,5 @@ export function createMitschuss({ scene, camera, renderer, arsenal1, arsenal2, p
     for (const s of blitze) if (s.visible && (s.userData.t -= dt) <= 0) s.visible = false;
   }
 
-  return { inDieHand, haelt, vorladen, folge, hoer, update };
+  return { inDieHand, haelt, vorladen, folge, schuss, hoer, update };
 }

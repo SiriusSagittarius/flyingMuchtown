@@ -456,7 +456,7 @@ export function createArmory({ arsenal, arsenal2 = null, audio, modal, wahl = nu
     };
     const w = findeWaffe(gewaehlt);
     const lo = ausruestung();
-    el.lo.innerHTML = teil('PRIMÄR [1]', lo.primary) + teil('SEKUNDÄR [2]', lo.secondary);
+    el.lo.innerHTML = teil('PRIMÄR', lo.primary) + teil('SEKUNDÄR', lo.secondary);
     // Jede Waffe passt auf jeden der zwei Plaetze (Sven, 26.12.2026)
     for (const [knopf, platz, name] of [[el.ruesten, 'primary', 'Primär'], [el.ruesten2, 'secondary', 'Sekundär']]) {
       const schon = Boolean(w) && lo[platz] === w.id;

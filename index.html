@@ -309,7 +309,7 @@
     #combo { font-size: 16px; font-weight: 800; color: var(--accent-2); opacity: 0; transition: opacity .15s; }
     #combo.on { opacity: 1; }
 
-    #botbar { position:absolute; bottom:16px; left:50%; transform:translateX(-50%);
+    #botbar { position:absolute; bottom:16px; left:50%; transform:translateX(-50%); width:max-content; max-width:calc(100vw - 24px);
       display:flex; align-items:flex-end; gap:26px; font-family:"Courier New",monospace; }
     .stat { text-align:center; }
     .stat .num { font-size: 30px; font-weight: 800; line-height:1; }
@@ -511,6 +511,7 @@
       border-radius: 10px; background: rgba(8,14,20,0.66); border-left: 3px solid transparent; color: #d9f3ff;
       font: 600 13px/1.5 system-ui, sans-serif; pointer-events: none; }
     #flyHud.on { border-left-color: #4fb8ff; color: #bfe6ff; }
+    #flyHud.leer { visibility: hidden; }
     body.explore #flyHud { display: block; }
     body.shop-on #flyHud, body.veh-on #flyHud, body.touch #flyHud { display: none !important; }
     body.billiard-on #cockpitHud { display: none !important; }
@@ -645,6 +646,7 @@
     #toasts { position: fixed; left: max(14px, env(safe-area-inset-left)); top: 60px; z-index: 40; display: flex; flex-direction: column;
       gap: 6px; pointer-events: none; max-width: min(360px, 70vw); }
     body.playing #toasts { top: 96px; }
+    body.explore.playing:not(.touch) #toasts { top: 146px; }   /* unter Fahrzeugwahl und Knöpfe */
     #toasts .toast { padding: 6px 12px; border-radius: 10px; background: rgba(8,14,20,0.8); border-left: 3px solid #7ef0c0;
       color: #e6f6ee; font: 600 13px/1.35 system-ui, sans-serif; animation: toastIn .25s ease-out; transition: opacity .6s; }
     #toasts .toast.leave { border-left-color: #8a96a3; color: #c9d1d9; }
@@ -659,6 +661,8 @@
     body.waffentest #crosshair { display: block !important; }
     body.waffentest #botbar { display: flex !important; }
     body.waffentest.touch #crosshair, body.waffentest.touch #botbar { display: none !important; }
+    body.waffentest.veh-on #crosshair, body.waffentest.veh-on #botbar { display: none !important; }   /* im Fahrzeug schießt man nicht */
+    body.waffentest.fliegt #botbar { display: none !important; }   /* auf dem Besen gelten die Tasten der Waffenleiste nicht */
     body.waffentest #wave { display: none; }
     /* Leben und Panzerung nach oben links: unten in der Mitte lagen sie ueber der Waffe
        und in der 3. Person auf der eigenen Figur. Oben Mitte ist vom Kompass belegt,
@@ -673,9 +677,12 @@
        Zu Fuß mit Waffe: Fadenkreuz, Waffenleiste, Leben und Punkte; nichts vom Erkundungsflug. */
     body.dm-on #crosshair { display: block !important; }
     body.dm-on #botbar { display: flex !important; }
+    body.dm-on.fliegt #botbar { display: flex !important; }
+    body.dm-on.fliegt #botbar > :not(#healthWrap) { display: none; }   /* auf dem Besen zählt dort nur das Leben */
     body.dm-on #healthWrap { display: block; }
     body.dm-on #score, body.dm-on #combo, body.dm-on #wave, body.dm-on #cockpitHud, body.dm-on #exploreHud,
-    body.dm-on #navHud, body.dm-on #vehBar, body.dm-on #pauseEventsBtn, body.dm-on #pauseGarageBtn { display: none !important; }
+    body.dm-on #navHud, body.dm-on #vehBar, body.dm-on #pauseEventsBtn, body.dm-on #pauseGarageBtn,
+    body.dm-on #frags, body.dm-on #cityActionBar, body.dm-on #taskBadge { display: none !important; }   /* Punkte stehen rechts und oben in der Mitte */
     #dmBoard { position: fixed; top: 214px; right: 20px; z-index: 17; display: none; min-width: 170px; max-width: 230px;
       padding: 8px 10px; border-radius: 10px; background: rgba(8,14,20,0.78); border: 1px solid rgba(255,138,61,0.55);
       color: #e6eef4; font: 600 12.5px/1.45 system-ui, sans-serif; pointer-events: none; }
@@ -828,7 +835,7 @@
 
     <div id="botbar">
       <div class="stat" id="wave"><div class="num">1</div><div class="lbl">Welle</div></div>
-      <div class="stat" id="weaponWrap"><div class="num" id="weaponName" style="color:#7ef0c0;font-size:22px;letter-spacing:1px">–</div><div class="lbl" style="font-size:10px">[1][2] Waffe · Mausrad: alle</div></div>
+      <div class="stat" id="weaponWrap"><div class="num" id="weaponName" style="color:#7ef0c0;font-size:22px;letter-spacing:1px">–</div><div class="lbl" id="weaponKeys" style="font-size:10px;white-space:nowrap">[Q] Waffe · Mausrad: alle</div></div>
       <div class="stat" id="healthWrap"><div class="num" id="health"><span id="healthNum">100</span></div><div id="healthTrack"><div id="healthFill"></div></div><div class="lbl">Leben</div></div>
       <div class="stat" id="ammo"><div class="num"><span id="ammoNum">30</span><small>/<span id="ammoRes">120</span></small></div><div class="lbl">Munition</div></div>
       <div class="stat" id="stanceWrap" style="cursor:pointer;" title="Körperhaltung wechseln: [C] Ducken · [X] Hinlegen"><div class="num" id="stanceIcon" style="font-size:22px">🧍</div><div class="lbl" id="stanceLabel">[C] Ducken · [X] Liegen</div></div>
@@ -1162,6 +1169,6 @@
     }
   }
   </script>
-  <script type="module" src="./src/main.js?v=474"></script>
+  <script type="module" src="./src/main.js?v=475"></script>
 </body>
 </html>

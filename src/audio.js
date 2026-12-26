@@ -94,6 +94,13 @@ export class AudioManager {
       ['shot_mg', './audio/sfx/schuss_mg_1.mp3'],
       ['explosion_0', './audio/sfx/explosion_1.mp3'],
       ['explosion_1', './audio/sfx/explosion_2.mp3'],
+      ['wand_0', './audio/sfx/einschlag_beton_1.mp3'],      // Kugel trifft Wand oder Boden
+      ['wand_1', './audio/sfx/einschlag_beton_2.mp3'],
+      ['wand_2', './audio/sfx/einschlag_beton_3.mp3'],
+      ['gran_0', './audio/sfx/granate_aufprall_1.mp3'],
+      ['gran_1', './audio/sfx/granate_aufprall_2.mp3'],
+      ['gran_2', './audio/sfx/granate_aufprall_3.mp3'],
+      ['gran_wurf', './audio/sfx/granate_wurf.mp3'],        // Stift, dann Wurf
       ['boost_start', './audio/sfx/boost_start.mp3'],   // Düse am Besen und Hoverbike (boost.js)
       ['boost_loop', './audio/sfx/boost_loop.mp3'],
       ['boost_crash', './audio/sfx/boost_crash.mp3'],
@@ -262,7 +269,24 @@ export class AudioManager {
   }
 
   hit(isFlesh = true) {
-    this.play(isFlesh ? 'hit_flesh' : 'hit_metal', { volume: 0.8, pitchJitter: 0.08 });
+    if (isFlesh) this.play(Math.random() < 0.5 ? 'flesh_02' : 'flesh_03', { volume: 0.6, pitch: 1.1, pitchJitter: 0.08 });
+    else this.einschlag();
+  }
+
+  /** Kugel trifft Wand oder Boden. opts.abstand, opts.seite wie bei shot. */
+  einschlag(opts = {}) {
+    const weg = fern({ abstand: (opts.abstand ?? 6) * 2, seite: opts.seite });      // leiser Ton: nach gut 60 m nicht mehr zu hören
+    if (weg.laut < 0.3) return;
+    this.play(`wand_${Math.floor(Math.random() * 3)}`, { volume: 0.55 * weg.laut, pitchJitter: 0.12, tiefpass: weg.tiefpass, seite: weg.seite });
+  }
+
+  granateWurf() { this.play('gran_wurf', { volume: 0.9 }); }
+
+  /** Granate springt auf. */
+  granateAufprall(opts = {}) {
+    const weg = fern({ abstand: (opts.abstand ?? 3) * 2, seite: opts.seite });
+    if (weg.laut < 0.3) return;
+    this.play(`gran_${Math.floor(Math.random() * 3)}`, { volume: 0.7 * weg.laut, pitchJitter: 0.08, tiefpass: weg.tiefpass, seite: weg.seite });
   }
 
   kill() {

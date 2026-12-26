@@ -14,7 +14,7 @@
       "role": "Leichtes MG",
       "sound": "mg",
       "stats": {
-        "damage": 15,
+        "damage": 34,
         "rpm": 780,
         "magSize": 100,
         "reserve": 600,
@@ -45,7 +45,7 @@
       "role": "Blaster",
       "sound": "puls",
       "stats": {
-        "damage": 30,
+        "damage": 55,
         "rpm": 270,
         "magSize": 15,
         "reserve": 90,
