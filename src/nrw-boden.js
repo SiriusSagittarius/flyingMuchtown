@@ -395,7 +395,10 @@ function chunkIndex(s) {
  * → { group, tick(x, z, alles) }: tick wählt je Bild die Stufen rund um den Spieler und baut fehlende, höchstens gut 3 ms je Bild;
  * alles = ohne Grenze (vor dem ersten Bild). nass(x0, z0, x1, z1) = Wasser in der Kachel? luft = Pause für den Browser (nrw-level.js); null, wenn die Karte gewechselt wurde.
  */
-export async function gelaendeKacheln(T, q, lb, F, luft, nass = null, belag = null) {
+export async function gelaendeKacheln(T, q, lb, F, luft, nass = null, belagRechnen = null, alt = null) {
+  // Unter welchem Belag das Gelände liegt, braucht nur, wer neu rechnet: aus dem Speicher (alt) geht es ohne
+  let belag = null;
+  const belagDa = () => { if (belagRechnen) { belag = belagRechnen(); belagRechnen = null; } };
   const { x0: X0, z0: Z0, nx, nz, hmin, scale } = T;
   const hoehe = (x, z) => {                                       // ganze Meter
     let i = x - X0, j = z - Z0;
@@ -439,13 +442,15 @@ export async function gelaendeKacheln(T, q, lb, F, luft, nass = null, belag = nu
   };
   // Die Normalen kommen in allen Stufen aus den Nachbarn im 1-m-Raster: beim Wechsel der Stufe springt das Licht nicht
   const geometrie = (x0, z0, stufe) => {
+    const da = alt?.[stufe + '_' + x0 + '_' + z0];
+    if (da) return fertig(da.p, da.n, stufe);
+    belagDa();
     const st = LOD_STEP[stufe], s = CHUNK / st, cnt = s + 1, nv = cnt * cnt + 4 * s, ab = !belag ? null : st > 1 ? druecken(x0, z0, st) : (i, j) => kappen(x0 + i, z0 + j);
-    const pos = new Float32Array(nv * 3), nor = new Float32Array(nv * 3), uv = new Float32Array(nv * 2);
+    const pos = new Float32Array(nv * 3), nor = new Float32Array(nv * 3);
     const put = (k, x, z, ab) => {
       const nX = hoehe(x - 1, z) - hoehe(x + 1, z), nZ = hoehe(x, z - 1) - hoehe(x, z + 1), l = Math.hypot(nX, 2, nZ);
       pos[k * 3] = x; pos[k * 3 + 1] = hoehe(x, z) - ab; pos[k * 3 + 2] = z;
       nor[k * 3] = nX / l; nor[k * 3 + 1] = 2 / l; nor[k * 3 + 2] = nZ / l;
-      uv[k * 2] = x; uv[k * 2 + 1] = z;
     };
     for (let j = 0; j < cnt; j++) for (let i = 0; i < cnt; i++) put(j * cnt + i, x0 + i * st, z0 + j * st, ab ? ab(i, j) : 0);
     let k = cnt * cnt;                // Schürze: Randpunkte in derselben Reihenfolge wie chunkIndex, abgesenkt
@@ -453,6 +458,13 @@ export async function gelaendeKacheln(T, q, lb, F, luft, nass = null, belag = nu
     for (let j = 0; j < s; j++) put(k++, x0 + CHUNK, z0 + j * st, SKIRT);
     for (let i = s; i > 0; i--) put(k++, x0 + i * st, z0 + CHUNK, SKIRT);
     for (let j = s; j > 0; j--) put(k++, x0, z0 + j * st, SKIRT);
+    if (merkt) merkt[stufe + '_' + x0 + '_' + z0] = { p: pos, n: nor };
+    return fertig(pos, nor, stufe);
+  };
+  let merkt = belagRechnen && !alt ? {} : null;
+  function fertig(pos, nor, stufe) {
+    const uv = new Float32Array(pos.length / 3 * 2);
+    for (let k = 0, i = 0; k < pos.length; k += 3) { uv[i++] = pos[k]; uv[i++] = pos[k + 2]; }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
@@ -460,7 +472,7 @@ export async function gelaendeKacheln(T, q, lb, F, luft, nass = null, belag = nu
     g.setIndex(index[stufe]);
     g.computeBoundingSphere();
     return g;
-  };
+  }
   const weg = (g) => { g.setIndex(null); g.dispose(); };          // der Index gehört allen Kacheln der Stufe: nicht mit freigeben
 
   const group = new THREE.Group(), kacheln = [];
@@ -498,7 +510,9 @@ export async function gelaendeKacheln(T, q, lb, F, luft, nass = null, belag = nu
       if (!alles && performance.now() - t0 > 3) break;
     }
   };
-  return { group, tick };
+  /** Nach dem ersten Bild: gebaute Kacheln zum Aufheben (null = kamen aus dem Speicher), den Belag für spätere Stufen schon rechnen */
+  const mitschrift = () => { const m = merkt; merkt = null; alt = null; return m; };
+  return { group, tick, mitschrift, belagDa };
 }
 
 /**

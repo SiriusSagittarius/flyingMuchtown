@@ -11,9 +11,9 @@
  *   buildDelta(Hb)                 → { group, obstacles }
  */
 import * as THREE from 'three';
-import { Kleinteile, bodenFlaeche, farbe } from './much-kleinteile.js?v=1';
-import { Teil } from './much-tankstelle.js?v=3';
-import { blattwerk, laubBild } from './much-blattwerk.js?v=1';
+import { Kleinteile, bodenFlaeche, farbe } from './much-kleinteile.js?v=3';
+import { Teil } from './much-tankstelle.js?v=4';
+import { blattwerk, laubBild } from './much-blattwerk.js?v=3';
 
 const ID = 'DENW46AL1000UquE';
 const XZ = (u, s) => [(0.9982 * u + 0.0604 * s) / 1.00005, (0.0604 * u - 0.9982 * s) / 1.00005];

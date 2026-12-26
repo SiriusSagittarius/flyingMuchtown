@@ -4,7 +4,7 @@
  * Zaun, Schild und Sträuchern. Maße aus den Fotos, das Dach aus den Laserpunkten. Die Straße liegt im Norden, links = Osten. Der Klinkerbau
  * daneben (Nr. 24, Rückseite) steht in much-haus24.js und benutzt dieselbe Rückwandlinie.
  */
-import { farbe, dunkler, wandWeg, wand, eck, prismen } from './much-hausbau.js?v=3';
+import { farbe, dunkler, wandWeg, wand, eck, prismen } from './much-hausbau.js?v=5';
 
 const ID = 'DENW46AL1000Uq6H', NO = [274.8, -36.17], NW = [262.68, -36.61], SW = [262.31, -26.59], SO = [274.42, -26.28], AW = [266.94, -24.98], AO = [274.37, -24.77], AI = [266.98, -26.47];
 const N0 = wand(NO, NW), S0 = wand(SW, SO), A0 = wand(AW, AO), LN = N0.l, LS = S0.l, LA = A0.l;

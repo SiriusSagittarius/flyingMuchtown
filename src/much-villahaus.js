@@ -10,8 +10,8 @@
  *   villaHaus(K, stein, MAUER)   zeichnet; K = Kleinteile, stein = Teil mit dem Mauerbild → { teile: [[Teil, Stoff, Name]], bilder }
  */
 import * as THREE from 'three';
-import { farbe } from './much-kleinteile.js?v=1';
-import { Teil } from './much-tankstelle.js?v=3';
+import { farbe } from './much-kleinteile.js?v=3';
+import { Teil } from './much-tankstelle.js?v=4';
 
 export const VILLA = 'DENW46AL1000UqOM';
 const A = [197.99, -62.12], T = [0.99889, 0.04726], D = [0.04726, -0.99889];

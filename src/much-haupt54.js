@@ -4,9 +4,9 @@
  * aus beiden Bildern gemessen, Dach, Kamine, Terrasse und Hof aus dem Luftbild. Die Rückseite ist auf keinem Foto: grob aus dem 3D-Fotomodell, Fenster geraten.
  * Wandrahmen (von außen gesehen von links nach rechts): N Straßenseite, O Giebel zur Einfahrt, W Giebel zu Nr. 56, S hinten.
  */
-import { farbe, dunkler, wand, prismen, finde, xz, begraben, ohneGaube, teile } from './much-strasse.js?v=1';
-import { garten } from './much-garten.js?v=1';
-import { baeume } from './much-baum.js?v=1';
+import { farbe, dunkler, wand, prismen, finde, xz, begraben, ohneGaube, teile } from './much-strasse.js?v=3';
+import { garten } from './much-garten.js?v=3';
+import { baeume } from './much-baum.js?v=3';
 
 const NO = [32.74, -43.81], NW = [19.19, -44.43], SW = [18.72, -35.88], SO = [32.27, -35.16], N = wand(NO, NW), W = wand(NW, SW), S = wand(SW, SO), O = wand(SO, NO);
 /** Dachlinie im Rahmen N von der Traufe vorn über den First zur Traufe hinten: [Abstand vor der Wand, Höhe] */
@@ -113,12 +113,12 @@ export default {
 
     // ======================= Gehweg, Vorgarten, Hof =======================
     const flach = (stoff, rand, hex, lift, dreh = 0.045) => B.boden(stoff, rand, { lift, col: farbe(hex), dreh, H: HG });
-    flach('platten', [[18.9, -48.0], [18.0, -49.6], [18.05, -51.76], [32, -50.76], [37.7, -50.35], [37.7, -46.95], [33.95, -46.7], X(-0.2, 2.28), X(13.5, 2.28)], '#8b8a85', 0.045);
-    flach('asphalt', [X(-0.15, 2.3), X(4.8, 2.3), X(4.8, 0.02), X(-0.15, 0.02), [33.7, -43.8], [33.35, -36.0], [32.5, -35.3], [32.5, -35.0], [33.6, -35.7], [33.8, -39.5], [33.95, -42.9], [34.1, -44.4], [34.0, -46.65]], '#5f6440', 0.04); flach('asphalt', [X(5.9, 2.3), X(13.4, 2.3), X(13.7, 0.3), X(13.6, 0.02), X(5.9, 0.02)], '#5f6440', 0.04); flach('platten', [X(4.78, 2.35), X(5.92, 2.35), X(5.98, 0.02), X(4.62, 0.02)], '#93918b', 0.055);
+    B.gehweg([[18.9, -48.0], [18.0, -49.5], [32, -48.49], [37.7, -48.08], [37.7, -46.95], [33.95, -46.7], X(-0.2, 2.28), X(13.5, 2.28)], { H: HG, lift: 0.045, dreh: 0.072 });
+    flach('asphalt', [X(-0.15, 2.3), X(4.8, 2.3), X(4.8, 0.02), X(-0.15, 0.02), [33.7, -43.8], [33.35, -36.0], [32.5, -35.3], [32.5, -35.0], [33.6, -35.7], [33.8, -39.5], [33.95, -42.9], [34.1, -44.4], [34.0, -46.65]], '#5f6440', 0.04); flach('asphalt', [X(5.9, 2.3), X(13.4, 2.3), X(13.7, 0.3), X(13.6, 0.02), X(5.9, 0.02)], '#5f6440', 0.04); B.gehweg([X(4.78, 2.35), X(5.92, 2.35), X(5.98, 0.02), X(4.62, 0.02)], { H: HG, lift: 0.055, dreh: 0.072 });
     flach('verbund', [[33.95, -46.65], [37.65, -46.9], [37.4, -44.4], [37.3, -38], [37.35, -27.1], [38.5, -26.5], [38.3, -20.3], [28.7, -20.7], [28.5, -27.1], [24.3, -27.1], [24.85, -35.4], [32.4, -35.0], [33.55, -35.7], [33.75, -39.5], [33.9, -42.9], [34.05, -44.4]], '#b4b2aa', 0.05, 0);
     { const L = [[33.35, -35.9], [33.68, -39.5], [33.78, -41.3], [33.83, -42.9], [34.03, -44.4], [33.98, -45.9], [33.6, -46.55]]; V.bord(L, { h: 0.07, d: 0.09, l: 0.6, c: ['#8a8078', '#94897f'], y: HP }); }
     // weiße Ecken der Parkbuchten
-    for (const [a, b, c] of [[[20.42, -49.68], [19.76, -49.73], [19.8, -50.35]], [[31.4, -48.88], [32.02, -48.84], [32.07, -49.45]]]) { B.strich(a, b, 0.11, { lift: 0.07, H: HG }); B.strich([b[0] + (c[0] - b[0]) * 0.09, b[1] - 0.055], c, 0.11, { lift: 0.07, H: HG }); }
+    for (const [a, b, c] of [[[20.42, -49.68], [19.76, -49.73], [19.8, -50.35]], [[31.4, -48.88], [32.02, -48.84], [32.07, -49.45]]]) { B.strich(a, b, 0.11, { lift: 0.11, H }); B.strich([b[0] + (c[0] - b[0]) * 0.09, b[1] - 0.055], c, 0.11, { lift: 0.11, H }); }
     // Geländer aus verzinktem Rohr, die Enden rund nach unten gebogen
     { const o = 2.17, GE = farbe('#b3bbbd'), gel = (L, ecke) => { const oben = L.map(([s, y]) => P(s, o, y)), e = L[L.length - 1], a = L[0], g = (s) => HP(...X(s, o)); const bogen = [P(e[0] - 0.12, o, e[1]), P(e[0] - 0.03, o, e[1] - 0.03), P(e[0], o, e[1] - 0.12), P(e[0], o, g(e[0]) - 0.1)], anf = ecke ? [P(a[0], o - 0.55, a[1] - 0.02), P(a[0], o, a[1])] : [P(a[0], o, g(a[0]) - 0.1), P(a[0], o, a[1] - 0.12), P(a[0] + 0.03, o, a[1] - 0.03), P(a[0] + 0.12, o, a[1])];
         B.rohr([...anf, ...oben.slice(1, -1), ...bogen], 0.026, GE, N.n); for (let i = 0; i + 1 < L.length; i++) K.stange(P(L[i][0], o, L[i][1] - 0.37), P(L[i + 1][0], o, L[i + 1][1] - 0.37), 0.02, GE, { n: 7 }); L.forEach(([s, y], i) => { if ((i || ecke) && i < L.length - 1) K.stange(P(s, o, g(s) - 0.1), P(s, o, y), 0.024, GE, { n: 7 }); }); if (ecke) { const q = X(a[0], o - 0.55); K.stange([q[0], HP(...q) - 0.1, q[1]], P(a[0], o - 0.55, a[1] - 0.02), 0.024, GE, { n: 7 }); K.stange(P(a[0], o - 0.55, a[1] - 0.39), P(a[0], o, a[1] - 0.37), 0.02, GE, { n: 7 }); }

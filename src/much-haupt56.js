@@ -4,9 +4,9 @@
  * Luftbild. Rückseite, Anbau und Westgiebel sind auf keinem Foto: Fenster dort aus dem 3D-Fotomodell, zum Teil geraten.
  * Wandrahmen (von außen gesehen von links nach rechts): N Straßenseite, NV der Vorsprung rechts, O Giebel zur Einfahrt, W Giebel zu Nr. 58, S hinten.
  */
-import { farbe, dunkler, wand, prismen, finde, xz, begraben, ohneGaube, teile } from './much-strasse.js?v=1';
-import { garten } from './much-garten.js?v=1';
-import { baeume } from './much-baum.js?v=1';
+import { farbe, dunkler, wand, prismen, finde, xz, begraben, ohneGaube, teile } from './much-strasse.js?v=3';
+import { garten } from './much-garten.js?v=3';
+import { baeume } from './much-baum.js?v=3';
 
 const A = [13.23, -44.76], C = [5.7, -45.23], Q = [5.73, -45.73], B0 = [0.7, -46.05], SW = [0.02, -34.69], D = [12.62, -33.93];
 const N = wand(A, C), NK = wand(C, Q), NV = wand(Q, B0), W = wand(B0, SW), S = wand(SW, D), O = wand(D, A);
@@ -47,6 +47,8 @@ export default {
     if (c) { begraben(c); c.r = []; c.y1 = 7.2; ohneGaube(gauben, c); } return b;
   },
   hoehe(x, z) { if (!bereit) return null; const [s, o] = O.lage(x, z); if (o < -0.15 || o > TT + 0.02 || s < 4.4 || s > 11.0) return null; for (const [y, a, e] of TREPPE) if (s < e || e === 11.0) return y; return null; },
+  /** Das Haus kommt aus dem Speicher (much-nachbarn.js): nur merken, dass es steht */
+  gespeichert() { bereit = true; },
   bauen(B, H) {
     const { K, r, Hb } = B, T = teile(B), V = garten(B), G = baeume(B), P = (s, o, y) => N.E(s, y, o), art = { tief: 0.13, col: LAIB, bank: BANK, vor: 0.07 }, f = (X, a, e, y0, y1, bild) => T.f(a, e, y0, y1, bild, art);
     const rillen = { uv: (s, y) => [y / 2.4, s / 0.34], fest: false };         // Sockel mit feinen senkrechten Rillen
@@ -111,8 +113,8 @@ export default {
     /** Oberkante des Gehwegs; am Rand zählt der Nachbarpunkt, sonst fällt die Fläche dort auf das Gelände */
     const HP = (x, z) => { const h = H(x, z); let m = Hb(x, z) - h; if (m < 0.05) for (const [a, b] of [[0.32, 0], [-0.32, 0], [0, 0.32], [0, -0.32], [0.55, 0.55], [-0.55, -0.55], [0.55, -0.55], [-0.55, 0.55]]) m = Math.max(m, Hb(x + a, z + b) - H(x + a, z + b)); return h + m; };
     const flach = (stoff, rand, hex, lift, dreh = 0.06) => B.boden(stoff, rand, { lift, col: farbe(hex), dreh, H: HP }), RASEN = '#6b8d45';
-    flach('platten', [[-3.2, -48.85], [3.3, -48.6], [9.8, -48.35], [13.2, -48.2], [18.9, -48.0], [18.0, -49.6], [17.2, -51.0], [16.3, -51.65], [15.7, -51.75], [4.4, -52.55], [3.4, -52.4], [2.5, -51.8], [2.05, -51.2], [1.9, -50.65], [0, -50.77], [-3.2, -51.0]], '#8b8a85', 0.045);       // Gehweg: dunkle Platten
-    flach('platten', [X(10.95, 0.02), X(10.95, 1.36), X(14.28, 1.42), X(14.28, -0.2), X(11.2, -0.25)], '#9b9c8c', 0.05, 0.03);                                             // Weg zur Treppe
+    B.gehweg([[-3.2, -48.85], [3.3, -48.6], [9.8, -48.35], [13.2, -48.2], [18.9, -48.0], [18.0, -49.6], [17.2, -51.0], [16.3, -51.65], [15.7, -51.75], [4.4, -52.55], [3.4, -52.4], [2.5, -51.8], [2.05, -51.2], [1.9, -50.65], [0, -50.77], [-3.2, -51.0]], { H: HP, lift: 0.045, dreh: 0.072 });       // Gehweg
+    B.gehweg([X(10.95, 0.02), X(10.95, 1.36), X(14.28, 1.42), X(14.28, -0.2), X(11.2, -0.25)], { H: HP, lift: 0.05, dreh: 0.072 });                                             // Weg zur Treppe
     flach('asphalt', [X(14.35, 1.52), X(11, 1.5), X(8, 1.36), X(4.4, 1.36), X(4.4, 0.02), X(0.1, 0.02), [12.6, -33.4], [9, -33.6], [6.95, -33.9], [6.75, -28.3], [7.6, -27.0], [11, -28.6], [14, -31.5], [16.4, -34.6], [17.2, -37], [17.0, -42.1], [17.45, -43.7], [17.85, -45.4], [18.35, -47.0], [18.7, -48.05]], '#a3a29c', 0.035);
     V.rasen([X(14.2, -0.3), [9.8, -48.3], [3.3, -48.55], [-2.7, -48.8], [-2.7, -46.75], [5.2, -46.33], [5.2, -45.82], xz(N, 0.45, 0.55), xz(N, -0.3, 0.6)], RASEN, 0.055); V.rasen([[-2.7, -46.75], [0.55, -46.6], [-0.05, -34.9], [-2.45, -35.2]], RASEN, 0.055);
     V.kies([xz(N, 0.3, 0.02), xz(N, 7.0, 0.02), xz(N, 7.0, 0.5), xz(N, 0.4, 0.5)], '#cfc9bd', 0.05); V.kies([xz(NV, -0.42, 0.02), xz(NV, 5.0, 0.02), xz(NV, 5.0, 0.48), xz(NV, -0.42, 0.48)], '#cfc9bd', 0.05); { const KA = ['#6d6c66', '#76756e']; V.bord([xz(N, 0.4, 0.53), xz(N, 7.05, 0.53), xz(N, 7.05, 1.02), xz(NV, 5.05, 0.52)], { h: 0.09, d: 0.09, l: 0.8, c: KA }); V.bord([X(14.3, -0.24), X(11.6, -0.28)], { h: 0.07, d: 0.09, l: 0.9, c: KA }); V.bord([[-2.75, -48.8], [-2.75, -46.7], [-2.5, -35.2]], { h: 0.07, d: 0.1, l: 0.5, c: ['#8d8c86', '#97968f'] }); }

@@ -4,7 +4,7 @@
  *
  * baeume(B) → { krone(ballen, hex, g, dichte), baum(x, z, { h, frei, rad, stamm, hex, … }) }
  */
-import { farbe } from './much-strasse.js?v=1';
+import { farbe } from './much-strasse.js?v=3';
 
 export const baeume = (B) => {
   const { K, r, Hb } = B, G = {};

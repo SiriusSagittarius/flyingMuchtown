@@ -4,8 +4,8 @@
  * amtlichen Modells gerechnet, Dach und Kamine aus Luftbild und 3D-Fotomodell. Ost- und Südseite sind auf keinem Bild und bleiben, wie sie waren.
  * Wandrahmen F: Straßenseite, s läuft von Osten nach Westen, o zur Straße hin; G: Giebel zur Einfahrt.
  */
-import { farbe, dunkler, wand, prismen, finde, xz, linieWeg, ohneGaube, teile } from './much-strasse.js?v=1';
-import { garten } from './much-garten.js?v=1';
+import { farbe, dunkler, wand, prismen, finde, xz, linieWeg, ohneGaube, teile } from './much-strasse.js?v=3';
+import { garten } from './much-garten.js?v=3';
 
 const F = wand([-191.43, -55.67], [-204.08, -56.45]), G = wand([-204.08, -56.45], [-204.61, -48.43]), L = F.l, GL = G.l;
 const BR = farbe('#574a49'), WEISS = farbe('#f7f5ef').multiplyScalar(1.06), RAHMEN = farbe('#f4f5f3').multiplyScalar(1.1), DACH = farbe('#8a8078'), DUNKEL = farbe('#3a2c2d'), SCHIEFER = farbe('#a4a8ac'), FO = -4.08, DY = (o) => 27.7 - 0.747 * Math.abs(o - FO);

@@ -4,7 +4,7 @@
  * amtlichen Modell; seine Lage kommt aus dem Foto, dem Luftbild und dem 3D-Fotomodell des Landes (die Halle dahinter hat dort ein Dach voller Solarzellen).
  * Wandrahmen W: s läuft an der Straßenseite von Norden nach Süden, o nach Westen. Schrift einfach gesetzt, keine nachgezeichneten Logos.
  */
-import { farbe, dunkler, wand, prismen, finde, xz } from './much-strasse.js?v=1';
+import { farbe, dunkler, wand, prismen, finde, xz } from './much-strasse.js?v=3';
 
 const W = wand([-467.42, 75.5], [-467.42, 109.05]), G = wand([-467.42, 109.05], [-457.6, 109.05]), HW = wand([-459.77, 64.35], [-459.74, 106.96]);
 const BO = 35.55, UK = 38.5, OK = 39.7, IX = -459.92, GX = -464;             // Boden, Decke im Gang, Oberkante Blende, innere Wand, Glaskasten vorn

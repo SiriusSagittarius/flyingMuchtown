@@ -11,8 +11,8 @@
  *   buildSchulhof(H)      → { group, obstacles }, H(x, z) = Geländehöhe
  */
 import * as THREE from 'three';
-import { Kleinteile } from './much-kleinteile.js?v=1';
-import { Teil } from './much-tankstelle.js?v=3';
+import { Kleinteile } from './much-kleinteile.js?v=3';
+import { Teil } from './much-tankstelle.js?v=4';
 
 const HECKEN = [
   [[173,-178,-176], [174,-178,-171], [175,-179,-169], [176,-175,-165], [177,-171,-165], [178,-169,-164], [179,-166,-164], [180,-166,-164], [181,-166,-164], [182,-166,-164], [183,-166,-164], [184,-166,-163], [185,-166,-163], [186,-165,-163], [187,-165,-162], [188,-164,-162], [189,-164,-162]],

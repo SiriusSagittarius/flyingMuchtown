@@ -314,16 +314,21 @@ const TRITT = 0.3, HUB = 0.17;             // Stufen vor den Türen: Tiefe und H
  */
 export function tritteRaster() {
   const ZELLE = 8, R = new Map(), nr = (v) => Math.floor(v / ZELLE);
+  const herAus = ([kx, kz, ku, nx, nz, off]) => (x, z) => [kx * x + kz * z + ku, nx * x + nz * z - off];
   return {
-    dazu(her, auf, stufen) {
+    merkt: null,                                                                       // Liste, in die nrw-level.js die Treppen einer Kachel zum Aufheben mitschreibt
+    wieder({ k, h, ...T }) { T.her = herAus(h); for (const n of k) { if (!R.has(n)) R.set(n, []); R.get(n).push(T); } },
+    dazu(h, auf, stufen) {
+      const her = herAus(h), felder = [];
       const [a, b, , t, , oben] = stufen[0], n = stufen.length - 1, E = stufen[n];
       const quer = !n || E[2] > 0 ? 0 : E[0] > a ? 1 : -1, T = { her, a, b, t, oben, n, quer };
       const P = [a, b, E[0], E[1]].flatMap((u) => [auf(u, 0), auf(u, 0, E[3])]), x = P.map((p) => p[0]), z = P.map((p) => p[2]);
       for (let i = nr(Math.min(...x)); i <= nr(Math.max(...x)); i++) for (let j = nr(Math.min(...z)); j <= nr(Math.max(...z)); j++) {
         const k = i * 4096 + j;
         if (!R.has(k)) R.set(k, []);
-        R.get(k).push(T);
+        R.get(k).push(T); felder.push(k);
       }
+      this.merkt?.push({ k: felder, h, a, b, t, oben, n, quer });
     },
     hoehe(x, z, fuss) {
       let y = -Infinity;
@@ -525,7 +530,8 @@ export function fassadeBauen(o) {
 
       const her = (x, z) => [(sx * x + sz * z) * schraeg + it.off * quer, nx * x + nz * z - it.off];      // umgekehrt: Ort → u, Abstand
       const vor = Array.from({ length: Math.ceil(br / 0.3) + 1 }, (_, k, n = Math.ceil(br / 0.3)) => auf(u0 + 0.08 + (br - 0.16) * k / n, y0, 0.1));
-      oeffnungen.push({ typ, br, ho, u0, u1, um, y0, ym, it, G, nx, nz, auf, her, vor, wuerfel: rng() });
+      const lage = [sx * schraeg, sz * schraeg, it.off * quer, nx, nz, it.off];
+      oeffnungen.push({ typ, br, ho, u0, u1, um, y0, ym, it, G, nx, nz, auf, her, lage, vor, wuerfel: rng() });
     }
   }
   // Haustüren zuerst: rutscht eine auf den Boden, richten sich die Stufen der Glastüren danach
@@ -574,7 +580,7 @@ export function fassadeBauen(o) {
     const ul = -seite / br, ur = 1 + seite / br, vu = -su / ho, vo = 1 + hoch / ho;
     platten.push([p, [[ul, vu], [ur, vu], [ur, vo], [ul, vo]], [nx, 0, nz], ton, o.ebene(bild), einf + tiefe]);
     for (const t of stufen || []) stufe(auf, ...t);
-    if (stufen) o.tritte?.dazu(q.her, auf, stufen);
+    if (stufen) o.tritte?.dazu(q.lage, auf, stufen);
   }
 
   // ---------- Flächen von Hand: Ziegelstreifen, Glaswand, Glasdach ----------

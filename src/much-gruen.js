@@ -16,9 +16,9 @@
  *   buildGruen(Hb, H)    → { group, obstacles }
  */
 import * as THREE from 'three';
-import { Kleinteile, farbe } from './much-kleinteile.js?v=1';
-import { Teil } from './much-tankstelle.js?v=3';
-import { blattwerk, laubBild } from './much-blattwerk.js?v=1';
+import { Kleinteile, farbe } from './much-kleinteile.js?v=3';
+import { Teil } from './much-tankstelle.js?v=4';
+import { blattwerk, laubBild } from './much-blattwerk.js?v=3';
 
 /** Mitte und Halbmesser wie in kreiselInseln (nrw-level.js) aus OpenStreetMap; die erste ist die große */
 const INSELN = [[600.6, -30.74, 8.31], [-90.48, 627.13, 4.53], [-9.36, 628.25, 4.45], [203.1, 695.97, 3.96], [91.97, 660.65, 4.45]];

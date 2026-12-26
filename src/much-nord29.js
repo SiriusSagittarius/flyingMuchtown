@@ -5,8 +5,8 @@
  * Schaufenster, rechts der zurückgesetzte Ladeneingang mit gefliester Treppe, Geländer, Mühlstein und Ausstellkasten.
  * Hinten bleibt das amtliche Modell. Wandrahmen: V Straßenfront (s von Westen nach Osten), G Ostgiebel über dem Dach von Nr. 27.
  */
-import { farbe, dunkler, wand, finde, xz, begraben, linieWeg, ohneGaube, teile } from './much-strasse.js?v=1';
-import { nord, kranz } from './much-nord.js?v=2';
+import { farbe, dunkler, wand, finde, xz, begraben, linieWeg, ohneGaube, teile } from './much-strasse.js?v=3';
+import { nord, kranz } from './much-nord.js?v=4';
 
 const V = wand([247.89, -45.9], [257.07, -45.77]), L = V.l, SO = 0.1, G = wand(xz(V, L, SO), [257.2, -55.74]);
 /** Dach vorn: Höhe über der Wand, First */
@@ -63,6 +63,8 @@ export default {
     if (!bereit || x < 247.5 || x > 257.5 || z < -47.4 || z > -45.4) return null; const [s, o] = V.lage(x, z);
     if (o > 0 && o < HO[4] + 0.02 && s > 0.15 && s < 1.54) return HY[3]; if (o > 0.04 || o < EB - 0.05 || s < E0 - 0.05 || s > E2 + 0.05) return null; for (const [, e, y] of STUFEN) if (s < e) return y; return STUFEN[6][2];
   },
+  /** Das Haus kommt aus dem Speicher (much-nachbarn.js): nur merken, dass es steht */
+  gespeichert() { bereit = true; },
   bauen(B, H) {
     const { K, r, Hb } = B, T = teile(B), N = nord(B), { k } = N, P = (s, y, o = 0) => V.E(s, y, o), X = (s, o) => xz(V, s, o), UN = B.RUNTER, neg = (n) => n.map((c) => -c); bereit = true;
     const HOLZ = farbe('#545253'), BLAU = farbe('#6c7179'), BLAUD = dunkler(BLAU, 0.8), WEISS = farbe('#eceeef'), RA = farbe('#eceae6'), TRAUF = farbe('#b3afa6'), DACH = farbe('#8d8682'), RI = farbe('#5c6265'), ROHR = farbe('#646a6c'), SCHI = farbe('#ffffff').multiply(farbe('#ffffff').setRGB(1.2, 1.18, 1.19)), STAHL = farbe('#b4b6b4'), FLI = farbe('#cdc2b8');

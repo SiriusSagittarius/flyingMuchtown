@@ -1,7 +1,7 @@
 /**
- * Die Rückseite von Hauptstraße 28 nach Svens drei Bildern (24.12.2026): Schiefer über weißem Mauerwerk, der untere Anbau mit Markise,
+ * Die Rückseite von Hauptstraße 28 nach Svens drei Bildern (24.12.2026): Schiefer über weißem Mauerwerk, der untere Anbau (Markisen seit 26.12. weg),
  * STUDIO-Tür und Treppe, darüber der Anbau mit dem Schiebefenster und der Dachterrasse, die breite Gaube, der Ostgiebel mit den
- * Zierbändern und daneben der weiße Bau mit den rot-weißen Markisen. Lagen und Höhen aus den Bildern gerechnet (Kamera bestimmt),
+ * Zierbändern und daneben der weiße Bau (Markisen seit 26.12. weg). Lagen und Höhen aus den Bildern gerechnet (Kamera bestimmt),
  * auf wenige Zentimeter gleich in allen dreien und im 3D-Fotomodell des Landes. Geraten: das Fenster hinter der Terrasse.
  *
  * Koordinaten: x = Osten, z = Süden, y = Höhe über Spiel-Null.
@@ -11,8 +11,8 @@
  *   buildHaus28(Hb)                 → { group, obstacles }
  */
 import * as THREE from 'three';
-import { Kleinteile, farbe } from './much-kleinteile.js?v=1';
-import { Teil } from './much-tankstelle.js?v=3';
+import { Kleinteile, farbe } from './much-kleinteile.js?v=3';
+import { Teil } from './much-tankstelle.js?v=4';
 
 const ID = 'DENW46AL1000', HAUPT = ID + 'UrQe', OBEN = ID + 'UqJI', UNTEN = OBEN + '_terrace', WEISS28 = ID + 'Ur0U', NR30 = ID + 'UqIa';
 // Ecken: A Haupthaus Südost, N Nordost, B Knick zum Anbau, C Anbau Südost, D Anbau/weißer Bau, E und F weißer Bau, K Knick dazwischen
@@ -305,7 +305,7 @@ export function buildHaus28(Hb) {
   gruppe.userData.dispose = () => {};
   if (!bereit) return { group: gruppe, obstacles: [] };
   const K = new Kleinteile(Hb), hinten = new Teil(), giebel = new Teil(), band = new Teil(), gaube = new Teil(), klinker = new Teil(), block = new Teil(), bild = new Teil(), pfanne = new Teil(), r = zufall(2812);
-  const EINS = farbe('#ffffff'), WEISS = farbe('#eceae4'), LAIB = farbe('#e3e1da'), HOLZWEISS = farbe('#93897b'), DUNKEL = farbe('#2b2826'), ZINK = farbe('#949d9e'), RINNE = farbe('#5b5d58'), BLEI = farbe('#50555a'), STAHL = farbe('#6d7a83'), ROT = farbe('#cf3f34'), CREME = farbe('#e2dbcb');
+  const EINS = farbe('#ffffff'), WEISS = farbe('#eceae4'), LAIB = farbe('#e3e1da'), HOLZWEISS = farbe('#93897b'), DUNKEL = farbe('#2b2826'), ZINK = farbe('#949d9e'), RINNE = farbe('#5b5d58'), BLEI = farbe('#50555a'), STAHL = farbe('#6d7a83');
   const neg = (v) => v.map((q) => -q), dunkler = (c, f) => c.clone().multiplyScalar(f);
 
   /** Wand von a nach b, von außen gesehen von links nach rechts: E(s, y, o) = s Meter ab a, Höhe y, o Meter davor */
@@ -340,26 +340,6 @@ export function buildHaus28(Hb) {
   const fallrohr = (punkte, col = ZINK, rad = 0.048) => { K.zug(punkte, rad, col, { n: 8 }); for (const p of punkte.slice(1, -1)) K.stange([p[0], p[1] - 0.03, p[2]], [p[0], p[1] + 0.03, p[2]], rad + 0.006, dunkler(col, 0.92), { n: 8 }); };
   const schelle = (x, y, z, rad = 0.056) => K.stange([x, y - 0.025, z], [x, y + 0.025, z], rad, dunkler(ZINK, 0.8), { n: 8 });
 
-  // ---- Markisen: Streifen gleichlaufend zur Wand, an den Seiten Fächer, unten der gezackte Behang ----
-  const behang = (P, Q, hoch, n) => {                                     // von P nach Q, abwechselnd rot und hell, unten rund
-    for (let i = 0; i < n; i++) {
-      const at = (t, y) => [P[0] + (Q[0] - P[0]) * t, P[1] + (Q[1] - P[1]) * t - y, P[2] + (Q[2] - P[2]) * t], a = i / n, b = (i + 1) / n, m = (a + b) / 2, d = (b - a) / 4, col = i % 2 ? ROT : CREME;
-      const l = Math.hypot(Q[0] - P[0], Q[2] - P[2]), no = [-(Q[2] - P[2]) / l, 0, (Q[0] - P[0]) / l], e = [at(a, 0), at(b, 0), at(b, hoch * 0.72), at(m + d, hoch * 0.95), at(m - d, hoch * 0.95), at(a, hoch * 0.72)];
-      for (let k = 1; k + 1 < e.length; k++) K.beidseitig([e[0], e[k], e[k + 1]], no, col, dunkler(col, 0.6));
-    }
-  };
-  const korb = (W, s0, s1, y, rad, tief, streifen, volant, o = 0) => {    // y = Höhe der Gelenke, rad = Höhe über dem Gelenk, tief = Abstand vorne
-    const P = (i, s) => { const w = Math.PI / 2 * (1 - i / streifen); return W.E(s, y + Math.sin(w) * rad, o + Math.cos(w) * tief); };
-    for (let i = 0; i < streifen; i++) {
-      const w = Math.PI / 2 * (1 - (i + 0.5) / streifen), no = [W.n[0] * Math.cos(w), Math.sin(w), W.n[2] * Math.cos(w)], col = i % 2 ? CREME : ROT;
-      K.beidseitig([P(i, s0), P(i, s1), P(i + 1, s1), P(i + 1, s0)], no, col, dunkler(col, 0.55));
-      for (const [s, no2] of [[s0, neg(W.t)], [s1, W.t]]) K.beidseitig([W.E(s, y, o), P(i, s), P(i + 1, s)], no2, col, dunkler(col, 0.55));
-    }
-    const vl = W.E(s0, y, o + tief), vr = W.E(s1, y, o + tief), n = Math.max(6, Math.round((s1 - s0) / 0.115));
-    behang(vl, vr, volant, n); behang(W.E(s0, y, o), vl, volant, Math.round(tief / 0.115)); behang(vr, W.E(s1, y, o), volant, Math.round(tief / 0.115));
-    for (const s of [s0 + 0.02, s1 - 0.02]) K.balken(W.E(s, y, o), W.E(s, y, o + tief), 0.02, 0.03, farbe('#6a4a42'));
-  };
-
   // ======================= Unterer Anbau =======================
   const S = wand(D, C), O = wand(C, B), x = (q) => q - D[0], dachO = (s) => pult(C[1] - s * (C[1] - B[1]) / O.l);
   flaeche(hinten, S, eck(0, S.l + 0.06, -4.06, -0.74), { loch: [eck(x(249.65), x(250.87), -2.82, -1.35)], o: 0.06, mass: HINTEN });
@@ -369,9 +349,8 @@ export function buildHaus28(Hb) {
   flaeche(klinker, O, eck(0, O.l, -7.2, -3.64), { loch: [eck(2.16, 2.98, -5.32, -4.07), eck(3.29, 4.10, -5.32, -4.07)] });
   kasten(O, -0.07, O.l, -3.675, -3.635, 0, 0.075, DUNKEL);
   K.stange(S.E(S.l + 0.065, -4.07, 0.065), S.E(S.l + 0.065, -0.8, 0.065), 0.014, BLEI, { n: 4 });       // Blech an der Ecke
-  // Fenster mit Markise, STUDIO-Tür, Schild, Briefkasten, Kugellampe
+  // Fenster, STUDIO-Tür, Schild, Briefkasten, Kugellampe
   nische(S, x(249.65), x(250.87), -2.82, -1.35, 0.25, 'anbaufenster', { o: 0.06, col: WEISS }); leiste(S, x(249.65), x(250.87), -2.82, -1.35, 0.05, 0.078, 0.045, WEISS);
-  korb(S, x(249.6), x(251.0), -1.62, 0.6, 0.62, 9, 0.13, 0.06);
   nische(S, x(249.87), x(250.88), -6.12, -4.17, 0.16, 'studio');
   kasten(S, x(251.19), x(252.16), -5.13, -4.43, 0, 0.02, farbe('#9a9d9f')); tafel(S, 'schild', x(251.19), x(252.16), -5.13, -4.43, 0.024);
   kasten(S, x(251.35), x(251.77), -5.71, -5.23, 0, 0.13, farbe('#dde1e6')); kasten(S, x(251.37), x(251.75), -5.66, -5.3, 0.13, 0.14, farbe('#f4f3ef')); kasten(S, x(251.35), x(251.77), -5.34, -5.33, 0.12, 0.16, farbe('#a9aaa6'));
@@ -572,12 +551,7 @@ export function buildHaus28(Hb) {
     nische(WO, ...fl, 0.13, 'ovalfenster', { o: VOR }); nische(WO, ...fr, 0.13, 'blumenfenster', { o: VOR });
     kasten(WO, wo(3.43), wo(0.58), -3.98, -3.91, 0.03, 0.14, farbe('#dedbd2'));
     for (const [t, y] of [[3.39, -1.05], [2.81, -0.84], [2.34, -0.72], [1.22, -0.65], [0.75, -0.79]]) { const s = wo(t), p = Array.from({ length: 8 }, (_, k) => WO.E(s + Math.cos(k * 0.785) * 0.055, y - 0.05 + Math.sin(k * 0.785) * 0.055, VOR + 0.004)); for (let k = 1; k < 7; k++) K.tri(p[0], p[k], p[k + 1], WO.n, farbe('#2a2622')); }
-    korb(WO, wo(3.75), wo(0.1), -2.3, 0.6, 0.6, 10, 0.15, VOR);
     kasten(WO, wo(0.43), wo(0.15), -3.04, -2.75, VOR, VOR + 0.13, farbe('#a8a48e'));
-    // Markise über der Tür: schräges Tuch, breiter Behang, Arme
-    const s0 = wo(3.63), s1 = wo(1.44), n = 11, P = (i, s) => WO.E(s, -4.0 - 0.61 * i / n, VOR + (0.9 - VOR) * i / n);
-    for (let i = 0; i < n; i++) { const col = i % 2 ? CREME : ROT; K.beidseitig([P(i, s0), P(i, s1), P(i + 1, s1), P(i + 1, s0)], [WO.n[0] * 0.58, 0.81, WO.n[2] * 0.58], col, dunkler(col, 0.55)); }
-    K.balken(P(n, s0 - 0.03), P(n, s1 + 0.03), 0.05, 0.05, WEISS); behang(P(n, s0), P(n, s1), 0.3, 22); for (const s of [s0 + 0.03, s1 - 0.03]) K.stange(WO.E(s, -4.62, 0), P(n, s), 0.013, farbe('#8f9294'), { n: 5 });
     // Zwei rote Briefkästen
     const R1 = farbe('#8f1d24'), R2 = farbe('#a3262c');
     for (const [a, b, c, d] of [[wo(3.68), wo(3.27), -5.84, -5.55], [wo(3.64), wo(3.24), -6.57, -5.98]]) { kasten(WO, a, b, c, d, 0, 0.13, R1); kasten(WO, a - 0.02, b + 0.02, d, d + 0.05, 0, 0.17, R2); kasten(WO, a + 0.12, b - 0.12, d - 0.1, d - 0.08, 0.13, 0.137, farbe('#d9cfc9')); }
@@ -594,7 +568,7 @@ export function buildHaus28(Hb) {
     });
     K.quad(WO.E(-0.05, -1.31, vo), WO.E(-0.05, -1.09, vo), WO.E(-0.05, -1.09, -0.3), WO.E(-0.05, -1.31, -0.3), neg(WO.t), farbe('#74797d'));
   }
-  // Südseite: drei Fenster in einer Reihe, das mittlere mit Markise; unten links das vergitterte
+  // Südseite: drei Fenster in einer Reihe; unten links das vergitterte
   {
     const gitter = [2.06, 3.46, -6.7, -4.99], von = (W) => oF.filter((f) => f[0] === W).map(([, a, b]) => [a, b, -3.87, -2.35]);
     flaeche(klinker, W1, eck(0, W1.l, -7.7, KN), { loch: [eck(...gitter)] }); flaeche(klinker, W2, eck(0, W2.l, -7.7, KN));
@@ -603,11 +577,10 @@ export function buildHaus28(Hb) {
     K.quad(WO.E(0, KN, 0), WO.E(WO.l, KN, 0), WO.E(WO.l, KN, VOR), WO.E(-LAPP, KN, VOR), [0, -1, 0], farbe('#8f8c84'));
     kasten(W2, -0.02, 4.19 - 1.34, -3.95, -3.88, 0.03, 0.15, farbe('#d5d1c6')); kasten(W1, 7.793 - 5.62, W1.l + 0.02, -3.95, -3.88, 0.03, 0.15, farbe('#d5d1c6'));
     nische(W1, ...gitter, 0.12, 'suedgitter'); K.balken(W1.E(gitter[0] - 0.08, -6.73, 0.03), W1.E(gitter[1] + 0.08, -6.73, 0.03), 0.12, 0.06, farbe('#d5d1c6'));
-    korb(W2, 4.19 - 4.17, 4.19 - 2.75, -2.38, 0.53, 0.55, 8, 0.13, VOR);
     for (const [W, a, b] of [[W1, 0, W1.l + 0.06], [W2, -0.06, W2.l + 0.2]]) {
-      kasten(W, a, b, -1.35, -1.12, 0.27, 0.3, farbe('#3e4145')); K.quad(W.E(a, -1.32, 0.29), W.E(b, -1.32, 0.29), W.E(b, -1.3, 0), W.E(a, -1.3, 0), [0, -1, 0], farbe('#c9c4b8')); rinne(W.E(a, -1.09, 0.37), W.E(b, -1.09, 0.37), 0.078, farbe('#4a4f50'));
+      kasten(W, a, b, -1.4, -1.18, 0.27, 0.3, farbe('#3e4145')); K.quad(W.E(a, -1.37, 0.29), W.E(b, -1.37, 0.29), W.E(b, -1.34, 0), W.E(a, -1.34, 0), [0, -1, 0], farbe('#c9c4b8')); rinne(W.E(a, -1.2, 0.36), W.E(b, -1.2, 0.36), 0.075, farbe('#4a4f50'));
     }
-    fallrohr([W1.E(0.62, -1.16, 0.37), W1.E(0.62, -1.3, 0.37), W1.E(0.6, -1.62, 0.12), W1.E(0.6, -4.8, 0.12), W1.E(0.6, -4.95, 0.09), W1.E(0.6, -7.25, 0.09)], farbe('#4a3f38'));
+    fallrohr([W1.E(0.62, -1.26, 0.36), W1.E(0.62, -1.38, 0.36), W1.E(0.6, -1.62, 0.12), W1.E(0.6, -4.8, 0.12), W1.E(0.6, -4.95, 0.09), W1.E(0.6, -7.25, 0.09)], farbe('#4a3f38'));
   }
   // Zwei weiße Lichtkuppeln auf den Dächern
   for (const [x0, x1, z0, z1, y0, y1] of [[243.25, 245.2, -23.35, -22.05, -0.95, -0.2], [243.75, 245.2, -25.7, -24.45, -0.65, 0.12]]) {
@@ -626,35 +599,17 @@ export function buildHaus28(Hb) {
     L(x0 + 0.02, z1, RO); L(x1, z1, RO); L(x2, z1 + 0.02, -5.82); L(x0 + 0.02, zw + 0.05, y); K.zug([[x0 + 0.02, RO, zw], [x0 + 0.02, RO, z1], [x1, RO, z1], [x2 + 0.06, -5.84, z1 + 0.02]], 0.024, STAHL, { n: 8 }); K.zug([[x0 + 0.02, RM, zw], [x0 + 0.02, RM, z1], [x1, RM, z1], [x2, -6.36, z1 + 0.02]], 0.011, STAHL, { n: 5 });
     K.hindLinie([x0, 0, z0], [x0, 0, z1], 0.08, -7.2, RO); K.hindLinie([x0, 0, z1], [x1, 0, z1], 0.08, -7.2, RO); K.hindLinie([x1, 0, z1], [x2, 0, z1], 0.08, -7.2, -5.6);
   }
-  // Schuppen aus Blech, Holztür daran gelehnt, Bretter in der Ecke
-  {
-    const X0 = 247.75, X1 = 249.45, Z0 = -23.12, Z1 = -21.09, oW = -4.92, oO = -5.15, U = -7.2, GR = farbe('#83857f'), DA = farbe('#8f9089');
-    const blech = (a, b, ya, yb, n) => { const l = Math.hypot(b[0] - a[0], b[1] - a[1]), m = Math.round(l / 0.11); for (let i = 0; i < m; i++) { const P = (t, y) => [a[0] + (b[0] - a[0]) * t, y, a[1] + (b[1] - a[1]) * t], t0 = i / m, t1 = (i + 1) / m, h = (t) => ya + (yb - ya) * t; K.quad(P(t0, U), P(t1, U), P(t1, h(t1)), P(t0, h(t0)), n, dunkler(GR, i % 3 === 1 ? 0.72 : i % 3 === 2 ? 1.08 : 0.95)); } };
-    blech([X0, Z1], [X1, Z1], oW, oO, [0, 0, 1]); blech([X1, Z1], [X1, Z0], oO, oO, [1, 0, 0]);
-    K.quad([X1 + 0.015, -6.5, Z1 - 0.05], [X1 + 0.015, -6.5, -22.05], [X1 + 0.015, -5.4, -22.05], [X1 + 0.015, -5.4, Z1 - 0.05], [1, 0, 0], farbe('#9a9b98')); K.balken([X0 + 0.02, -5.72, Z1 + 0.015], [X1 - 0.02, -5.78, Z1 + 0.015], 0.03, 0.06, dunkler(GR, 1.05));
-    for (let i = 0; i < 9; i++) { const a = X0 - 0.02, b = X1 + 0.12, z = Z0 + (Z1 + 0.08 - Z0) * i / 9, zz = Z0 + (Z1 + 0.08 - Z0) * (i + 1) / 9; K.quad([a, oW + 0.05, z], [b, oO + 0.03, z], [b, oO + 0.03, zz - 0.02], [a, oW + 0.05, zz - 0.02], [0.13, 0.99, 0], dunkler(DA, 0.92 + (i % 2) * 0.12)); K.balken([a, oW + 0.06, zz - 0.01], [b, oO + 0.04, zz - 0.01], 0.025, 0.03, dunkler(DA, 0.75)); }
-    K.balken([X0 - 0.02, oW + 0.02, Z1 + 0.09], [X1 + 0.12, oO, Z1 + 0.09], 0.02, 0.05, farbe('#6b3a34')); K.balken([X0, oW + 0.1, Z0 + 0.1], [X0, oW + 0.1, Z1], 0.05, 0.05, farbe('#b98a58'));
-    K._ring([[X0, Z0], [X1, Z0], [X1, Z1], [X0, Z1]], -8, -5.0, 1.7);
-    const q = (z, y) => [X1 + 0.16 - (y + 6.05) * 0.1, y, z], T = [[-21.84, -6.05], [-22.68, -6.05], [-22.68, -4.95], [-21.84, -4.95]].map((p) => q(...p)); bild.quad(...T, [0.995, 0.1, 0], EINS, ...uvEcken('holzblatt')); K.quad(...T.map((p) => [p[0] - 0.035, p[1], p[2]]), [-1, 0, 0], farbe('#8f6237')); for (const [a, b] of [[0, 3], [1, 2], [3, 2]]) K.balken([T[a][0] - 0.018, T[a][1], T[a][2]], [T[b][0] - 0.018, T[b][1], T[b][2]], 0.036, 0.012, farbe('#8f6237'), [1, 0, 0]);
-    for (const [a, b, o, f] of [[248.9, 249.72, 0.05, '#e4e3df'], [248.96, 249.8, 0.09, '#d9d8d3'], [249.02, 249.88, 0.05, '#eceae5']]) K.balken([a, -4.4 - o, -23.1], [b, -6.75, -22.78], 0.05, 0.02, farbe(f));
-    for (let i = 0; i < 5; i++) K.balken([249.72 + i * 0.055, -6.78, -22.62 - i * 0.05], [249.6 + i * 0.06, -5.82 + i * 0.02, -22.86 - i * 0.03], 0.11, 0.018, farbe(['#e9e7e2', '#dedcd6', '#f0eeea', '#d6d3cc', '#e6e4df'][i]));
+  // In der Ecke vier Mülltonnen, zwei mal zwei: zwei schwarze, eine grüne, eine gelbe (Sven, 26.12.; vorher Blechschuppen)
+  for (const [x, z, w, kasten1, deckel1] of [[247.99, -22.78, 0.03, '#34373b', '#2a2c2f'], [248.53, -22.78, -0.04, '#34373b', '#2a2c2f'], [247.99, -22.1, 0.02, '#3f6b3c', '#355c33'], [248.53, -22.1, -0.02, '#34373b', '#e0bf2a']]) {
+    const P = K.lok(x, z, Math.sin(w), Math.cos(w)), C1 = farbe(kasten1), C2 = farbe(deckel1), R = (v, s, q) => [[-v, -s], [v, -s], [v, s], [-v, s]].map(([a, b]) => P(a, b, q)), u = R(0.19, 0.19, 0.05), o = R(0.26, 0.225, 0.94), no = [neg(P.s), P.v, P.s, neg(P.v)];
+    for (let i = 0; i < 4; i++) { const j = (i + 1) % 4; K.quad(u[i], u[j], o[j], o[i], no[i], C1); }
+    K.balken(P(0, -0.24, 0.965), P(0, 0.24, 0.965), 0.56, 0.055, C2); K.balken(P(0.02, -0.19, 1.0), P(0.02, 0.19, 1.0), 0.42, 0.03, dunkler(C2, 1.08)); K.stange(P(-0.31, -0.18, 0.95), P(-0.31, 0.18, 0.95), 0.016, C2, { n: 6 });
+    for (const s of [-0.2, 0.2]) K.stange(P(-0.19, s - 0.025, 0.1), P(-0.19, s + 0.025, 0.1), 0.1, farbe('#1d1e20'), { n: 10 }); K.hindKasten(P, -0.3, 0.28, -0.24, 0.24, -0.5, 1.02, 0.3);
   }
-  // Schwarzer Müllcontainer auf vier Rollen, leicht schräg vor dem Schuppen
-  {
-    const P = K.lok(250.06, -21.5, 0.975, 0.22), g = P.y0, S1 = farbe('#2d2f31'), S2 = farbe('#393c3e'), y = (v, s, h) => { const p = P(v, s, 0); p[1] = h; return p; }, u = g + 0.21, o = -5.86, HB = 0.58, T0 = -0.63;       // v nach vorn, s nach rechts
-    const R = (e, h) => [[T0 + e, -HB + e], [-e, -HB + e], [-e, HB - e], [T0 + e, HB - e]].map(([v, s]) => y(v, s, h)), a = R(0.07, u), b = R(0, o), n = [neg(P.s), P.v, P.s, neg(P.v)];
-    for (let i = 0; i < 4; i++) { const j = (i + 1) % 4; K.quad(a[i], a[j], b[j], b[i], n[i], S1); } K.quad(...a, [0, -1, 0], S1);
-    const deckel = (h, dick, bb, v0, v1, c) => K.balken(y((v0 + v1) / 2, -bb, h), y((v0 + v1) / 2, bb, h), v1 - v0, dick, c);
-    deckel(o - 0.02, 0.07, HB + 0.03, T0 - 0.02, 0.03, S2); deckel(o + 0.06, 0.09, HB, T0 + 0.02, 0, S1); deckel(o + 0.13, 0.06, HB - 0.05, T0 + 0.05, -0.12, S2); deckel(o - 0.02, 0.035, HB - 0.14, 0.03, 0.08, S2);
-    for (const s of [-HB - 0.05, HB + 0.05]) K.stange(y(T0 / 2, s - 0.05, o - 0.1), y(T0 / 2, s + 0.05, o - 0.1), 0.045, S2);
-    for (const v of [T0 + 0.12, -0.12]) for (const s of [-HB + 0.22, HB - 0.22]) { const p = P(v, s, 0), h = Hb(p[0], p[2]); K.balken(y(v, s, h + 0.13), y(v, s, u + 0.01), 0.05, 0.05, farbe('#9a9da0')); K.stange(y(v, s - 0.025, h + 0.09), y(v, s + 0.025, h + 0.09), 0.09, farbe('#1b1c1d'), { n: 9 }); }
-    const vv = (h) => -0.07 + 0.07 * (h - u) / (o - u) + 0.007; bild.quad(y(vv(-6.4), -0.38, -6.4), y(vv(-6.4), -0.08, -6.4), y(vv(-5.98), -0.08, -5.98), y(vv(-5.98), -0.38, -5.98), P.v, EINS, ...uvEcken('aufkleber')); K.quad(y(0.082, 0.3, o - 0.03), y(0.082, 0.42, o - 0.03), y(0.082, 0.42, o - 0.005), y(0.082, 0.3, o - 0.005), P.v, WEISS);
-    K.hindKasten(P, T0, 0.05, -HB, HB, -1, 1.2, 1.15);
-  }
-  // Blaue Tonne, grauer Eimer unter dem Podest, Mülltonne mit braunem Deckel, Ende der Tempo-30-Zone, etwas Grün am Fuß der Wände
+  // Grauer Eimer unter dem Podest, Mülltonne mit braunem Deckel, Ende der Tempo-30-Zone, etwas Grün am Fuß der Wände
   {
     const fass = (x, z, rr, h, col, ringe) => { const g = Hb(x, z); K.stange([x, g - 0.05, z], [x, g + h, z], rr * 0.94, col, { n: 12, r1: rr }); for (const t of ringe) K.stange([x, g + h * t - 0.02, z], [x, g + h * t + 0.02, z], rr * 1.04, dunkler(col, 0.85), { n: 12 }); };
-    fass(249.95, -22.42, 0.24, 0.82, farbe('#1d3f86'), [0.3, 0.68, 0.98]); fass(250.78, -22.62, 0.2, 0.46, farbe('#55585a'), [0.97]);
+    fass(250.78, -22.62, 0.2, 0.46, farbe('#55585a'), [0.97]);
     const x = 247.66, z = -18.34, P = K.lok(x, z, 0.446, 0.895), TO = farbe('#34373b');
     const ku = [[-0.2, -0.19], [0.2, -0.19], [0.2, 0.19], [-0.2, 0.19]], ko = [[-0.27, -0.24], [0.26, -0.24], [0.26, 0.24], [-0.27, 0.24]], no = [neg(P.s), P.v, P.s, neg(P.v)];
     for (let i = 0; i < 4; i++) { const j = (i + 1) % 4; K.quad(P(...ku[i], 0.06), P(...ku[j], 0.06), P(...ko[j], 0.88), P(...ko[i], 0.88), no[i], TO); } K.balken(P(-0.31, 0, 0.91), P(0.29, 0, 0.9), 0.52, 0.06, farbe('#7d5133')); K.stange(P(-0.21, -0.23, 0.1), P(-0.21, 0.23, 0.1), 0.1, farbe('#1d1e20'), { n: 10 });

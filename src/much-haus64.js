@@ -3,7 +3,7 @@
  * Neu: Straßenseite, beide Giebel, Dach mit langer Gaube, Treppen, Stützmauer und Geländer an der Rampe zur 62a. Rückseite und hintere Gaube bleiben.
  * Die Straße liegt im Norden, links = Osten. s = Meter ab der Nordostecke, o = Meter vor der Wand, y = Höhe.
  */
-import { farbe, dunkler, wandWeg, wand, prismen } from './much-hausbau.js?v=3';
+import { farbe, dunkler, wandWeg, wand, prismen } from './much-hausbau.js?v=5';
 
 const ID = 'DENW46AL1000UqFW', NO = [-70.85, -49.35], NW = [-84.38, -49.97], SW = [-84.92, -38.46], SO = [-71.4, -37.89];
 const W0 = wand(NO, NW), G0 = wand(SO, NO), L = W0.l, LG = G0.l, FIRST = [-5.83, 24.6], HO = W0.lage(...SO)[1];      // First: Abstand hinter der Front, Höhe; HO = Rückwand

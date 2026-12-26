@@ -3,7 +3,7 @@
  *   buildDachfenster() → { group, obstacles }
  */
 import * as THREE from 'three';
-import { Teil } from './much-tankstelle.js?v=3';
+import { Teil } from './much-tankstelle.js?v=4';
 
 /** Ecken [x, y, z] wie auf der Marke: erst die untere Kante, dann die obere. */
 const FENSTER = [

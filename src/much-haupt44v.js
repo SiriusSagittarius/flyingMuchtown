@@ -5,10 +5,10 @@
  * Höhen aus den Bildern (über x): VS = Gehweg, FB = Boden im Laubengang. Im Westen liegt der Laubengang tiefer als der Gehweg (Rampe), im Osten höher
  * (Treppe), in der Mitte gehen beide ineinander über. gelaende() senkt das Raster unter diese Flächen, hoehe() gibt sie zum Laufen zurück.
  */
-import { farbe, dunkler, xz } from './much-strasse.js?v=1';
-import { garten } from './much-garten.js?v=1';
-import { baeume } from './much-baum.js?v=1';
-import { LADEN } from './much-haupt44.js?v=1';
+import { farbe, dunkler, xz } from './much-strasse.js?v=3';
+import { garten } from './much-garten.js?v=3';
+import { baeume } from './much-baum.js?v=3';
+import { LADEN } from './much-haupt44.js?v=3';
 
 const linie = (T, x) => { if (x <= T[0][0]) return T[0][1]; for (let i = 1; i < T.length; i++) if (x <= T[i][0]) { const [a, b] = [T[i - 1], T[i]]; return a[1] + (b[1] - a[1]) * (x - a[0]) / (b[0] - a[0]); } return T[T.length - 1][1]; }, eng = (v) => Math.min(1, Math.max(0, v));
 const FB = [[84, 2.42], [86, 2.34], [88, 2.24], [90, 2.16], [92, 2.07], [94, 2.0], [97, 1.95], [101, 1.93], [106, 1.97], [110, 2.03], [113, 2.08], [117, 2.1]];
@@ -55,22 +55,24 @@ export default {
     if (x > TREPPE[0] && x < TREPPE[1] && z > TREPPE[2] && z < TREPPE[2] + 3 * TREPPE[3]) return 1.5 + 0.2 * Math.floor((z - TREPPE[2]) / TREPPE[3]);
     if (drin(BODEN, x, z)) return FL(x, z); if (drin(GEHWEG, x, z) || drin(STEIN, x, z)) return GW(x); if (x < 121.2 && drin(PARK, x, z)) return PL(x); return null;
   },
+  /** Das Haus kommt aus dem Speicher (much-nachbarn.js): nur merken, dass es steht */
+  gespeichert() { bereit = true; },
   bauen(B, H) {
     const { K, r, Hb } = B, G = garten(B), W = baeume(B); bereit = true;
     const kante = (p, { h = 0.09, d = 0.12, l = 0.95, c = ['#8d8a82', '#9a978e'], y } = {}) => { for (let i = 0; i + 1 < p.length; i++) { const X = B.wand(p[i], p[i + 1]), n = Math.max(1, Math.round(X.l / l)), P = (s) => { const [x, z] = xz(X, s, 0); return [x, y(x, z) + h - 0.1, z]; }; for (let k = 0; k < n; k++) K.balken(P(k * X.l / n + 0.004), P((k + 1) * X.l / n - 0.004), d, 0.2, farbe(c[(k + i) % c.length])); } };
     const g = (x) => GW(x), eb = (stoff, rand, hex, F, dreh = 0.05, lift = 0) => B.boden(stoff, rand, { lift, col: farbe(hex), dreh, H: F }), hg = (x, z) => Math.max(Hb(x, z), H(x, z) + 0.085) + 0.045;
 
     // ======================= Böden =======================
-    { const i = GEHWEG.findIndex(([x]) => x === 96.0), W1 = [...SUED.slice(0, SUED.findIndex(([x]) => x === 96.0) + 1), [98.6, -44.15], [84.5, -45.3], [83.3, -46.4], [82.4, -46.45], [78.9, -46.7], [76.85, -46.9]], O1 = [...SUED.slice(SUED.findIndex(([x]) => x === 96.0)), ...KANTE.slice(0, 5), [98.6, -44.15]]; void i; eb('platten', W1, '#6d6d6c', g); eb('asphalt', O1, '#5c5d60', g); }
-    eb('verbund', STEIN, '#828486', g, 0.03, 0.002); kante(KANTE.slice(0, -1), { h: 0.012, d: 0.17, l: 1.0, c: ['#b0aea6', '#a5a39b'], y: g });
-    eb('platten', BODEN, '#626365', FL, 0.05); { const rampe = [[80.75, -40.0], [80.4, -41.0], [82.4, -41.97], [82.75, -41.7], [83.6, -41.4], [83.3, -38.6], [81.0, -38.6]]; eb('asphalt', rampe, '#6d6c70', FL, 0, 0.006); }
+    { const i = GEHWEG.findIndex(([x]) => x === 96.0), W1 = [...SUED.slice(0, SUED.findIndex(([x]) => x === 96.0) + 1), [98.6, -44.15], [84.5, -45.3], [83.3, -46.4], [82.4, -46.45], [78.9, -46.7], [76.85, -46.9]], O1 = [...SUED.slice(SUED.findIndex(([x]) => x === 96.0)), ...KANTE.slice(0, 5), [98.6, -44.15]]; void i; B.gehweg(W1, { H: g, lift: 0, dreh: 0.056 }); B.gehweg(O1, { H: g, lift: 0, dreh: 0.056 }); }
+    B.gehweg(STEIN, { H: g, lift: 0.002, dreh: 0.056, bucht: true }); kante(KANTE.slice(0, -1), { h: 0.012, d: 0.17, l: 1.0, c: ['#c4c2ba', '#bfbdb5'], y: g });
+    B.gehweg(BODEN, { H: FL, lift: 0, dreh: 0.056 }); { const rampe = [[80.75, -40.0], [80.4, -41.0], [82.4, -41.97], [82.75, -41.7], [83.6, -41.4], [83.3, -38.6], [81.0, -38.6]]; B.gehweg(rampe, { H: FL, lift: 0.006, dreh: 0.056 }); }
     // Schwelle aus hellem Stein quer vor der Rampe
     K.balken([82.45, 2.9, -41.98], [80.42, 2.9, -41.0], 0.3, 0.085, farbe('#97958e'));
     // gepflasterter Stellplatz vor dem leeren Laden, helle Einfassung, Schachtdeckel
     const PF = (x, z) => (x < 121.4 ? Math.max(PL(x), hg(x, z)) : hg(x, z)); eb('verbund', PARK, '#7b7e80', PF, 0.05); { const e = [[120.0, -36.8], [120.35, -41.95]]; B.strich(...e, 0.24, { lift: 0.008, col: farbe('#8f8e8a'), H: PF }); B.strich([117.2, -40.72], [118.6, -42.02], 0.16, { lift: 0.01, col: farbe('#8c8b87'), H: (x) => Math.max(PL(x), g(x)) }); B.strich([118.6, -42.02], [125, -41.92], 0.16, { lift: 0.01, col: farbe('#8c8b87'), H: (x, z) => Math.max(PF(x, z), g(x)) }); }
     { const y = PL(118) + 0.012, u = B.uv('h44v_de', 0, 1), v = B.uv('h44v_de', 1, 0), n = 20, q = (w, d) => [118 + Math.cos(w) * d, y, -39.35 + Math.sin(w) * d], k = (w) => [(u[0] + v[0]) / 2 + (v[0] - u[0]) * 0.47 * Math.cos(w), (u[1] + v[1]) / 2 + (v[1] - u[1]) * 0.47 * Math.sin(w)]; for (let i = 0; i < n; i++) { const a = i / n * 6.2832, b = (i + 1) / n * 6.2832; B.S.bild.tri(q(0, 0), q(a, 0.34), q(b, 0.34), B.AUF, B.EINS, [(u[0] + v[0]) / 2, (u[1] + v[1]) / 2], k(a), k(b)); } }
     // Parkbucht vor der Nr. 48: Kleinpflaster und Bordstein, weiße Linie
-    { const P = [[68.7, -47.72], [71.9, -47.33], [77.0, -47.01], [78.38, -46.95], [78.45, -45.72], [74, -45.95], [69.6, -46.25]]; eb('verbund', P, '#828486', hg, 0.03, 0.014); kante([[78.5, -45.7], [74, -45.93], [69.6, -46.23], [69.15, -47.4]], { h: 0.07, d: 0.16, l: 1.0, c: ['#aeaca4', '#a3a199'], y: (x, z) => hg(x, z) }); B.strich([77.1, -45.02], [74.4, -45.32], 0.13, { lift: 0.02, H: (x, z) => Math.max(hg(x, z), x > 77 ? g(x) : 0) }); }
+    { const P = [[68.7, -47.72], [71.9, -47.33], [77.0, -47.01], [78.38, -46.95], [78.45, -45.72], [74, -45.95], [69.6, -46.25]]; B.gehweg(P, { H: hg, lift: 0.014, dreh: 0.063, bucht: true }); kante([[78.5, -45.7], [74, -45.93], [69.6, -46.23], [69.15, -47.4]], { h: 0.07, d: 0.16, l: 1.0, c: ['#c4c2ba', '#bfbdb5'], y: (x, z) => hg(x, z) }); B.strich([77.1, -45.02], [74.4, -45.32], 0.13, { lift: 0.02, H: (x, z) => Math.max(hg(x, z), x > 77 ? g(x) : 0) }); }
 
     // ======================= Natursteinmauern =======================
     const MAUER = farbe('#7d776e'), KAPPE = farbe('#878178');
@@ -105,7 +107,7 @@ export default {
     streu([...BEET_W].reverse(), 26, 0.35, g); streu([[113.3, -40.7], [110.4, -41.28], [104.6, -41.62]], 6, 0.3, g); streu([[126, -44.5], [118.3, -44.6], [113, -43.95], [109, -43.5], [99, -43.95], [84.5, -45.1]], 2.2, -0.4, g); streu([[78, -43.2], [84, -42.6]], 9, 2.4, g); streu([[96.4, -42], [99.8, -42]], 5, 1.5, g);
 
     // ======================= Baumscheibe mit Linde, Betonkübel, braune Tonne =======================
-    { const S = [[83.2, -46.35], [78.45, -46.75], [78.55, -45.7], [79.0, -44.6], [80.9, -44.38], [82.0, -45.2]]; B.boden('asphalt', S, { lift: 0.012, col: farbe('#8a7a6b'), H: g }); kante([[84.4, -45.35], [83.3, -46.4], [78.4, -46.8], [78.5, -45.7]], { h: 0.085, d: 0.18, l: 0.95, c: ['#b0aea6', '#a5a39b'], y: g }); for (let i = 0; i < 330; i++) { const x = 78.5 + r() * 4.2, z = -46.6 + r() * 2.2; if (drin(S, x, z) && (r() < 0.55 || Math.abs(z + 45.9) > 0.55)) blatt(x, z, g(x) + 0.026); }
+    { const S = [[83.2, -46.35], [78.45, -46.75], [78.55, -45.7], [79.0, -44.6], [80.9, -44.38], [82.0, -45.2]]; B.boden('asphalt', S, { lift: 0.012, col: farbe('#8a7a6b'), H: g }); kante([[84.4, -45.35], [83.3, -46.4], [78.4, -46.8], [78.5, -45.7]], { h: 0.085, d: 0.18, l: 0.95, c: ['#c4c2ba', '#bfbdb5'], y: g }); for (let i = 0; i < 330; i++) { const x = 78.5 + r() * 4.2, z = -46.6 + r() * 2.2; if (drin(S, x, z) && (r() < 0.55 || Math.abs(z + 45.9) > 0.55)) blatt(x, z, g(x) + 0.026); }
       const LINDE = { stamm: 0.18, hex: '#75854c', rinde: '#6a6250', g: 0.72, dichte: 1.55, kern: false }; W.baum(80.2, -45.5, { ...LINDE, h: 13.2, frei: 4.9, rad: 3.9, y: g(80.2), neigung: [0.15, -0.1] }); W.baum(68.3, -46.9, { ...LINDE, h: 12.4, frei: 4.6, rad: 3.7, y: Hb(68.3, -46.9), neigung: [-0.1, 0.12] }); K.zug([[80.22, g(80.2) + 2.7, -45.5], [80.5, g(80.2) + 3.7, -45.42], [80.72, g(80.2) + 5.2, -45.3], [81.2, g(80.2) + 8.2, -45.0]], 0.1, farbe('#6a6250'), { n: 7 });
       for (const [x, z, h, w] of [[82.05, -45.75, 0.62, 0.25], [81.75, -45.1, 0.7, 0.1], [81.4, -44.35, 0.62, -0.1]]) G.kuebel(x, z, 0.62, h, '#75736a', '#6d7a5c', '#8a84a0', { y: g(x), tx: Math.cos(w), tz: Math.sin(w) });
       { const x = 80.72, z = -44.82, y = g(x), w = 0.35, t = [Math.cos(w), Math.sin(w)], C = farbe('#7d6152'), e = (b, d) => [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([i, j]) => [x + t[0] * i * b - t[1] * j * d, z + t[1] * i * b + t[0] * j * d]), U = e(0.21, 0.24), O = e(0.26, 0.3); for (let i = 0; i < 4; i++) { const j = (i + 1) % 4, m = [(O[i][0] + O[j][0]) / 2 - x, (O[i][1] + O[j][1]) / 2 - z], l = Math.hypot(...m); K.quad([U[i][0], y + 0.06, U[i][1]], [U[j][0], y + 0.06, U[j][1]], [O[j][0], y + 0.95, O[j][1]], [O[i][0], y + 0.95, O[i][1]], [m[0] / l, -0.06, m[1] / l], dunkler(C, [0.96, 1, 0.9, 1.04][i])); } K.box(x, y + 0.95, z, 0.57, 0.05, 0.64, t[0], t[1], dunkler(C, 0.9)); K.box(x, y + 1.0, z, 0.5, 0.045, 0.56, t[0], t[1], dunkler(C, 1.04)); for (const s of [-0.24, 0.24]) K.stange([x + t[0] * (s - 0.025) - t[1] * 0.2, y + 0.1, z + t[1] * (s - 0.025) + t[0] * 0.2], [x + t[0] * (s + 0.025) - t[1] * 0.2, y + 0.1, z + t[1] * (s + 0.025) + t[0] * 0.2], 0.1, farbe('#26272a'), { n: 12 }); K._ring(O, y, y + 1.05, 1); } }

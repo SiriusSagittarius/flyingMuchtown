@@ -3,7 +3,7 @@
  * Neu: Straßenseite, Westgiebel (Schiefer), Dach, Treppe, Sträucher. Rückseite und Ostgiebel bleiben, wie sie waren. Die Straße liegt im Süden,
  * links = Westen. Der Vorbau aus dem amtlichen Modell ist in Wirklichkeit die Treppe.
  */
-import { farbe, dunkler, wandWeg, wand, prismen } from './much-hausbau.js?v=3';
+import { farbe, dunkler, wandWeg, wand, prismen } from './much-hausbau.js?v=5';
 
 const ID = 'DENW46AL1000UqUr', A = [-42.41, -64.5], E = [-30.32, -63.81], W0 = wand(A, E), L = W0.l;
 const VORN = [0.52, 14.74], FIRST = [-4.47, 19.09], HINTEN = [-9.42, 14.77];

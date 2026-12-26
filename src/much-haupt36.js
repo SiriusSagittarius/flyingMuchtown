@@ -4,9 +4,9 @@
  * Giebel mit Schieferrand, Kübel vor der Hoftür, Ziegelpflaster mit Laub, zwei Linden. Rückwand: amtliches Modell; hintere Gaube nach dem Luftbild.
  * Wandrahmen N: Straßenseite, s läuft von Osten nach Westen (von außen von links nach rechts); O: Giebel, s läuft von Süden nach Norden.
  */
-import { farbe, dunkler, wand, finde, xz, begraben, ohneGaube, teile } from './much-strasse.js?v=1';
-import { garten } from './much-garten.js?v=1';
-import { baeume } from './much-baum.js?v=1';
+import { farbe, dunkler, wand, finde, xz, begraben, ohneGaube, teile } from './much-strasse.js?v=3';
+import { garten } from './much-garten.js?v=3';
+import { baeume } from './much-baum.js?v=3';
 
 const N = wand([182.37, -34.19], [165.9, -35.1]), O = wand([181.48, -19.21], [182.37, -34.19]), X = (s, o) => xz(N, s, o), eng = (v) => Math.min(1, Math.max(0, v));
 /** Dach: vorn bei o = 0.82 auf 5.7, First bei o = RO, hinten Traufe bei o = HI; Ortgangblende BL hoch */
@@ -150,9 +150,9 @@ export default {
     // ======================= Pflaster =======================
     const zug = (z) => eng((z + 24) / 3), hg = (x, z) => { const t = Math.max(eng((x - 183.4) / 0.7), zug(z)), o = N.lage(x, z)[1], w = eng((165.92 - x) / 0.55); return H(x, z) + 0.207 - 0.057 * t - 0.06 * w + 0.05 * (1 - t) * (1 - w) * eng((3.5 - o) / 0.9); }, GR = (x) => -39.06 + (x - 165.86) * 0.0268, HZ = (z) => 186.62 + (z + 37.6) * 0.02637;
     const bo = (stoff, rand, col, lift = 0.004, dreh = 0) => B.boden(stoff, rand, { lift, col: farbe(col), dreh, H: hg });
-    bo('verbund', [[165.3, -39.05], [165.36, -37.16], [166.05, -37.13], X(16.44, 0.02), X(8, 0.02), X(-0.04, 0.02), [182.75, -36.5], [183.0, GR(183.0)], [174, GR(174)]], '#7a7467', 0.004, 0.785); bo('asphalt', [[183.0, GR(183.0)], [182.75, -36.5], X(-0.04, 0.02), xz(O, 8, 0.02), xz(O, -0.05, 0.02), [HZ(-18.9), -18.9], [HZ(-26), -26], [HZ(-37.5), -37.5], [186.6, GR(186.6)]], '#827e75', 0.004);
-    const KA = [[165.95, -39.05], [166.16, -39.26], [166.59, -39.73], [167.11, -40.07], [167.73, -40.29], [168.36, -40.34], [180.57, -39.85], [183.15, -39.75], [186.6, -39.6]]; bo('platten', [[165.98, GR(165.98)], ...[170, 174, 178, 183, 186.6].map((x) => [x, GR(x)]), ...KA.slice(1).reverse().map(([x, z]) => [x, z + 0.06])], '#75736e'); B.strich([165.86, GR(165.86)], [183, GR(183)], 0.1, { lift: 0.012, col: farbe('#5f5b54'), H: hg });
-    for (let i = 0; i + 1 < KA.length; i++) { const Q = B.wand(KA[i], KA[i + 1]), n = Math.max(1, Math.round(Q.l / 0.95)); for (let j = 0; j < n; j++) { const [a, e] = [j, j + 1].map((v, m) => xz(Q, Q.l * v / n + (m ? -0.005 : 0.005), 0)); K.balken([a[0], hg(...a) - 0.135, a[1]], [e[0], hg(...e) - 0.135, e[1]], 0.14, 0.3, farbe(['#aeaba3', '#a4a199', '#b5b2aa'][(i + j) % 3])); } }
+    B.gehweg([[165.3, -39.05], [165.36, -37.16], [166.05, -37.13], X(16.44, 0.02), X(8, 0.02), X(-0.04, 0.02), [182.75, -36.5], [183.0, GR(183.0)], [174, GR(174)]], { H: hg, dreh: 0.041 }); bo('asphalt', [[183.0, GR(183.0)], [182.75, -36.5], X(-0.04, 0.02), xz(O, 8, 0.02), xz(O, -0.05, 0.02), [HZ(-18.9), -18.9], [HZ(-26), -26], [HZ(-37.5), -37.5], [186.6, GR(186.6)]], '#827e75', 0.004);
+    const KA = [[165.95, -39.05], [166.16, -39.26], [166.59, -39.73], [167.11, -40.07], [167.73, -40.29], [168.36, -40.34], [180.57, -39.85], [183.15, -39.75], [186.6, -39.6]]; B.gehweg([[165.98, GR(165.98)], ...[170, 174, 178, 183, 186.6].map((x) => [x, GR(x)]), ...KA.slice(1).reverse().map(([x, z]) => [x, z + 0.06])], { H: hg, dreh: 0.041 });
+    for (let i = 0; i + 1 < KA.length; i++) { const Q = B.wand(KA[i], KA[i + 1]), n = Math.max(1, Math.round(Q.l / 0.95)); for (let j = 0; j < n; j++) { const [a, e] = [j, j + 1].map((v, m) => xz(Q, Q.l * v / n + (m ? -0.005 : 0.005), 0)); K.balken([a[0], hg(...a) - 0.135, a[1]], [e[0], hg(...e) - 0.135, e[1]], 0.14, 0.3, farbe(['#c4c2ba', '#bfbdb5', '#c8c6be'][(i + j) % 3])); } }
     // Kanaldeckel
     { const x = 178.0, z = -37.7, y = hg(x, z); K.stange([x, y - 0.02, z], [x, y + 0.012, z], 0.34, farbe('#56534d'), { n: 18 }); K.stange([x, y, z], [x, y + 0.018, z], 0.29, farbe('#6d6a62'), { n: 18 }); }
 

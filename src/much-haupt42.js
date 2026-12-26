@@ -4,8 +4,8 @@
  * Nr. 44 über diesem Dach steht auch hier. Rückseite und hinteres Dach bleiben das amtliche Modell.
  * Wandrahmen N (Straßenseite, von außen gesehen von links nach rechts, also von Osten nach Westen), o = Meter vor der Wand.
  */
-import { farbe, dunkler, wand, finde, xz, begraben, ohneGaube, teile } from './much-strasse.js?v=1';
-import { garten } from './much-garten.js?v=1';
+import { farbe, dunkler, wand, finde, xz, begraben, ohneGaube, teile } from './much-strasse.js?v=3';
+import { garten } from './much-garten.js?v=3';
 
 const N = wand([130.85, -36.25], [121.33, -36.68]), linie = (T, x) => { if (x <= T[0][0]) return T[0][1]; for (let i = 1; i < T.length; i++) if (x <= T[i][0]) { const [a, b] = [T[i - 1], T[i]]; return a[1] + (b[1] - a[1]) * (x - a[0]) / (b[0] - a[0]); } return T[T.length - 1][1]; };
 /** Höhe der Stellplätze über x: fällt nach Osten */
@@ -49,6 +49,8 @@ export default {
     for (let x = 122; x <= 131; x++) for (let z = -42; z <= -35; z++) setz(x, z, PF(x) - 0.22, x === 122 ? 0.5 : z === -42 && x < 128 ? 0 : 1);
   },
   hoehe(x, z) { if (!bereit || x < 124.9 || x > 131.2 || z < RAND || z > -36.2) return null; return PF(x); },
+  /** Das Haus kommt aus dem Speicher (much-nachbarn.js): nur merken, dass es steht */
+  gespeichert() { bereit = true; },
   bauen(B, H) {
     const { K, r, Hb } = B, T = teile(B), G = garten(B), P = (s, o, y) => N.E(s, y, o), X = (s, o) => xz(N, s, o), glatt = { tief: 0.12, col: farbe('#dcdcda') }; bereit = true;
 
@@ -106,7 +108,7 @@ export default {
     // Halteverbot in Rohrbügeln
     const buegel = (s, o, schild) => { const [x] = X(s, o), y = PF(x), S = farbe('#a4a8aa'), q = (a, h) => P(s + a, o, h), b = 0.27, oben = y + 0.98; K.zug([q(-b, y - 0.15), q(-b, oben), ...Array.from({ length: 9 }, (_, i) => { const w = Math.PI * (1 - (i + 0.5) / 9); return q(Math.cos(w) * b, oben + Math.sin(w) * b); }), q(b, oben), q(b, y - 0.15)], 0.019, S, { n: 7 }); K.stange(q(-b, oben - 0.27), q(b, oben - 0.27), 0.012, S, { n: 5 }); B.tafel(N, 'h42_hv', s - 0.215, s + 0.215, oben - 0.235, oben + 0.195, o + 0.022); if (schild) { K.stange(q(-b, oben - 0.62), q(b, oben - 0.62), 0.012, S, { n: 5 }); B.tafel(N, 'h42_rs', s - 0.23, s + 0.23, oben - 0.61, oben - 0.28, o + 0.02); } K.hindLinie(q(-b, y), q(b, y), 0.08, y - 0.2, oben + b, 0.4); }; buegel(1.39, 0.5, false); buegel(4.73, 0.6, true);
     for (let i = 0; i < 26; i++) { const x = 125.3 + r() * 5.4, z = RAND + 0.3 + r() * r() * 4.4, w = r() * 6.28, a = 0.03 + r() * 0.03, d = [Math.cos(w) * a, Math.sin(w) * a], y = PF(x) + 0.012; K.tri([x - d[0], y, z - d[1]], [x + d[1] * 0.7, y + 0.006, z - d[0] * 0.7], [x + d[0], y, z + d[1]], B.AUF, farbe(['#a8642f', '#8d4b24', '#b9854a', '#7b4b2b'][i % 4])); }
-    // Gehweg vor der Nr. 42: dunkler Asphalt wie vor der Reihe 44
-    B.boden('asphalt', [[124.4, -44.56], [127, -44.55], [131.2, -44.42], [131.2, RAND - 0.14], [124.4, RAND + 0.0]], { lift: 0.006, col: farbe('#5c5d60'), H: (x, z) => Math.max(hg(x, z), linie([[122, 1.04], [127, 0.87], [128, 0.84]], x) * (x < 128 ? 1 : 0), z > RAND - 0.3 ? PF(x) : 0) });
+    // Gehweg vor der Nr. 42
+    B.gehweg([[124.4, -44.56], [127, -44.55], [131.2, -44.42], [131.2, RAND - 0.14], [124.4, RAND + 0.0]], { lift: 0.006, dreh: 0.056, H: (x, z) => Math.max(hg(x, z), linie([[122, 1.04], [127, 0.87], [128, 0.84]], x) * (x < 128 ? 1 : 0), z > RAND - 0.3 ? PF(x) : 0) });
   },
 };

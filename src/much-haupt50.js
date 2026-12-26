@@ -4,8 +4,8 @@
  * zweite daneben ist ergänzt). Hinterer Flügel und Terrasse bleiben aus dem amtlichen Modell, nur das Dach ist neu gedeckt.
  * Wandrahmen (von außen gesehen von links nach rechts): N Straßenseite, O Giebel zur Einfahrt vor Nr. 48, W Giebel zum Hof der Polizei.
  */
-import { farbe, dunkler, wand, prismen, finde, xz, linieWeg, ohneGaube, teile } from './much-strasse.js?v=1';
-import { baeume } from './much-baum.js?v=1';
+import { farbe, dunkler, wand, prismen, finde, xz, linieWeg, ohneGaube, teile } from './much-strasse.js?v=3';
+import { baeume } from './much-baum.js?v=3';
 
 const NO = [59.23, -42.47], NW = [42.75, -43.29], SW = [41.83, -24.65], SO = [58.73, -31.51], N = wand(NO, NW), W = wand(NW, SW), O = wand(SO, NO);
 /** Dachlinie vorn im Rahmen N: Traufe, Knick über der Wand, Aufschiebling, First */
@@ -182,8 +182,8 @@ export default {
 
     // ======================= Gehweg und Parkbuchten =======================
     const flach = (stoff, rand, hex, lift, dreh = 0.045) => B.boden(stoff, rand, { lift, col: farbe(hex), dreh, H: HG });
-    flach('platten', [[37.7, -50.35], [59.6, -48.79], [59.85, -43.1], [59.75, -42.35], X(-0.03, 0.03), X(N.l + 0.03, 0.03), [42.3, -43.25], [42.1, -45.0], [38.65, -45.9], [37.7, -46.95]], '#85847e', 0.045);
-    for (const [a, b] of [[[46.05, -50.2], [45.98, -48.15]], [[51.55, -49.95], [51.42, -47.8]]]) B.strich(a, b, 0.13, { lift: 0.07, H: HG });
+    B.gehweg([[37.7, -48.08], [59.2, -46.53], [59.85, -43.1], [59.75, -42.35], X(-0.03, 0.03), X(N.l + 0.03, 0.03), [42.3, -43.25], [42.1, -45.0], [38.65, -45.9], [37.7, -46.95]], { H: HG, lift: 0.045, dreh: 0.072 });
+    for (const [a, b] of [[[46.05, -50.2], [45.98, -48.15]], [[51.55, -49.95], [51.42, -47.8]]]) B.strich(a, b, 0.13, { lift: 0.11, H });
     flach('asphalt', [[57.75, -47.95], [59.25, -47.85], [59.2, -46.45], [57.7, -46.55]], '#5b5a45', 0.058); G.baum(58.5, -47.2, { h: 7.0, frei: 2.7, rad: 2.15, stamm: 0.11, hex: '#6f9048', rinde: '#7b7063', g: 0.55, dichte: 2.3, y: HP(58.5, -47.2), neigung: [0.1, -0.1], mitte: [0, 0] });
   },
 };

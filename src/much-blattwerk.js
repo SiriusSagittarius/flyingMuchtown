@@ -6,7 +6,7 @@
  * r = Zufall 0 … 1. Der Stoff zu laub: MeshLambertMaterial({ map: laubBild(), vertexColors: true, alphaTest: 0.5, side: DoubleSide }).
  */
 import * as THREE from 'three';
-import { farbe } from './much-kleinteile.js?v=1';
+import { farbe } from './much-kleinteile.js?v=3';
 
 const zufall = (s) => () => ((s = (s * 16807) % 2147483647) / 2147483647);
 /** Zweige mit Blättern in Grau, rundherum frei und unregelmäßig; die Farbe kommt aus den Eckenfarben. */

@@ -34,6 +34,7 @@ export class Net {
     if(room === 'arena'){                                   // Deathmatch: Rauchtopf aufgegangen, Doping aufgesammelt
       this.room.onMessage('rauch', d => this._emit('rauch', d));
       this.room.onMessage('perk',  d => this._emit('perk', d));
+      this.room.onMessage('geld',  d => this._emit('geld', d));   // Geldbeutel eingesammelt
     }
     // Chat im Erkundungsflug (src/chat.js): Nachrichten, Verlauf/Schreibrecht, Ablehnungen, Hinweise
     if(room === 'explore'){

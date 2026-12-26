@@ -3,7 +3,7 @@
  * Markisen und Giebelchen, dazu der Ostgiebel mit der Bogennische. Maße aus zwei Fotos gerechnet. Rückseite, Westgiebel und Dach bleiben aus
  * dem amtlichen Modell. Die Straße liegt im Norden, links = Osten.
  */
-import { farbe, dunkler, wandWeg, eck } from './much-hausbau.js?v=3';
+import { farbe, dunkler, wandWeg, eck } from './much-hausbau.js?v=5';
 
 const ID = 'DENW46AL1000UqHI';
 // Umriss der Straßenseite und des Ostgiebels im amtlichen Modell: diese Wände werden hier gezeichnet

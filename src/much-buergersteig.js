@@ -16,14 +16,14 @@
  *                   nrw-level.js erst rund um den Spieler bauen kann (luft = Pause für den Browser)
  *
  * Datei: geh = Stücke von höchstens 32 m: r = Umriss [x, z, …], k = je Kante 0 Schnitt / 1 Bordstein / 2 Rückseite,
- * d = Richtung der Straße, c = Farbe aus dem Luftbild, b = 1 Parkbucht (Pflaster in Höhe der Fahrbahn), 2 Asphalt,
+ * d = Richtung der Straße, c = Farbe aus dem Luftbild (gilt nur für b = 3, sonst GEHWEG und BUCHT), b = 1 Parkbucht (Pflaster in Höhe der Fahrbahn), 2 Asphalt,
  * 3 Vorplatz (n = Kanten des Bürgersteigs daneben [x0, z0, x1, z1], dort schließt er an und fällt zum Haus hin ab);
  * ab = Absenkungen [x, z, halbe Breite]; leit = Blindenstreifen [x0, z0, x1, z1, Breite];
  * zebra = [x, z, Fahrtrichtung x, z, Straßenbreite, Länge]; kreisel = { x, z, r Fahrbahn, ring, mitte, arme [Richtung, halbe Breite] }.
  */
 import * as THREE from 'three';
-import { Teil } from './much-tankstelle.js?v=3';
-import { bodenFlaeche, kreisRand } from './much-kleinteile.js?v=1';
+import { Teil } from './much-tankstelle.js?v=4';
+import { BUCHT, GEHWEG, bodenFlaeche, gehTextur, kleinTextur, kreisRand } from './much-kleinteile.js?v=3';
 
 const TEER = 0.08;          // so hoch zeichnet nrw-level.js den Asphalt über das Gelände (A_LIFT)
 const BORD = 0.09;          // Bordstein über dem Asphalt
@@ -36,36 +36,6 @@ const GEFAELLE = 0.05;      // so fällt er vom Bürgersteig zum Haus hin ab
 const BUCKEL = 0.12;        // Mitte des kleinen Kreisverkehrs über der Fahrbahn
 const STRICH = 0.11;        // Markierungen über dem Gelände, wie M_LIFT in nrw-level.js
 const FELD = 320;           // ein Mesh je Feld, damit nur gezeichnet wird, was im Bild ist
-
-const textur = (c) => {
-  const t = new THREE.CanvasTexture(c);
-  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
-  return t;
-};
-/** Rechteckpflaster 20 × 10 cm im Halbverband, fast weiß (die Farbe kommt aus dem Luftbild); Kachel 0,8 m. */
-function gehTextur() {
-  const c = document.createElement('canvas'); c.width = c.height = 128;
-  const g = c.getContext('2d');
-  g.fillStyle = '#b3b2ac'; g.fillRect(0, 0, 128, 128);
-  for (let r = 0; r < 8; r++) for (let k = -1; k < 4; k++) {
-    const l = 216 + ((r * 7 + ((k + 4) % 4) * 3) % 5) * 7;
-    g.fillStyle = `rgb(${l},${l},${l - 3})`;
-    g.fillRect(k * 32 + (r % 2) * 16 + 1, r * 16 + 1, 30, 14);
-  }
-  return textur(c);
-}
-/** Kleinpflaster 10 × 10 cm mit dunklen Fugen für Buchten und Rinnen; Kachel 0,8 m. */
-function kleinTextur() {
-  const c = document.createElement('canvas'); c.width = c.height = 128;
-  const g = c.getContext('2d');
-  g.fillStyle = '#8b8a86'; g.fillRect(0, 0, 128, 128);
-  for (let r = 0; r < 8; r++) for (let k = -1; k < 8; k++) {
-    const l = 186 + ((r * 5 + ((k + 8) % 8) * 3 + 1) % 6) * 10;
-    g.fillStyle = `rgb(${l},${l},${l - 2})`;
-    g.fillRect(k * 16 + (r % 2) * 8 + 1, r * 16 + 1, 14, 14);
-  }
-  return textur(c);
-}
 
 export function buergersteige(daten) {
   const stuecke = daten.geh.map((t) => {
@@ -134,7 +104,7 @@ export function buergersteige(daten) {
     for (const k of kreisel) if ((x - k.x) ** 2 + (z - k.z) ** 2 < k.mitte * k.mitte) return buckel(k, x, z);
     return 0;
   };
-  const ohneLinie = (x, z) => wert(x, z) === ECKE || kreisel.some((k) => Math.hypot(x - k.x, z - k.z) < k.r + 0.6)
+  const ohneLinie = (x, z) => wert(x, z) === ECKE || (daten.ohne || []).some(([x0, z0, x1, z1]) => x > x0 && x < x1 && z > z0 && z < z1) || kreisel.some((k) => Math.hypot(x - k.x, z - k.z) < k.r + 0.6)
     || zebra.some(([a, b, ux, uz, w, l]) => Math.abs((x - a) * ux + (z - b) * uz) < l / 2 + 0.6 && Math.abs((z - b) * ux - (x - a) * uz) < w / 2 + 1);
 
   function felder(H) {
@@ -164,13 +134,13 @@ export function buergersteige(daten) {
       for (const m of Object.values(mats)) m.dispose();
       texG.dispose(); texK.dispose();
     };
-    return { liste, dispose };
+    return { liste, dispose, mats };
 
   async function bauen(feld, luft) {
     const f = { geh: new Teil(), bord: new Teil(), bucht: new Teil(), wand: new Teil() };
     for (const s of feld.stuecke) {
       if (!(await luft())) return null;
-      const col = new THREE.Color('#' + s.c), dreh = s.d;
+      const col = new THREE.Color(s.b === 3 ? '#' + s.c : s.b === 1 ? BUCHT : GEHWEG), dreh = s.d;      // Bürgersteige überall gleich (Sven, 26.12.2026); Vorplätze und Kirchplatz wie in der Datei
       if (s.b === 2) { bodenFlaeche(f.bord, s.r, H, { lift: TEER, T: 2, col: ASPHALT }); continue; }
       if (s.b === 1) { bodenFlaeche(f.bucht, s.r, H, { lift: TEER + 0.016, kachel: 0.8, col, dreh }); continue; }
       const top = (x, z) => H(x, z) + hoch(x, z, s), hinten = col.clone().multiplyScalar(0.62);

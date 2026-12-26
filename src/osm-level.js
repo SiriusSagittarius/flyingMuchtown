@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { pointInPoly, closestOnPoly } from './poly2d.js';
-import { buildNrwLevel } from './nrw-level.js?v=227';
+import { buildNrwLevel } from './nrw-level.js?v=269';
 import { makeLocalFrame } from './geo.js';
 
 /**
@@ -863,7 +863,7 @@ export async function buildOsmLevel(ctx, locationId = 'potsdamer') {
       const hw = w.tags.highway;
       if (!hw || w.tags.tunnel === 'yes' || w.tags.area === 'yes') continue;
       const width = ROAD_W[hw] || PATH_W[hw]; if (!width) continue;
-      for (const pts of teileVon(w)) roadLines.push({ id: w.id, pts, width, main: !!ROAD_W[hw] && hw !== 'pedestrian', name: w.tags.name || '', kreisel: kreiselIds.has(w.id), fuss: hw === 'pedestrian' });   // fuss: Fußgängerzone, kein Asphalt
+      for (const pts of teileVon(w)) roadLines.push({ id: w.id, pts, width, main: !!ROAD_W[hw] && hw !== 'pedestrian', name: w.tags.name || '', gross: /^(trunk|primary|secondary|tertiary)(_link)?$/.test(hw) && w.tags.name !== 'Hauptstraße', kreisel: kreiselIds.has(w.id), fuss: hw === 'pedestrian' });   // fuss: Fußgängerzone, kein Asphalt
     }
     // Stützmauern (barrier=retaining_wall): werden in nrw-level.js als Steinmauer gebaut, das Gelände wird dahinter aufgefüllt
     const mauern = ways.filter(w => w.tags.barrier === 'retaining_wall').map(w => ({ id: w.id, pts: lineOf(w) })).filter(m => m.pts.length >= 4);

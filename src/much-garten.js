@@ -2,7 +2,7 @@
  * Kleine Teile für Vorgärten und Gehwege vor den Häusern, die nach Svens Fotos gebaut sind: Kantensteine, Rasen, Blumen, Kübel, Bogenlaterne,
  * Gitterzaun auf dem Kantenstein, Verkehrszeichen, schlanke Straßenlinden. Benutzt von much-haupt74.js und den Häusern daneben.
  */
-import { farbe, dunkler, xz } from './much-strasse.js?v=1';
+import { farbe, dunkler, xz } from './much-strasse.js?v=3';
 
 export const garten = (B) => {
   const { K, r, Hb } = B, G = {};

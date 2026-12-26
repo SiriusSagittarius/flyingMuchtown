@@ -3,7 +3,7 @@
  * Parkplatz der 63 und von der 59 aus). Straßenseite, beide Giebel, Dach, Terrasse mit Treppe, Balkon, Hecke. Die Rückseite bleibt aus dem
  * amtlichen Modell. Die Straße liegt im Süden, links = Westen.
  */
-import { farbe, dunkler, wandWeg, wand, prismen } from './much-hausbau.js?v=3';
+import { farbe, dunkler, wandWeg, wand, prismen } from './much-hausbau.js?v=5';
 
 const ID = 'DENW46AL1000UrMR', A = [-61.72, -68.78], E = [-49.95, -67.74], NO = [-49.11, -77.5], W0 = wand(A, E), L = W0.l;
 const VORN = [0.7, 14.37], FIRST = [-4.9, 19.66], HINTEN = [-10.5, 14.37], roof = (o) => VORN[1] + (VORN[0] - o) * (FIRST[1] - VORN[1]) / (VORN[0] - FIRST[0]);

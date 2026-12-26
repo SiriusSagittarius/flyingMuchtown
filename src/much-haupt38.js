@@ -4,9 +4,9 @@
  * Natursteinmauer und Treppe; die Durchfahrt am Ostende führt wirklich in den Hof. Rückseite bis auf die Öffnung der Durchfahrt: amtliches Modell.
  * Wandrahmen N: Straßenseite, s läuft von Osten nach Westen (von außen gesehen von links nach rechts), o = Meter vor der Wand.
  */
-import { farbe, dunkler, wand, finde, xz, begraben, ohneGaube, teile } from './much-strasse.js?v=1';
-import { garten } from './much-garten.js?v=1';
-import { baeume } from './much-baum.js?v=1';
+import { farbe, dunkler, wand, finde, xz, begraben, ohneGaube, teile } from './much-strasse.js?v=3';
+import { garten } from './much-garten.js?v=3';
+import { baeume } from './much-baum.js?v=3';
 
 const N = wand([166.03, -37.11], [144.58, -38.41]), X = (s, o) => xz(N, s, o), eng = (v) => Math.min(1, Math.max(0, v));
 /** Dach: vorn bei o = 1.1 auf 6.9, hinten bei o = OF das Flachdach */
@@ -117,6 +117,8 @@ export default {
     if (!bereit || x < 144 || x > 166.2 || z < -40.7 || z > -19.6) return null; const [s, o] = N.lage(x, z);
     if (o > -0.05 && o < TV && s > 4.78 && s < 21.56) return TY(s); return o <= 0 && drin(DF, s, o) ? DB(o) : null;
   },
+  /** Das Haus kommt aus dem Speicher (much-nachbarn.js): nur merken, dass es steht */
+  gespeichert() { bereit = true; },
   bauen(B, H) {
     const { K, r, Hb } = B, T = teile(B), G = garten(B), W = baeume(B), P = (s, o, y) => N.E(s, y, o), L = N.l; bereit = true;
     const k = (Q, s0, s1, y0, y1, o1, c, o0 = 0) => B.kasten(Q, s0, s1, y0, y1, o0, o1, c), DU = farbe('#3b3e42'), CR = (f) => dunkler(PUTZ, f);
@@ -205,8 +207,8 @@ export default {
 
     // ======================= Pflaster vor dem Haus =======================
     const hg = (x, z) => { const t = eng((x - 161.95) / 0.7); const o = N.lage(x, z)[1]; return H(x, z) + 0.187 - 0.075 * t + 0.03 * t * eng((o - 0.2) / 0.6) + 0.05 * (1 - t) * eng((3.5 - o) / 0.9); };
-    const VOR = [X(-0.02, 0.03), X(3.4, 0.03), X(3.4, 1.86), X(4.6, TV - 0.02), X(L + 0.05, TV - 0.02), [144.97, -40.6], [145.02, -43.5], [150.9, -43.18], [151.66, -43.03], [152.24, -42.7], [152.5, -42.43], [152.8, -41.66], [153.0, -41.55], [153.08, -40.84], [160, -40.51], [160.83, -40.28], [161.3, -39.99], [161.7, -39.6], [161.86, -39.28], [165.86, -39.08]]; B.boden('verbund', VOR, { lift: 0.004, dreh: 0.785, col: farbe('#7f786d'), H: hg }); { const E = [[145.02, -43.55], [150.97, -43.22], [151.68, -43.06], [152.27, -42.73], [152.54, -42.44], [152.86, -41.68], [153.02, -41.55], [153.1, -40.88], [160, -40.55], [160.85, -40.32], [161.33, -40.02], [161.73, -39.62], [161.93, -39.22]]; for (let i = 0; i + 1 < E.length; i++) { const Q = B.wand(E[i], E[i + 1]), n = Math.max(1, Math.round(Q.l / 0.95)); for (let j = 0; j < n; j++) { const [a, e] = [j, j + 1].map((v, m) => xz(Q, Q.l * v / n + (m ? -0.005 : 0.005), 0)); K.balken([a[0], H(...a) + 0.05, a[1]], [e[0], H(...e) + 0.05, e[1]], 0.14, 0.3, farbe(['#c3c0b7', '#b9b6ad', '#c8c5bc'][(i + j) % 3])); } } }
-    B.strich([161.86, -39.24], [165.86, -39.04], 0.12, { lift: 0.012, col: farbe('#5f5b54'), H: hg });
+    const VOR = [X(-0.02, 0.03), X(3.4, 0.03), X(3.4, 1.86), X(4.6, TV - 0.02), X(L + 0.05, TV - 0.02), [144.97, -40.6], [145.02, -43.5], [150.9, -43.18], [151.66, -43.03], [152.24, -42.7], [152.5, -42.43], [152.8, -41.66], [153.0, -41.55], [153.08, -40.84], [160, -40.51], [160.83, -40.28], [161.3, -39.99], [161.7, -39.6], [161.86, -39.28], [165.86, -39.08]]; B.gehweg(VOR, { H: hg, dreh: 0.041 }); { const E = [[145.02, -43.55], [150.97, -43.22], [151.68, -43.06], [152.27, -42.73], [152.54, -42.44], [152.86, -41.68], [153.02, -41.55], [153.1, -40.88], [160, -40.55], [160.85, -40.32], [161.33, -40.02], [161.73, -39.62], [161.93, -39.22]]; for (let i = 0; i + 1 < E.length; i++) { const Q = B.wand(E[i], E[i + 1]), n = Math.max(1, Math.round(Q.l / 0.95)); for (let j = 0; j < n; j++) { const [a, e] = [j, j + 1].map((v, m) => xz(Q, Q.l * v / n + (m ? -0.005 : 0.005), 0)); K.balken([a[0], H(...a) + 0.05, a[1]], [e[0], H(...e) + 0.05, e[1]], 0.14, 0.3, farbe(['#c3c0b7', '#b9b6ad', '#c8c5bc'][(i + j) % 3])); } } }
+
     const blatt = (x, z, y) => { const w = r() * 6.28, a = 0.025 + r() * 0.03, d = [Math.cos(w) * a, Math.sin(w) * a]; K.tri([x - d[0], y, z - d[1]], [x + d[1] * 0.7, y + 0.006, z - d[0] * 0.7], [x + d[0], y, z + d[1]], B.AUF, farbe(['#a8642f', '#8d4b24', '#b9854a', '#7b4b2b', '#c07a3a', '#8f8a3a'][r() * 6 | 0])); }; for (let i = 0; i < 260; i++) { const x = 145.2 + r() * 20.4, z = N.E(166.03 - x, 0, 0)[2] - 2.15 - r() * r() * 3; if (z < -43.0 || (x > 153 && z < -40.4) || (x > 161.8 && z < -39)) continue; blatt(x, z, hg(x, z) + 0.016); } for (let i = 0; i < 70; i++) { const s = 5 + r() * 16, o = 1.1 + r() * 0.55; blatt(...X(s, o), TY(s) + 0.014); } for (let i = 0; i < 60; i++) { const s = r() * 3.2, o = 0.2 + r() * 1.6; blatt(...X(s, o), hg(...X(s, o)) + 0.016); }
   },
 };

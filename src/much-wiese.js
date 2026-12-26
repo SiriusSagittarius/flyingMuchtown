@@ -14,9 +14,9 @@
  */
 import * as THREE from 'three';
 import { pointInPoly } from './poly2d.js';
-import { Teil } from './much-tankstelle.js?v=3';
+import { Teil } from './much-tankstelle.js?v=4';
 
-const X0 = -1216, Z0 = -768, NX = 3264, NZ = 1984;       // GEBIET in tools/much_holen.py
+const MUCH = { x0: -1216, z0: -768, nx: 3264, nz: 1984 };       // GEBIET in tools/much_holen.py
 const FELD = 0.5;                                        // ein Büschel je halber Meter
 const HOCH = [0, 0.075, 0.19, 0.3];                      // Halmhöhe je Sorte (m), jedes Büschel ±25 %
 const KAMERA = 22;                                       // höher über dem Boden: keine Halme
@@ -133,7 +133,9 @@ const HALM_FORM = `
 	float wsTrocken = step( 0.87, halm.z );
 	vWsFarbe = wsBoden * mix( 0.68, 1.30, position.y ) * ( 0.86 + 0.28 * fract( halm.z * 7.31 ) ) * mix( vec3( 1.0 ), vec3( 1.28, 1.08, 0.74 ), wsTrocken );`;
 
-export function wiesen(daten) {
+/** gebiet: { x0, z0, nx, nz } anderer Karten (Deathmatch-Karte Wersch), ohne: Much mit Golfplatz und Garten */
+export function wiesen(daten, gebiet = null) {
+  const { x0: X0, z0: Z0, nx: NX, nz: NZ } = gebiet || MUCH;
   if (daten.length !== NX * NZ) throw new Error(`gras.bin passt nicht: ${daten.length} statt ${NX * NZ} Bytes`);
   const touch = mitTouch();
   /** Sorte im Feld (i, j), gezählt in halben Metern ab der Nordwestecke */
@@ -146,9 +148,13 @@ export function wiesen(daten) {
     if (touch || mat.userData.wiese || !mat.onBeforeCompile) return;
     mat.userData.wiese = true;
     struktur ||= bodenStruktur();
-    const vorher = mat.onBeforeCompile, name = mat.customProgramCacheKey();
+    const vorher = mat.onBeforeCompile, name = gebiet ? 'wiesenboden' : mat.customProgramCacheKey();
     mat.onBeforeCompile = (sh, renderer) => {
-      vorher.call(mat, sh, renderer);
+      if (gebiet) {                                       // ohne tiefgarageLoch: Stelle auf der Karte selbst mitgeben
+        sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vTgXZ;')
+          .replace('#include <project_vertex>', '#include <project_vertex>\nvTgXZ = (modelMatrix * vec4(transformed, 1.0)).xz;');
+        sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vTgXZ;');
+      } else vorher.call(mat, sh, renderer);
       if (!sh.fragmentShader.includes('varying vec2 vTgXZ;')) return;
       sh.uniforms.wsStruktur = { value: struktur };
       sh.fragmentShader = sh.fragmentShader
@@ -157,7 +163,9 @@ export function wiesen(daten) {
 	#ifdef USE_MAP
 	{
 		// Deckkraft des Bodenbilds: 1 = kein Gras, 0,5 = raue Wiese. Zwei Größen übereinander, damit sich nichts sichtbar wiederholt
-		float wsGras = clamp( ( 1.0 - sampledDiffuseColor.a ) * 2.0, 0.0, 1.0 );
+		${gebiet ? `vec3 wsF = sampledDiffuseColor.rgb;                // fertiges Luftbild ohne Deckkraft: Grün zählt als Gras
+		float wsGras = smoothstep( 0.03, 0.09, ( 2.0 * wsF.g - wsF.r - wsF.b ) / max( 0.02, wsF.r + wsF.g + wsF.b ) );`
+			: 'float wsGras = clamp( ( 1.0 - sampledDiffuseColor.a ) * 2.0, 0.0, 1.0 );'}
 		vec2 wsFein = texture2D( wsStruktur, vTgXZ * 0.4167 ).rg * 2.0, wsGrob = texture2D( wsStruktur, vTgXZ.yx * 0.0437 + 0.31 ).rg * 2.0;
 		diffuseColor.rgb *= mix( wsFein.g * mix( 1.0, wsGrob.g, 0.3 ), wsFein.r * mix( 1.0, wsGrob.r, 0.45 ), wsGras );
 		diffuseColor.a = opacity;
@@ -174,7 +182,7 @@ export function wiesen(daten) {
     const group = new THREE.Group(), alle = new THREE.Group(), weg = [];
     group.name = 'muchWiese'; alle.name = 'wiesenhalme';
     group.add(alle);
-    const fahnen = golfFahnen(H);
+    const fahnen = gebiet ? null : golfFahnen(H);
     if (fahnen) { group.add(fahnen); weg.push(() => { fahnen.geometry.dispose(); fahnen.material.dispose(); }); }
     group.userData.dispose = () => { for (const f of weg) f(); };
     if (touch) return { group, tick: () => {} };
@@ -219,7 +227,7 @@ export function wiesen(daten) {
           const x = b.x0 + (i + 0.5) * FELD, z = b.z0 + (j + 0.5) * FELD, gx = (H(x + 0.25, z) - H(x - 0.25, z)) * 2, gz = (H(x, z + 0.25) - H(x, z - 0.25)) * 2;
           if (Math.abs(gx) + Math.abs(gz) > 1.8 || aus?.(x, z)) continue;            // Kante einer Mauer, Treppe
           if (!m) { m = frei.pop() || neu(); M = m.instanceMatrix.array; }
-          const y = H(x, z) + (pointInPoly(x, z, GARTEN) ? 0.04 : 0), r = streu(i0 + i, j0 + j);
+          const y = H(x, z) + (!gebiet && pointInPoly(x, z, GARTEN) ? 0.04 : 0), r = streu(i0 + i, j0 + j);
           const k = r & 3, ex = k === 0 ? 1 : k === 2 ? -1 : 0, ez = k === 1 ? 1 : k === 3 ? -1 : 0, sp = r & 4 ? -1 : 1, fx = -ez * sp, fz = ex * sp;      // vier Drehungen, gespiegelt oder nicht
           const hoch = HOCH[s] * (0.75 + ((r >> 3) & 255) / 510), o = n * 16;
           M[o] = ex; M[o + 1] = gx * ex + gz * ez; M[o + 2] = ez; M[o + 3] = 0;

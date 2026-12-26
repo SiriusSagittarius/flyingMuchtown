@@ -19,6 +19,7 @@ function pcHtml({ minigun, kampf }) {
       [k('Leertaste'), 'steigen'],
       [`${k('C')} oder ${k('Strg')}`, 'sinken'],
       [k('Shift'), 'Boost: noch schneller (zusammen mit Schub)'],
+      [k('0'), 'Kamera: 3. Person oder Ich-Ansicht (auf dem Besen, zu Fuß und im Auto)'],
     ], 'Gebäude und Bäume halten dich auf, über den Dächern ist frei.'),
     sec('Kunststücke', [
       [`${k('Q')} ${k('E')}`, 'Fassrolle links / rechts'],

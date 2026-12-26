@@ -10,6 +10,7 @@
  * Schriftzug nur als einfache Schrift in Blau und Weiß, kein nachgezeichnetes Logo.
  */
 import * as THREE from 'three';
+import { knappeGeometrie } from './knapp.js?v=1';
 
 /** Umrisse in Spielkoordinaten [x, z] */
 export const ARAL = {
@@ -107,12 +108,8 @@ export class Teil {
   }
   mesh(mat) {
     if (!this.p.length) return null;
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3));
-    g.setAttribute('normal', new THREE.Float32BufferAttribute(this.n, 3));
-    g.setAttribute('uv', new THREE.Float32BufferAttribute(this.uv, 2));
-    if (this.c.length) g.setAttribute('color', new THREE.Float32BufferAttribute(this.c, 3));
-    g.computeBoundingSphere();
+    const g = knappeGeometrie(this.p, this.n, this.uv, this.c);
+    this.p = []; this.n = []; this.uv = []; this.c = [];         // die Rohlisten hielten sonst mehrere hundert MB fest
     return new THREE.Mesh(g, mat);
   }
 }

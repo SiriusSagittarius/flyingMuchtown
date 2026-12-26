@@ -13,8 +13,8 @@
  * buildHaltestellen(H) → { group, obstacles }, H(x, z) = Geländehöhe. Drei Draw-Calls: Gestelle, Tafeln, Glas.
  */
 import * as THREE from 'three';
-import { Teil } from './much-tankstelle.js?v=3';
-import { Kleinteile, farbe, plus, bank, eimer } from './much-kleinteile.js?v=1';
+import { Teil } from './much-tankstelle.js?v=4';
+import { Kleinteile, farbe, plus, bank, eimer } from './much-kleinteile.js?v=3';
 
 /**
  * x, z = Mast; nx, nz = Blickrichtung der Tafel (beide Seiten bedruckt); bank/eimer: [x, z, Blick x, Blick z].
@@ -60,7 +60,7 @@ const HALTESTELLEN = [
 const NAMEN = [...new Set(HALTESTELLEN.map((o) => o.name))];                        // je Name ein Feld im Schilderbild
 
 /** Bänke und Eimer im Ort, die OpenStreetMap kennt: [x, z, Blick x, Blick z] */
-const BAENKE = [[141.5, 130.2, 0, -1], [151.4, 105.6, -1, 0], [-42.2, 140.9, 0, -1], [339.8, -56.2, 0, -1], [371.6, -466.2, 0.5, 0.87], [371.1, -461.6, 0.87, -0.5], [-352.8, -523.6, 0, 1],
+const BAENKE = [[141.5, 130.2, 0, -1], [151.4, 105.6, -1, 0], [-42.2, 140.9, 0, -1], [371.6, -466.2, 0.5, 0.87], [371.1, -461.6, 0.87, -0.5], [-352.8, -523.6, 0, 1],
   [-989.3, -77.4, 0.09, 1], [402.3, 956.0, -0.98, 0.2], [-546.0, 580.3, -1, 0.09], [-436.1, 918.4, 0.79, 0.62], [-552.1, 422.8, 0.6, 0.8], [-1012.5, 359.0, 0.12, -0.99], [-296.1, 375.0, 0.25, -0.97],
   [172.9, 539.0, -0.26, 0.97], [1657.9, 37.1, 0, 1], [1364.2, -403.0, -0.89, 0.46], [1669.4, -113.3, -0.44, -0.9], [816.0, 219.4, -0.99, 0.16], [797.7, 224.0, -0.99, 0.16], [830.3, 214.7, -0.99, 0.16],
   [1046.8, 833.2, 0.68, 0.73], [1308.3, 320.0, -0.99, 0.13], [1500.8, 575.1, 0.81, 0.58], [1395.5, 390.5, -0.87, -0.48], [1392.6, 395.5, -0.48, -0.87], [1384.1, 393.3, 0.48, -0.87], [1386.8, 394.8, 0.48, -0.87]];

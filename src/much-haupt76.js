@@ -4,8 +4,8 @@
  * die Westwand ist im Fotomodell glatt ohne Fenster, die Rückseite bleibt, wie sie war.
  * Wandrahmen F: Straßenseite, s läuft von Osten nach Westen; O und W: Giebel.
  */
-import { farbe, dunkler, wand, prismen, finde, xz, linieWeg, ohneGaube, begraben, teile } from './much-strasse.js?v=1';
-import { garten } from './much-garten.js?v=1';
+import { farbe, dunkler, wand, prismen, finde, xz, linieWeg, ohneGaube, begraben, teile } from './much-strasse.js?v=3';
+import { garten } from './much-garten.js?v=3';
 
 const F = wand([-225.16, -56.34], [-243.97, -50.08]), O = wand([-221.34, -44.98], [-225.16, -56.34]), W = wand([-243.97, -50.08], [-240.16, -38.71]);
 const CREME = farbe('#f7f1e1'), RAHMEN = farbe('#f5f5f3').multiplyScalar(1.1), SOCKEL = farbe('#a7adbf'), DACH = farbe('#957c6d'), HOLZ = farbe('#4a3f39'), ZINK = farbe('#8b959a'), ANTH = '#3d444b';

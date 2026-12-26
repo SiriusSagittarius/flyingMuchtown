@@ -6,9 +6,10 @@
  * Koordinaten: x = Osten, z = Süden, y = Höhe über Spiel-Null (Meter). Wände laufen von links nach rechts, von außen gesehen.
  */
 import * as THREE from 'three';
-import { Kleinteile, bodenFlaeche, farbe, gitter } from './much-kleinteile.js?v=1';
-import { Teil } from './much-tankstelle.js?v=3';
-import { blattwerk, laubBild } from './much-blattwerk.js?v=1';
+import { BUCHT, GEHWEG, Kleinteile, bodenFlaeche, farbe, gehTextur, gitter, kleinTextur } from './much-kleinteile.js?v=3';
+import { ausDaten, knappeDaten, zerlegen } from './knapp.js?v=1';
+import { Teil } from './much-tankstelle.js?v=4';
+import { blattwerk, laubBild } from './much-blattwerk.js?v=3';
 
 export { farbe };
 export const zufall = (s) => () => ((s = (s * 16807) % 2147483647) / 2147483647);
@@ -122,7 +123,7 @@ function plattenBild() {                                                 // Gehw
 /** Stoffe: Name → [Kachel breit, hoch in Metern, Bild, Aufhellung im Schatten, Sonstiges]; bild und laub kommen in fertig() dazu */
 const STOFFE = {
   putz: [1, 1, putzBild, 1], pfanne: [1.32, 1.36, pfannenBild, 1], biber: [1.44, 1.2, biberBild, 1], schiefer: [1.44, 1.12, schieferBild, 1], klinker: [1.92, 1.2, klinkerBild, 1], anstrich: [1.92, 1.2, anstrichBild, 1],
-  bruchstein: [2, 2, bruchsteinBild, 1], beton: [2.5, 2.5, betonBild, 1], bretter: [2.4, 1.2, bretterBild, 1], verbund: [0.88, 0.88, verbundBild, 0, 'boden'], platten: [1.2, 1.2, plattenBild, 0, 'boden'], asphalt: [3, 3, asphaltBild, 0, 'boden'], strich: [1, 1, null, 0, 'strich'], netz: [0.2, 0.2, () => gitter('#ffffff'), 0, 'netz'],
+  bruchstein: [2, 2, bruchsteinBild, 1], beton: [2.5, 2.5, betonBild, 1], bretter: [2.4, 1.2, bretterBild, 1], verbund: [0.88, 0.88, verbundBild, 0, 'boden'], platten: [1.2, 1.2, plattenBild, 0, 'boden'], asphalt: [3, 3, asphaltBild, 0, 'boden'], geh: [0.8, 0.8, gehTextur, 0, 'boden'], bucht: [0.8, 0.8, kleinTextur, 0, 'boden'], strich: [1, 1, null, 0, 'strich'], netz: [0.2, 0.2, () => gitter('#ffffff'), 0, 'netz'],
 };
 const EINS = farbe('#ffffff'), AUF = [0, 1, 0], RUNTER = [0, -1, 0];
 const neg = (v) => v.map((q) => -q), minus = (a, b) => a.map((v, i) => v - b[i]), kreuz = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], punkt = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
@@ -364,6 +365,8 @@ export function baukasten(Hb, bogen, samen = 388) {
   };
   Object.assign(B, blattwerk(K, S.laub, r));
   B.boden = (stoff, rand, { lift = 0.03, col = EINS, dreh = 0, H = Hb } = {}) => bodenFlaeche(S[stoff], rand, H, { lift, kachel: masse(stoff)[0], col, dreh });
+  /** Gehweg und Vorplatz vor einem Haus: überall dasselbe Pflaster wie auf den Bürgersteigen, dreh = Richtung der Straße. bucht = Kleinpflaster wie in den Parkbuchten */
+  B.gehweg = (rand, { lift = 0.004, dreh = 0.05, H = Hb, bucht = false } = {}) => B.boden(bucht ? 'bucht' : 'geh', rand, { lift, H, dreh, col: farbe(bucht ? BUCHT : GEHWEG) });
   /** Weißer Strich auf dem Boden von a nach b, d breit */
   B.strich = (a, b, d = 0.12, { lift = 0.045, col = farbe('#e9e8e2'), H = Hb } = {}) => { const l = Math.hypot(b[0] - a[0], b[1] - a[1]), q = [-(b[1] - a[1]) / l * d / 2, (b[0] - a[0]) / l * d / 2]; bodenFlaeche(S.strich, [[a[0] + q[0], a[1] + q[1]], [b[0] + q[0], b[1] + q[1]], [b[0] - q[0], b[1] - q[1]], [a[0] - q[0], a[1] - q[1]]], H, { lift, col }); };
   /** Treppe: Stufen als Vielecke (x, z) mit Oberkante, jede bis `unten` heruntergezogen */
@@ -378,19 +381,35 @@ export function baukasten(Hb, bogen, samen = 388) {
     for (const t of [K, ...['putz', 'schiefer', 'klinker', 'anstrich', 'bruchstein', 'beton', 'bretter', 'pfanne', 'biber'].map((n) => S[n])]) for (let i = 0; i < t.n.length; i += 3) if (t.n[i + 1] < -0.55) { t.n[i] = 0; t.n[i + 1] = -0.196; t.n[i + 2] = 0.981; }
     // Die Sonne steht im Nordosten: Süd- und Westseiten bekommen etwas Licht vom hellen Boden dazu
     const heller = (t, kraft) => { for (let i = 0; i < t.c.length; i += 3) { const f = 1 + kraft * Math.max(0, (t.n[i + 2] - t.n[i]) * 0.707); t.c[i] *= f; t.c[i + 1] *= f; t.c[i + 2] *= f; } };
-    const gruppe = new THREE.Group(), stoffe = [], bilder = []; gruppe.name = name;
-    const dazu = (teil, n, map, mehr, kraft, schatten = true) => {
-      if (kraft) heller(teil, kraft); if (!teil.p.length) return; if (map) bilder.push(map);
-      const m = new THREE.MeshLambertMaterial({ ...(map ? { map } : {}), vertexColors: true, ...mehr }), mesh = teil.mesh(m); stoffe.push(m); mesh.name = name + '_' + n; mesh.castShadow = schatten; mesh.receiveShadow = true; gruppe.add(mesh);
+    const stuecke = [];
+    const dazu = (teil, n, kraft) => {
+      if (kraft) heller(teil, kraft); if (!teil.p.length) return;
+      for (const q of zerlegen(teil)) stuecke.push([n, knappeDaten(q.p, q.n, q.uv, q.c)]);
+      teil.p = []; teil.n = []; teil.uv = []; teil.c = [];
     };
-    const ART = { boden: { polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }, strich: { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }, netz: { transparent: true, alphaTest: 0.02, depthWrite: false, side: THREE.DoubleSide } };
-    for (const [n, [, , mal, kraft, art]] of Object.entries(STOFFE)) if (S[n].p.length) dazu(S[n], n, mal && mal(), art ? ART[art] : {}, kraft, !art);
-    dazu(K, 'teile', null, {}, 1); if (S.bild.p.length) dazu(S.bild, 'bilder', bogen.textur(), { alphaTest: 0.35 }, 1); if (S.laub.p.length) dazu(S.laub, 'laub', laubBild(), { alphaTest: 0.5, side: THREE.DoubleSide }, 0);
-    dazu(S.glas, 'glas', null, { transparent: true, opacity: 0.34, depthWrite: false, side: THREE.DoubleSide }, 0, false);
-    gruppe.userData.dispose = () => { for (const m of gruppe.children) m.geometry.dispose(); for (const m of stoffe) m.dispose(); for (const t of bilder) t.dispose(); };
-    return { group: gruppe, obstacles: K.obstacles, treffer };
+    for (const [n, [, , , kraft]] of Object.entries(STOFFE)) if (S[n].p.length) dazu(S[n], n, kraft);
+    dazu(K, 'teile', 1); dazu(S.bild, 'bilder', 1); dazu(S.laub, 'laub', 0); dazu(S.glas, 'glas', 0);
+    const bild = stuecke.some(([n]) => n === 'bilder') ? bogen.textur() : null;
+    return { ...zusammensetzen(name, stuecke, bild), obstacles: K.obstacles, treffer, stuecke, bild };
   };
   return B;
+}
+
+/** Gerechnete (oder gespeicherte) Stücke zeichnen: [[Stoff, knappeDaten], …], bild = Textur des Bilderbogens → { group } */
+export function zusammensetzen(name, stuecke, bild) {
+  const gruppe = new THREE.Group(), stoffe = new Map(), bilder = bild ? [bild] : []; gruppe.name = name;
+  const ART = { boden: { polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }, strich: { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }, netz: { transparent: true, alphaTest: 0.02, depthWrite: false, side: THREE.DoubleSide } };
+  const stoff = (n) => {
+    const mal = n === 'bilder' ? bild : n === 'laub' ? laubBild() : STOFFE[n]?.[2]?.(); if (mal && mal !== bild) bilder.push(mal);
+    const mehr = n === 'bilder' ? { alphaTest: 0.35 } : n === 'laub' ? { alphaTest: 0.5, side: THREE.DoubleSide } : n === 'glas' ? { transparent: true, opacity: 0.34, depthWrite: false, side: THREE.DoubleSide } : ART[STOFFE[n]?.[4]] || {};
+    return new THREE.MeshLambertMaterial({ ...(mal ? { map: mal } : {}), vertexColors: true, ...mehr });
+  };
+  for (const [n, d] of stuecke) {
+    if (!stoffe.has(n)) stoffe.set(n, stoff(n));
+    const mesh = new THREE.Mesh(ausDaten(d), stoffe.get(n)); mesh.name = name + '_' + n; mesh.castShadow = n !== 'glas' && !STOFFE[n]?.[4]; mesh.receiveShadow = true; gruppe.add(mesh);
+  }
+  gruppe.userData.dispose = () => { for (const m of gruppe.children) m.geometry.dispose(); for (const m of stoffe.values()) m.dispose(); for (const t of bilder) t.dispose(); };
+  return { group: gruppe };
 }
 
 /** Hindernisse für ein Walmdach: Rechteck (Ecken der Traufe) in Stufen bis zum First; f0, f1 = Anteile, die am First noch übrig sind (in x und z) */

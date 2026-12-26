@@ -92,6 +92,19 @@ function extractVariant(gltf, matCache) {
     }
   }
 
+  // Der Stamm steht unten genau in der Mitte (vorher bis zu 1 m daneben, weil die Äste mitzählten): dort liegen Hindernis und Deckung
+  if (barkGeos[0]) {
+    const P = barkGeos[0].attributes.position, ix = barkGeos[0].index, h = 0.04;
+    let sx = 0, sz = 0, n = 0;
+    for (let i = 0, c = ix ? ix.count : P.count; i < c; i++) {
+      const a = ix ? ix.getX(i) : i, j = i % 3 === 2 ? i - 2 : i + 1, b = ix ? ix.getX(j) : j, ya = P.getY(a), yb = P.getY(b);
+      if ((ya - h) * (yb - h) >= 0) continue;
+      const f = (h - ya) / (yb - ya);
+      sx += P.getX(a) + f * (P.getX(b) - P.getX(a)); sz += P.getZ(a) + f * (P.getZ(b) - P.getZ(a)); n++;
+    }
+    if (n) for (const g of [barkGeos[0], leafGeos[0]]) if (g) { g.translate(-sx / n, 0, -sz / n); g.computeBoundingSphere(); }
+  }
+
   let crownRatio = 0.36;
   if (!leafBox.isEmpty()) {
     const lSize = new THREE.Vector3();
@@ -116,11 +129,12 @@ export function loadCTreePack() {
       const matCache = {};
       const leafy = [];
       const conif = [];
+      const fern = await fetch('./assets/models/trees/fern.json?v=1').then((r) => (r.ok ? r.json() : {})).catch(() => ({}));   // vereinfachte Stämme für die Ferne (Listen für den Index)
       for (const spec of TREE_SPECS) {
         const gltf = await loader.loadAsync(`./${spec.file}`);
         const v = extractVariant(gltf, matCache);
         if (!v) continue;
-        const entry = { ...spec, ...v };
+        const entry = { ...spec, ...v, fern: fern[spec.id] || [] };
         if (spec.kind === 'conif') conif.push(entry);
         else leafy.push(entry);
       }

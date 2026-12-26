@@ -12,8 +12,8 @@
  * buildHeldweg(Hb, H) → { group, obstacles }, H = Geländehöhe (Hb = mit Bürgersteigen, hier nicht gebraucht).
  */
 import * as THREE from 'three';
-import { Teil } from './much-tankstelle.js?v=3';
-import { Kleinteile, bodenFlaeche, farbe, gitter } from './much-kleinteile.js?v=1';
+import { Teil } from './much-tankstelle.js?v=4';
+import { Kleinteile, bodenFlaeche, farbe, gitter } from './much-kleinteile.js?v=3';
 
 export const HELDWEG_OHNE_ASPHALT = [332577699];
 

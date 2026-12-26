@@ -4,21 +4,21 @@ import './leinwand.js?v=1';                 // muss zuerst kommen (Zeichenfläch
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
-import { Net } from './net.js?v=8';
+import { Net } from './net.js?v=9';
 import { AudioManager } from './audio.js?v=12';
 import { Music } from './music.js?v=4';
 import { Arsenal, buildGrenadeMesh, makeMuzzleFlash } from './arsenal.js?v=87';
 import { createArmory } from './armory.js?v=21';
-import { Arsenal2 } from './arsenal2.js?v=28';
+import { Arsenal2 } from './arsenal2.js?v=29';
 import { createBroom, BROOM_SPEED, BROOM_BOOST } from './broom.js?v=8';
 import { createAutopilot } from './autopilot.js?v=1';
-import { createGuide } from './guide.js?v=12';
+import { createGuide } from './guide.js?v=13';
 import { createWishlist } from './wishlist.js?v=3';
 import { createPinnwand } from './pinnwand.js?v=3';
 import { createChat } from './chat.js?v=3';
 import { createAnsprechen } from './ansprechen.js?v=1';
 import { createAufnahme } from './aufnahme.js?v=1';
-import { createEnergyBalls } from './energyball.js?v=2';
+import { createEnergyBalls } from './energyball.js?v=3';
 import { createProjectiles } from './projectiles.js?v=1';
 import { loadFlyerTemplate, createFlyer, createMuzzleFlash, flickerFlash, CHARACTERS, CHAR_IDS, charId, FIDGETS, ONCE, SPIN_MAX, SPIN_UP, SPIN_DOWN } from './flyer.js?v=11';
 import { loadWalker, createWalker, backeFigur, haltungAus, zustandAus } from './walker.js?v=4';
@@ -26,7 +26,7 @@ import { MOVE_ANIM, MOVE_THIRD_PERSON } from './flight-moves.js?v=2';
 import { createExplore } from './explore.js?v=9';
 import { createTouch, isTouchDevice } from './touch.js?v=9';
 import { buildAtriumLevel } from './atrium-level.js?v=3';
-import { buildOsmLevel, showOsmCredit } from './osm-level.js?v=228';
+import { buildOsmLevel, showOsmCredit } from './osm-level.js?v=270';
 import { buildKistenfeldLevel, KISTENFELD_HALB, KISTENFELD_SONNE } from './kistenfeld-level.js?v=1';
 import { pointInPoly, closestOnPoly, segHitsPoly } from './poly2d.js';
 import { NavMap } from './navmap.js?v=13';
@@ -41,11 +41,11 @@ import { createZimmer } from './zimmer.js?v=7';
 import { buildDrohne } from './drohne.js?v=1';
 import { applyOutfitToFlyer } from './outfit.js?v=5';
 import { createVehicleController, buildHoverModel } from './vehicles.js?v=7';
-import { createShopSystem } from './shops-interior.js?v=16';
-import { angebotBei, angeboteSetzen, angebotOeffnen } from './angebote.js?v=4';
-import { buildOverathTrackLevel } from './track-level.js?v=196';
+import { createShopSystem } from './shops-interior.js?v=19';
+import { angebotBei, angeboteSetzen, angebotOeffnen } from './angebote.js?v=5';
+import { buildOverathTrackLevel } from './track-level.js?v=238';
 import { createRaceManager, RACE_TRACKS } from './race.js?v=2';
-import { createEventBoardSystem, DELIVERY_JOBS } from './events-boards.js?v=6';
+import { createEventBoardSystem, DELIVERY_JOBS } from './events-boards.js?v=8';
 import { createCars } from './cars.js?v=5';
 import { createMalbesen, MALBESEN_AN } from './malbesen.js?v=5';
 
@@ -980,7 +980,7 @@ function applyMyOutfit() {
 
 function switchVehicle(id) {
   if (shops.active || zimmer.active) return;
-  if (drohne.aktiv) { drohnenEnde(); return; }       // Drohnenflug: 0 bis 6 holen die Drohne zurück
+  if (drohne.aktiv) { drohnenEnde(); return; }       // Drohnenflug: 1 bis 6 holen die Drohne zurück
   if (cars.driving) leaveCar();
   if (id === 'foot') {
     if (hoverFlug.active) {
@@ -1106,7 +1106,7 @@ const explore = createExplore({ scene, groundAt, banner: showBanner, chime: () =
 let exploreTeam = false;                     // im Erkundungsraum des Servers (statt Deathmatch-Arena)
 let chat = null;                             // Chat im Teamflug (src/chat.js), angelegt bei den Netz-Ereignissen
 const BROOM_HELP = $('broomHelp')?.textContent || '';
-const BROOM_HELP_EXPLORE = 'W/Rechte Maus: Schub · Shift: Boost · Maus lenkt · S: bremsen · Leertaste/C: hoch/runter · 0–6: Zu Fuß / Fahrzeuge (6: Hoverbike)' + (MALBESEN_AN ? ' · 7: Mal-Besen' : '') + ' · U: Läden · T: Event-Tafel · F: Interagieren · Enter: Chat im Team';
+const BROOM_HELP_EXPLORE = 'W/Rechte Maus: Schub · Shift: Boost · Maus lenkt · S: bremsen · Leertaste/C: hoch/runter · 0: Kamera 3. Person · B: absteigen · 1–6: Fahrzeuge (6: Hoverbike)' + (MALBESEN_AN ? ' · 7: Mal-Besen' : '') + ' · U: Läden · T: Event-Tafel · F: Interagieren · Enter: Chat im Team';
 // Vor dem ersten loadMap() anlegen: loadMap, resetRun und gameOver räumen den Besen auf.
 // Flugbesen (Taste B, siehe broom.js). In der Ich-Ansicht sieht man die eigene 3D-Figur (selfUpdate).
 const broom = createBroom({
@@ -1571,6 +1571,31 @@ function fussCamPush(){
   camera.updateMatrixWorld();
   return true;
 }
+/** Vor dem Rendern: wer im Deathmatch getroffen wurde, sieht bis zum Neustart durch die Augen des Schützen (Sven, 26.12.2026). */
+let dmMoerder = '', dmMoerderName = '', dmTotT = 0, dmKamFigur = null;
+const DM_BLICK_S = 15;                                    // wie blickMs in ArenaRoom.ts
+function dmWarte(){ return DM_BLICK_S - (performance.now() - dmTotT) / 1000; }
+const _dmKam = { p: new THREE.Vector3(), q: new THREE.Quaternion(), id: '' };
+function killCamPush(){
+  if (!dmActive || !mpActive || !mpFrozen || !dmMoerder) return false;
+  if (!net.getPlayer(net.sessionId)?.dead) return false;
+  if (!net.getPlayer(dmMoerder)) {                        // Schütze ist gegangen: beim Führenden weiterschauen
+    let best = null; net.players?.forEach((o, id) => { if (id !== net.sessionId && !o.dead && (!best || o.kills > best[1].kills)) best = [id, o]; });
+    if (best) { dmMoerder = best[0]; dmMoerderName = best[1].name || 'Spieler'; }
+  }
+  const p = net.getPlayer(dmMoerder), a = remoteAvatars.get(dmMoerder);
+  _camSave.p.copy(camera.position); _camSave.q.copy(camera.quaternion);
+  if (p && a && !p.dead) {                                // lebt der Schütze nicht mehr, bleibt sein letzter Blick stehen
+    _sv.copy(a.g.position); _sv.y += a.head ?? 1.6;
+    _se.set(THREE.MathUtils.clamp(p.pt || 0, -1.5, 1.5), p.ry, 0, 'YXZ'); _sq.setFromEuler(_se);
+    if (_dmKam.id !== dmMoerder) { _dmKam.id = dmMoerder; _dmKam.p.copy(_sv); _dmKam.q.copy(_sq); }
+    _dmKam.p.lerp(_sv, 0.5); _dmKam.q.slerp(_sq, 0.25);     // Blick kommt 20-mal je Sekunde: weich nachziehen
+    if (a.g.visible) { a.g.visible = false; dmKamFigur = a.g; }
+  } else if (_dmKam.id !== dmMoerder) return false;
+  camera.position.copy(_dmKam.p); camera.quaternion.copy(_dmKam.q);
+  camera.updateMatrixWorld();
+  return true;
+}
 /** Vor dem Rendern: bei me.tp > 0 die Kamera nach hinten oben schwenken (danach selfCamRestore). */
 function selfCamPush(){
   if (!selfShown() || me.tp <= 0.001) return false;
@@ -1603,7 +1628,7 @@ function setCamView(third){
   camThird = !!third;
   me.camD = 0;
 }
-/** Taste O / F5: zwischen Ich-Ansicht und Schulterkamera umschalten (nur auf dem Besen; Fahrzeuge sind immer 3rd). */
+/** Taste 0 (auch O und F5): zwischen Ich-Ansicht und Schulterkamera umschalten (nur auf dem Besen; Fahrzeuge sind immer 3rd). */
 function toggleCamView(){
   if (drohne.aktiv) {                             // Drohne: Verfolger-Kamera oder Bild der Drohnenkamera
     drohne.fpv = !drohne.fpv;
@@ -1613,7 +1638,7 @@ function toggleCamView(){
   if (!broom.active && !vehicles.active) {        // zu Fuss: eigene Ansicht mit eigener Figur (walker.js)
     camThirdFoot = !camThirdFoot;
     fuss.camD = 0;
-    showToast(camThirdFoot ? 'Kamera: 3. Person \u2013 mit O zur\u00fcck' : 'Kamera: Ich-Ansicht');
+    showToast(camThirdFoot ? 'Kamera: 3. Person \u2013 mit 0 zur\u00fcck' : 'Kamera: Ich-Ansicht');
     return;
   }
   setCamView(!camThird);
@@ -1899,7 +1924,11 @@ function remoteMgShot(a, p){
   const cp = Math.cos(p.pt || 0);
   _md.set(-Math.sin(p.ry) * cp, Math.sin(p.pt || 0), -Math.cos(p.ry) * cp);
   _md.x += (Math.random() - 0.5) * 0.03; _md.y += (Math.random() - 0.5) * 0.03; _md.z += (Math.random() - 0.5) * 0.03;
-  tracer(from, _me.copy(from).addScaledVector(_md.normalize(), 90), '#ffd27a', 1.2, 0.06);
+  _md.normalize();
+  ray.set(from, _md); ray.far = 90;                      // Leuchtspur endet an Baum, Haus und Hügel
+  const wand = dmActive ? ray.intersectObjects(worldColliders, true)[0] : null;
+  ray.far = Infinity;
+  tracer(from, _me.copy(from).addScaledVector(_md, wand ? wand.distance : 90), '#ffd27a', 1.2, 0.06);
   a.mgSnd = !a.mgSnd;
   const vol = 0.24 * (1 - Math.min(1, from.distanceTo(camera.position) / 160));
   if (a.mgSnd && vol > 0.02) audio.play('shot_rifle', { volume: vol, pitch: 1.35, pitchJitter: 0.08 });
@@ -2165,16 +2194,13 @@ const KAMPF_SICHTBAR = false;
 const WAFFEN_TEST = true;
 const WAFFEN_AN = KAMPF_SICHTBAR || WAFFEN_TEST;
 if (!WAFFEN_AN) document.body.classList.add('nokampf');
-// Mit dem Mausrad durch ALLE Waffen blaettern: reines Pruefwerkzeug, damit zum Ansehen einer
-// Waffe nicht jedes Mal das Menue aufgehen muss. Laeuft nur lokal von selbst; auf dem Server
-// nur mit ?test=1 in der Adresse, ein normaler Besucher bekommt davon also nie etwas mit.
-const LOKAL = ['localhost', '127.0.0.1', '::1', ''].includes(location.hostname);
-const WAFFEN_BLAETTERN = WAFFEN_TEST
-  && (LOKAL || new URLSearchParams(location.search).has('test'));
-// Much erkunden ohne Waffe in der Hand, nur der Besen bleibt bewaffnet (Sven, 20.12.2026). Die Waffen gibt es im
-// Deathmatch (dmActive). Zum Ansehen der Modelle zu Fuß in Much nur lokal oder mit ?test=1 (wie WAFFEN_BLAETTERN).
-const WAFFEN_IN_MUCH = WAFFEN_BLAETTERN;
-/** Hat man zu Fuß gerade eine Waffe? Im Deathmatch ja, in Much nur im Prüfmodus. */
+// Auch in Much zu Fuß eine Waffe in der Hand und schießen, online genauso wie lokal (Sven, 26.12.2026; vom 20.12. bis
+// dahin nur lokal). Kaputt geht nichts und verletzt wird niemand: Im Erkundungsraum gibt es keine Gegner und keine
+// Lebenspunkte. Handys haben keinen Abzug (wie im Deathmatch), dort bleibt Much ohne Waffe.
+const WAFFEN_IN_MUCH = WAFFEN_TEST && !TOUCH;
+// Mit dem Mausrad durch alle Waffen blaettern, damit nicht jedes Mal das Menue aufgehen muss.
+const WAFFEN_BLAETTERN = WAFFEN_IN_MUCH;
+/** Hat man zu Fuß gerade eine Waffe? Im Deathmatch immer, in Much am PC. */
 function zuFussWaffe(){ return WAFFEN_IN_MUCH || dmActive; }
 if (WAFFEN_IN_MUCH) document.body.classList.add('waffentest');
 const MODES_OK = !KAMPF_SICHTBAR ? ['explore'] : SOELDNER_SICHTBAR ? ['classic', 'zombies', 'explore'] : ['zombies', 'explore'];
@@ -2697,6 +2723,19 @@ function updateGrenades(dt) {
   }
 }
 
+const _dgRay = new THREE.Raycaster(), _dgO = new THREE.Vector3(), _dgD = new THREE.Vector3();
+/** Deathmatch: Steht zwischen dem Knall und dem Spieler p ein Baum, ein Haus oder ein Hügel? Dann schützt ihn das (Kopf und Bauch verdeckt). */
+function dmGedeckt(pos, p) {
+  _dgO.copy(pos); _dgO.y += 0.3;
+  for (const tief of [0.1, 0.8]) {
+    const len = _dgD.set(p.x, p.y - tief, p.z).sub(_dgO).length();
+    if (len < 0.5) return false;
+    _dgRay.set(_dgO, _dgD.divideScalar(len)); _dgRay.near = 0.05; _dgRay.far = len;
+    if (!_dgRay.intersectObjects(worldColliders, true).length) return false;
+  }
+  return true;
+}
+
 function explodeGrenade(pos, o = {}) {
   audio.explode();
   const selfNah = camera.position.distanceTo(pos);
@@ -2711,7 +2750,7 @@ function explodeGrenade(pos, o = {}) {
       const d = Math.hypot(p.x - pos.x, (p.y - 0.8) - pos.y, p.z - pos.z);
       if (d >= R) continue;
       const dmg = Math.round(GL_DMG * (1 - d / R));
-      if (dmg > 0) { net.sendHit(id, dmg); showHitmarker(false); audio.hit(true); }
+      if (dmg > 0 && !dmGedeckt(pos, p)) { net.sendHit(id, dmg); showHitmarker(false); audio.hit(true); }
     }
     return;
   }
@@ -2873,7 +2912,16 @@ addEventListener('keydown', e=>{
     return;
   }
   if (dmActive && state === 'playing' && e.code === 'KeyQ' && !broom.active) { if (!e.repeat) shieldOn(); return; }   // Schild zu Fuß
+  if (dmActive && state === 'playing' && /^(Digit|Numpad)[345]$/.test(e.code)) { if (!e.repeat && mpActive && !mpFrozen) net.room?.send('nutze', { platz: +e.code.slice(-1) - 3 }); return; }   // eingestecktes Extra
+  if (dmActive && mpFrozen && state === 'playing' && e.code === 'Space') { if (!e.repeat && mpActive && dmWarte() <= 0) net.room?.send('weiter', {}); return; }   // getroffen: weiterspielen
+  if (dmActive && mpFrozen && /^Key[GEVRQX]$/.test(e.code)) return;   // getroffen oder Runde vorbei: nichts werfen, nichts schlagen
   if ((e.code === 'KeyN' || e.code === 'Tab') && state === 'playing') { e.preventDefault(); if (!dmActive || e.code === 'KeyN') openNavMap(); return; }   // Deathmatch: Karte mit N (Gegner stehen nicht drauf)
+  // 0 = Kamera: 3. Person oder Ich-Ansicht, überall gleich (Sven, 26.12.2026; vorher „zu Fuß“, das ist jetzt nur noch B)
+  if ((e.code === 'Digit0' || e.code === 'Numpad0') && state === 'playing') {
+    e.preventDefault();
+    if (!e.repeat) { if (cars.driving) cars.key({ code: 'KeyC', repeat: false }, {}); else toggleCamView(); }
+    return;
+  }
   if (state === 'playing') {                             // Autos: einsteigen, aussteigen, Türen, im Auto alle Fahrtasten
     camera.getWorldDirection(tmp);
     const r = cars.key(e, { onFoot: !broom.active && !vehicles.active && !cars.driving, eye: camera.position, dir: tmp });
@@ -2901,8 +2949,7 @@ addEventListener('keydown', e=>{
     const malTyp = malbesen.aktiv && { KeyR: 'falsch', KeyG: 'hierhin', KeyT: 'text', Digit8: 'fenster', Digit9: 'tuer' }[e.code];
     if (malTyp) { malbesen.typ(malTyp); return; }
     if (malbesen.aktiv && e.code === 'Backspace') { e.preventDefault(); malbesen.zurueck(); return; }
-    if (/^Digit[0-6]$/.test(e.code)) malbesen.aus();
-    if (e.code === 'Digit0') { switchVehicle('foot'); return; }
+    if (/^Digit[1-6]$/.test(e.code)) malbesen.aus();
     if (e.code === 'Digit1') { switchVehicle('broom'); return; }
     if (e.code === 'Digit2') { switchVehicle('moto'); return; }
     if (e.code === 'Digit3') { switchVehicle('car'); return; }
@@ -3597,7 +3644,7 @@ function update(dt){
       } else {
         player.vy = 6.2;
         player.onGround = false;
-        audio.jump();
+        audio.play('jump', { volume: 0.5 });
       }
     }
     if (!inLift) {
@@ -4481,13 +4528,16 @@ function renderFrame(){
     } else if (shops.active && shops.interiorScene) {
       renderer.render(shops.interiorScene, shops.interiorCamera);
     } else {
-      const tp = drohneCamPush() || selfCamPush() || fussCamPush();   // Drohne, Besen (Handstand …), zu Fuß: 3. Person
+      const kc = killCamPush();                          // Deathmatch: Blick des Schützen
+      if (kc && fuss.f) fuss.f.g.visible = false;
+      const tp = kc || drohneCamPush() || selfCamPush() || fussCamPush();   // Drohne, Besen (Handstand …), zu Fuß: 3. Person
       renderer.render(scene, camera);
       if (tp) selfCamRestore();
+      if (dmKamFigur) { dmKamFigur.visible = true; dmKamFigur = null; }
       // Die Waffe ist ein Ich-Ansicht-Modell (Haende vor der Kamera). In der 3. Person steckt
       // sie in der eigenen Figur und ist nicht zu sehen - dort also gar nicht erst zeichnen.
       // Mit O auf Ich-Ansicht umschalten, dann liegt die Waffe in der Hand.
-      if (!broom.active && !vehicles.active && !cars.driving && !TOUCH && me.tp < 0.5 && fuss.tp < 0.5
+      if (!kc && !broom.active && !vehicles.active && !cars.driving && !TOUCH && me.tp < 0.5 && fuss.tp < 0.5
           && (zuFussWaffe() || (KAMPF_SICHTBAR && !inMuchCityWeaponBan()))) arsenal.render(renderer);
     }
   } finally { gpuTimerEnd(q); }
@@ -4608,6 +4658,8 @@ async function warmUpGpu(withGeometry = false){
 // 1×1-Ziel zeichnen. Sonst lädt die Grafikkarte große Häuser-Kacheln erst beim ersten Sichtkontakt → Ruckler.
 // Je Portion nur einige Meshes (so viele, wie in ~25 ms passen), ohne Schattenkarte und ohne den Rest der Szene.
 const warmTarget = new THREE.WebGLRenderTarget(1, 1);
+// Als Bildschirm behandeln: sonst übersetzt three.js jedes Material ein zweites Mal für dieses 1×1-Ziel (gut 3 s beim Laden, nie wieder gebraucht)
+warmTarget.isXRRenderTarget = true; warmTarget.texture.colorSpace = renderer.outputColorSpace;
 async function uploadMapGeometry(lauf){
   const items = [];
   mapGroup.traverse(o => { if (o.isMesh) items.push(o); });
@@ -5709,7 +5761,7 @@ function zimmerAktion(id){
 // ---------- Drohnenflug (aus dem Geheimraum) ----------
 // Die Drohne fliegt mit der Flugsteuerung des Besens (broom.js, Kollision wie im Flug), nur sieht man statt der
 // Figur eine Drohne (src/drohne.js): Kamera dahinter, Taste O schaltet auf das Bild der Drohnenkamera. Der Akku
-// reicht DROHNE_AKKU Sekunden. Leer, mit B oder 0 bis 6 kommt die Drohne zurück, man steht wieder im Geheimraum.
+// reicht DROHNE_AKKU Sekunden. Leer, mit B oder 1 bis 6 kommt die Drohne zurück, man steht wieder im Geheimraum.
 function drohneHud(){
   if (drohne.hud) return drohne.hud;
   const el = document.createElement('div');
@@ -5717,7 +5769,7 @@ function drohneHud(){
   el.innerHTML = `<div class="dh-ecke dh-lo"></div><div class="dh-ecke dh-ro"></div><div class="dh-ecke dh-lu"></div><div class="dh-ecke dh-ru"></div>
     <div class="dh-oben"><span class="dh-rec">● REC</span><span>DROHNE</span><span class="dh-akku"><i></i></span><b class="dh-prozent">100 %</b></div>
     <div class="dh-werte"><span class="dh-hoehe">H 0 m</span> · <span class="dh-tempo">0 km/h</span></div>
-    <div class="dh-hilfe">O: Kamera · B oder 0: Drohne zurückholen</div>`;
+    <div class="dh-hilfe">0: Kamera · B: Drohne zurückholen</div>`;
   const st = document.createElement('style');
   st.textContent = `#drohneHud{position:fixed;inset:0;pointer-events:none;z-index:6;display:none;font:700 15px system-ui,sans-serif;color:#d8f6ff;text-shadow:0 1px 3px #000}
 #drohneHud .dh-ecke{position:absolute;width:44px;height:44px;border:3px solid rgba(216,246,255,.75)}
@@ -5776,7 +5828,7 @@ function drohnenStart(){
   drohneHud();
   document.body.classList.add('drohne-on');
   if ($('speedVeh')) $('speedVeh').textContent = '🛸 Drohne';
-  showToast('🛸 Drohne gestartet! Fliegen wie mit dem Besen · O: Kamera · B: zurückholen');
+  showToast('🛸 Drohne gestartet! Fliegen wie mit dem Besen · 0: Kamera · B: zurückholen');
 }
 /** Drohne abbauen, ohne den Raum zu wechseln (beim Verlassen der Welt). */
 function drohneAus(){
@@ -5875,7 +5927,8 @@ function syncMyHealth(){
   if(me.hp<lastMyHp) damageFeedback();
   if(me.hp!==lastMyHp){ player.hp=me.hp; updateHealth(); lastMyHp=me.hp; }
   if(me.kills!==frags){ frags=me.kills; $('fragsNum').textContent=frags; }
-  if(mpFrozen && !me.dead){ if (dmActive && currentMapId === DM_KARTE) dmAnStartplatz(); else camera.position.set(me.x,me.y,me.z);
+  // Die Todesmeldung kommt oft kurz vor dem neuen Zustand an: in der ersten Sekunde ist "nicht tot" noch der alte Stand.
+  if(mpFrozen && !me.dead && !dmPause() && !(dmActive && performance.now() - dmTotT < 1000)){ dmMoerder = ''; _dmKam.id = ''; if (dmActive && currentMapId === DM_KARTE) dmAnStartplatz(); else camera.position.set(me.x,me.y,me.z);
     mpFrozen=false; lastMyHp=me.hp;          // Respawn
     if (dmActive) { player.vy = 0; arsenal.refill?.(); updateAmmo(); updateWeaponHud(); } }
 }
@@ -5894,9 +5947,9 @@ net.on('shot', s=>{ const m=new THREE.Vector3(s.x,s.y,s.z).addScaledVector(new T
      if (dmActive) dmFremderKlecks(s); })
    .on('killed', k=>{
      if (dmActive) dmBeute(k);                            // halbes Bargeld wechselt den Besitzer
-     if(k.victim===net.sessionId){ mpFrozen=true; if (dmActive) { firing=false; arsenal.setTrigger(false); fly.mgFire = false;
+     if(k.victim===net.sessionId){ mpFrozen=true; dmMoerder = k.killer; dmMoerderName = k.killerName || 'Gegner'; dmTotT = performance.now(); _dmKam.id = ''; if (dmActive) { firing=false; arsenal.setTrigger(false); fly.mgFire = false;
          if (broom.active) { broom.dismount(); player.vy = 0; player.onGround = false; } }   // vom Besen gefallen
-       showBanner(dmActive ? 'ERWISCHT! GLEICH GEHT’S WEITER' : 'ELIMINIERT'); }
+       showBanner(dmActive ? 'ERWISCHT!' : 'ELIMINIERT'); }
      else if(k.killer===net.sessionId){ showBanner(dmActive ? 'TREFFER! +1 PUNKT' : 'KILL!'); }
    })
    .on('left', ()=>{
@@ -5910,6 +5963,7 @@ net.on('shot', s=>{ const m=new THREE.Vector3(s.x,s.y,s.z).addScaledVector(new T
    .on('found', (id, by)=> { if (exploreTeam) explore.markFound(id, by); })
    .on('fx', onFlyFx)
    .on('rauch', (r) => { if (dmActive) dmRauch(r); })
+   .on('geld', (d) => { if (dmActive) dmGeldDa(d); })
    .on('perk', (d) => { if (dmActive) dmPerkMeldung(d); });
 
 // Chat im Teamflug (src/chat.js). Am PC gibt das offene Eingabefeld die Maus frei (zum Melden), danach wird sie
@@ -5969,7 +6023,7 @@ function startDeathmatch(gewaehlt = false){
   $('exploreDialog').style.display = 'none';
   leaveWorld();                                          // Teamflug und Chat trennen
   resetRun();
-  dmActive = true; dmZiele = 0; dmBoardT = 0; dmFarbe = farbIndex(name);
+  dmPhase = ''; dmMoerder = ''; dmActive = true; dmZiele = 0; dmBoardT = 0; dmFarbe = farbIndex(name);
   document.body.classList.add('dm-on');
   $('fragsIcon').textContent = '🎨'; $('fragsLabel').textContent = 'PUNKTE:'; $('fragsNum').textContent = '0';
   $('frags').style.display = 'flex';
@@ -5981,7 +6035,7 @@ function startDeathmatch(gewaehlt = false){
   lock();                                                // noch in der Klick-Geste: Maus einfangen
   setOverlay();
   showBanner('⚔️ DEATHMATCH · WERSCH');
-  net.connect(net.defaultUrl(), name, 'arena', { map: DM_KARTE, char: selChar, kasse: profile.coins })
+  net.connect(net.defaultUrl(), name, 'arena', { map: DM_KARTE, char: selChar, kasse: profile.coins, vorrat: localStorage.getItem('fm.dmVorrat') || '' })
     .then(() => {
       if (!dmActive) { net.disconnect(); return; }
       mpActive = true; mpFrozen = false; mpSpawned = false; frags = 0; lastMyHp = 100;
@@ -6038,7 +6092,7 @@ function dmWaffenwahl(weiter){
     + 'display:flex;flex-direction:column;align-items:center;overflow:auto;padding:24px 12px';
   const wahl = { primary: arsenal2.loadout.primary, secondary: arsenal2.loadout.secondary };
   const h = document.createElement('h2'); h.textContent = '⚔️ Deathmatch · Wähle deine Waffen'; h.style.margin = '0 0 4px';
-  const sub = document.createElement('div'); sub.textContent = 'Im Spiel wechselst du mit 1 und 2 zwischen den beiden. Q = Schild, G = Granate, B = Besen.';
+  const sub = document.createElement('div'); sub.textContent = 'Im Spiel wechselst du mit 1 und 2 zwischen den beiden. Q = Schild, G = Granate, B = Besen. Extras einsammeln, einsetzen mit 3, 4, 5. Alle gegen alle: 10 Minuten oder 20 Kills.';
   sub.style.cssText = 'opacity:.75;margin-bottom:14px';
   box.append(h, sub);
   const reihe = (titel, platz) => {
@@ -6087,12 +6141,53 @@ function dmBeute(k){
     const weg = Math.min(b, profile.coins);
     if (weg > 0) profile.spendCoins(weg);
     syncProfileUi();
-    showToast(`💸 ${k.killerName || 'Jemand'} hat dir ${weg} 🪙 abgenommen`, 'leave');
+    showToast(k.liegt ? `💸 Du hast ${weg} 🪙 verloren, sie liegen am Boden` : `💸 ${k.killerName || 'Jemand'} hat dir ${weg} 🪙 abgenommen`, 'leave');
+  } else if (k.killer === net.sessionId && k.liegt) {
+    showToast(b > 0 ? `💰 ${k.victimName || 'Gegner'} erwischt: ${b} 🪙 liegen am Boden, hol sie dir` : `💥 ${k.victimName || 'Gegner'} erwischt (hatte kein Geld dabei)`);
   } else if (k.killer === net.sessionId) {
     if (b > 0) { profile.addCoins(b); syncProfileUi(); }
     showToast(b > 0 ? `💰 ${k.victimName || 'Gegner'} erwischt: +${b} 🪙` : `💥 ${k.victimName || 'Gegner'} erwischt (hatte kein Geld dabei)`);
   }
   dmKasseT = 0;                                                // Bargeld gleich neu melden
+}
+
+/** Geldbeutel eingesammelt (der Server hat geprüft, dass man danebensteht). */
+function dmGeldDa(d){
+  const w = Math.max(0, Math.round(+d.wert || 0)); if (!w) return;
+  profile.addCoins(w); syncProfileUi(); dmKasseT = 0;
+  showToast(`💰 Eingesammelt: +${w} 🪙`);
+  audio.play('pickup', { volume: 0.6 });
+}
+/** Geldbeutel am Boden: Sack mit goldenen Münzen. Geometrie und Stoffe teilen sich alle. */
+const dmBeutel = new Map();
+let dmBeutelVorlage = null, dmGeldT = 0;
+function dmBeutelMesh(){
+  if (!dmBeutelVorlage) {
+    const g = dmBeutelVorlage = new THREE.Group();
+    const sack = new THREE.MeshLambertMaterial({ color: '#9a6a34', emissive: '#4a2f12', emissiveIntensity: 0.5 });
+    const gold = new THREE.MeshLambertMaterial({ color: '#ffcf3a', emissive: '#d89a10', emissiveIntensity: 0.7 });
+    const s = new THREE.Mesh(new THREE.SphereGeometry(0.24, 14, 10), sack); s.scale.y = 0.9; s.position.y = 0.21;
+    const h = new THREE.Mesh(new THREE.ConeGeometry(0.13, 0.2, 10), sack); h.rotation.x = Math.PI; h.position.y = 0.48;
+    const r = new THREE.Mesh(new THREE.TorusGeometry(0.075, 0.022, 6, 12), gold); r.rotation.x = Math.PI / 2; r.position.y = 0.41;
+    g.add(s, h, r);
+    const m = new THREE.CylinderGeometry(0.08, 0.08, 0.025, 14);
+    for (let i = 0; i < 7; i++) { const c = new THREE.Mesh(m, gold); c.position.set(Math.cos(i * 0.9) * 0.36, 0.03 + (i % 2) * 0.026, Math.sin(i * 0.9) * 0.36); g.add(c); }
+    const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: dmRauchTex, color: '#ffd23f', transparent: true, opacity: 0.4, depthWrite: false }));
+    glow.scale.set(1.5, 1.5, 1); glow.position.y = 0.3; g.add(glow);
+  }
+  return dmBeutelVorlage.clone();
+}
+function dmGeldTick(dt){
+  const geld = mpActive && net.room?.state?.geld, da = new Set();
+  if ((dmGeldT -= dt) < 0) dmGeldT = 0;
+  if (geld) geld.forEach((k, id) => {
+    da.add(id);
+    let m = dmBeutel.get(id);
+    if (!m) { m = dmBeutelMesh(); m.position.set(k.x, groundAt(k.x, k.z), k.z); scene.add(m); dmBeutel.set(id, m); }
+    m.rotation.y += dt;
+    if (dmGeldT <= 0 && !mpFrozen && state === 'playing' && Math.hypot(k.x - camera.position.x, k.z - camera.position.z) < 2 && Math.abs(camera.position.y - STAND_HEIGHT - k.y) < 3) { net.room.send('geld', { id }); dmGeldT = 0.3; }
+  });
+  for (const [id, m] of dmBeutel) if (!da.has(id)) { scene.remove(m); dmBeutel.delete(id); }
 }
 
 /** Ein Rauchtopf ist aufgegangen: graue Wolke aus weichen Flecken, löst sich nach t Sekunden auf. */
@@ -6124,7 +6219,8 @@ function dmRauch(r){
 function dmPerkMeldung(d){
   const p = DM_PERKS[d.art]; if (!p) return;
   if (d.wer === net.sessionId) {
-    showToast(d.art === 'rauch' ? '💨 Rauch! Niemand sieht durch' : `💉 Doping: ${p.icon} ${p.name}`);
+    if (d.was === 'eingesteckt') showToast(`🎒 Eingesteckt: ${p.icon} ${p.name} – einsetzen mit 3, 4 oder 5`);
+    else showToast(d.art === 'rauch' ? '💨 Rauch! Niemand sieht durch' : `💉 Eingesetzt: ${p.icon} ${p.name}`);
     audio.play('pickup', { volume: 0.6 });
   }
 }
@@ -6159,10 +6255,68 @@ function dmPerkMesh(art){
   return g;
 }
 
+// ---------- Runde: alle gegen alle, 10 Minuten oder 20 Abschüsse (die Uhr läuft auf dem Server, ArenaRoom.ts) ----------
+let dmPhase = '', dmVorratAlt = null;
+function dmPause(){ return dmActive && mpActive && net.room?.state?.phase === 'ende'; }
+const dmUhr = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+function dmKasten(id, css){
+  let el = $(id);
+  if (!el) { el = document.createElement('div'); el.id = id; el.style.cssText = css; document.body.append(el); }
+  return el;
+}
+function dmRundeTick(){
+  const st = mpActive ? net.room?.state : null;
+  if (!st?.phase) { for (const id of ['dmUhr', 'dmTot', 'dmEnde']) $(id)?.remove(); return; }
+  if (st.phase !== dmPhase) {
+    const war = dmPhase; dmPhase = st.phase;
+    if (dmPhase === 'ende') { mpFrozen = true; firing = false; arsenal.setTrigger(false); fly.mgFire = false; }
+    else if (war === 'ende') { dmAnfang(); showBanner('NEUE RUNDE · ALLE GEGEN ALLE'); }
+  }
+  const spielt = state === 'playing';
+  const uhr = dmKasten('dmUhr', 'position:fixed;top:14px;left:max(50%,625px);transform:translateX(-50%);z-index:50;color:#fff;font:800 20px system-ui;'
+    + 'background:rgba(8,14,20,.72);border-radius:10px;padding:5px 14px;pointer-events:none;white-space:nowrap');
+  const ut = `⏱ ${dmUhr(st.zeit)} · bis ${st.ziel} Kills`;
+  if (uhr.textContent !== ut) uhr.textContent = ut;
+  uhr.style.color = st.zeit <= 30 ? '#ff9a7a' : '#fff';
+  uhr.style.display = spielt && dmPhase === 'runde' ? 'block' : 'none';
+  // getroffen: wessen Blick man gerade sieht
+  const tot = dmKasten('dmTot', 'position:fixed;left:50%;bottom:170px;transform:translateX(-50%);z-index:51;color:#fff;font:700 18px system-ui;'
+    + 'background:rgba(120,20,16,.78);border-radius:10px;padding:8px 16px;pointer-events:none;white-space:nowrap');
+  const ich = net.getPlayer(net.sessionId);
+  const w = Math.ceil(dmWarte());
+  const tt = `👁 Blick von ${dmMoerderName} · ` + (w > 0 ? `weiter in ${w}` : 'Leertaste = weiterspielen');
+  if (tot.textContent !== tt) tot.textContent = tt;
+  tot.style.display = spielt && dmPhase === 'runde' && ich?.dead && dmMoerder ? 'block' : 'none';
+  // Runde vorbei: Rangliste
+  const ende = dmKasten('dmEnde', 'position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:60;color:#fff;font:16px system-ui;min-width:320px;'
+    + 'background:rgba(8,14,20,.92);border:2px solid #ffd23f;border-radius:16px;padding:20px 26px;pointer-events:none');
+  ende.style.display = spielt && dmPhase === 'ende' ? 'block' : 'none';
+  if (dmPhase !== 'ende' || ende.dataset.z === String(st.zeit)) return;
+  ende.dataset.z = String(st.zeit);
+  const alle = []; net.players.forEach((p, id) => alle.push({ name: p.name || 'Spieler', kills: p.kills || 0, ich: id === net.sessionId }));
+  alle.sort((a, b) => b.kills - a.kills);
+  const erste = alle.filter((a) => a.kills === alle[0]?.kills);
+  const zeile = (text, css) => { const d = document.createElement('div'); d.textContent = text; d.style.cssText = css; return d; };
+  ende.replaceChildren(
+    zeile(!alle.length || !alle[0].kills ? 'Runde vorbei' : erste.length > 1 ? '🤝 Unentschieden' : erste[0].ich ? '🏆 Du hast gewonnen!' : `🏆 ${erste[0].name} gewinnt`, 'font-weight:900;font-size:24px;text-align:center;margin-bottom:12px'),
+    ...alle.slice(0, 8).map((a, i) => { const d = zeile('', `display:flex;justify-content:space-between;gap:30px;padding:3px 0;${a.ich ? 'color:#ffd23f;font-weight:800' : ''}`); d.append(zeile(`${i + 1}. ${a.name}`, ''), zeile(`${a.kills} Kills`, '')); return d; }),
+    zeile(`Nächste Runde in ${st.zeit}`, 'opacity:.75;text-align:center;margin-top:12px'));
+}
+/** Neue Runde: eigener Startplatz, volle Waffe, vom Besen herunter. */
+function dmAnfang(){
+  if (broom.active) { broom.dismount(); fly.mgFire = false; }
+  dmAnStartplatz(); mpFrozen = false; dmMoerder = ''; _dmKam.id = '';
+  const ich = net.getPlayer(net.sessionId); if (ich) { lastMyHp = player.hp = ich.hp; updateHealth(); }
+  arsenal.refill?.(); updateAmmo(); updateWeaponHud();
+}
+
 /** Jedes Bild im Deathmatch: Doping-Kapseln zeigen und aufsammeln, Rauch auflösen, Anzeige, Bargeld melden. */
 function dmExtrasTick(dt){
   if (!dmRauchTex) dmRauch({ x: 0, y: -999, z: 0, t: 0.01, r: 0.1 });   // Textur einmal anlegen
+  dmRundeTick();
+  dmGeldTick(dt);
   const perks = mpActive && net.room?.state?.perks;
+  const vorrat = ((mpActive && net.getPlayer(net.sessionId)?.vorrat) || '').split(',').filter((v) => DM_PERKS[v]);
   const da = new Set();
   if (perks) perks.forEach((k, id) => {
     da.add(id);
@@ -6173,7 +6327,8 @@ function dmExtrasTick(dt){
   });
   for (const [id, m] of dmPerkMeshes) if (!da.has(id)) { scene.remove(m); m.userData.mats.forEach((x) => x.dispose()); dmPerkMeshes.delete(id); }
   // aufsammeln: daneben stehen (der Server prüft nach)
-  if ((dmNimmT -= dt) <= 0 && perks && !mpFrozen && state === 'playing') {
+  { const v = vorrat.join(','), ich = mpActive && net.getPlayer(net.sessionId); if (ich && v !== dmVorratAlt) { dmVorratAlt = v; try { localStorage.setItem('fm.dmVorrat', v); } catch { /* privat */ } } }   // für die nächste Runde merken
+  if ((dmNimmT -= dt) <= 0 && vorrat.length < 3 && perks && !mpFrozen && state === 'playing') {
     const fx = camera.position.x, fz = camera.position.z;
     perks.forEach((k, id) => {
       if (dmNimmT > 0) return;
@@ -6204,6 +6359,7 @@ function dmExtrasTick(dt){
       document.body.append(el);
     }
     const me = mpActive ? net.getPlayer(net.sessionId) : null, zeilen = [];
+    if (vorrat.length) zeilen.push(vorrat.map((v, i) => `[${i + 3}] ${DM_PERKS[v].icon}`).join(' &nbsp; '));
     if (me?.perk && DM_PERKS[me.perk]) zeilen.push(`${DM_PERKS[me.perk].icon} ${DM_PERKS[me.perk].name} · ${Math.ceil(me.perkT)} s`);
     if (!broom.active) zeilen.push(fly.shOn ? `🛡 Schild an · ${Math.ceil(fly.shT)} s` : fly.shCd > 0 ? `🛡 Schild lädt · ${Math.ceil(fly.shCd)} s` : '🛡 Q: Schild');
     const txt = zeilen.join('<br>');
@@ -6216,7 +6372,10 @@ function dmExtrasAufraeumen(){
   dmPerkMeshes.clear();
   for (const w of dmRauchWolken) { scene.remove(w.grp); w.mats.forEach((m) => m.dispose()); }
   dmRauchWolken.length = 0;
-  $('dmPerkHud')?.remove();
+  for (const id of ['dmPerkHud', 'dmUhr', 'dmTot', 'dmEnde']) $(id)?.remove();
+  for (const [, m] of dmBeutel) scene.remove(m);
+  dmBeutel.clear();
+  dmPhase = ''; dmMoerder = ''; dmVorratAlt = null;
   $('dmWahl')?.remove();
   if (fly.shOn) shieldOff(false);
   dmKasseGemeldet = -1;
@@ -6253,6 +6412,7 @@ setTimeout(() => presence.start(localStorage.getItem('rod.name') || ''), 1200);
 
 // Debug-Hook für Screenshot-Automatik & Tests
 window.__ROD__ = {
+  worldColliders, dmGedeckt,
   camera, scene, renderer, arsenal, audio, music, player, damageFeedback, meleeAttack,
   crates, gameOver, broom, explore, touch, net,
   toast: showToast,

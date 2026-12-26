@@ -2,7 +2,7 @@
  * Hauptstraße 62a, das schmale weiße Haus mit dem braunen Garagentor, nach Svens Street-View-Bildern vom 24.12.2026. Neu sind Straßenseite, Westgiebel
  * und die Traufe vorn mit Rinne; das Dach bleibt, weil das Dach der 62 daran anschließt. Die Straße liegt im Norden, links = Osten.
  */
-import { farbe, dunkler, wandWeg, wand } from './much-hausbau.js?v=3';
+import { farbe, dunkler, wandWeg, wand } from './much-hausbau.js?v=5';
 
 const ID = 'DENW46AL1000UqDs', NO = [-58.43, -49.87], NW = [-63.63, -50.14], SW = [-64.21, -39.89];
 const W0 = wand(NO, NW), L = W0.l, dach = (o) => 16.44 - 0.758 * o, FIRST = -5.2;                     // Dachfläche vorn, o = Meter vor der Wand

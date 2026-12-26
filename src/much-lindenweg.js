@@ -4,8 +4,8 @@
  * Briefkasten, Gitterfenster und Mülltonnen hinter dem Mäuerchen, an der Giebelseite die Treppe mit Geländer. Die Maße sind aus den Bildern auf die
  * Wände des amtlichen Modells gerechnet. Die Westseite ist auf keinem Bild und bleibt, die Haustür hinter dem Flieder ist geraten.
  */
-import { farbe, dunkler, wand, prismen, finde, xz, begraben, linieWeg, teile } from './much-strasse.js?v=1';
-import { tonne } from './much-adamsweg.js?v=2';
+import { farbe, dunkler, wand, prismen, finde, xz, begraben, linieWeg, teile } from './much-strasse.js?v=3';
+import { tonne } from './much-adamsweg.js?v=4';
 
 const WEISS = farbe('#efeeec'), GURT = farbe('#c9cacb'), RAND = farbe('#dddee0'), BANK = farbe('#e9e9e8'), ROT = farbe('#93685a'), SCHIEFER = farbe('#4a4e53'), ZINK = farbe('#6c7579'), STEIN = farbe('#9a8d80'), STEINROT = farbe('#b1826c');
 const K0 = [287.34, -13.32], K1 = [296.04, -11.11], NO = [297.54, -16.1], NW = [288.55, -18.21], V0 = [282.64, -13.29], V1 = [287.16, -12.59], FNO = [289.04, -20.19];

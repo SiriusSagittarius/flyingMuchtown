@@ -4,7 +4,7 @@
  * Die Rückseite stammt aus dem 3D-Fotomodell (Gaube, Terrasse, Anbau), ihre Fenster sind ergänzt. Leute und Fahrrad fehlen mit Absicht.
  * Wandrahmen (von außen gesehen von links nach rechts): N Straßenseite, W Giebel zur Einfahrt, S Rückseite, O Giebel über dem Dach der Nr. 46.
  */
-import { farbe, dunkler, wand, prismen, finde, xz, begraben, ohneGaube, teile } from './much-strasse.js?v=1';
+import { farbe, dunkler, wand, prismen, finde, xz, begraben, ohneGaube, teile } from './much-strasse.js?v=3';
 
 const NO = [76.89, -41.54], NW = [66, -42.07], SW = [65.52, -32.48], SE = [76.37, -31.91], SO = [76.07, -26.36], N = wand(NO, NW), W = wand(NW, SW), S = wand(SW, SE), O = wand(SO, NO);
 const FO = -4.99, FY = 14.42, ST = 1.002, DY = (o) => FY - Math.abs(o - FO) * (o > FO ? ST : 1.045), HO = -9.62;                   // First, Steigung vorn, Rückwand
@@ -165,7 +165,7 @@ export default {
 
     // ======================= Vor dem Laden: Matte, Kleiderständer, Puppen =======================
     const flach = (stoff, rand, hex, lift, dreh = 0.045) => B.boden(stoff, rand, { lift, col: farbe(hex), dreh, H: HG });
-    flach('platten', [[65.4, -41.35], [65.6, -45.4], [65.95, -46.5], [66.7, -47.35], [67.8, -47.78], [68.4, -47.78], [71.9, -47.34], [77.0, -47.02], X(-0.06, 0), X(-0.06, 0.4), X(10.97, 0.4), X(10.97, 0)], '#787873', 0.045); flach('platten', [X(4.45, 0.42), X(6.55, 0.42), X(6.6, 0.95), X(4.4, 0.95)], '#a3a198', 0.05); flach('asphalt', [X(5.0, 0.5), X(5.88, 0.5), X(5.9, 1.55), X(4.98, 1.55)], '#3a3e42', 0.058);
+    B.gehweg([[65.4, -41.35], [65.6, -45.4], [65.95, -46.5], [66.7, -47.35], [67.8, -47.78], [68.4, -47.78], [71.9, -47.34], [77.0, -47.02], X(-0.06, 0), X(-0.06, 0.4), X(10.97, 0.4), X(10.97, 0)], { H: HG, lift: 0.045, dreh: 0.063 }); flach('platten', [X(4.45, 0.42), X(6.55, 0.42), X(6.6, 0.95), X(4.4, 0.95)], '#a3a198', 0.05); flach('asphalt', [X(5.0, 0.5), X(5.88, 0.5), X(5.9, 1.55), X(4.98, 1.55)], '#3a3e42', 0.058);
     /** Kleid am Bügel, quer zur Stange: Mitte (s, o), Richtung der Stange [ts, to], halbe Dicke d, oben y, l lang, Schulter a, Saum e */
     const kleid = (s, o, [ts, to], d, y, l, a, e, col) => {
       const Q = (q, h, t) => P(s + ts * t - to * q, o + to * t + ts * q, h), nT = [0, 1, 2].map((i) => N.t[i] * ts + N.n[i] * to), nQ = [0, 1, 2].map((i) => -N.t[i] * to + N.n[i] * ts), S0 = y - 0.1, U = y - l, m = -d + 2 * d * (0.35 + r() * 0.3), z = 0.035 + r() * 0.04;

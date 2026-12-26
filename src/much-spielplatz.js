@@ -12,8 +12,8 @@
  * für die Böden, damit nur gezeichnet wird, was im Bild ist.
  */
 import * as THREE from 'three';
-import { Teil } from './much-tankstelle.js?v=3';
-import { Kleinteile, bodenFlaeche, kreisRand, farbe, plus, koernung, gitter, bank, eimer } from './much-kleinteile.js?v=1';
+import { Teil } from './much-tankstelle.js?v=4';
+import { Kleinteile, bodenFlaeche, kreisRand, farbe, plus, koernung, gitter, bank, eimer } from './much-kleinteile.js?v=3';
 
 const HOLZ = farbe('#94714a'), HOLZD = farbe('#6b4f34'), STAHL = farbe('#a4aaad'), EDEL = farbe('#d4d9dc'), GELB = farbe('#e6b52e');
 const ROT = farbe('#b8362c'), BLAU = farbe('#2f66a8'), GRUEN = farbe('#3d8043'), SEIL = farbe('#c9ba94'), GUMMI = farbe('#2b2c2e');

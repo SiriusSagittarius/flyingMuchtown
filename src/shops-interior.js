@@ -20,7 +20,7 @@ import { applyOutfitToFlyer } from './outfit.js?v=5';
 import { buildMotoModel, buildCarModel, buildBikeModel, buildSleighModel } from './vehicles.js?v=7';
 import { createBilliardTable, GROUP_NAME } from './billiard.js?v=2';
 import { createScoreBoard, recordDuo, recordSolo, cleanName } from './billiard-board.js?v=1';
-import { ladenAngebot } from './angebote.js?v=4';
+import { ladenAngebot } from './angebote.js?v=5';
 
 const DANCER_URL = new URL('../assets/models/gallery/characters/Michelle.glb', import.meta.url).href;
 let dancerTemplatePromise = null;
@@ -47,6 +47,7 @@ const SHOP_RULES = [
   // Essen: jeder Laden verkauft, was er wirklich verkauft (Sven, 06.12.2026) - "menu" waehlt Karte und Einrichtung
   { re: /heimann|bäckerei/i, kind: 'food', menu: 'baecker', icon: '🥖', label: 'Bäckerei' },
   { re: /wok mei/i, kind: 'food', menu: 'wok', icon: '🥡', label: 'Döner & China-Imbiss' },
+  { re: /schublade/i, kind: 'food', menu: 'kneipe', icon: '🍺', label: 'Kneipe' },
   { re: /hazal|rathaus-grill/i, kind: 'food', menu: 'doener', icon: '🥙', label: 'Döner & Imbiss' },
   { re: /apotheke/i, kind: 'pharmacy', icon: '💊', label: 'Apotheke' },
   { re: /billard/i, kind: 'billiard', icon: '🎱', label: 'Billardhalle' },
@@ -68,6 +69,12 @@ const FOOD_MENUS = {
     { id: 'pommes', name: '🍟 Pommes', desc: 'Mit Ketchup oder Mayo · +30 ❤️ Leben', price: 20, hp: 30, armor: 0 },
     { id: 'cola', name: '🥤 Cola', desc: 'Eiskalt aus dem Kühlschrank · +20 ❤️ Leben', price: 10, hp: 20, armor: 0 },
     { id: 'ayran', name: '🥛 Ayran', desc: 'Erfrischung · +25 ❤️ Leben', price: 10, hp: 25, armor: 0 },
+  ],
+  kneipe: [
+    { id: 'pils', name: '🍺 Pils vom Fass', desc: 'Frisch gezapft · +20 ❤️ Leben', price: 10, hp: 20, armor: 0 },
+    { id: 'apfelschorle', name: '🧃 Apfelschorle', desc: 'Kalt und spritzig · +20 ❤️ Leben', price: 8, hp: 20, armor: 0 },
+    { id: 'frikadelle', name: '🧆 Frikadelle', desc: 'Mit Senf und Brot · +35 ❤️ Leben', price: 20, hp: 35, armor: 0 },
+    { id: 'schnitzel', name: '🍽️ Schnitzel mit Pommes', desc: 'Großer Teller · +70 ❤️ Leben', price: 45, hp: 70, armor: 0 },
   ],
   wok: [
     DOENER,
@@ -454,6 +461,26 @@ export function createShopSystem({
   }
 
   /** Bäckerei: Glasvitrine mit Brötchen auf der Theke, Brotregal an der Rückwand. */
+  /** Kneipe (Schublade): Flaschenregal hinter dem Tresen, Zapfhahn mit Gläsern, Barhocker, Balken und Holz an der Wand. */
+  function baueKneipe(sc, D, H, counterZ) {
+    const holz = _mat('#4a2e1c', { roughness: 0.7 }), messing = _mat('#c9a24a', { metalness: 0.7, roughness: 0.3 }), bier = _mat('#e0a52c', { roughness: 0.3 }), schaum = _mat('#fffbee');
+    const teil = (geo, mat, x, y, z) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); sc.add(m); return m; };
+    const box = (w, h, d, x, y, z, mat = holz) => teil(new THREE.BoxGeometry(w, h, d), mat, x, y, z);
+    for (const s of [-1, 1]) box(0.06, 1.1, D - 0.1, s * 5.45, 0.55, 0);
+    for (const z of [-3, -1, 1, 3]) box(10.9, 0.2, 0.2, 0, H - 0.1, z);
+    const farben = ['#3f6b35', '#7a4a1e', '#c9d6d2', '#8e2f2a', '#c08a2e'].map((c) => _mat(c, { roughness: 0.25 })), flasche = new THREE.CylinderGeometry(0.045, 0.05, 0.26, 10), hals = new THREE.CylinderGeometry(0.016, 0.03, 0.12, 8);
+    for (const y of [1.75, 2.2, 2.65]) {
+      box(4.2, 0.05, 0.26, 0, y, -D / 2 + 0.15);
+      for (let i = 0; i < 20; i++) { const x = -1.95 + i * 0.205, f = farben[(i * 3 + Math.round(y * 4)) % 5]; teil(flasche, f, x, y + 0.155, -D / 2 + 0.15); teil(hals, f, x, y + 0.345, -D / 2 + 0.15); }
+    }
+    box(4.4, 0.06, 1.0, 0, 1.08, counterZ);
+    teil(new THREE.CylinderGeometry(0.05, 0.07, 0.45, 12), messing, 1.2, 1.33, counterZ);
+    box(0.4, 0.09, 0.1, 1.2, 1.55, counterZ, messing);
+    for (const x of [1.07, 1.2, 1.33]) box(0.03, 0.16, 0.03, x, 1.66, counterZ + 0.03);
+    for (const x of [0.6, 0.78, -1.3]) { teil(new THREE.CylinderGeometry(0.045, 0.038, 0.17, 12), bier, x, 1.195, counterZ + 0.2); teil(new THREE.CylinderGeometry(0.047, 0.045, 0.04, 12), schaum, x, 1.3, counterZ + 0.2); }
+    for (const x of [-1.6, -0.8, 0.8, 1.6]) { teil(new THREE.CylinderGeometry(0.19, 0.19, 0.07, 16), holz, x, 0.76, counterZ + 0.85); teil(new THREE.CylinderGeometry(0.03, 0.16, 0.74, 10), messing, x, 0.37, counterZ + 0.85); }
+  }
+
   function baueBaeckerei(sc, D, counterZ) {
     const glas = new THREE.Mesh(new THREE.BoxGeometry(3.9, 0.42, 0.7),
       new THREE.MeshStandardMaterial({ color: '#dff3ff', transparent: true, opacity: 0.22, roughness: 0.05, depthWrite: false }));
@@ -575,7 +602,7 @@ export function createShopSystem({
     if (kind === 'food') {
       const art = FOOD_MENUS[menu] ? menu : 'doener';
       // Döner gibt es beim Grill und bei Wok Mei: rotierender Dönerspieß hinter der Theke
-      if (art !== 'baecker') {
+      if (art !== 'baecker' && art !== 'kneipe') {
         const skewer = new THREE.Group();
         skewer.position.set(-1.3, 1.55, -3.5);
         const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 1.15, 8), new THREE.MeshStandardMaterial({ color: '#ccc', metalness: 0.8 }));
@@ -589,6 +616,7 @@ export function createShopSystem({
       }
       if (art === 'doener') baueKuehlschrank(sc, 4.85, -3.3);
       if (art === 'wok') baueWok(sc, D, H);
+      if (art === 'kneipe') baueKneipe(sc, D, H, counterZ);
       if (art === 'baecker') baueBaeckerei(sc, D, counterZ);
 
       for (const tx of [-3.4, 3.4]) {

@@ -3,7 +3,7 @@
  * Holzzaun, Blauregen, blaue Gartenhütte), nach Svens Street-View-Bild vom 24.12.2026. Die Maße sind aus dem Bild auf die Wände des amtlichen
  * Modells gerechnet. West- und Südseite sind auf keinem Bild und bleiben, wie sie waren.
  */
-import { farbe, dunkler, wand, prismen, finde, xz, begraben, linieWeg, teile } from './much-strasse.js?v=1';
+import { farbe, dunkler, wand, prismen, finde, xz, begraben, linieWeg, teile } from './much-strasse.js?v=3';
 
 const BLAU = farbe('#eaf6fb'), WEISS = farbe('#f1efe9'), HOLZ = farbe('#efeeea'), DACH = farbe('#575d63'), ZINK = farbe('#7b8286'), SOCKEL = farbe('#b9b5ad'), BANK = farbe('#ecebe6');
 const STEHT = (s, y) => [0.06 + (y + 12) / 60, s / 0.85];                               // Bretter senkrecht statt waagerecht

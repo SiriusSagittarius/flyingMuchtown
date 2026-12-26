@@ -35,6 +35,12 @@ export class Player extends Schema {
   /** Doping (Perk) gerade aktiv: '' | 'unverwundbar' | 'panzer' | 'tarn', und wie lange noch (s). */
   @type('string') perk = '';
   @type('number') perkT = 0;
+  /** Eingesteckte Extras, mit Komma getrennt (höchstens VORRAT_MAX), Einsatz mit den Tasten 3, 4, 5. */
+  @type('string') vorrat = '';
+  /** Zählt die Tode: ein alter Neustart-Wecker gilt nicht mehr, wenn dazwischen eine neue Runde begann. */
+  tode = 0;
+  /** Zeitpunkt des letzten Todes (ms). */
+  totSeit = 0;
   /** Feste Spawn-Seite (nicht synchronisiert) — Spieler starten einander zugewandt. */
   spawnIndex = 0;
   /** Bargeld, das der Spieler dabei hat (nicht synchronisiert: geht die anderen nichts an). */
@@ -49,9 +55,22 @@ export class Perk extends Schema {
   @type('number') z = 0;
 }
 
+/** Geldbeutel eines Getroffenen: liegt am Boden, bis ihn jemand einsammelt. */
+export class Beutel extends Schema {
+  @type('number') x = 0;
+  @type('number') y = 0;
+  @type('number') z = 0;
+  @type('number') wert = 0;
+}
+
 export class ArenaState extends Schema {
   @type({ map: Player }) players = new MapSchema<Player>();
   @type({ map: Perk }) perks = new MapSchema<Perk>();
+  @type({ map: Beutel }) geld = new MapSchema<Beutel>();
+  /** Runde (nur Wersch): '' | 'runde' | 'ende'; zeit = Sekunden bis zum Ende der Phase; ziel = Abschüsse zum Sieg. */
+  @type('string') phase = '';
+  @type('number') zeit = 0;
+  @type('number') ziel = 0;
 }
 
 /** Nachricht "ich habe geschossen" (fuer Muendungsfeuer/Sound bei den anderen). */
@@ -71,12 +90,15 @@ interface HitMsg {
 const BOT_NAMEN = ['Kevin', 'Lena04', 'Tobi_M', 'xXJonasXx', 'Marvin', 'Sarah', 'Dennis97', 'Leon', 'Finn_R', 'Mia',
   'Paul', 'Jannik', 'Nico', 'Luca', 'Elias', 'Ben_K', 'Max', 'Tim', 'Noah', 'Jule', 'Chris', 'Robin', 'Alex_W',
   'Hannes', 'Kai', 'Lukas', 'Moritz', 'Pascal', 'Jan', 'Fabi', 'Steffi', 'Ole', 'Basti', 'Domi', 'Marco'];
-const BOT_WAFFEN = ['w2_m4', 'w2_ak74m', 'w2_karabiner', 'w2_m16', 'w2_mp', 'w2_kampfgewehr', 'w2_m4a4', 'w2_schrot'];
+const BOT_WAFFEN = ['w2_m4', 'w2_m16', 'w2_gewehr3', 'w2_kampfgewehr', 'w2_pp19', 'w2_lmg'];
 const BOT_ZIEL = 5;                  // so viele sollen insgesamt da sein (Menschen + Bots), solange ein Mensch spielt
 const AUGE = 1.7;                    // Augenhöhe über dem Boden (wie STAND_HEIGHT im Client)
 const PERK_ARTEN = ['unverwundbar', 'panzer', 'tarn', 'rauch'] as const;
 const PERK_DAUER: Record<string, number> = { unverwundbar: 8, panzer: 20, tarn: 15 };
 const PERK_ZAHL = 6;
+const VORRAT_MAX = 3;
+// Runde (Sven, 26.12.2026): alle gegen alle, 10 Minuten oder 20 Abschüsse, dann kurz die Rangliste und von vorn
+const RUNDE_S = 600, RUNDE_ZIEL = 20, PAUSE_S = 12;
 const RAUCH_DAUER = 12, RAUCH_R = 5;
 
 interface BotHirn {
@@ -101,7 +123,9 @@ const sitzungsId = () => {
 export class ArenaRoom extends Room<ArenaState> {
   maxClients = 24;
 
-  private readonly respawnDelayMs = 3000;
+  private readonly respawnDelayMs = 5000;       // Bots, und alle außerhalb von Wersch
+  private readonly blickMs = 15000;             // so lange sieht ein Mensch mindestens durch die Augen des Schützen, dann 'weiter'
+  private beutelNr = 0;
   /** Ereignisse je Spieler begrenzen (wie im Erkundungsflug: 16 Marken, 12 pro Sekunde). */
   private fxBucket = new Map<string, { n: number; t: number }>();
   private readonly defaultDamage = 50;
@@ -134,6 +158,8 @@ export class ArenaRoom extends Room<ArenaState> {
     if (this.karte) {
       for (let i = 0; i < PERK_ZAHL; i++) this.perkSetzen();
       this.clock.setInterval(() => this.tick(0.1), 100);
+      this.state.phase = 'runde'; this.state.zeit = RUNDE_S; this.state.ziel = RUNDE_ZIEL;
+      this.clock.setInterval(() => this.sekunde(), 1000);
       // ab und zu geht ein „Spieler“ und ein anderer kommt (wirkt lebendiger)
       this.clock.setInterval(() => this.botTausch(), 60_000);
     }
@@ -168,6 +194,17 @@ export class ArenaRoom extends Room<ArenaState> {
 
     // Doping aufsammeln: nur, wer lebt und wirklich daneben steht.
     this.onMessage('nimm', (client, d: any) => this.perkNehmen(client.sessionId, String(d?.id ?? '')));
+
+    // Getroffener will weiterspielen: frühestens nach blickMs. Wer sich nicht meldet, schaut bis zum Rundenende zu.
+    this.onMessage('weiter', (client) => {
+      const p = this.state.players.get(client.sessionId);
+      if (p && p.dead && this.state.phase === 'runde' && Date.now() - p.totSeit >= this.blickMs) this.respawn(client.sessionId);
+    });
+    // Geldbeutel einsammeln
+    this.onMessage('geld', (client, d: any) => this.geldNehmen(client.sessionId, String(d?.id ?? '')));
+
+    // Eingestecktes Extra einsetzen: Platz 0, 1 oder 2.
+    this.onMessage('nutze', (client, d: any) => this.perkNutzen(client.sessionId, Math.trunc(num(d?.platz))));
 
     // Besen-Ereignisse (Energieball, Treffer, Schild, Manöver) an die anderen weiterreichen, nur bekannte Felder.
     // Schaden zählt weiter nur über 'hit'.
@@ -207,11 +244,13 @@ export class ArenaRoom extends Room<ArenaState> {
     });
   }
 
-  onJoin(client: Client, options?: { name?: string; char?: string; kasse?: number }): void {
+  onJoin(client: Client, options?: { name?: string; char?: string; kasse?: number; vorrat?: string }): void {
     const p = new Player();
     p.char = options?.char === 'hexe' ? 'hexe' : 'soldat';
     p.name = options?.name?.slice(0, 16) || `Spieler-${this.clients.length}`;
     p.kasse = Math.max(0, Math.min(1e7, Math.round(num(options?.kasse))));
+    // eingesteckte Extras vom letzten Mal mitbringen
+    p.vorrat = String(options?.vorrat ?? '').slice(0, 80).split(',').filter((v) => (PERK_ARTEN as readonly string[]).includes(v)).slice(0, VORRAT_MAX).join(',');
     // Freie Spawn-Seite waehlen: erster Spieler Seite 0, zweiter Seite 1.
     p.spawnIndex = this.state.players.size % this.spawns.length;
     this.placeAtSpawn(p);
@@ -229,10 +268,28 @@ export class ArenaRoom extends Room<ArenaState> {
 
   // ---------------------------------------------------------------- Schaden, Abschuss, Beute
 
+  /** Einmal pro Sekunde: Rundenzeit, am Ende Pause, danach neue Runde. */
+  private sekunde(): void {
+    this.state.zeit = Math.max(0, this.state.zeit - 1);
+    if (this.state.zeit > 0) return;
+    if (this.state.phase === 'runde') this.rundeEnde(); else this.neueRunde();
+  }
+
+  private rundeEnde(): void {
+    this.state.phase = 'ende'; this.state.zeit = PAUSE_S;
+    this.state.players.forEach((p) => { p.moving = false; });
+  }
+
+  /** Punkte auf null, alle leben und stehen an neuen Startplätzen. Bargeld und eingesteckte Extras bleiben. */
+  private neueRunde(): void {
+    this.state.players.forEach((p, id) => { p.kills = 0; p.perk = ''; p.perkT = 0; p.tode++; this.respawn(id); });
+    this.state.phase = 'runde'; this.state.zeit = RUNDE_S;
+  }
+
   /** Schaden an einem Spieler oder Bot. Schild hält alles ab, Doping „unverwundbar“ auch, „panzer“ halbiert. */
   private schaden(zielId: string, von: string, dmg: number): void {
     const ziel = this.state.players.get(zielId), schuetze = this.state.players.get(von);
-    if (!ziel || !schuetze || ziel.dead || !(dmg > 0)) return;
+    if (!ziel || !schuetze || ziel.dead || !(dmg > 0) || this.state.phase === 'ende') return;
     if (ziel.sh || ziel.perk === 'unverwundbar') return;
     if (ziel.perk === 'panzer') dmg *= 0.5;
     ziel.hp = Math.max(0, ziel.hp - Math.min(200, dmg));
@@ -241,10 +298,31 @@ export class ArenaRoom extends Room<ArenaState> {
     ziel.perk = ''; ziel.perkT = 0;
     ziel.moving = false;
     schuetze.kills += 1;
-    const beute = Math.floor(ziel.kasse / 2);           // halbes Bargeld geht an den, der getroffen hat
-    ziel.kasse -= beute; schuetze.kasse += beute;
-    this.broadcast('killed', { victim: zielId, killer: von, beute, killerName: schuetze.name, victimName: ziel.name });
-    this.clock.setTimeout(() => this.respawn(zielId), this.respawnDelayMs);
+    const beute = Math.floor(ziel.kasse / 2);           // halbes Bargeld: in Wersch liegt es am Boden, wer es einsammelt, hat es
+    ziel.kasse -= beute;
+    const liegt = !!this.karte;
+    if (!liegt) schuetze.kasse += beute; else if (beute > 0) this.geldLegen(ziel, beute);
+    this.broadcast('killed', { victim: zielId, killer: von, beute, liegt, killerName: schuetze.name, victimName: ziel.name });
+    const tod = ++ziel.tode;
+    ziel.totSeit = Date.now();
+    if (!this.karte || this.bots.has(zielId)) this.clock.setTimeout(() => { if (ziel.tode === tod) this.respawn(zielId); }, this.respawnDelayMs);
+    if (this.state.phase === 'runde' && schuetze.kills >= RUNDE_ZIEL) this.rundeEnde();
+  }
+
+  private geldLegen(p: Player, wert: number): void {
+    const g = new Beutel();
+    g.x = Math.round(p.x * 100) / 100; g.z = Math.round(p.z * 100) / 100; g.y = Math.round(this.karte!.boden(p.x, p.z) * 100) / 100; g.wert = wert;
+    if (this.state.geld.size >= 40) { const alt = [...this.state.geld.keys()][0]; this.state.geld.delete(alt); }
+    this.state.geld.set('g' + ++this.beutelNr, g);
+  }
+
+  /** Einsammeln: nur, wer lebt und danebensteht. */
+  private geldNehmen(id: string, gid: string): void {
+    const p = this.state.players.get(id), g = this.state.geld.get(gid);
+    if (!p || !g || p.dead || Math.hypot(g.x - p.x, g.z - p.z) > 3.2 || Math.abs(p.y - AUGE - g.y) > 4) return;
+    this.state.geld.delete(gid);
+    p.kasse += g.wert;
+    if (!this.bots.has(id)) this.clients.find((c) => c.sessionId === id)?.send('geld', { wert: g.wert });
   }
 
   /** Setzt Leben zurueck und platziert den Spieler an einem frischen Spawn. */
@@ -357,6 +435,7 @@ export class ArenaRoom extends Room<ArenaState> {
       if (p.perkT > 0) { p.perkT = Math.max(0, Math.round((p.perkT - dt) * 10) / 10); if (p.perkT <= 0) p.perk = ''; }
     });
     for (const [id, h] of this.bots) {
+      if (this.state.phase === 'ende') { const p = this.state.players.get(id); if (p) { p.moving = false; p.gang = 'stehen'; p.gs = 0; } continue; }
       const p = this.state.players.get(id);
       if (p && !p.dead) this.botDenken(id, p, h, dt);
       else if (p) { p.moving = false; p.gs = 0; }
@@ -386,6 +465,8 @@ export class ArenaRoom extends Room<ArenaState> {
       const dx = f.x - p.x, dz = f.z - p.z, d = Math.hypot(dx, dz) || 1;
       h.ziel = { x: f.x, z: f.z };                       // dort zuletzt gesehen
       p.ry = Math.atan2(-dx, -dz);
+      p.pt = Math.round(Math.atan2(f.y - 0.4 - p.y, d) * 100) / 100;
+      if (h.gesehen > 0.5 && p.vorrat && !p.perk && Math.random() < dt * 0.4) this.perkNutzen(id, 0);   // ab und zu ein Extra einsetzen
       h.gesehen += dt;
       h.seitT -= dt;
       if (h.seitT <= 0) { h.seitT = zufall(0.8, 2.2); h.seite = Math.random() < 0.5 ? -1 : 1; }
@@ -399,11 +480,13 @@ export class ArenaRoom extends Room<ArenaState> {
         if (h.salve <= 0) h.salve = Math.floor(zufall(3, 7));
         h.salve--;
         h.cd = h.salve > 0 ? zufall(0.11, 0.2) : zufall(0.7, 1.4);
-        this.botSchuss(id, p, h, f, h.feind, d);
+        // Deckung: steht inzwischen ein Baum, Haus oder Hügel dazwischen, schießt er nicht und muss neu hinsehen
+        if (this.sicht(p.x, p.y, p.z, f.x, f.y - 0.4, f.z)) this.botSchuss(id, p, h, f, h.feind, d);
+        else { h.gesehen = 0; h.salve = 0; h.sichtT = 0; }
       }
     } else {
       if (f && f.dead) h.feind = '';
-      h.gesehen = 0; h.salve = 0;
+      h.gesehen = 0; h.salve = 0; p.pt = 0;
       if (!h.ziel || Math.hypot(h.ziel.x - p.x, h.ziel.z - p.z) < 3 || (h.festT += dt) > 25) {
         h.festT = 0;
         const g = K.grenze * 0.8;
@@ -447,7 +530,10 @@ export class ArenaRoom extends Room<ArenaState> {
     } else { p.moving = false; p.gang = 'stehen'; p.gs = 0; }
     p.y = K.boden(p.x, p.z) + AUGE;
 
-    // Doping im Vorbeigehen
+    // Geld und Doping im Vorbeigehen
+    const beutel: string[] = [];
+    this.state.geld.forEach((g, gid) => { if (Math.hypot(g.x - p.x, g.z - p.z) < 3.2) beutel.push(gid); });
+    for (const gid of beutel) this.geldNehmen(id, gid);
     const nah: string[] = [];
     this.state.perks.forEach((k, kid) => { if (Math.hypot(k.x - p.x, k.z - p.z) < 2.2) nah.push(kid); });
     for (const kid of nah) this.perkNehmen(id, kid);
@@ -485,16 +571,27 @@ export class ArenaRoom extends Room<ArenaState> {
   private perkNehmen(spieler: string, kid: string): void {
     const p = this.state.players.get(spieler), k = this.state.perks.get(kid);
     if (!p || !k || p.dead) return;
+    const v = p.vorrat ? p.vorrat.split(',') : [];
+    if (v.length >= VORRAT_MAX) return;                    // Taschen voll: liegen lassen
     if (Math.hypot(k.x - p.x, k.z - p.z) > 3.2 || Math.abs((p.y - AUGE) - (k.y - 0.9)) > 4) return;
     this.state.perks.delete(kid);
-    if (k.art === 'rauch') {
-      const r = { x: k.x, y: k.y + 1, z: k.z, bis: Date.now() + RAUCH_DAUER * 1000 };
+    v.push(k.art); p.vorrat = v.join(',');
+    this.broadcast('perk', { wer: spieler, art: k.art, was: 'eingesteckt' });
+    this.clock.setTimeout(() => this.perkSetzen(), zufall(15000, 30000));
+  }
+
+  /** Eingestecktes Extra einsetzen: Rauch geht am eigenen Platz auf, der Rest wirkt auf einen selbst. */
+  private perkNutzen(spieler: string, platz: number): void {
+    const p = this.state.players.get(spieler);
+    if (!p || p.dead || this.state.phase === 'ende') return;
+    const v = p.vorrat ? p.vorrat.split(',') : [], art = v[platz];
+    if (!art) return;
+    v.splice(platz, 1); p.vorrat = v.join(',');
+    if (art === 'rauch') {
+      const r = { x: p.x, y: p.y - AUGE + 1.9, z: p.z, bis: Date.now() + RAUCH_DAUER * 1000 };
       this.rauch.push(r);
       this.broadcast('rauch', { x: r.x, y: r.y, z: r.z, t: RAUCH_DAUER, r: RAUCH_R });
-    } else {
-      p.perk = k.art; p.perkT = PERK_DAUER[k.art] || 10;
-    }
-    this.broadcast('perk', { wer: spieler, art: k.art });
-    this.clock.setTimeout(() => this.perkSetzen(), zufall(15000, 30000));
+    } else { p.perk = art; p.perkT = PERK_DAUER[art] || 10; }
+    this.broadcast('perk', { wer: spieler, art, was: 'eingesetzt' });
   }
 }

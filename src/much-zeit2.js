@@ -5,8 +5,8 @@
  * 3D-Fotomodell und dem Luftbild, die Fenster dort und die ganze Südwestseite sind geraten.
  * Wandrahmen: F Straßenseite, E Vorbau mit Haustür, S Giebel nach Südwesten, R Hofseite, N Giebel nach Nordosten; s läuft von außen gesehen nach rechts.
  */
-import { farbe, dunkler, wand, prismen, finde, xz, begraben, ohneGaube, teile } from './much-strasse.js?v=1';
-import { garten } from './much-garten.js?v=1';
+import { farbe, dunkler, wand, prismen, finde, xz, begraben, ohneGaube, teile } from './much-strasse.js?v=3';
+import { garten } from './much-garten.js?v=3';
 
 const F = wand([-256.49, -45.9], [-260.23, -41.22]), E = wand([-260.62, -41.53], [-262.58, -39.06]), V0 = wand([-260.23, -41.22], [-260.62, -41.53]), S = wand([-262.58, -39.06], [-255.39, -33.38]), R = wand([-255.39, -33.38], [-249.7, -40.55]), N = wand([-249.7, -40.55], [-256.49, -45.9]);
 const HOLZ = farbe('#262c34'), WEISS = farbe('#f5f6f7').multiplyScalar(1.05), RAHMEN = farbe('#f4f5f5').multiplyScalar(1.1), DACH = farbe('#7d828a'), UNTEN = farbe('#565b62'), ZINK = farbe('#8d9896'), STEIN = farbe('#8f877d');

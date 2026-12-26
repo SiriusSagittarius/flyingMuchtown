@@ -4,7 +4,7 @@
  * Treppenturm, Zwischenbau mit Treppe, Rampe und Briefkästen, Pflaster in der Lücke. Rückseite und hinteres Dach bleiben das amtliche Modell.
  * Wandrahmen: N Straßenseite, O Ostgiebel, W Westgiebel, L Zwischenbau; s läuft von links nach rechts, von außen gesehen, o = Meter vor der Wand.
  */
-import { farbe, dunkler, wand, finde, xz, begraben, ohneGaube, teile } from './much-strasse.js?v=1';
+import { farbe, dunkler, wand, finde, xz, begraben, ohneGaube, teile } from './much-strasse.js?v=3';
 
 const N = wand([140.41, -40.18], [131.23, -40.64]), O = wand([139.94, -31.47], [140.41, -40.18]), W = wand([131.23, -40.64], [130.67, -31.92]), L = wand([144.28, -32.25], [140.01, -32.51]);
 const linie = (T, x) => { if (x <= T[0][0]) return T[0][1]; for (let i = 1; i < T.length; i++) if (x <= T[i][0]) { const [a, b] = [T[i - 1], T[i]]; return a[1] + (b[1] - a[1]) * (x - a[0]) / (b[0] - a[0]); } return T[T.length - 1][1]; }, eng = (v) => Math.min(1, Math.max(0, v));
@@ -92,6 +92,8 @@ export default {
     if (x < 140.1) return z > -40.1 ? null : F(x, z);
     if (z > -33.08 || (x > 141.95 && z > R1)) return PY; if (x > 143.4 && z > R0) return RA(z); return F(x, z);
   },
+  /** Das Haus kommt aus dem Speicher (much-nachbarn.js): nur merken, dass es steht */
+  gespeichert() { bereit = true; },
   bauen(B, H) {
     const { K, r, Hb } = B, T = teile(B), P = (s, o, y) => N.E(s, y, o), X = (s, o) => xz(N, s, o); bereit = true;
     const k = (Q, s0, s1, y0, y1, o1, c, o0 = 0) => B.kasten(Q, s0, s1, y0, y1, o0, o1, c), HELL = farbe('#dcdcda'), GRAU = farbe('#c6cacc'), DU = farbe('#43474b');
@@ -165,7 +167,7 @@ export default {
 
     // ======================= Boden =======================
     const hg = (x, z) => Math.max(Hb(x, z), H(x, z) + 0.085) + 0.03, SF = (x, z) => { const h = hg(x, z), t = eng((z + 43.3) / 1.1); return Math.max(h, h * (1 - t) + F(x, z) * t); }, bord = (x) => -44.31 + (x - 131.2) * 0.0556;
-    B.boden('platten', [[131.2, bord(131.2)], [145.0, bord(145)], [144.96, -40.92], [140.5, -40.98], [140.44, -40.12], [131.2, -40.6]], { lift: 0.004, col: farbe('#75777b'), dreh: 0.05, H: SF });
+    B.gehweg([[131.2, bord(131.2)], [145.0, bord(145)], [144.96, -40.92], [140.5, -40.98], [140.44, -40.12], [131.2, -40.6]], { dreh: 0.055, H: SF });
     B.boden('verbund', [[140.36, -40.95], [144.96, -40.9], [144.64, -38.4], [144.62, R0], [143.2, R0], [143.2, R1], [141.9, R1 - 0.1], [140.0, -34.4], [140.0, -37.4]], { lift: 0.003, col: farbe('#7d7b75'), dreh: 0.8, H: (x, z) => Math.max(F(x, z), hg(x, z) * (z < -41 ? 1 : 0)) }); B.strich([140.5, -40.95], [144.98, -40.9], 0.13, { lift: 0.014, col: farbe('#aaa79b'), H: (x, z) => SF(x, z) });
     for (let i = 0; i < 120; i++) { const x = 131.6 + r() * 13, z = i < 60 ? (x > 140.6 ? -40.6 + r() * 5 : -41.9 + r() * 1.1) : -43.9 + r() * 3.2, w = r() * 6.28, a = 0.025 + r() * 0.03, d = [Math.cos(w) * a, Math.sin(w) * a], y = Math.max(z < -41 ? SF(x, z) : F(x, z), 0) + 0.012; if (z > -40.3 && x < 141.4) continue; if (x > 143.1 && z > R0) continue; if (z > -42 && x > 134.2 && x < 138) continue; K.tri([x - d[0], y, z - d[1]], [x + d[1] * 0.7, y + 0.006, z - d[0] * 0.7], [x + d[0], y, z + d[1]], B.AUF, farbe(['#a8642f', '#8d4b24', '#b9854a', '#7b4b2b', '#c07a3a'][i % 5])); }
   },

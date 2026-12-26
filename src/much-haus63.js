@@ -3,7 +3,7 @@
  * 24.12.2026 (von vorn und von der Ostseite; Höhen der Dachkanten aus den Laserpunkten). Westseite und Rückseite bleiben aus dem amtlichen Modell, sind
  * aber nur noch bis zur Brüstung hoch. Die Straße liegt im Süden. s, o = Meter an der mittleren Front entlang und davor; die linke Seite ist gespiegelt.
  */
-import { farbe, dunkler, wandWeg, wand } from './much-hausbau.js?v=3';
+import { farbe, dunkler, wandWeg, wand } from './much-hausbau.js?v=5';
 
 const ID = 'DENW46AL5uR0006a', A = [-88.73, -70.37], E = [-80.71, -69.9], R0 = [-79.83, -70.72], R1 = [-76.67, -70.52], O1 = [-76.04, -80.87], L0 = [-92.67, -71.49], L1 = [-89.55, -71.33];
 const W0 = wand(A, E), L = W0.l, q = (s, o) => { const p = W0.E(s, 0, o); return [p[0], p[2]]; }, TOP = 18.9, TERR = 18.07;

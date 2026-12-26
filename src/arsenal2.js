@@ -13,11 +13,12 @@
 // gleiche Neigung), in ihrer echten Laenge. Die Arme haengen am Modell und kommen mit.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
 import { messeSitze, fitAttachment, ladeAufsatz, wirkungVon, PLAETZE, passendeAufsaetze } from './attachments.js?v=19';
 import { loadWeaponManifest } from './weapon-manifest.js?v=12';
 
 const PFAD = './assets/models/weapons2/';
-const GLB_V = 1;
+const GLB_V = 2;
 
 // RK-4 in Ruhe (defs.js hipPos/hipRot, gemessen mit pruef/refmass.html): die Seelenachse geht in der
 // Augenebene durch SEELE_PUNKT und zeigt nach SEELE_DREH (Euler XYZ wie hipRot).
@@ -864,7 +865,8 @@ const smooth = (x) => x * x * (3 - 2 * x);
 const nah = (a, b, k, dt) => a + (b - a) * (1 - Math.exp(-k * dt));
 
 let _loader = null;
-const loader = () => (_loader ??= new GLTFLoader());
+// Netze mit Draco gepackt (flying_aussortiert/pruef/waffen_klein/klein.mjs), gleicher Entpacker wie in arsenal.js
+const loader = () => (_loader ??= new GLTFLoader().setDRACOLoader(new DRACOLoader().setDecoderPath('./vendor/three/examples/jsm/libs/draco/gltf/')));
 
 export class Arsenal2 {
   /**

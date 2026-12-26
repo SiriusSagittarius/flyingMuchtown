@@ -3,7 +3,7 @@
  * 24.12.2026: Werkzeuge zum Umbauen, Fensterbilder für alle (bilder) und Bauteile, die oft vorkommen (teile(B)).
  * Wandrahmen wie überall: s läuft von links nach rechts, von außen gesehen; an der Straße also von Osten nach Westen.
  */
-import { farbe, dunkler, wand, prismen } from './much-hausbau.js?v=3';
+import { farbe, dunkler, wand, prismen } from './much-hausbau.js?v=5';
 export { farbe, dunkler, wand, prismen };
 
 export const finde = (h, k) => h.find((b) => b.id.endsWith(k));

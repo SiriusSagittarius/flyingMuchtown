@@ -30,6 +30,7 @@ const LAEDEN = [
   { re: /ernsting/i, name: "Ernsting's family", was: 'Angebote', icon: '🛒', url: 'https://www.ernstings-family.de/sale' },
   { re: /heimann/i, name: 'Bäckerei Heimann', was: 'Aktuelles', icon: '🥖', url: 'https://baeckerei-heimann.de/aktuelles/' },
   { re: /hazal/i, name: 'Hazal', was: 'Speisekarte & Bestellen', icon: '🍽️', url: 'https://hazal-much.de/' },
+  { re: /schublade/i, name: 'Die Schublade', was: 'Website', icon: '🍺', url: 'http://www.dieschublade.de/' },   // die Seite gibt es nur mit http
   { re: /wok mei/i, name: 'Wok Mei', was: 'Speisekarte & Bestellen', icon: '🍽️', url: 'https://www.wokmei.de/' },
   { re: /medo/i, name: 'MEDO', was: 'Speisekarte', icon: '🍽️', url: 'https://www.medo-much.de/' },
   { re: /fedder/i, name: 'Metzgerei Fedder', was: 'Metzgerei & Catering', icon: '🥩', url: 'https://www.fedder-much.de/metzgerei/' },

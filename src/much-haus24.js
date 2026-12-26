@@ -3,7 +3,7 @@
  * Vorsprung im Westen mit Balkontür, das hintere Dach mit Gaube und Balkon. Straßenseite, Laden und vordere Gaube bleiben, wie sie sind.
  * Maße entlang der Rückwand der Apotheke (S), damit Dach und Balkon beider Häuser aneinanderpassen.
  */
-import { farbe, dunkler, wandWeg, wand, eck, prismen } from './much-hausbau.js?v=3';
+import { farbe, dunkler, wandWeg, wand, eck, prismen } from './much-hausbau.js?v=5';
 
 const ID = 'DENW46AL1000UqjW', WN = [274.8, -36.17], WS = [274.52, -28.67], OS = [284.37, -28.31], ON = [284.93, -36.03], FW = [274.62, 6.32, -31.28], FO = [284.56, 6.32, -30.92];
 const S0 = wand([262.31, -26.59], [274.42, -26.28]), X0 = 12.12, X1 = 15.89, XT = 16.12, XO = 22.32;   // S-Maß: Westwand, Ecke des Vorsprungs, Kante des Vordachs, Ostgiebel

@@ -7,7 +7,7 @@ import * as THREE from 'three';
 export const EVENT_BOARDS = [
   { id: 'board_kirchplatz', name: 'Event-Tafel Kirchplatz', x: 368, z: -60, ry: -0.18 },
   { id: 'board_spielhalle', name: 'Event-Tafel Spielhalle', x: 168, z: -33, ry: 0.08 },
-  { id: 'board_rathaus', name: 'Event-Tafel Rathaus', x: 8, z: -88, ry: 0.14 },
+  { id: 'board_rathaus', name: 'Event-Tafel Rathaus', x: 17.2, z: -85.5, ry: 0.14 },
 ];
 
 export const DELIVERY_JOBS = [
@@ -403,7 +403,7 @@ export function createEventBoardSystem({
       ];
       bodyEl.innerHTML = `
         <div style="font-size:13px;color:var(--mint);margin-bottom:10px;font-weight:700">
-          Dein Fortschritt: ⭐ Level ${profile.level} (${profile.xp} XP) · In Much City herrscht Waffenverbot für Spielfiguren (Besen bleibt bewaffnet).
+          Dein Fortschritt: ⭐ Level ${profile.level} (${profile.xp} XP) · In Much darfst du am PC auch zu Fuß schießen: Kaputt geht nichts, und verletzt wird niemand.
         </div>
         <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px">
           ${unlocks.map((u) => {

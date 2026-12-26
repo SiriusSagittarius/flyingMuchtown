@@ -6,7 +6,7 @@
  * Koordinaten: x = Osten, z = Süden, y = Höhe; Punkte sind [x, y, z].
  */
 import * as THREE from 'three';
-import { Teil } from './much-tankstelle.js?v=3';
+import { Teil } from './much-tankstelle.js?v=4';
 
 export const farbe = (hex) => new THREE.Color(hex);
 
@@ -161,6 +161,33 @@ export function koernung() {
     for (const ox of [0, -128]) for (const oy of [0, -128]) g.fillRect(x + ox, y + oy, r, r);
   }
   return textur(c);
+}
+
+// ---------- Pflaster der Gehwege: überall dasselbe, auf den Bürgersteigen (much-buergersteig.js) und vor den Häusern (Böden „geh“ und „bucht“ in much-hausbau.js) ----------
+export const GEHWEG = '#a9a7a6', BUCHT = '#b8b5b3';
+/** Rechteckpflaster 20 × 10 cm im Halbverband, fast weiß (die Farbe kommt dazu); Kachel 0,8 m. */
+export function gehTextur() {
+  const c = document.createElement('canvas'); c.width = c.height = 128;
+  const g = c.getContext('2d');
+  g.fillStyle = '#b3b2ac'; g.fillRect(0, 0, 128, 128);
+  for (let r = 0; r < 8; r++) for (let k = -1; k < 4; k++) {
+    const l = 216 + ((r * 7 + ((k + 4) % 4) * 3) % 5) * 7;
+    g.fillStyle = `rgb(${l},${l},${l - 3})`;
+    g.fillRect(k * 32 + (r % 2) * 16 + 1, r * 16 + 1, 30, 14);
+  }
+  return textur(c, 8);
+}
+/** Kleinpflaster 10 × 10 cm mit dunklen Fugen für Buchten und Rinnen; Kachel 0,8 m. */
+export function kleinTextur() {
+  const c = document.createElement('canvas'); c.width = c.height = 128;
+  const g = c.getContext('2d');
+  g.fillStyle = '#8b8a86'; g.fillRect(0, 0, 128, 128);
+  for (let r = 0; r < 8; r++) for (let k = -1; k < 8; k++) {
+    const l = 186 + ((r * 5 + ((k + 8) % 8) * 3 + 1) % 6) * 10;
+    g.fillStyle = `rgb(${l},${l},${l - 2})`;
+    g.fillRect(k * 16 + (r % 2) * 8 + 1, r * 16 + 1, 14, 14);
+  }
+  return textur(c, 8);
 }
 
 /** Zaungitter: senkrechte Stäbe alle 5 cm, waagerechte alle 20 cm; Kachel 20 × 20 cm, sonst durchsichtig. */

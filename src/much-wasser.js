@@ -14,7 +14,7 @@
  */
 import * as THREE from 'three';
 import { pointInPoly } from './poly2d.js';
-import { Kleinteile, bodenFlaeche, koernung, farbe } from './much-kleinteile.js?v=1';
+import { Kleinteile, bodenFlaeche, koernung, farbe } from './much-kleinteile.js?v=3';
 
 const RB = 0.5;              // Raster der Brückenhöhen (m), wie in much_bach.py
 const KAPPE = 0.17;          // Kappen und Gehwege über der Platte (wie much-buergersteig.js: Asphalt 8 cm + Bordstein 9 cm)

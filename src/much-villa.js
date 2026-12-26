@@ -11,10 +11,10 @@
  *   buildVilla(Hb, H)     → { group, obstacles }
  */
 import * as THREE from 'three';
-import { Kleinteile, farbe, bodenFlaeche } from './much-kleinteile.js?v=1';
-import { Teil } from './much-tankstelle.js?v=3';
-import { blattwerk, laubBild } from './much-blattwerk.js?v=1';
-import { VILLA, villaHaus, villaHausLeer } from './much-villahaus.js?v=1';
+import { Kleinteile, farbe, bodenFlaeche } from './much-kleinteile.js?v=3';
+import { Teil } from './much-tankstelle.js?v=4';
+import { blattwerk, laubBild } from './much-blattwerk.js?v=3';
+import { VILLA, villaHaus, villaHausLeer } from './much-villahaus.js?v=3';
 
 const KANTE = (x) => -50.91 + (x - 192) * 0.0407;                    // Hinterkante des Bürgersteigs (buergersteige.json)
 const VORN = (x) => KANTE(x) - 0.02;                                 // Vorderseite der Mauer am Bürgersteig

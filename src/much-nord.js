@@ -6,7 +6,7 @@
  *   kranz, lichtband Maler für Kränze und Lichter
  *   nord(B)          Bauteile: kachel, fach, fugen, fang, poller, lichter, auslage, wuerfel, platte
  */
-import { farbe, dunkler, xz } from './much-strasse.js?v=1';
+import { farbe, dunkler, xz } from './much-strasse.js?v=3';
 
 export const ADVENT = true;
 /** Wandbild, das sich aneinandersetzen lässt: Kachel KB × KH Meter, KR Rand ringsum, damit in der Ferne nichts vom Nachbarbild hineinläuft */

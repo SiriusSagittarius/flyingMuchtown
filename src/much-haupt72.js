@@ -4,9 +4,9 @@
  * steckt überall hinter dem Baum, seine Fenster sind geraten.
  * Wandrahmen F: Straßenseite, s läuft von Osten nach Westen; O und W: Giebel, R: Rückseite, G: Garagen.
  */
-import { farbe, dunkler, wand, prismen, finde, xz, begraben, linieWeg, ohneGaube, teile } from './much-strasse.js?v=1';
-import { garten } from './much-garten.js?v=1';
-import { tonne } from './much-adamsweg.js?v=2';
+import { farbe, dunkler, wand, prismen, finde, xz, begraben, linieWeg, ohneGaube, teile } from './much-strasse.js?v=3';
+import { garten } from './much-garten.js?v=3';
+import { tonne } from './much-adamsweg.js?v=4';
 
 const F = wand([-155.73, -52.75], [-169.44, -53.57]), O = wand([-156.33, -41.87], [-155.73, -52.75]), W = wand([-169.44, -53.57], [-170.17, -42.66]), R = wand([-170.17, -42.66], [-156.33, -41.87]), G = wand([-171.77, -49.25], [-180.99, -49.79]);
 const STEIN = farbe('#8c7768'), RAHMEN = farbe('#f3f2ee').multiplyScalar(1.08), BANK = farbe('#6d564c'), DACH = farbe('#82766f'), HOLZ = farbe('#463a35'), ZINK = farbe('#8b9499'), MAUER = farbe('#85858b'), KAPPE = farbe('#7b7c84'), DUNKEL = farbe('#3b3f43');

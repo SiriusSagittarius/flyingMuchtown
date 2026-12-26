@@ -2,7 +2,7 @@
  * Hauptstraße 22 (Orthopädie-Schuhtechnik) und 24 (Fußpflege und Kosmetik) von der Straße aus, nach Svens Street-View-Bildern vom 24.12.2026.
  * Die Rückseite der 24 steht in much-haus24.js; Dächer und Gauben bleiben aus dem amtlichen Modell.
  */
-import { farbe, dunkler, finde, xz, linieWeg, teile } from './much-strasse.js?v=1';
+import { farbe, dunkler, finde, xz, linieWeg, teile } from './much-strasse.js?v=3';
 
 const A = [[294.38, -35.41], [284.93, -36.03]], C = [[284.93, -36.03], [274.8, -36.17]];
 export const haus22 = {

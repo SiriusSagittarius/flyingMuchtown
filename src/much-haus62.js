@@ -3,7 +3,7 @@
  * die linke ist sinngemäß ergänzt. Die Westseite des Dachs ist steiler als im amtlichen Modell (Laserpunkte), das Dach der 62a läuft hinein.
  * Die Straße liegt im Norden, links = Osten.
  */
-import { farbe, dunkler, wandWeg, wand } from './much-hausbau.js?v=3';
+import { farbe, dunkler, wandWeg, wand } from './much-hausbau.js?v=5';
 
 const ID = 'DENW46AL1000Uqtv', NO = [-48.39, -49.72], NW = [-58.42, -50.22], L = wand(NO, NW).l, FIRST = [5.62, 20.37], TW = 16.42, TO = 15.07, HL = wand([-58.87, -41.7], [-54.45, -41.48]);
 const felder = { h62_r: [0.98, 1.48, 90], h62_t: [1.52, 2.4, 110], h62_a: [0.62, 0.97, 100], h62_b: [0.62, 0.97, 100], h62_g: [0.8, 1.0, 80] };

@@ -4,8 +4,8 @@
  * und drei Fahnen. Dachkanten und Firste kommen aus dem 3D-Fotomodell des Landes; was unter dem weit vorgezogenen Dach links ist, sieht man nirgends.
  * Wandrahmen S: Südwand, s läuft von Westen nach Osten, o nach Süden (minus = ins Haus). Schrift einfach gesetzt, keine nachgezeichneten Logos.
  */
-import { farbe, dunkler, wand, prismen, finde, xz, begraben, ohneGaube, teile } from './much-strasse.js?v=1';
-import { wagenreihe } from './much-penny.js?v=1';
+import { farbe, dunkler, wand, prismen, finde, xz, begraben, ohneGaube, teile } from './much-strasse.js?v=3';
+import { wagenreihe } from './much-penny.js?v=3';
 
 const S = wand([-517.53, 101.86], [-503.66, 103.61]), E1 = wand([-503.66, 103.61], [-502.19, 92.0]), E2 = wand([-501.2, 92.25], [-499.73, 80.78]), E3 = wand([-498.74, 80.9], [-497.23, 69.08]);
 const WEISS = farbe('#efede8'), GRAU = farbe('#a3a8ad'), BRAUN = farbe('#5b4f47'), PF1 = farbe('#7d716b'), PF2 = farbe('#9c7a62'), PF3 = farbe('#8b8a86'), ZINK = farbe('#8f979b'), ROT = farbe('#d8352b'), GELB = farbe('#f2a52f');

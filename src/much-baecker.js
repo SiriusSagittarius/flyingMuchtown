@@ -3,7 +3,7 @@
  * Terrasse, Schriftband, Kübel, Stellplätze, Schildmast; daneben die Stufen vor dem Eingang von Nr. 28. Die Fassade dort bleibt die gemalte
  * aus much-shops.js (Sven, 24.12.: sie ist die aktuelle, und die Treppe hat kein Geländer). Lagen aus drei Fotos gerechnet, Straße im Norden.
  */
-import { farbe, dunkler, wandWeg } from './much-hausbau.js?v=3';
+import { farbe, dunkler, wandWeg } from './much-hausbau.js?v=5';
 
 const NR30 = 'DENW46AL1000UqIa', KANTE = -4.36;                           // KANTE: Pflaster vor der Treppe
 const FO = 244.22;                                                        // Westwand von Nr. 28
@@ -119,7 +119,7 @@ export default {
     const vorn = [[240.7, -37.49], [238.95, -37.19], [236.51, -36.84], [233.82, -36.43], [231.11, -36.05], [227.6, -35.42]], bord = [[237.2, -39.55], [226.3, -39.5]];
     B.boden('verbund', [[239.2, -30.4], [238.95, -37.19], ...vorn.slice(2), [227.6, -28.7], [229.05, -29.3], [229.05, -30.75], [231.35, -31.0]], { lift: 0.035, col: farbe('#b3ae9b'), dreh: 0.06 });
     B.boden('verbund', [[244.15, -30.2], [244.15, -37.9], [240.7, -37.49], [238.95, -37.19], [239.2, -30.2]], { lift: 0.035, col: farbe('#7d7a6e'), dreh: 0.06 });
-    B.boden('asphalt', [[238.95, -37.19], ...bord, ...vorn.slice(2).reverse()], { lift: 0.035, col: farbe('#77797c') });
+    B.gehweg([[238.95, -37.19], ...bord, ...vorn.slice(2).reverse()], { lift: 0.035, dreh: 0.041 });
     for (const [a, b] of [[[239.2, -30.9], [238.95, -37.15]], [[236.5, -31.75], [236.51, -36.8]], [[233.68, -31.75], [233.72, -33.3]], [[233.78, -34.7], [233.82, -36.4]], [[231.4, -31.15], [231.2, -36.05]], [[230.2, -31.2], [230.2, -35.85]]]) B.strich(a, b, 0.11);
 
     // ======================= Stufen vor dem Eingang von Nr. 28, ohne Geländer =======================

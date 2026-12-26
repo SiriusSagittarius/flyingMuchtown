@@ -1,10 +1,10 @@
 /**
- * Gehweg an der Hauptstraße von Nr. 72 bis zum Kreisel, nach Svens Street-View-Bildern vom 24.12.2026: dunkle Platten bis an die Vorgärten, am Bordstein ein Streifen
- * kleines Pflaster, die Linden in ihren Baumscheiben mit Laub, das 30er-Schild vor 76a. Höhen und Bordsteine der Flächen stehen in buergersteige.json.
+ * Gehweg an der Hauptstraße von Nr. 72 bis zum Kreisel, nach Svens Street-View-Bildern vom 24.12.2026: Pflaster bis an die Vorgärten (seit 26.12.2026 überall
+ * dasselbe wie auf den Bürgersteigen, vorher dunkle Platten), die Linden in ihren Baumscheiben mit Laub, das 30er-Schild vor 76a. Höhen und Bordsteine der Flächen stehen in buergersteige.json.
  * baumWeg: Bäume aus dem Luftbild ('x,z' wie in meta.json), an deren Stelle hier die schlanken Linden stehen.
  */
-import { farbe } from './much-strasse.js?v=1';
-import { garten } from './much-garten.js?v=1';
+import { farbe } from './much-strasse.js?v=3';
+import { garten } from './much-garten.js?v=3';
 
 /** Linden: x, z, Breite der Baumscheibe, Höhe, Kronenradius (Größe aus dem Luftbild) */
 const LINDEN = [[-162.6, -57.95, 1.3, 10.6, 2.9], [-172.3, -58.45, 1.3, 9.9, 2.6], [-232.2, -63.55, 1.7, 8.2, 2.2], [-238.0, -63.55, 2.2, 11.2, 3.3], [-245.8, -62.0, 2.2, 10.8, 3.2], [-255.1, -56.7, 2.0, 9.4, 2.8], [-260.25, -51.2, 2.0, 8.8, 2.6], [-264.6, -46.45, 2.3, 10.0, 2.9]];
@@ -17,10 +17,10 @@ export default {
   },
   umbauen: () => ({}),
   bauen(B, H) {
-    const { K, r, Hb } = B, V = garten(B), PL = farbe('#92908a');
+    const { K, r, Hb } = B, V = garten(B);
     /** Oberkante des Gehwegs; genau am Rand zählt der Nachbarpunkt, sonst fällt die Platte dort auf das Gelände und das helle Pflaster schaut durch */
     const HP = (x, z) => { const h = H(x, z); let m = Hb(x, z) - h; if (m < 0.05) for (const [a, b] of [[0.32, 0], [-0.32, 0], [0, 0.32], [0, -0.32], [0.55, 0.55], [-0.55, -0.55], [0.55, -0.55], [-0.55, 0.55]]) m = Math.max(m, Hb(x + a, z + b) - H(x + a, z + b)); return h + m; };
-    const platten = (rand, dreh, lift = 0.018) => B.boden('platten', rand, { lift, col: PL, dreh, H: HP });
+    const platten = (rand, dreh, lift = 0.018) => B.gehweg(rand, { lift, dreh, H: HP });
     platten([[-160.05, -57.4], [-171.9, -57.7], [-172.0, -58.2], [-180.7, -58.2], [-182.3, -57.9], [-186.75, -58.7], [-192, -59.2], [-192, -62.05], [-183.47, -62.4], [-160.05, -61.1]], 0.05); platten([[-151.6, -56.95], [-160.05, -57.4], [-160.05, -61.1], [-153.4, -60.75], [-152.0, -60.3], [-150.9, -59.5], [-150.2, -58.4], [-150.0, -56.75]], 0.05);
     platten([[-192, -59.2], [-196.37, -59.55], [-199.17, -59.72], [-204.5, -60.0], [-209.7, -60.3], [-216.4, -60.92], [-222, -61.27], [-224, -61.32], [-224, -63.2], [-218.51, -63.0], [-211.56, -62.72], [-202.76, -62.37], [-193.61, -62.0], [-192, -62.05]], 0.05);
     platten([[-224, -61.32], [-229.2, -61.47], [-231.6, -61.42], [-235.55, -61.32], [-238.46, -61.17], [-240.9, -60.52], [-243.5, -59.97], [-246.0, -59.07], [-248.44, -57.42], [-249.5, -57.07], [-250.65, -56.0], [-250.65, -64.15], [-245.68, -64.07], [-224, -63.2]], 0.04);

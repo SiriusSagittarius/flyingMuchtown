@@ -3,7 +3,7 @@
  * Das Hotel hat ein steiles Dach mit langer Gaube und eine tiefe Traufe, das amtliche Modell zeigte dort ein flaches Dach; seine Rückseite ist
  * sinngemäß ergänzt.
  */
-import { farbe, dunkler, wand, prismen, finde, xz, begraben, linieWeg, ohneGaube, teile } from './much-strasse.js?v=1';
+import { farbe, dunkler, wand, prismen, finde, xz, begraben, linieWeg, ohneGaube, teile } from './much-strasse.js?v=3';
 
 const LN = [[321.43, -3.76], [306.4, -9]], LW = [[306.4, -9], [303.17, -0.44]], LS = [[303.17, -0.44], [318.28, 4.78]], LO = [[318.28, 4.78], [321.43, -3.76]], FI = [-4.55, 2.11], VO = [0.5, -2.88], HI = [-9.6, -2.88], KW = [-2.67, 0.25];
 export const lindenhof = {

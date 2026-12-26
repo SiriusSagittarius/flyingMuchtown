@@ -5,7 +5,7 @@
  * 3D-Fotomodell des Landes. Die Werkstatt innen ist frei nach dem, was man durchs Tor sieht; die anderen drei Seiten sind auf keinem Bild und bleiben.
  * Wandrahmen F: Front zur Zeithstraße, s läuft von Nordosten nach Südwesten, o zur Straße hin.
  */
-import { farbe, dunkler, wand, finde, xz, linieWeg, ohneGaube, teile } from './much-strasse.js?v=1';
+import { farbe, dunkler, wand, finde, xz, linieWeg, ohneGaube, teile } from './much-strasse.js?v=3';
 
 const F = wand([-386.75, 128.67], [-406.12, 138.96]), L = F.l, BO = 33.86, UT = 36.95, G0 = 37.2, G1 = 37.98, V = 1.15, TIEF = -7.5, T0 = 11.05, T1 = 14.87;
 const KLINKER = farbe('#e2b48c').multiplyScalar(1.55), GELB = farbe('#f0c238').multiplyScalar(1.15), GRAU = farbe('#a4afb6'), WEISS = farbe('#d9dcdc'), DACH = farbe('#5a5d61');

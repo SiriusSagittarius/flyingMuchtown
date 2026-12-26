@@ -12,7 +12,7 @@
  *   buildTreppen(Hb, H)     → { group, obstacles }
  */
 import * as THREE from 'three';
-import { Kleinteile, farbe } from './much-kleinteile.js?v=1';
+import { Kleinteile, farbe } from './much-kleinteile.js?v=3';
 
 /**
  * laeufe: von oben nach unten [x, z oben, x, z unten, Stufen], jeweils die Mitte an der ersten und an der letzten Setzstufe; dazwischen

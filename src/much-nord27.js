@@ -6,16 +6,16 @@
  * Wandrahmen: F Front (West → Ost), O Ostgiebel (Süd → Nord), D schräger Eingang (links → rechts), A Anbau vorn, AO Anbau Ostseite,
  * H1, H2 Hinterhaus Süd- und Ostwand.
  */
-import { farbe, dunkler, wand, finde, xz, begraben, linieWeg, ohneGaube, teile } from './much-strasse.js?v=1';
-import { garten } from './much-garten.js?v=1';
-import { nord, kachelfeld, KR, ADVENT } from './much-nord.js?v=2';
+import { farbe, dunkler, wand, finde, xz, begraben, linieWeg, ohneGaube, teile } from './much-strasse.js?v=3';
+import { garten } from './much-garten.js?v=3';
+import { nord, kachelfeld, KR, ADVENT } from './much-nord.js?v=4';
 
 const F = wand([257.2, -45.56], [263.14, -45.52]), O = wand([263.14, -45.52], [263.18, -52.25]), D = wand([260.87, -45.55], [263.15, -47.77]), A = wand([263.16, -48.6], [267.55, -48.55]), AO = wand([267.55, -48.55], [267.31, -53.6]);
 const H1 = wand([263.18, -52.25], [264.47, -52.24]), H2 = wand([264.47, -52.24], [264.62, -60.98]), L = F.l, OL = O.l, AL = A.l;
 /** Dach vorn: Höhe über der Wand, First; hinten flach zum Hinterhaus */
 const FO = -3.2, FY = 2.96, HY = 2.31, DY = (o) => -0.11 + o * (FY + 0.11) / FO;
 /** Balken über dem Erdgeschoss, Fußboden des Eingangs, Podest neben dem Anbau */
-const BU = -3.03, BO = -2.74, FB = -4.88, POD = -4.95;
+const BU = -3.03, BO = -2.74, FB = -4.88, POD = -5.15;
 const PFLASTER = [[260.9, -45.3], [262.5, -45.27], [263.3, -45.6], [263.75, -46.15], [263.88, -47.42], [266.7, -47.36], [266.78, -48.1], [267.5, -48.1], [267.5, -48.56], [263.15, -48.6], [263.15, -47.77], [260.87, -45.55]];
 const PODEST = [[267.72, -47.78], [268.0, -47.6], [269.16, -47.9], [269.2, -53.5], [267.36, -53.6], [267.45, -48.85], [267.58, -48.55]];
 const drin = (p, x, z) => { let q = false; for (let i = 0, j = p.length - 1; i < p.length; j = i++) if ((p[i][1] > z) !== (p[j][1] > z) && x < (p[j][0] - p[i][0]) * (z - p[i][1]) / (p[j][1] - p[i][1]) + p[i][0]) q = !q; return q; };
@@ -71,7 +71,7 @@ export default {
   gelaende(D_) {
     const { x0, z0, nx, hmin, scale } = D_.meta.terrain, set = (x, z, y) => { D_.q[(z - z0) * nx + x - x0] = Math.round((y - 0.17 - hmin) / scale); };
     [-5.0, -5.02, -5.05, -5.07, -5.1, -5.12, -5.14, -5.16, -5.18].forEach((y, i) => { set(257 + i, -45, y); if (i < 7) set(257 + i, -46, y - 0.02); });
-    for (let x = 258; x <= 263; x++) for (const z of [-47, -48, -49]) set(x, z, -5.2); for (let x = 264; x <= 267; x++) set(x, -49, -5.15); for (const x of [268, 269]) for (let z = -53; z <= -49; z++) set(x, z, -5.2);
+    for (let x = 258; x <= 263; x++) for (const z of [-47, -48, -49]) set(x, z, -5.2); for (let x = 264; x <= 267; x++) set(x, -49, -5.15); for (const x of [268, 269]) for (let z = -53; z <= -49; z++) set(x, z, -5.42);
   },
   hoehe(x, z) { if (x < 260.8 || x > 269.3 || z > -45.2 || z < -53.7) return null; return drin(PFLASTER, x, z) ? FB : drin(PODEST, x, z) ? POD : null; },
   bauen(B) {
@@ -139,7 +139,7 @@ export default {
     // ======================= Bildstock =======================
     { const cx = 267.14, cz = -47.74, st = (b, t, y0, y1, c) => { const q = [[cx - b / 2, cz + t / 2], [cx + b / 2, cz + t / 2], [cx + b / 2, cz - t / 2], [cx - b / 2, cz - t / 2]]; for (let i = 0; i < 4; i++) { const w = B.wand(q[i], q[(i + 1) % 4]); if (i === 0 && y0 === -3.97) { B.mauer('beton', w, [0, w.l, y0, y1], c, [{ q: [0.14, 0.5, -3.95, -3.58], bogen: 0.17, tief: 0.22, bild: 'n27_ni', col: dunkler(c, 0.7) }], { fest: false }); } else B.flaeche('beton', w, B.eck(0, w.l, y0, y1), { col: c }); } K.quad([q[0][0], y1, q[0][1]], [q[1][0], y1, q[1][1]], [q[2][0], y1, q[2][1]], [q[3][0], y1, q[3][1]], B.AUF, dunkler(c, 0.92)); };
       st(0.82, 0.8, -5.5, -5.0, dunkler(STEIN, 0.92)); st(0.74, 0.72, -5.0, -4.93, STEIN); st(0.64, 0.62, -4.93, -4.05, STEIN); st(0.74, 0.72, -4.05, -3.97, STEIN); st(0.64, 0.62, -3.97, -3.45, STEIN); st(0.72, 0.7, -3.45, -3.4, STEIN); st(0.78, 0.76, -3.4, -3.33, STEIN);
-      const n = 12, q = (i, z, f = 1) => { const w = Math.PI * i / n; return [cx - Math.cos(w) * 0.31 * f, -3.33 + Math.sin(w) * 0.31 * f, z]; }, v = cz + 0.33, h = cz - 0.33, c = dunkler(STEIN, 0.85); for (let i = 0; i < n; i++) { const w = Math.PI * (i + 0.5) / n; K.quad(q(i, v), q(i + 1, v), q(i + 1, h), q(i, h), [-Math.cos(w), Math.sin(w), 0], c); K.tri([cx, -3.33, v - 0.03], q(i + 1, v - 0.03, 0.85), q(i, v - 0.03, 0.85), [0, 0, 1], STEIN); K.quad(q(i, v, 0.82), q(i, v), q(i + 1, v), q(i + 1, v, 0.82), [0, 0, 1], dunkler(STEIN, 0.95)); K.tri([cx, -3.33, h], q(i, h), q(i + 1, h), [0, 0, -1], STEIN); }
+      const n = 12, q = (i, z, f = 1) => { const w = Math.PI * i / n; return [cx - Math.cos(w) * 0.31 * f, -3.33 + Math.sin(w) * 0.31 * f, z]; }, v = cz + 0.33, h = cz - 0.33, c = dunkler(STEIN, 0.85); for (let i = 0; i < n; i++) { const w = Math.PI * (i + 0.5) / n; K.quad(q(i, v), q(i + 1, v), q(i + 1, h), q(i, h), [-Math.cos(w), Math.sin(w), 0], c); K.tri([cx, -3.33, v - 0.03], q(i + 1, v - 0.03, 0.95), q(i, v - 0.03, 0.95), [0, 0, 1], STEIN); K.quad(q(i, v, 0.82), q(i, v), q(i + 1, v), q(i + 1, v, 0.82), [0, 0, 1], dunkler(STEIN, 0.95)); K.tri([cx, -3.33, h], q(i, h), q(i + 1, h), [0, 0, -1], STEIN); }
       const E = farbe('#3a3836'); K.balken([cx, -3.04, cz + 0.05], [cx, -2.76, cz + 0.05], 0.022, 0.022, E); K.balken([cx - 0.13, -2.86, cz + 0.05], [cx + 0.13, -2.86, cz + 0.05], 0.02, 0.022, E); for (const [a, e] of [[-0.13, -2.86], [0.13, -2.86], [0, -2.75]]) K.stange([cx + a, e, cz + 0.03], [cx + a, e, cz + 0.07], 0.022, E, { n: 6 }); K._ring([[cx - 0.4, cz - 0.4], [cx + 0.4, cz - 0.4], [cx + 0.4, cz + 0.4], [cx - 0.4, cz + 0.4]], -5.5, -3.0, 1); }
 
     // ======================= Buchskugel, Bohle, Podest mit Tonnen, Laterne, Poller =======================

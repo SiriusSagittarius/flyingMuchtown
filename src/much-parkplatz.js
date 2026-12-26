@@ -11,8 +11,8 @@
  *   buildPark(Hb, H, lb)    → { group, obstacles }; lb = Luftbild für die Bodenstreifen
  */
 import * as THREE from 'three';
-import { Kleinteile, farbe, gitter } from './much-kleinteile.js?v=1';
-import { Teil } from './much-tankstelle.js?v=3';
+import { Kleinteile, farbe, gitter } from './much-kleinteile.js?v=3';
+import { Teil } from './much-tankstelle.js?v=4';
 
 /** Werte zwischen Stützstellen [[x, Wert], …] */
 const tabelle = (T) => (x) => {
@@ -27,7 +27,7 @@ const zwischen = (A, t) => { const i = Math.min(A.length - 2, Math.max(0, Math.f
 const X0 = 187.55, X1 = 227.2, hinten = (x) => -11.05 - (x - X0) * 0.07818;
 const PLATZ = tabelle([[188, -2.3], [189, -2.42], [190, -2.49], [192, -2.52], [194, -2.6], [196, -2.66], [198, -2.76], [202, -2.85], [206, -2.95], [212, -3.01], [216, -3.12], [220, -3.25], [224, -3.34], [227, -3.45]]);
 const HOF = tabelle([[187, -3.65], [189, -3.85], [191, -4.2], [193, -5.3], [195, -5.75], [199, -6.2], [200, -5.9], [202, -5.1], [208, -5.25], [211, -5.4], [214, -5.8], [217, -6.2], [219.9, -6.9], [220.9, -7.85], [227, -7.85], [228, -7.65]]);
-const KRONE = tabelle([[187.4, -1.3], [200, -1.78], [212, -2.0], [227.2, -2.42]]);          // etwa 1 m über dem Platz
+const KRONE = [[187.4, 193.3, -1.45], [193.3, 201.68, -1.57], [201.68, 205.97, -1.85], [205.97, 214.14, -1.96], [214.14, 221.2, -2.1], [221.2, 225.4, -2.22], [225.4, 227.2, -2.32]];          // Stufen der Rückmauer von West nach Ost, Oberkante der Platte, etwa 1 m über dem Platz (Laserpunkte und Svens Bild aus seinem Fenster)
 const FLUEGEL = { x: 187.4, z0: -11.05, z1: -8.9, oben: tabelle([[-11.05, -0.9], [-10.7, -1.1], [-9.9, -3.3], [-8.9, -3.75]]) };      // Stützmauer an der Böschung daneben
 
 // ---------- Westseite: Mauer zur Einfahrt von Nr. 36, darauf der Zaun ----------
@@ -188,9 +188,18 @@ export function buildPark(Hb, H, lb) {
     K.quad(q(L, 0, 0.028), q(R, 0, 0.028), q(R, h, 0.028), q(L, h, 0.028), [-n[0], 0, -n[2]], STAHL);
   };
 
-  // ---- Rückseite: Betonmauer, etwa 1 m über dem Platz, zum tieferen Hof hin bis 5 m hoch ----
-  const teilen = (a, b, n) => Array.from({ length: n + 1 }, (_, i) => a + (b - a) * i / n);
-  mauer(teilen(FLUEGEL.x, X1, 40).map((x) => [x, hinten(x), KRONE(x), Math.min(PLATZ(x), zwischen(amHof, x - 187)) - 0.5]), 0.25, HELL, farbe('#b3b6b7'), 1.0);
+  // ---- Rückseite: dunkle, verwitterte Betonmauer in Stufen, zum tieferen Hof hin bis 5 m hoch; je Stellplatz (2,5 m) ein weißes Schild ohne Aufschrift ----
+  const teilen = (a, b, n) => Array.from({ length: n + 1 }, (_, i) => a + (b - a) * i / n), ALT = farbe('#5b5955'), KAPPE = ['#6d6a65', '#6c6961', '#6f6c67', '#716e69', '#6c6964', '#706d68', '#6c6964'].map(farbe);
+  KRONE.forEach(([a, b, y], i) => mauer(teilen(a, b, Math.max(1, Math.round(b - a))).map((x) => [x, hinten(x), y - 0.08, Math.min(PLATZ(x), zwischen(amHof, Math.min(40.9, x - 187))) - 0.5]), 0.25, ALT, KAPPE[i], 1.0, { dick: 0.08 }));
+  {
+    const L = Math.hypot(1, 0.07818), t = [-1 / L, 0.07818 / L], n = [-0.07818 / L, -1 / L], E = (s, y, o) => [X1 + t[0] * s + n[0] * (0.125 + o), y, hinten(X1) + t[1] * s + n[1] * (0.125 + o)], V = [n[0], 0, n[1]], tafel = (s, y, b, h, o, col) => K.quad(E(s - b / 2, y - h / 2, o), E(s + b / 2, y - h / 2, o), E(s + b / 2, y + h / 2, o), E(s - b / 2, y + h / 2, o), V, col);
+    const TIEF = farbe('#33322f'), WEISS = farbe('#d9d9d4'), RAND = farbe('#6b6a66'), HELLER = farbe('#86847d'), oben = (x) => KRONE.find((k) => x <= k[1] + 0.001)[2] - 0.08;
+    for (let k = 0; k < 14; k++) {
+      const s = 0.95 + 2.5 * k, x = X1 + t[0] * s, y = PLATZ(x) + 0.5; tafel(s, y, 0.5, 0.17, 0.012, RAND); tafel(s, y, 0.46, 0.135, 0.018, WEISS); tafel(s, y - 0.01, 0.3, 0.012, 0.021, HELLER);
+      tafel(s + 0.42, y + 0.27, 0.62, 0.06, 0.012, TIEF); tafel(s + 0.36, y + 0.225, 0.5, 0.035, 0.018, HELLER);                          // Kerbe und helle Leiste darüber
+      const m = s + 1.25, xm = X1 + t[0] * m, h = oben(xm) - PLATZ(xm); if (m < 39.4) tafel(m, PLATZ(xm) + h / 2, 0.025, h, 0.008, TIEF);
+    }
+  }
   mauer(teilen(FLUEGEL.z0, FLUEGEL.z1, 6).map((z) => [FLUEGEL.x, z, FLUEGEL.oben(z), -4.6]), 0.22, HELL, farbe('#b3b6b7'), 1.0);
   // ---- Westseite: niedrige Mauer zur höheren Einfahrt von Nr. 36, darauf der grüne Zaun, vorne ein niedrigeres Feld ----
   const lo = (x, z) => LINKSOBEN(z) + 0.06;

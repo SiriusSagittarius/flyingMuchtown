@@ -45,7 +45,7 @@
  * buildSchulstrasse(H) → { group, obstacles }, H(x, z) = Geländehöhe.
  */
 import * as THREE from 'three';
-import { Teil } from './much-tankstelle.js?v=3';
+import { Teil } from './much-tankstelle.js?v=4';
 
 // ---------- Lage (Spielkoordinaten: x = Osten, z = Süden) ----------
 const STRASSE = [[-167.7, 107.6], [-130.3, 116.4]];    // Schulstraße (OSM-Weg 627638718) vor der Einfahrt

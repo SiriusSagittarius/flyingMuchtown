@@ -4,8 +4,8 @@
  * Dachfenster aus dem Luftbild, die Fenster der Ostseite aus dem 3D-Fotomodell; die Westseite hat auf den Bildern keine Fenster.
  * Wandrahmen F: Straßenseite, s läuft von Osten nach Westen; E: Vorderseite des Erkers; O und W: Giebel.
  */
-import { farbe, dunkler, wand, prismen, finde, xz, linieWeg, ohneGaube, teile } from './much-strasse.js?v=1';
-import { garten } from './much-garten.js?v=1';
+import { farbe, dunkler, wand, prismen, finde, xz, linieWeg, ohneGaube, teile } from './much-strasse.js?v=3';
+import { garten } from './much-garten.js?v=3';
 
 const F = wand([-210.21, -56.84], [-219.51, -57.5]), E = wand([-213.28, -58.11], [-216.29, -58.34]), O = wand([-211.05, -44.21], [-210.21, -56.84]), W = wand([-219.51, -57.5], [-219.94, -51.14]);
 const GELB = farbe('#f3e6b6'), RAHMEN = farbe('#f5f5f3').multiplyScalar(1.1), SOCKEL = farbe('#b3b2bd'), DACH = farbe('#74787d'), HOLZ = farbe('#3f3c3b'), ZINK = farbe('#7f888e'), ANTH = '#3d444b', STAHL = farbe('#c3c8ca');

@@ -14,9 +14,10 @@ import * as path from 'path';
  * zeigt DM_DATEN auf die Kopie der Spieldateien.
  *
  * Deckung: Gelände und Stämme halten Schüsse auf, Laub nicht. Ein Stamm ist ein senkrechter Zylinder bis zum
- * Kronenansatz (Radius aus der Baumhöhe, gleiche Formel wie im Client, src/dm/karte.js).
+ * Kronenansatz (Radius wie im Bild, siehe STAMM_R).
  */
-export const STAMM_R = (h: number) => 0.28 + h * 0.012;
+/** So dick, wie man den Stamm im Spiel sieht (h Höhe, r Kronenradius); gleiche Rechnung wie stammDicke in src/nrw-level.js. */
+export const STAMM_R = (h: number, r: number) => (r < 0.24 * h ? 0.022 * h : 0.052 * h * Math.min(1.25, r / (0.24 * h)));
 export const STAMM_H = (h: number) => h * 0.6;
 
 export type Vec = { x: number; y: number; z: number };
@@ -70,9 +71,9 @@ export function ladeKarte(id: string): DmKarte {
     return cx < 0 || cz < 0 || cx >= cols || cz >= cols ? -1 : cz * cols + cx;
   };
   for (const t of meta.trees || []) {
-    const [x, z, h] = t as number[];
+    const [x, z, h, r] = t as number[];
     const k = zelle(x, z);
-    if (k >= 0) zellen[k].push(x, z, STAMM_R(h), boden(x, z) + STAMM_H(h));
+    if (k >= 0) zellen[k].push(x, z, STAMM_R(h, r), boden(x, z) + STAMM_H(h));
   }
 
   /** Strahl gegen die Stämme einer Zelle: kleinster Abstand oder Infinity. */

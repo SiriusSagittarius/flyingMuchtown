@@ -71,18 +71,21 @@ export function createEnergyBalls({ scene, groundAt, solidAt, onImpact }) {
         b.prev.copy(b.pos);
         b.pos.addScaledVector(b.vel, dt);
         b.glow.scale.setScalar(1.0 + 0.18 * Math.sin(b.age * 30));
-        if (b.local && targets.length) {
-          // Drei Stichproben auf dem Weg dieses Bildes (bei 38 m/s gut 0,6 m pro Bild)
-          seg.subVectors(b.pos, b.prev);
+        // Weg dieses Bildes in Schritten von höchstens 25 cm: Wände und Stämme fangen den Ball ab, bevor er dahinter jemanden trifft
+        seg.subVectors(b.pos, b.prev);
+        const n = Math.max(3, Math.ceil(seg.length() / 0.25));
+        let wand = false;
+        {
           let hit = null;
-          for (let k = 1; k <= 3 && !hit; k++) {
-            p.copy(b.prev).addScaledVector(seg, k / 3);
-            for (const t of targets) if (t.test(p)) { hit = t; break; }
+          for (let k = 1; k <= n && !hit && !wand; k++) {
+            p.copy(b.prev).addScaledVector(seg, k / n);
+            if (solidAt(p.x, p.y, p.z)) { wand = true; b.pos.copy(p); break; }
+            if (b.local) for (const t of targets) if (t.test(p)) { hit = t; break; }
           }
           if (hit) { b.pos.copy(p); hits.push({ id: hit.id, ball: b.id, point: p.clone() }); kill(b, false); continue; }
         }
         if (b.age > LIFE) { kill(b, false); continue; }
-        if (b.pos.y < groundAt(b.pos.x, b.pos.z, b.pos.y - 0.5) + 0.05 || solidAt(b.pos.x, b.pos.y, b.pos.z)) kill(b, true);
+        if (wand || b.pos.y < groundAt(b.pos.x, b.pos.z, b.pos.y - 0.5) + 0.05) kill(b, true);
       }
       return hits;
     },

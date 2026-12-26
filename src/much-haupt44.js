@@ -6,7 +6,7 @@
  * Die Reihe besteht aus zwei fast gleichen Blöcken, gespiegelt an der Mitte XM. u = Meter von der Mitte nach außen, o = Meter vor der Flucht der
  * Wandpfeiler, y = Höhe. Der westliche Block (W) läuft von der Mitte nach Westen, der östliche (O) von der Mitte nach Osten.
  */
-import { farbe, dunkler, wand, finde, begraben, ohneGaube, teile } from './much-strasse.js?v=1';
+import { farbe, dunkler, wand, finde, begraben, ohneGaube, teile } from './much-strasse.js?v=3';
 
 const XM = 98.955, WP = (x, o = 0) => [x, -38.487 + 0.05 * (x - 88) - o], OP = (x, o = 0) => [x, -37.3 + 0.05 * (x - 111.27) - o], FW = wand(WP(XM), WP(76.78)), FO = wand(OP(121.29), OP(XM));
 const FY = 16.25, ST = 0.9643, RY = (o) => FY - ST * (o + 7.31), UA = [9.667, 14.97], GY = 12.75, GS = 1.333, OG = 0.6;                    // First, Neigung, Achsen der Giebel, Giebelspitze, Giebelneigung, Giebelüberstand

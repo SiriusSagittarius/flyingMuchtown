@@ -4,8 +4,8 @@
  * Westseite zum Platz: weiße Schindeln, Ladentür, großes Schild, verwitterte dunkle Platten im Giebel. Rückseite: amtliches Modell.
  * Wandrahmen: V Straßenfront (s von Westen nach Osten), W Westgiebel (s von Norden nach Süden).
  */
-import { farbe, dunkler, wand, finde, xz, begraben, linieWeg, ohneGaube, teile } from './much-strasse.js?v=1';
-import { nord, kachelfeld, KR } from './much-nord.js?v=2';
+import { farbe, dunkler, wand, finde, xz, begraben, linieWeg, ohneGaube, teile } from './much-strasse.js?v=3';
+import { nord, kachelfeld, KR } from './much-nord.js?v=4';
 
 const V = wand([237.47, -46.04], [247.89, -45.9]), W = wand([237.58, -54.24], [237.47, -46.04]), L = V.l, WL = W.l;
 const FO = -4.07, FY = 4.29, ST = (FY - 1.45) / -FO, DY = (o) => 1.45 - o * ST;
