@@ -5,7 +5,7 @@
 //   A / D                           seitlich       Leertaste  steigen    C oder Strg  sinken
 //   Mausrad hoch / runter           Spirale nach vorne / nach hinten (Rolle mit kurzem Satz)
 //   Maus 1                          Zauber (Treffer-Strahl wie bei den Waffen, siehe hitscanShot in main.js)
-//   Shift                           Boost (schneller)
+//   Shift                           Boost (schneller); zweimal kurz und halten = Turbo aus der Boost-Leiste (boost.js)
 // Manöver (Tasten in main.js): Looping, Fassrolle, Steilspirale, Trick – die Kurven stehen in flight-moves.js,
 // damit die Mitflieger auf dem anderen Rechner dieselbe Bewegung sehen (flyer.js).
 // Die Ich-Ansicht zeigt die eigene 3D-Figur (main.js selfUpdate, Kamera am Knoten Kamera_FP), das Fluggeräusch ist
@@ -20,6 +20,7 @@ const FOLLOW_THRUST = 1.7;       // wie schnell die Geschwindigkeit dem Ziel fol
 const FOLLOW_GLIDE = 1.1;        // … und ohne, dann gleitet man aus bis zum Schweben
 const SIDE = 7, CLIMB = 7, BRAKE = 6;
 const BOOST = 1.6;               // Shift: Höchstgeschwindigkeit mal BOOST
+const TURBO = 3.2;               // 2x Shift, mit Düse aus der Leiste (boost.js): gut 320 km/h
 const AUTO_FOLLOW = 2.4;         // Autopilot: so schnell folgt die Geschwindigkeit seiner Vorgabe (pro Sekunde)
 const CAST_CD = 0.16;            // s zwischen zwei Zaubern
 const MAX_ALT = 140;             // m höchstens über dem Gelände
@@ -40,7 +41,7 @@ export function createBroom({ camera, help, audio, groundAt, player, onCast, onM
   const mv = { on: false, move: '', dir: '', t: 0, dur: 1, R: 5, replace: false,
     d: new THREE.Vector3(), r: new THREE.Vector3(), u: new THREE.Vector3(), prevOff: new THREE.Vector3() };
   const qMove = new THREE.Quaternion(), qRoll = new THREE.Quaternion(), eul = new THREE.Euler(0, 0, 0, 'YXZ');
-  let active = false, thrust = false, casting = false, castT = 0, boosting = false, curYaw = 0, curPitch = 0;
+  let active = false, thrust = false, casting = false, castT = 0, boosting = false, turbo = false, curYaw = 0, curPitch = 0;
   let hovering = true;             // Stillstand (Animation Hover bei den Mitfliegern), mit Abstand zwischen An und Aus
   let bank = 0, lastYaw = null, lastPitch = null, swayX = 0, swayY = 0, bobT = 0, kick = 0, helpT = 0, wobT = 9;
 
@@ -169,9 +170,12 @@ export function createBroom({ camera, help, audio, groundAt, player, onCast, onM
     get vy() { return vel.y; },
     /** Aktuelle Geschwindigkeit (m/s), für den Autopilot. */
     get speed() { return vel.length(); },
+    get vel() { return vel; },
+    /** Von jemandem gerammt: Stoß in m/s. */
+    stoss(v) { if (active) { vel.add(v); wobT = 0; } },
     get speedFrac() { return Math.min(1, vel.length() / MAX_SPEED); },
     /** Zusätzliches Sichtfeld während eines Manövers und beim Boost (Grad). */
-    get spiralFov() { return (mv.on ? moveFov(mv.t / mv.dur) : 0) + (boosting ? 7 * Math.min(1, vel.length() / MAX_SPEED) : 0); },
+    get spiralFov() { return (mv.on ? moveFov(mv.t / mv.dur) : 0) + (turbo ? 24 * Math.min(1, vel.length() / (MAX_SPEED * TURBO)) : boosting ? 7 * Math.min(1, vel.length() / MAX_SPEED) : 0); },
     /** Läuft gerade ein Manöver? */
     get moving() { return mv.on; },
     /**
@@ -183,6 +187,7 @@ export function createBroom({ camera, help, audio, groundAt, player, onCast, onM
     /** Name des laufenden Manövers ('' ohne). */
     get move() { return mv.on ? mv.move : ''; },
     get boosting() { return boosting; },
+    get turbo() { return active && turbo; },
     /** Steht man (fast) still in der Luft? */
     get hovering() { return hovering && !mv.on; },
     /** Animation der eigenen Figur, wie die Mitflieger sie sehen sollen. */
@@ -256,7 +261,8 @@ export function createBroom({ camera, help, audio, groundAt, player, onCast, onM
       // Looping und Steilspirale ersetzen den Flug: Fahrt bleibt stehen und geht danach genauso weiter.
       const auto = inp.auto || null;
       const go = thrust || inp.forward || (!!auto && auto.lengthSq() > 4);
-      boosting = auto ? auto.length() > MAX_SPEED * 1.05 : go && !!inp.boost;
+      boosting = auto ? auto.length() > MAX_SPEED * 1.05 : go && !!(inp.boost || inp.turbo);
+      turbo = !auto && go && !!inp.turbo;
       const spd = vel.length();
       if (hovering && (go || spd > 2)) hovering = false;
       else if (!hovering && !go && spd < 1) hovering = true;
@@ -266,14 +272,14 @@ export function createBroom({ camera, help, audio, groundAt, player, onCast, onM
         if (auto) target.copy(auto);
         else {
           target.set(0, 0, 0);
-          if (go) target.addScaledVector(dir, MAX_SPEED * (boosting ? BOOST : 1));
+          if (go) target.addScaledVector(dir, MAX_SPEED * (turbo ? TURBO : boosting ? BOOST : 1));
           if (inp.brake) target.addScaledVector(dir, -BRAKE);
           if (inp.right) target.addScaledVector(side, SIDE);
           if (inp.left) target.addScaledVector(side, -SIDE);
           if (inp.up) target.y += CLIMB;
           if (inp.down) target.y -= CLIMB;
         }
-        vel.lerp(target, ease(auto ? AUTO_FOLLOW : go ? FOLLOW_THRUST : FOLLOW_GLIDE, dt));
+        vel.lerp(target, ease(auto ? AUTO_FOLLOW : turbo ? 3 : go ? FOLLOW_THRUST : FOLLOW_GLIDE, dt));
         pos.addScaledVector(vel, dt);
         // Schweben: sanftes Auf und Ab, solange kaum Fahrt ist
         pos.y += Math.cos(bobT * 2.1) * 0.25 * still * dt;

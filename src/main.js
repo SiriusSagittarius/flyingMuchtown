@@ -5,14 +5,15 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 import { Net } from './net.js?v=9';
-import { AudioManager } from './audio.js?v=14';
+import { AudioManager } from './audio.js?v=16';
 import { Music } from './music.js?v=5';
-import { Arsenal, buildGrenadeMesh, makeMuzzleFlash } from './arsenal.js?v=89';
-import { createArmory } from './armory.js?v=21';
-import { Arsenal2 } from './arsenal2.js?v=30';
-import { createBroom, BROOM_SPEED, BROOM_BOOST } from './broom.js?v=8';
+import { Arsenal, buildGrenadeMesh, makeMuzzleFlash } from './arsenal.js?v=97';
+import { createBoost } from './boost.js?v=2';
+import { createArmory } from './armory.js?v=25';
+import { Arsenal2 } from './arsenal2.js?v=38';
+import { createBroom, BROOM_SPEED, BROOM_BOOST } from './broom.js?v=10';
 import { createAutopilot } from './autopilot.js?v=1';
-import { createGuide } from './guide.js?v=13';
+import { createGuide } from './guide.js?v=15';
 import { createWishlist } from './wishlist.js?v=3';
 import { createPinnwand } from './pinnwand.js?v=3';
 import { createChat } from './chat.js?v=3';
@@ -25,7 +26,7 @@ import { loadFlyerTemplate, createFlyer, createMuzzleFlash, flickerFlash, CHARAC
 import { loadWalker, createWalker, backeFigur, haltungAus, zustandAus } from './walker.js?v=4';
 import { MOVE_ANIM, MOVE_THIRD_PERSON } from './flight-moves.js?v=2';
 import { createExplore } from './explore.js?v=9';
-import { createTouch, isTouchDevice } from './touch.js?v=9';
+import { createTouch, isTouchDevice } from './touch.js?v=11';
 import { buildAtriumLevel } from './atrium-level.js?v=3';
 import { buildOsmLevel, showOsmCredit } from './osm-level.js?v=271';
 import { buildKistenfeldLevel, KISTENFELD_HALB, KISTENFELD_SONNE } from './kistenfeld-level.js?v=1';
@@ -38,11 +39,11 @@ import { auth } from './auth.js?v=1';
 import { createPresence } from './presence.js?v=1';
 import { createProfile, VEHICLE_CATALOG, OUTFIT_CATALOG } from './profile.js?v=6';
 import { spielstand } from './spielstand.js?v=1';
-import { createZimmer } from './zimmer.js?v=8';
+import { createZimmer } from './zimmer.js?v=10';
 import { buildDrohne } from './drohne.js?v=1';
 import { applyOutfitToFlyer } from './outfit.js?v=5';
-import { createVehicleController, buildHoverModel } from './vehicles.js?v=7';
-import { createShopSystem } from './shops-interior.js?v=19';
+import { createVehicleController, buildHoverModel } from './vehicles.js?v=9';
+import { createShopSystem } from './shops-interior.js?v=21';
 import { angebotBei, angeboteSetzen, angebotOeffnen } from './angebote.js?v=5';
 import { buildOverathTrackLevel } from './track-level.js?v=239';
 import { createRaceManager, RACE_TRACKS } from './race.js?v=2';
@@ -1212,7 +1213,7 @@ const explore = createExplore({ scene, groundAt, banner: showBanner, chime: () =
 let exploreTeam = false;                     // im Erkundungsraum des Servers (statt Deathmatch-Arena)
 let chat = null;                             // Chat im Teamflug (src/chat.js), angelegt bei den Netz-Ereignissen
 const BROOM_HELP = $('broomHelp')?.textContent || '';
-const BROOM_HELP_EXPLORE = 'W/Rechte Maus: Schub · Shift: Boost · Maus lenkt · S: bremsen · Leertaste/C: hoch/runter · 0: Kamera 3. Person · B: absteigen · 1–6: Fahrzeuge (6: Hoverbike)' + (MALBESEN_AN ? ' · 7: Mal-Besen' : '') + ' · U: Läden · T: Event-Tafel · F: Interagieren · Enter: Chat im Team';
+const BROOM_HELP_EXPLORE = 'W/Rechte Maus: Schub · Shift: Boost · 2x Shift halten: Turbo · G: Übungsgegner zum Rammen · Maus lenkt · S: bremsen · Leertaste/C: hoch/runter · 0: Kamera 3. Person · B: absteigen · 1–6: Fahrzeuge (6: Hoverbike)' + (MALBESEN_AN ? ' · 7: Mal-Besen' : '') + ' · U: Läden · T: Event-Tafel · F: Interagieren · Enter: Chat im Team';
 // Vor dem ersten loadMap() anlegen: loadMap, resetRun und gameOver räumen den Besen auf.
 // Flugbesen (Taste B, siehe broom.js). In der Ich-Ansicht sieht man die eigene 3D-Figur (selfUpdate).
 const broom = createBroom({
@@ -1220,7 +1221,7 @@ const broom = createBroom({
   help: $('broomHelp'),
   onCast: (from) => hitscanShot(34, { from, color: '#8fe3ff', thick: 1.8, worldColor: '#8fe3ff', life: 0.14 }),
   // Manöver gestartet: die Mitflieger spielen dieselbe Kurve und Animation nach (flyer.js)
-  onMove: (m) => { const a = MOVE_ANIM[m.move]; if (ONCE.includes(a)) me.f?.playOnce(a); sendFlyFx({ type: 'move', move: m.move, dir: m.dir, startTime: Date.now(), pitch: +m.pitch.toFixed(3) }); },
+  onMove: (m) => { const a = MOVE_ANIM[m.move]; if (ONCE.includes(a)) me.f?.playOnce(a); boost.trick(m.move); sendFlyFx({ type: 'move', move: m.move, dir: m.dir, startTime: Date.now(), pitch: +m.pitch.toFixed(3) }); },
 });
 // Mal-Besen (src/malbesen.js): Taste 7 im Erkundungsflug, dann rotes X (R, falsch hier), grünes X (G, muss hier hin),
 // Text (T), Fenster (8) und Türen (9) auf die Wände malen, nochmal 7 speichert alles als Datei. Schießt nicht.
@@ -1249,6 +1250,56 @@ function hoverFlugEnde() {
   hoverFlug.active = false;
   if (hoverFlug.modell) hoverFlug.modell.root.visible = false;
   return broom.dismount();
+}
+// Boost wie bei Burnout: Leiste, Düsenflamme, Rammen, Punkte (src/boost.js)
+const boost = createBoost({
+  scene, audio, groundAt, ceilingAt: (x, z, r) => ceilingAt(x, z, r), toast: (t) => showToast(t), bildhoehe: () => renderer.domElement.height,
+  neueFigur: () => { const t = tmplOf(selChar); return t ? createFlyer(t, selChar) : null; },
+});
+const _bV = new THREE.Vector3();
+let wandZu = 0;                              // s, bis ein neuer Wandtreffer wieder zählt
+const boostTaste = (ti) => !!(keys['ShiftLeft'] || keys['ShiftRight'] || ti?.boost);
+// Turbo: Shift zweimal kurz nacheinander, beim zweiten Mal halten (Sven, 26.12.2026)
+let shiftT = -1e9, shiftDoppelt = false;
+addEventListener('keydown', (e) => { if (e.key === 'Shift' && !e.repeat) { const n = performance.now(); shiftDoppelt = n - shiftT < 380; shiftT = n; } });
+const turboTaste = (ti) => !!((shiftDoppelt && (keys['ShiftLeft'] || keys['ShiftRight'])) || ti?.turbo);
+/** Ein Bild Boost: Leiste, Rammen, Übungsgegner. Zählt auf dem Besen und auf dem Hoverbike (auch im Rennen). */
+function boostUpdate(dt, ti){
+  let ich = null, gegner = null;
+  if (broom.active) ich = { pos: camera.position, v: broom.vel, flug: true, boost: broom.turbo };
+  else if (vehicles.active === 'hover') {
+    const h = vehicles.modell?.root.rotation.y || 0;
+    ich = { pos: vehicles.position, v: _bV.set(-Math.sin(h), 0, -Math.cos(h)).multiplyScalar(vehicles.speed), flug: false, boost: boost.frei(turboTaste(ti)) && vehicles.speed > 3 && !!(keys['KeyW'] || keys['ArrowUp'] || ti?.thrust || (ti && ti.sy > 0.4)) };
+  }
+  if (broom.active && (exploreTeam || dmActive)) {            // Mitspieler, die gerade fliegen
+    gegner = [];
+    for (const [id, a] of remoteAvatars) {
+      const p = net.getPlayer(id); if (!a.flyer || !p || p.dead || p.fuss) continue;
+      gegner.push({ id, name: p.name || 'Mitflieger', pos: (a.rammP ??= new THREE.Vector3()).copy(a.g.position).setY(a.g.position.y + a.head), schild: !!p.sh, los: (art, dir) => {
+        sendFlyFx({ type: 'ram', target: id, art, dir: arr3(dir) });
+        if (p.sh) a.flyer.shield.hit(a.rammP);
+        else if (dmActive) { net.sendHit(id, art === 'td' ? 100 : 35); audio.hit(true); }
+      } });
+    }
+  }
+  boost.update(dt, ich, gegner);
+}
+/** Flammen an alle, die gerade boosten: ich, das Hoverbike und die Mitspieler (an ihrer Animation „Boost“ zu erkennen). */
+function boostBild(dt){
+  const l = [];
+  if (broom.active && hoverFlug.active) { const m = hoverFlug.modell; if (m?.geladen) l.push({ von: m, modell: m.root, bezug: m.root, art: 'hover', an: broom.turbo }); }
+  else if (broom.active && me.f) l.push({ von: me.f, modell: me.f.model.getObjectByName('Besen'), bezug: me.f.body, knochen: me.f.model.getObjectByName('Besen_Knochen'), art: 'besen', an: broom.turbo });
+  if (vehicles.active === 'hover' && vehicles.modell?.geladen) l.push({ von: vehicles.modell, modell: vehicles.modell.root, bezug: vehicles.modell.root, art: 'hover', an: boost.an });
+  for (const [id, a] of remoteAvatars) {
+    const p = a.flyer && net.getPlayer(id);
+    if (!p) continue;
+    if (dt > 0) {                                            // Turbo der anderen am Tempo erkennen, der normale Boost hat keine Flamme
+      a.turboV = (a.turboV || 0) + ((a.turboP ? a.turboP.distanceTo(a.g.position) / dt : 0) - (a.turboV || 0)) * (1 - Math.exp(-6 * dt));
+      (a.turboP ??= new THREE.Vector3()).copy(a.g.position);
+    }
+    l.push({ von: a.flyer, modell: a.flyer.model.getObjectByName('Besen'), bezug: a.flyer.body, knochen: a.flyer.model.getObjectByName('Besen_Knochen'), art: 'besen', an: p.anim === 'Boost' && a.turboV > 52 && !p.fuss && !p.dead });
+  }
+  boost.bild(dt, l);
 }
 // Autos (src/cars.js): BMW M5 und Mercedes CLK parken am Straßenrand nahe dem Startpunkt. Zu Fuß F = einsteigen,
 // E = Tür/Haube/Kofferraum anschauen und öffnen. Im Auto: F oder B = aussteigen.
@@ -1418,6 +1469,7 @@ function flyKey(e){
   const m = FLY_KEYS[e.code];
   if (m) { if (!e.repeat) broom.startMove(m[0], m[1]); return true; }
   if (gameMode !== 'explore') return false;
+  if (e.code === 'KeyG') { if (!e.repeat) boost.uebung(camera.position); return true; }
   if (e.code === 'KeyV') { if (!e.repeat) spit(); return true; }
   if (e.code === 'KeyX') { if (!e.repeat) shieldOn(); return true; }
   return false;
@@ -1473,7 +1525,8 @@ function selfUpdate(dt){
   f.g.visible = on && !drohne.aktiv;               // Drohnenflug: statt der Figur fliegt die Drohne (drohneUpdate)
   if (!on) { me.tp = 0; me.off.set(0, 0, 0); if (me.head) me.head.scale.setScalar(1); return; }
   besenZeigen(f, !hoverFlug.active);
-  const tpWant = camThird || (broom.moving && MOVE_THIRD_PERSON.has(broom.move)) ? 1 : 0;
+  const tpWant = camThird || broom.turbo || (broom.moving && MOVE_THIRD_PERSON.has(broom.move)) ? 1 : 0;
+  me.turbo = (me.turbo || 0) + ((broom.turbo ? 1 : 0) - (me.turbo || 0)) * (1 - Math.exp(-3 * dt));      // Turbo: Kamera weiter weg, die Flamme ist lang
   me.tp += (tpWant - me.tp) * (1 - Math.exp(-6 * dt));
   if (Math.abs(me.tp - tpWant) < 0.002) me.tp = tpWant;
   const anim = broom.moving ? broom.anim : (fly.spitT > 0 ? 'Spit' : (fly.fidget || broom.anim));
@@ -1696,7 +1749,7 @@ function selfCamPush(){
   } else {
     // Schulterkamera: hinter der Figur. Die Kamera nimmt NUR Blickrichtung und Neigung (yaw/pitch), nicht die
     // Drehung des Besens: bei Rolle, Looping und Spirale dreht sich die Figur, das Bild bleibt ruhig stehen.
-    schulterKamera(_sv2, CAM3.dist, CAM3.up, me);
+    schulterKamera(_sv2, CAM3.dist + (hoverFlug.active ? 5 : 4) * (me.turbo || 0), CAM3.up + 1.1 * (me.turbo || 0), me);
   }
   camera.position.lerp(_sv, me.tp);
   camera.quaternion.slerp(_sq, me.tp);
@@ -1853,7 +1906,7 @@ function flyUpdate(dt){
   if ((fly.hudT -= dt) <= 0) flyHud();
 }
 function resetFly(){
-  balls.clear();
+  balls.clear(); boost.reset();
   fly.shOn = false; fly.shT = 0; fly.shCd = 0; fly.shE = 1; fly.spitCd = 0; fly.spitT = 0;
   fly.mgFire = false; fly.mgSpin = 0; fly.mgHits.clear(); fly.fidget = ''; fly.fidgetWait = 10;
   mgFlash.visible = false; mgWhine(0);
@@ -1934,6 +1987,16 @@ function onFlyFx(d){
     f?.playOnce('Spit');
     const pos = f ? f.mouthPos(_fp) : vec3(d.pos); if (!pos) return;
     balls.spawn({ pos, dir, owner: d.from, id: d.id | 0 });
+    return;
+  }
+  if (d.type === 'ram') {                                    // jemand rammt jemanden (boost.js)
+    const dir = vec3(d.dir), hart = d.art === 'td'; if (!dir) return;
+    if (d.target !== net.sessionId) { const a = remoteAvatars.get(d.target); if (a?.flyer) impact(a.flyer.center(new THREE.Vector3()), '#ffb050', 18); return; }
+    if (!broom.active) return;
+    if (fly.shOn) { ownShieldHit(0.5); return; }
+    broom.knock(hart ? 1 : 0.4); broom.stoss(dir.clampLength(0, 1).multiplyScalar(hart ? 20 : 11)); flyFlash('hit');
+    if (hart) broom.startMove('roll', Math.random() < 0.5 ? 'left' : 'right');
+    boost.getroffen(_fp.copy(camera.position), hart, net.getPlayer(d.from)?.name || 'einem Mitflieger');
     return;
   }
   const pt = vec3(d.point); if (!pt) return;
@@ -2068,8 +2131,8 @@ const arsenal1 = new Arsenal({
 
     // Granatwerfer: keine Kugel, sondern eine Granate im Bogen (explodiert beim Aufprall)
     if (def.sound === 'granatwerfer') {
-      const from = muendungImBild(_muendung), dir = new THREE.Vector3();
-      camera.getWorldDirection(dir);
+      const dir = camera.getWorldDirection(new THREE.Vector3());
+      const from = muendungImBild(_muendung) ?? camera.getWorldPosition(_muendung).addScaledVector(dir, 0.6);
       granateAbschiessen(from, dir);
       sendFlyFx({ type: 'gl', pos: arr3(from), dir: arr3(dir) });
       updateAmmo();
@@ -2106,28 +2169,47 @@ const arsenal = new Proxy({}, {
   get(_, k) { const a = arsenalAktiv, v = a[k]; return typeof v === 'function' ? v.bind(a) : v; },
   set(_, k, v) { arsenalAktiv[k] = v; return true; },
 });
-/** Auf Waffen 1 oder Waffen 2 umschalten. id: diese Waffe von Waffen 2 in die Hand. */
-async function arsenalWechsel(ziel, id = null) {
-  if (ziel === arsenal2) {
-    await arsenal1.init();                 // Waffen 2 übernimmt Umgebungslicht und Zielfernrohr-Bild von Waffen 1
-    await arsenal2.init();
-    const wahl = id ?? arsenal2.activeId ?? arsenal2.loadout.primary;
-    if (!await arsenal2.loadWeapon(wahl)) return false;
-    if (arsenal2.activeId !== wahl) arsenal2.equip(wahl, true);
-  }
+/** Alle Waffen aus beiden Arsenalen, in fester Reihenfolge. */
+const alleWaffen = () => [arsenal2, arsenal1].flatMap((a) => ['primary', 'secondary'].flatMap((k) => a.weaponsOfClass(k)));
+const waffeVon = (id) => arsenal2.findWeapon(id) ?? arsenal1.findWeapon(id);
+/** Die zwei gewaehlten Waffen (Taste 1 und 2). Jede Waffe passt auf jeden Platz (Sven, 26.12.2026). */
+const waffenWahl = { primary: 'w2_m4', secondary: 'hand_pistole' };
+/** Waffe auf einen Platz legen; liegt sie schon auf dem anderen, tauschen die beiden. */
+function waffeAufPlatz(wahl, platz, id) {
+  const anderer = platz === 'primary' ? 'secondary' : 'primary';
+  if (wahl[anderer] === id) wahl[anderer] = wahl[platz];
+  wahl[platz] = id;
+}
+function waffenWahlLesen() {
+  try {
+    const g = JSON.parse(localStorage.getItem('fm.wahl') || 'null');
+    for (const p of ['primary', 'secondary']) if (g?.[p] && waffeVon(g[p])) waffenWahl[p] = g[p];
+  } catch { /* privat */ }
+  if (waffenWahl.primary === waffenWahl.secondary) waffenWahl.secondary = waffenWahl.primary === 'hand_pistole' ? 'w2_m4' : 'hand_pistole';
+}
+function waffenWahlMerken() { try { localStorage.setItem('fm.wahl', JSON.stringify(waffenWahl)); } catch { /* privat */ } }
+/** Eine Waffe in die Hand nehmen, egal aus welchem Arsenal. Kommt beim Laden eine neuere Auswahl dazwischen, gilt die. */
+let nehmNr = 0;
+async function waffeNehmen(id) {
+  const nr = ++nehmNr;
+  const ziel = arsenal2.findWeapon(id) ? arsenal2 : arsenal1;
+  if (!ziel.findWeapon(id)) return false;
+  await arsenal1.init();                 // Waffen 2 übernimmt Umgebungslicht und Zielfernrohr-Bild von Waffen 1
+  if (ziel === arsenal2) await arsenal2.init();
+  if (!await ziel.loadWeapon(id)) return false;
+  if (nr !== nehmNr) return true;
   if (arsenalAktiv !== ziel) {
     arsenalAktiv.setTrigger(false);
     arsenalAktiv = ziel;
     firing = false;
-    testWaffeIdx = -1;                     // Test-Blaettern faengt in der neuen Liste neu an
     ziel.setSize?.(innerWidth, innerHeight);
-    if (ziel.activeId) ziel.equip(ziel.activeId);
-  }
-  try { localStorage.setItem('fm.arsenal', ziel === arsenal2 ? '2' : '1'); } catch { /* privat */ }
+    ziel.equip(id, true);
+  } else if (ziel.activeId !== id) ziel.equip(id);
   updateAmmo();
   updateWeaponHud();
   return true;
 }
+const waffePlatz = (platz) => waffeNehmen(waffenWahl[platz]).catch((err) => console.warn('Waffe:', err));
 
 const GESCHOSS_STANDARD = { type: 'kugel' };
 const _muendung = new THREE.Vector3(), _mzA = new THREE.Vector3(), _mzB = new THREE.Vector3();
@@ -2841,7 +2923,7 @@ function dmGedeckt(pos, p) {
 function explodeGrenade(pos, o = {}) {
   audio.explode(mitschuss.hoer(pos));
   const selfNah = camera.position.distanceTo(pos);
-  if (!o.fremd || selfNah < 14) damageFeedback();
+  if (selfNah < 14) wackeln();                           // nah dran: das Bild wackelt. Rot wird es nur, wenn man wirklich getroffen ist
   impact(pos, '#ff9030', 35);
   impact(pos.clone().setY(pos.y + 0.6), '#5a5048', 18);   // Rauch/Dreck
   if (o.fremd) return;                                   // Granate eines Mitspielers: nur Bild und Knall, Schaden meldet der Schütze
@@ -2868,11 +2950,11 @@ function explodeGrenade(pos, o = {}) {
     }
   }
 
-  const selfDist = camera.position.distanceTo(pos);
-  if (selfDist < 6) {
-    const selfDmg = Math.round(75 * (1 - selfDist / 6));
-    player.hp = Math.max(1, player.hp - selfDmg);
-    lastDamageTime = performance.now();
+  // Sich selbst verletzt man nur mit einer Handgranate und nur in Runden mit Gegnern, nie mit dem Granatwerfer
+  // (Sven, 26.12.2026: "die granatewerfer verletzten mich beim abschiessen")
+  if (!o.werfer && enemies.length && selfNah < 6) {
+    player.hp = Math.max(1, player.hp - Math.round(75 * (1 - selfNah / 6)));
+    damageFeedback();
     updateHealth();
   }
 }
@@ -2922,7 +3004,7 @@ function updateFlugGranaten(dt) {
     if (boom) {
       scene.remove(g.m);
       flugGranaten.splice(i, 1);
-      explodeGrenade(boom, { fremd: g.fremd });
+      explodeGrenade(boom, { fremd: g.fremd, werfer: true });
     }
   }
 }
@@ -3075,8 +3157,8 @@ addEventListener('keydown', e=>{
   // Waffenverbot zu Fuss in Much City - im Waffen-Testmodus aufgehoben, sonst sieht man nichts
   if (!zuFussWaffe() && (gameMode === 'explore' || !KAMPF_SICHTBAR || inMuchCityWeaponBan()) && /^(KeyR|Digit[12]|KeyG|KeyE|KeyV|KeyX|KeyY|KeyZ)$/.test(e.code)) return;
   if(e.code==='KeyR') arsenal.reload();
-  if(e.code==='Digit1') { arsenal.switchSlot('primary'); updateAmmo(); updateWeaponHud(); }
-  if(e.code==='Digit2') { arsenal.switchSlot('secondary'); updateAmmo(); updateWeaponHud(); }
+  if(e.code==='Digit1') waffePlatz('primary');
+  if(e.code==='Digit2') waffePlatz('secondary');
   if(e.code==='KeyG') throwGrenade();
   if(e.code==='KeyM') toggleMusic();
   if(e.code==='KeyE' || e.code==='KeyV') meleeAttack();
@@ -3087,50 +3169,32 @@ addEventListener('keydown', e=>{
 });
 addEventListener('keyup', e=>{ keys[e.code]=false; cars.keyup(e); });
 
-// Testmodus: mit dem Mausrad durch den GANZEN Katalog blaettern, nicht nur zwischen den
-// zwei Slots. So laesst sich jede Waffe hintereinander ansehen, ohne jedes Mal die
-// Waffenkammer zu oeffnen - gedacht zum Finden von Haltungs-, Lade- und Feuerfehlern.
-let testWaffeIdx = -1;
-let testWaffeBusy = false;
-function testWaffenListe() {
-  return [...arsenal.weaponsOfClass('primary'), ...arsenal.weaponsOfClass('secondary')];
-}
-async function testWaffeBlaettern(richtung) {
-  if (testWaffeBusy) return;
-  const liste = testWaffenListe();
-  if (!liste.length) return;
-  if (testWaffeIdx < 0) {
-    const i = liste.findIndex((w) => w.id === arsenal.activeId);
-    testWaffeIdx = i >= 0 ? i : 0;
-  }
-  testWaffeIdx = (testWaffeIdx + richtung + liste.length) % liste.length;
-  const w = liste[testWaffeIdx];
-  testWaffeBusy = true;
+// Mausrad: durch ALLE Waffen blaettern (Sven, 26.12.2026). Die zwei gewaehlten Waffen auf 1 und 2 bleiben dabei, wie sie sind.
+let blaetterZiel = null;                 // beim schnellen Drehen zaehlt nur die letzte Waffe
+let blaetterLaeuft = false;
+async function waffeBlaettern(richtung) {
+  const liste = alleWaffen();
+  const i = liste.findIndex((w) => w.id === (blaetterZiel ?? arsenal.activeId));
+  const nr = (i + richtung + liste.length) % liste.length;
+  blaetterZiel = liste[nr].id;
+  showToast(`${nr + 1}/${liste.length}  ${liste[nr].name}`);
+  if (blaetterLaeuft) return;
+  blaetterLaeuft = true;
   try {
-    await arsenal.loadWeapon(w.id);
-    if (w.class === 'secondary') arsenal.loadout.secondary = w.id;
-    else arsenal.loadout.primary = w.id;
-    arsenal.equip(w.id);
-    showToast(`${testWaffeIdx + 1}/${liste.length}  ${w.name}`);
-  } catch (err) {
-    // Eine Waffe, deren Modell nicht laedt, darf das Durchblaettern nicht abwuergen.
-    showToast(`${w.name}: ${err?.message || 'laedt nicht'}`, 'bad');
-    console.warn('[waffentest]', w.id, err);
-  } finally {
-    testWaffeBusy = false;
-    updateAmmo();
-    updateWeaponHud();
-  }
+    while (blaetterZiel && blaetterZiel !== arsenal.activeId) {
+      const id = blaetterZiel;
+      try { if (!await waffeNehmen(id)) throw new Error('laedt nicht'); }
+      catch (err) { console.warn('[waffen]', id, err); if (blaetterZiel === id) break; }
+    }
+  } finally { blaetterLaeuft = false; blaetterZiel = null; }
 }
 
 addEventListener('wheel', e => {
   if (document.pointerLockElement !== canvas) return;
   if (cars.driving) return;
   if (broom.active) { broom.wheel(e.deltaY < 0 ? 1 : -1); return; }   // hoch = Spirale nach vorne, runter = nach hinten
-  if (WAFFEN_BLAETTERN && !vehicles.active) { testWaffeBlaettern(e.deltaY < 0 ? 1 : -1); return; }
-  arsenal.toggleSlot();
-  updateAmmo();
-  updateWeaponHud();
+  if (WAFFEN_BLAETTERN && !vehicles.active) { waffeBlaettern(e.deltaY < 0 ? 1 : -1); return; }
+  waffePlatz(arsenal.activeId === waffenWahl.primary ? 'secondary' : 'primary');
 });
 
 // yaw, pitch, ads, firing oben deklariert
@@ -3316,6 +3380,10 @@ function damageFeedback(){
     f.style.transition = 'opacity .6s ease-out';
     f.style.opacity = player.hp < 30 ? '0.35' : '0';
   });
+  wackeln();
+}
+/** Das Bild wackelt kurz (Treffer, Explosion in der Nähe). */
+function wackeln(){
   canvas.classList.remove('shake');
   void canvas.offsetWidth;
   canvas.classList.add('shake');
@@ -3504,7 +3572,7 @@ function resetRun(){
   setStance('stand');
   player.hp=player.maxHp; updateHealth(); score=0; kills=0; updateKills(); combo=1; updateScore();
   grenades = 3; updateGrenadeHud();
-  arsenal.refill?.(); arsenal.switchSlot('primary');
+  arsenal1.refill?.(); arsenal2.refill?.(); if (WAFFEN_AN && !TOUCH) waffePlatz('primary');
   updateAmmo(); updateWeaponHud();
   camera.position.set(mapSpawn.x,groundAt(mapSpawn.x,mapSpawn.z)+player.height,mapSpawn.z); yaw=mapSpawn.yaw; pitch=0; wave=0; aliveTarget=0;
 }
@@ -3665,7 +3733,7 @@ function update(dt){
       brake: !!(keys['KeyS'] || keys['ArrowDown'] || ti?.brake || (ti && ti.sy < -0.4)),
       left: !!(keys['KeyA'] || keys['ArrowLeft'] || (ti && ti.sx < -0.3)),
       right: !!(keys['KeyD'] || keys['ArrowRight'] || (ti && ti.sx > 0.3)),
-      boost: !!(keys['ShiftLeft'] || keys['ShiftRight'] || ti?.boost),
+      boost: boostTaste(ti), turbo: vehicles.active === 'hover' && boost.an,
       handbrake: !!(keys['Space'] || ti?.hand),
       mouseMovedRecently: performance.now() - lastVehicleMouseAt < 1100,
       mausLenkt: !TOUCH,                        // PC: Maus lenkt wie beim Besen (vehicles.js)
@@ -3697,15 +3765,17 @@ function update(dt){
     }
     if (ti && MINIGUN_AN) fly.mgFire = ti.fire;   // Zauber-Taste gehalten = Dauerfeuer (kurz getippt = Zauberball)
     const prevSpd = broom.speed;
+    wandZu = Math.max(0, wandZu - dt);
     broom.update(dt, raceLocked ? { yaw, pitch, forward: false, brake: true } : {
       yaw, pitch, auto, forward: !!keys['KeyW'] || !!ti?.thrust, brake: !!keys['KeyS'] || !!ti?.brake,
-      left: !!keys['KeyA'], right: !!keys['KeyD'], boost: !!(keys['ShiftLeft'] || keys['ShiftRight'] || ti?.boost),
+      left: !!keys['KeyA'], right: !!keys['KeyD'], boost: boostTaste(ti), turbo: boost.frei(turboTaste(ti)),
       up: !!keys['Space'], down: !!(keys['KeyC'] || keys['ControlLeft'] || keys['ControlRight']),
     });
     const bx = camera.position.x, bz = camera.position.z;
     collide(camera.position);
     if (!raceLocked && prevSpd > 22 && Math.hypot(camera.position.x - bx, camera.position.z - bz) > 0.16) {
       applyCrashDamage(Math.min(18, (prevSpd - 20) * 0.7));
+      if (!wandZu) { boost.wand(); wandZu = 0.8; }
     }
     player.vy = 0; player.onGround = false;
   } else {
@@ -3804,6 +3874,8 @@ function update(dt){
   if (!cars.driving && !broom.active && !vehicles.active) cars.pushFoot(camera.position, player.radius, player.height);   // zu Fuß nicht durch Autos laufen
   camera.getWorldDirection(tmp2);
   cars.update(dt, { onFoot: !broom.active && !vehicles.active && !cars.driving, onBroom: broom.active, eye: camera.position, dir: tmp2, input: carInput });
+
+  boostUpdate(dt, TOUCH && touch.shown ? touch.state : null);
 
   // Tacho (km/h) & Fahrzeug-Badge im Cockpit-HUD aktualisieren
   const spdMps = vehicles.active ? vehicles.speed : broom.active ? broom.speed : (moving ? speed : 0);
@@ -4599,7 +4671,7 @@ document.addEventListener('pointerlockerror', () => { if (state === 'map') { sta
 let last = performance.now(), lastMenuBild = 0;
 function frame(now){
   requestAnimationFrame(frame);
-  const dt = Math.min(0.05, (now-last)/1000), laeuft = torTick(now - last); last=now;
+  const echt = Math.min(0.05, (now-last)/1000), dt = state === 'playing' ? echt * boost.zeit(echt, !dmActive && !exploreTeam) : echt, laeuft = torTick(now - last); last=now;
   if (!laeuft) return;                                   // es wird noch geladen: das Spiel steht, der Rechner baut die Karte
   if(state==='playing') update(dt);
   else {
@@ -4613,6 +4685,7 @@ function frame(now){
     else if (armoryOffen() && arsenalAktiv === arsenal1) arsenal1.update(dt, { speed: 0, grounded: true, sprinting: false, moving: false, aiming: false });
   }
   selfUpdate(state === 'playing' && !shops.active && !zimmer.active && !vehicles.active ? dt : 0);
+  boostBild(state === 'playing' && !shops.active && !zimmer.active ? dt : 0);
   if (drohne.aktiv) drohneUpdate(state === 'playing' ? dt : 0);
   fussUpdate(state === 'playing' && !shops.active && !zimmer.active ? dt : 0);
   if (malbesen.aktiv && state === 'playing') malbesen.update();   // Rechteck beim Ziehen nachführen
@@ -4873,10 +4946,10 @@ function setupArmoryUI() {
     modal: $('armoryModal'),
     beimSpielen: () => { if (state === 'ready') startClick(); else { audio.ensure(); lock(); } },
     beimAendern: () => { updateAmmo(); updateWeaponHud(); },
-    beimAusruesten: (id, zweites) => {
-      // Die Waffe kommt aus dem Arsenal, in dem sie steht: Spiel auf dieses Arsenal umschalten
-      if (zweites) { arsenalWechsel(arsenal2, id).catch((err) => console.warn('Waffen 2:', err)); return; }
-      if (arsenalAktiv !== arsenal1) { arsenalWechsel(arsenal1); arsenal1.equip(id, true); }
+    wahl: waffenWahl,
+    beimAusruesten: (id, platz) => {
+      waffeAufPlatz(waffenWahl, platz, id); waffenWahlMerken();
+      waffeNehmen(id).catch((err) => console.warn('Waffe:', err));
     },
   });
   armoryOffen = () => armory.offen;
@@ -5149,9 +5222,8 @@ async function waffenBauen(){
   try {
     await arsenal1.init((f) => boot.teil('waffen', 0.8 * f));
     updateAmmo(); updateWeaponHud();
-    const lo2 = JSON.parse(localStorage.getItem('fm.loadout2') || 'null');
-    for (const platz of ['primary', 'secondary']) if (lo2?.[platz] && arsenal2.findWeapon(lo2[platz])) arsenal2.loadout[platz] = lo2[platz];
-    if (localStorage.getItem('fm.arsenal') === '2') await arsenalWechsel(arsenal2);
+    waffenWahlLesen();
+    await waffeNehmen(waffenWahl.primary);
     const vc = arsenal.vmCtx;                       // Shader der Waffe in der Hand übersetzen
     if (vc?.viewScene) await renderer.compileAsync(vc.viewScene, vc.viewCamera);
   } catch (e) { console.warn('Waffen:', e); }
@@ -6236,8 +6308,8 @@ const dmRauchWolken = [];
 let dmNimmT = 0, dmKasseT = 0, dmKasseGemeldet = -1, dmHudT = 0;
 
 /** Alle Waffen, die man im Deathmatch wählen kann. */
-const dmWaffen = () => ['primary', 'secondary'].flatMap((platz) => arsenal2.weaponsOfClass(platz)).map((w) => w.id);
-/** Waffen vor dem Deathmatch wählen: Hauptwaffe und Zweitwaffe, dann „Los“. */
+const dmWaffen = () => alleWaffen().map((w) => w.id);
+/** Waffen vor dem Deathmatch wählen: zwei beliebige, dann „Los“. */
 function dmWaffenwahl(weiter){
   mitschuss.vorladen(dmWaffen());                          // was die anderen in der Hand halten können: schon holen, während man aussucht
   $('dmWahl')?.remove();
@@ -6245,32 +6317,46 @@ function dmWaffenwahl(weiter){
   const box = document.createElement('div'); box.id = 'dmWahl';
   box.style.cssText = 'position:fixed;inset:0;z-index:9000;background:rgba(6,10,16,.92);color:#fff;font:15px system-ui,sans-serif;'
     + 'display:flex;flex-direction:column;align-items:center;overflow:auto;padding:24px 12px';
-  const wahl = { primary: arsenal2.loadout.primary, secondary: arsenal2.loadout.secondary };
+  waffenWahlLesen();
+  const wahl = { ...waffenWahl };
   const h = document.createElement('h2'); h.textContent = '⚔️ Deathmatch · Wähle deine Waffen'; h.style.margin = '0 0 4px';
   const sub = document.createElement('div'); sub.textContent = 'Im Spiel wechselst du mit 1 und 2 zwischen den beiden. Q = Schild, G = Granate, B = Besen. Extras einsammeln, einsetzen mit 3, 4, 5. Alle gegen alle: 10 Minuten oder 20 Kills.';
   sub.style.cssText = 'opacity:.75;margin-bottom:14px';
   box.append(h, sub);
-  const reihe = (titel, platz) => {
-    const t = document.createElement('div'); t.textContent = titel; t.style.cssText = 'font-weight:700;margin:10px 0 6px';
-    const grid = document.createElement('div'); grid.style.cssText = 'display:flex;flex-wrap:wrap;gap:8px;justify-content:center;max-width:980px';
-    const karten = [];
-    for (const w of arsenal2.weaponsOfClass(platz)) {
-      const k = document.createElement('button'); k.type = 'button';
-      k.style.cssText = 'width:150px;padding:6px;border-radius:10px;border:2px solid #334;background:#121a24;color:#fff;cursor:pointer;text-align:center';
-      const img = document.createElement('img'); img.src = w.cardArt; img.alt = ''; img.style.cssText = 'width:100%;height:70px;object-fit:contain';
-      img.onerror = () => img.remove();
-      const n = document.createElement('div'); n.textContent = w.name; n.style.cssText = 'font-weight:700;margin-top:4px';
-      const r = document.createElement('div'); r.textContent = w.role || ''; r.style.cssText = 'font-size:12px;opacity:.7';
-      k.append(img, n, r);
-      const mark = () => karten.forEach(([kk, id]) => { kk.style.borderColor = id === wahl[platz] ? '#ffd23f' : '#334'; });
-      k.addEventListener('click', (e) => { e.stopPropagation(); wahl[platz] = w.id; mark(); });
-      karten.push([k, w.id]); grid.append(k);
-      mark();
+  // Zwei Plaetze, jede Waffe passt auf jeden: Platz anklicken, dann Waffe anklicken
+  let platz = 'primary';
+  const plaetze = document.createElement('div'); plaetze.style.cssText = 'display:flex;gap:12px;margin:6px 0 14px;flex-wrap:wrap;justify-content:center';
+  const grid = document.createElement('div'); grid.style.cssText = 'display:flex;flex-wrap:wrap;gap:8px;justify-content:center;max-width:980px';
+  const NAME = { primary: 'Primär [1]', secondary: 'Sekundär [2]' }, felder = {}, karten = [];
+  const mark = () => {
+    for (const p of ['primary', 'secondary']) {
+      felder[p].textContent = `${NAME[p]}: ${waffeVon(wahl[p])?.name ?? '–'}`;
+      felder[p].style.borderColor = p === platz ? '#ffd23f' : '#334';
     }
-    box.append(t, grid);
+    for (const [k, id, s] of karten) {
+      const p = id === wahl.primary ? 'Primär' : id === wahl.secondary ? 'Sekundär' : '';
+      k.style.borderColor = p ? '#ffd23f' : '#334'; s.textContent = p; s.style.visibility = p ? 'visible' : 'hidden';
+    }
   };
-  reihe('Hauptwaffe', 'primary');
-  reihe('Zweitwaffe', 'secondary');
+  for (const p of ['primary', 'secondary']) {
+    const f = felder[p] = document.createElement('button'); f.type = 'button';
+    f.style.cssText = 'font:700 15px system-ui;padding:10px 18px;border-radius:10px;border:2px solid #334;background:#121a24;color:#fff;cursor:pointer';
+    f.addEventListener('click', (e) => { e.stopPropagation(); platz = p; mark(); });
+    plaetze.append(f);
+  }
+  for (const w of alleWaffen()) {
+    const k = document.createElement('button'); k.type = 'button';
+    k.style.cssText = 'width:150px;padding:6px;border-radius:10px;border:2px solid #334;background:#121a24;color:#fff;cursor:pointer;text-align:center';
+    const img = document.createElement('img'); img.src = w.cardArt; img.alt = ''; img.style.cssText = 'width:100%;height:70px;object-fit:contain';
+    img.onerror = () => img.remove();
+    const n = document.createElement('div'); n.textContent = w.name; n.style.cssText = 'font-weight:700;margin-top:4px';
+    const s = document.createElement('div'); s.textContent = '–'; s.style.cssText = 'font:700 12px system-ui;color:#ffd23f';
+    k.append(img, n, s);
+    k.addEventListener('click', (e) => { e.stopPropagation(); waffeAufPlatz(wahl, platz, w.id); platz = platz === 'primary' ? 'secondary' : 'primary'; mark(); });
+    karten.push([k, w.id, s]); grid.append(k);
+  }
+  mark();
+  box.append(plaetze, grid);
   const knoepfe = document.createElement('div'); knoepfe.style.cssText = 'display:flex;gap:12px;margin:18px 0';
   const los = document.createElement('button'); los.type = 'button'; los.textContent = '⚔️ Los geht’s';
   los.style.cssText = 'font:700 18px system-ui;padding:12px 28px;border-radius:12px;border:0;background:#e2463b;color:#fff;cursor:pointer';
@@ -6278,11 +6364,10 @@ function dmWaffenwahl(weiter){
   zur.style.cssText = 'font:16px system-ui;padding:12px 20px;border-radius:12px;border:1px solid #556;background:transparent;color:#fff;cursor:pointer';
   los.addEventListener('click', (e) => {
     e.stopPropagation();
-    arsenal2.loadout.primary = wahl.primary; arsenal2.loadout.secondary = wahl.secondary;
-    try { localStorage.setItem('fm.loadout2', JSON.stringify(arsenal2.loadout)); } catch { /* privat */ }
+    Object.assign(waffenWahl, wahl); waffenWahlMerken();
     box.remove();
     weiter();                                                  // noch in der Klick-Geste: Maus wird eingefangen
-    arsenalWechsel(arsenal2, wahl.primary).catch((err) => console.warn('Waffenwahl:', err));
+    waffePlatz('primary');
   });
   zur.addEventListener('click', (e) => { e.stopPropagation(); box.remove(); });
   knoepfe.append(los, zur); box.append(knoepfe);
@@ -6606,11 +6691,7 @@ window.__ROD__ = {
   get mapBounds() { return getMapBounds(); },
   get obstacles() { return obstacles; },
   async equipWeapon(id) {
-    await arsenal.loadWeapon(id);
-    arsenal.loadout.primary = id;
-    arsenal.equip(id);
-    updateAmmo();
-    updateWeaponHud();
+    await waffeNehmen(id);
   },
   // Posierte Kampf-Szene für Kritiker-Screenshots (Overlay aus, Feinde nah)
   demo(){
@@ -6639,11 +6720,7 @@ document.addEventListener('rod-stance', (e) => {
 });
 document.addEventListener('rod-equip', async (e) => {
   const id = e.detail?.id || 'dsr50';
-  await arsenal.loadWeapon(id);
-  arsenal.loadout.primary = id;
-  arsenal.equip(id);
-  updateAmmo();
-  updateWeaponHud();
+  await waffeNehmen(id);
 });
 document.addEventListener('rod-map', (e) => {
   const mapId = e.detail?.id || 'warehouse';

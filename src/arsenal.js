@@ -6,10 +6,13 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
 import { clone as klonMitKnochen } from 'three/examples/jsm/utils/SkeletonUtils.js';
-import { createViewmodelStueckweise } from './weapons/lite.js?v=47';
-import { schieneTextur, handschuhTextur, SCHIENE_F_MAX } from './weapons/stoff.js?v=2';
+import { createViewmodelStueckweise } from './weapons/lite.js?v=50';
+import { schieneTextur, SCHIENE_F_MAX } from './weapons/stoff.js?v=2';
+import { baueRaygun, RAYGUN_ID, RAYGUN_URL, RAYGUN_HUEFTE } from './weapons/raygun.js?v=5';
+import { ladeAnzug, aermelAn, handAn, HANDSCHUH_FARBE } from './weapons/anzug.js?v=4';
+import { Huelsen } from './huelsen.js?v=1';
 import { armbrustSitz } from './weapons/clips.js?v=9';
-import { WEAPON_DEFS, buildRecoilPattern } from './weapons/defs.js?v=4';
+import { WEAPON_DEFS, buildRecoilPattern } from './weapons/defs.js?v=5';
 import { Rng } from './weapons/rng.js';
 import { buildRifle } from './weapons/models/rifle.js?v=2';
 import { buildSmg } from './weapons/models/smg.js';
@@ -19,9 +22,9 @@ import { buildAssault2 } from './weapons/models/assault2.js';
 import { buildBullpup } from './weapons/models/bullpup.js';
 import { buildKnife } from './weapons/models/knife.js';
 import { buildGrenade } from './weapons/models/grenade.js';
-import { loadWeaponManifest, modelUrl, manifestWeapons } from './weapon-manifest.js?v=12';
+import { loadWeaponManifest, modelUrl, manifestWeapons } from './weapon-manifest.js?v=13';
 import { ARTEN as GESCHOSS_ARTEN } from './projectiles.js?v=1';
-import { messeSitze, obenImKorridor, untenBei, REFERENZ, fitAttachment, ladeAufsatz, wirkungVon, PLAETZE, passendeAufsaetze, teileMagazin, teileKlappe, teileKasten, MUEND_LUFT } from './attachments.js?v=19';
+import { messeSitze, obenImKorridor, untenBei, REFERENZ, fitAttachment, ladeAufsatz, wirkungVon, PLAETZE, passendeAufsaetze, teileMagazin, teileKlappe, teileKasten, MUEND_LUFT, SITZ, klappteile, kerbeSchneiden } from './attachments.js?v=23';
 
 /** Liest einen gespeicherten Wert aus dem Browser; kaputt oder gesperrt gibt den Ersatz. */
 function ladeGespeichert(key, ersatz) {
@@ -36,6 +39,8 @@ function ladeGespeichert(key, ersatz) {
 const R = WEAPON_DEFS.rifle;
 const S = WEAPON_DEFS.smg;
 const P = WEAPON_DEFS.pistol;
+// Sven, 26.12.2026: "der hält die waffe schief" - die beiden Pistolen waren 6 Grad nach links gerollt (P.hipRot). Die Raygun behaelt ihre Haltung.
+const GERADE = [P.hipRot[0], P.hipRot[1], 0];
 
 /* -------------------------------------------------------------------------- */
 /*  Hände an neue Modelle anpassen                                            */
@@ -48,6 +53,17 @@ const RIFLE_HAND_Z = -0.235;
 // Griff der Taiga-47 (prepare von ak_tripo). Ausgerichtete Manifest-Gewehre liegen genau dort.
 const TAIGA_GRIP_TOP = [0, 0.026, -0.002];
 const TAIGA_HAND_Z = -0.255;              // handZ in rifle.js: wo die Knöchel der linken Hand den Handschutz kreuzen
+
+/**
+ * Linke Hand am echten Handschutz (Sven, 26.12.2026: Gun "wie China-Staebchen", AK-47 "als ob ich jemand gruessen will", M249). Die
+ * Finger wurden auf ein rundes Rohr eingestellt, diese drei Handschuetze sind aber schmal und hoch: die Finger standen gerade daneben.
+ * Jetzt liegt die Handflaeche unten an, jeder Finger ist gebeugt, bis er rechts anliegt, der Daumen links (gerechnet an den Netzen der
+ * Modelle, Abstand unter 1 mm). pose: Winkel je Gelenk wie HAND_POSES in hands.js.
+ */
+const HAND_L = {
+  m249_saw: { pos: [-0.0649, 0.0106, -0.1979], finger: [0.7391, 0.1502, -0.6566], back: [0.3337, -0.9285, 0.163],
+    pose: { fingers: [[0.32, 0.417, 0.406], [0.455, 0.615, 0.417], [0.5, 0.615, 0.417], [0.575, 0.697, 0.474]], thumb: [0.4, 0.4], thumbBase: [-0.3, 0.693, 0.693] } },
+};
 
 function fitGrips(model, ref, { gripTop, handZ }) {
   const n = model.nodes;
@@ -82,6 +98,7 @@ function fitGrips(model, ref, { gripTop, handZ }) {
     finger: gl.finger,
     back: gl.back,
   };
+  if (HAND_L[model.id]) n.gripL = HAND_L[model.id];
 }
 
 /**
@@ -539,6 +556,56 @@ function richteAus(w, body) {
   }
 }
 
+/**
+ * Leuchtpunkt der Reflexvisiere: sattes Rot statt aufgehelltem Licht. Er wurde zur Farbe dahinter addiert, vor hellem Himmel blieb
+ * davon nur ein blassrosa Fleck. Groesse und Kreis wie in arsenal2.js, den Kreis bekommen nur die Holovisiere (entry.optic.ring).
+ */
+function punktRot(vm) {
+  const rot = (deckt) => new THREE.MeshBasicMaterial({ color: '#ff1e0a', transparent: true, opacity: deckt, depthWrite: false, side: THREE.DoubleSide, toneMapped: false, fog: false });
+  vm.dotCore.geometry = new THREE.CircleGeometry(0.62, 24);
+  vm.dotCore.material = rot(1);
+  vm.dotRing.geometry = new THREE.RingGeometry(1.42, 1.66, 40);
+  vm.dotRing.material = rot(1);
+  vm.dotRim.visible = false;
+}
+
+/**
+ * Eigenes Visier einer Waffe in Ordnung bringen (Zahlen in SITZ, attachments.js, von Massblaettern abgelesen, 26.12.2026):
+ * Modell mittig ruecken (die AK-47 lag 7 mm neben der Mitte, das Auge schaute rechts am Korn vorbei), echte Laufhoehe eintragen
+ * (Schalldaempfer und Muendungsfeuer sassen dort 16 mm ueber dem Lauf), Rille in die Kimme schneiden, fehlendes Korn einsetzen
+ * und das Auge genau auf die Linie Kimme - Korn legen.
+ */
+function visierRichten(w, body, sitz) {
+  const n = w.nodes, xL = sitz.linie?.[0] ?? 0;
+  if (sitz.mitte) for (const b of body) { b.geometry.translate(-sitz.mitte, 0, 0); b.geometry.computeBoundingBox(); }
+  if (sitz.lauf) {
+    n.muzzle = [n.muzzle[0], sitz.lauf, n.muzzle[2]];
+    if (n.lauf) n.lauf = [n.lauf[0], sitz.lauf, n.lauf[2]];
+  }
+  if (sitz.kerbe) kerbeSchneiden(body, sitz.kerbe, xL);
+  if (sitz.weg) for (const b of body) {                       // Kimme der "Gun": vom Generator nur ein Klumpen
+    const g = b.geometry, pos = g.attributes.position, ix = g.index, bleibt = [];
+    for (let t = 0, n3 = ix ? ix.count : pos.count; t + 2 < n3; t += 3) {
+      const e = [0, 1, 2].map((k) => (ix ? ix.getX(t + k) : t + k));
+      const y = (pos.getY(e[0]) + pos.getY(e[1]) + pos.getY(e[2])) / 3, z = (pos.getZ(e[0]) + pos.getZ(e[1]) + pos.getZ(e[2])) / 3;
+      if (!sitz.weg.some((k) => z >= k[0] && z <= k[1] && y >= k[2] && y <= (k[3] ?? Infinity))) bleibt.push(...e);
+    }
+    g.setIndex(bleibt);
+  }
+  const stahl = sitz.korn || sitz.klotz ? new THREE.MeshStandardMaterial({ color: 0x17181a, roughness: 0.7, metalness: 0.2 }) : null;
+  if (sitz.korn) {
+    const { y: [y0, y1], z, b } = sitz.korn;
+    body.push({ geometry: new THREE.BoxGeometry(b, y1 - y0, b).translate(xL, (y0 + y1) / 2, z), material: stahl });
+  }
+  for (const [x0, x1, y0, y1, z0, z1] of sitz.klotz || []) {
+    body.push({ geometry: new THREE.BoxGeometry(x1 - x0, y1 - y0, z1 - z0).translate(xL + (x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2), material: stahl });
+  }
+  if (sitz.linie) {
+    n.sight = [xL, sitz.linie[1], n.sight[2]];
+    n.ironSight = n.sight.slice();
+  }
+}
+
 async function loadGlbModel(w) {
   const g = w.glb;
   const gltf = await gltfLoader().loadAsync(g.url);
@@ -600,6 +667,7 @@ async function loadGlbModel(w) {
   });
   // Eine von Hand eingemessene Kimme aus dem Manifest bleibt unangetastet.
   if (g.autoFit) richteAus(w, body);
+  if (SITZ[w.id]) visierRichten(w, body, SITZ[w.id]);
 
   // Mitgeliefertes Magazin (Manifest "magTeil"): richteAus hat den Koerper verschoben, das
   // Magazin geht denselben Weg mit. Sitz = Oberkante, mittig - wie beim herausgeschnittenen
@@ -861,7 +929,7 @@ async function ladeHandWaffe(w) {
     eject: [auswurf.x + 0.012, auswurf.y, auswurf.z],
     ejectDir: [0.85, 0.45, 0.25],
     // Visierlinie ueber Kimme und Korn: beim Zielen liegt sie genau auf der Blickachse
-    sight: [0, schlitten.max.y, ref.kimmeZ],
+    sight: [0, schlitten.max.y - 0.0009, ref.kimmeZ],   // Oberkante vom Korn, die Kimme steht 1 mm hoeher
     ironSight: [0, schlitten.max.y, ref.kimmeZ],
     sightAxis: [0, 0, -1],
     // Schiene: Oberkante des Schlittens, Mitte laengs - damit sitzt ein Rotpunktvisier dort
@@ -889,8 +957,51 @@ async function ladeHandWaffe(w) {
   };
 }
 
+/** Kampfanzug (weapons/anzug.js) an die Arme, die zur Waffe selbst gehoeren: Schusshand der Pistolen, beide Arme der Raygun. */
+function anzugAnWaffe(gruppe) {
+  const b = {}, weg = [];
+  gruppe.updateWorldMatrix(true, true);
+  gruppe.traverse((o) => {
+    if (o.isBone) b[o.name] ??= o;
+    if (o.isSkinnedMesh && /^(Jacke|aermel)$/.test(o.material?.name || '')) weg.push(o);
+  });
+  for (const s of ['R', 'L']) {
+    const unter = b[`forearm_${s}`], hand = b[`hand_${s}`], ober = b[`upperarm_${s}`] ?? null;
+    if (!unter || !hand) continue;
+    const E = unter.getWorldPosition(new THREE.Vector3());
+    // Ohne Oberarm (Pistolen): er zeigt vom Ellbogen zur Schulter, hinten rechts unter der Kamera
+    const schulter = ober ? null : E.clone().add(new THREE.Vector3(0.08, 0.18, 0.26));
+    const wurzel = s === 'L' ? gruppe.getObjectByName('Arm_L') ?? gruppe : gruppe;   // die linke Raygun-Hand wird mit ihrem Aermel ausgeblendet
+    aermelAn(wurzel, { ober, unter, hand, schulter, seite: s, breit: ober ? 0.2 : 0.14 });   // Pistolenarm sitzt naeher an der Kamera
+  }
+  for (const o of weg) o.visible = false;
+}
+/** Die gebauten Arme (hands.js) der Gewehre: Aermel und Schiene raus, Anzug dran. */
+function anzugAnArm(arm) {
+  if (!arm.upperPivot || !arm.forePivot) return;
+  // Handlage wie am Gewehr, damit die Schale richtig herum am Unterarm sitzt
+  const g = arm.side < 0 ? { ...HAND_L.m249_saw, pos: [-0.03, -0.2, -0.54] } : { ...PISTOL_GRIP_R, pos: [0.06, -0.2, -0.25] };
+  const z = new THREE.Vector3(...g.finger).normalize().negate(), y = new THREE.Vector3(...g.back);
+  y.addScaledVector(z, -y.dot(z)).normalize();
+  arm.solve(new THREE.Vector3(...g.pos), new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3().crossVectors(y, z), y, z)));
+  arm.root.updateWorldMatrix(true, true);
+  const netz = aermelAn(arm.root, { ober: arm.upperPivot, unter: arm.forePivot, hand: arm.hand, seite: arm.side < 0 ? 'L' : 'R' });
+  if (!netz) return;
+  arm.upperPivot.remove(arm.upper);
+  for (const o of [arm.fore, arm.forePivot.getObjectByName('buendchen'), arm.forePivot.getObjectByName('band')]) if (o) arm.forePivot.remove(o);
+  arm.upper = netz;                       // setArmSichtbar schaltet upper und fore
+  arm.fore = new THREE.Object3D();
+}
+
 /** Laedt das Modell einer GLB-Waffe, je nach Art. */
+async function ladeRaygun(w) {
+  const gltf = await ladeEinmal(RAYGUN_URL);
+  const model = baueRaygun(w, gltf, klonMitKnochen, { gripR: PISTOL_GRIP_R, gripL: PISTOL_GRIP_L, kimmeZ: REFERENZ.pistole.kimmeZ });
+  w.def = { ...w.def, ...RAYGUN_HUEFTE };
+  return model;
+}
 function ladeGlbWaffe(w) {
+  if (w.id === RAYGUN_ID) return ladeRaygun(w);
   return w.glb?.eigeneHand ? ladeHandWaffe(w) : loadGlbModel(w);
 }
 
@@ -942,8 +1053,10 @@ let _handschuhStoff = null;
 function handschuhStoff(vorlage) {
   if (_handschuhStoff) return _handschuhStoff;
   _handschuhStoff = vorlage.clone();
-  _handschuhStoff.color.set(0xffffff);
-  _handschuhStoff.map = handschuhTextur();
+  // Schwarz wie an allen Waffen (Sven, 26.12.2026: Kampfanzug); vorher das Bild mit den Sandplatten
+  _handschuhStoff.color.set(HANDSCHUH_FARBE);
+  _handschuhStoff.map = null;
+  _handschuhStoff.roughness = 0.85; _handschuhStoff.metalness = 0;
   _handschuhStoff.name = 'Glove';
   return _handschuhStoff;
 }
@@ -1224,28 +1337,11 @@ const CATALOG = [
   // P-19, Stalker-17) sind aus der Auswahl heraus. Sie nahmen keine Aufsaetze an und liessen sich
   // nicht wie die Modell-Waffen ausrichten. Ihr Bauteil-Code bleibt liegen: buildRifle() ist
   // weiterhin die Referenz, an der alle Haende und Animationen eingemessen sind (ref in _baue).
-  // Tripo-Modell (Pro-Konto), verkleinert von 2 Mio. auf 40.000 Dreiecke; Teil 3 ist das Magazin
-  weapon('ak_tripo', 'Taiga-47', 'primary', 'Sturmgewehr (Tripo-Modell)', null, {
-    ...R, id: 'ak_tripo', label: 'Taiga-47', rpm: 600, magSize: 30, reserve: 180, damage: 38,
-    recoil: { ...R.recoil, pitch: 0.0105, yaw: 0.003, kickBack: 0.022, patternSeed: 0x6b21d5 },
-    eyeRelief: 0.34, adsTime: 0.26, viewFov: 0.9, magLen: 0.19,
-  }, {
-    sound: 'an94', camKick: 1.3,
-    // Bauart wie bei den Manifest-Waffen, damit die Waffenkammer Aufsatz-Plaetze anbietet
-    // (attachments.js, passendeAufsaetze). Ohne das stand hier "hat feste Teile".
-    quelle: { id: 'ak_tripo', category: 'ballistic', class: 'assault_rifle', hands: 2 },
-    glb: { url: './assets/models/weapons/ak_tripo.glb', rotY: Math.PI / 2, scale: 0.89, offset: [0, -0.12085, -0.14885], magPart: 'tripo_part_3' },
-    nodes: {
-      muzzle: [0, 0.0977, -0.588], chamber: [0, 0.0977, -0.16], eject: [0.0178, 0.106, -0.122], ejectDir: [0.85, 0.45, 0.25],
-      sight: [0, 0.1515, -0.1578], ironSight: [0, 0.1515, -0.1578], sightAxis: [0, 0, -1],
-      magSeat: { pos: [0, 0.0715, -0.1311], rot: [0, 0, 0] }, magDrop: [0.01, -0.38, 0.018],
-      handguard: { axis: [0, 0.0977, 0], dir: [0, 0, 1], r: 0.03, z0: -0.238, z1: -0.416 },
-    },
-    prepare: (m, ref) => fitGrips(m, ref, { gripTop: [0, 0.026, -0.002], handZ: -0.255 }),
-  }),
+  // Taiga-47, Gun und AK-47 sind ganz raus (Sven, 26.12.2026); Modelle liegen in flying_aussortiert.
   // Meshy-Modell, verkleinert von 876.000 auf 15.800 Dreiecke; Pistolen-Handhaltung der P-19
   weapon('pistol_meshy', 'Vintage 9', 'secondary', 'Pistole (Meshy-Modell)', null, {
     ...P, id: 'pistol_meshy', label: 'Vintage 9', rpm: 380, magSize: 8, reserve: 48, damage: 34, einhand: true,
+    hipRot: GERADE,
   }, {
     sound: 'kard', fireMode: 'semi', camKick: 1.2, flashScale: 0.7, fxClass: 'pistol', lhandPose: 'cup',
     quelle: { id: 'pistol_meshy', category: 'ballistic', class: 'pistol', hands: 1 },
@@ -1261,6 +1357,7 @@ const CATALOG = [
   // Schusshand kommt mit dem Modell (ladeHandWaffe). Zahlen wie die Vintage 9.
   weapon('hand_pistole', 'H-9', 'secondary', 'Pistole mit Hand (Blender-Modell)', null, {
     ...P, id: 'hand_pistole', label: 'H-9', rpm: 380, magSize: 15, reserve: 60, damage: 34, einhand: true,
+    hipRot: GERADE,
   }, {
     sound: 'kard', fireMode: 'semi', camKick: 1.2, flashScale: 0.7, fxClass: 'pistol', lhandPose: 'cup',
     boltHold: true,
@@ -1271,7 +1368,7 @@ const CATALOG = [
 
 // Munition der Grundwaffen (Waffenkammer). Die Manifest-Waffen bringen ihre aus weapons.json mit.
 const MUNITION_GRUNDWAFFEN = {
-  ak_tripo: '7,62 × 39 mm', pistol_meshy: '9 × 19 mm', hand_pistole: '9 × 19 mm',
+  pistol_meshy: '9 × 19 mm', hand_pistole: '9 × 19 mm',
 };
 for (const w of CATALOG) w.ammo ??= MUNITION_GRUNDWAFFEN[w.id] ?? null;
 
@@ -1505,6 +1602,7 @@ function schnittHaltung(s, pos, quat) {
 /* -------------------------------------------------------------------------- */
 /*  Arsenal                                                                   */
 /* -------------------------------------------------------------------------- */
+const _hOrt = new THREE.Vector3(), _hDir = new THREE.Vector3(), _hInv = new THREE.Matrix4();
 export class Arsenal {
   constructor({ renderer, camera, audioManager, onShotFired = null }) {
     this.renderer = renderer;
@@ -1512,7 +1610,7 @@ export class Arsenal {
     this.audio = audioManager;
     this.onShotFired = onShotFired;
     // Zweitwaffe: die H-9 aus Blender (Hand und Pistole aus einem Stueck), Taste 2
-    this.loadout = { primary: 'ak_tripo', secondary: 'hand_pistole' };
+    this.loadout = { primary: 'hand_pistole', secondary: 'pistol_meshy' };
     this.slots = new Map();
     this.activeId = null;
     this.activeSlot = null;
@@ -1602,10 +1700,18 @@ export class Arsenal {
         melde(0.7 * list.length / alle);
         await pause();
       }
+      await ladeAnzug().catch((err) => console.warn('[arsenal] Kampfanzug fehlt:', err?.message ?? err));
       this.vmCtx = await createViewmodelStueckweise(this.renderer, this.camera, list, pause);
       melde(0.95);
       this.vm = this.vmCtx.vm;
       this.vm.onClipEvent = (name, clip) => this._onClipEvent(name, clip);
+      punktRot(this.vm);
+      this.vmCtx.huelsen = new Huelsen(this.vmCtx.viewCamera);
+      anzugAnArm(this.vm.armR); anzugAnArm(this.vm.armL);
+      try {
+        const { scene } = await ladeEinmal(RAYGUN_URL);
+        for (const arm of [this.vm.armR, this.vm.armL]) handAn(arm, scene);
+      } catch (err) { console.warn('[arsenal] Hand der Raygun fehlt:', err?.message ?? err); }
       for (const w of CATALOG) {
         if (w.unavailable || w.deferred) continue;
         this._registerSlot(w, this.vmCtx.defs[w.id], this.vmCtx.entries[w.id]);
@@ -1628,6 +1734,7 @@ export class Arsenal {
 
   /** Legt den Spielzustand (Magazin, Rueckstossmuster, Muendungsfeuer) einer Waffe an. */
   _registerSlot(w, def, entry) {
+    anzugAnWaffe(entry.group);
     const state = {
       mag: w.magazineSize, reserve: w.reserveAmmo, cooldown: 0, shots: 0, latch: false,
       reloading: false, reloadEnd: 0, autoT: 0,
@@ -1746,33 +1853,43 @@ export class Arsenal {
     w.scope = b.scope;
     w.adsFov = b.adsFov;
     const nodes = entry.model.nodes;
+    // eigene Kimme (M249) wegklappen, solange ein Visier drauf ist
+    const sitz = SITZ[w.id];
+    if (sitz) {
+      if (!entry.klappen) {
+        const netze = entry.group.children.filter((o) => o.isMesh && !/^aufsatz-/.test(o.name));
+        entry.group.updateMatrixWorld(true);
+        entry.klappen = klappteile(netze, entry.group.matrixWorld.clone().invert(), sitz.klapp);
+      }
+      nodes.schiene = sitz.schiene;
+      nodes.lampe = sitz.lampe;
+      for (const k of entry.klappen) k.visible = !teile.some(([e]) => e.type === 'sight');
+    }
     for (const [e, teil] of teile) {
-      const { m4, nodes: eigen, box } = fitAttachment(e, teil.boxen, nodes);
+      const { m4, nodes: eigen } = fitAttachment(e, teil.boxen, nodes);
       for (const src of teil.meshes) {
         const mesh = new THREE.Mesh(src.geometry, src.material);
         mesh.matrixAutoUpdate = false;
-        mesh.matrix.copy(m4);
+        mesh.matrix.copy(src.vorn ? eigen.vorn : m4);
         mesh.name = `aufsatz-${e.id}`;
         mesh.frustumCulled = false;
+        if (src.material.transparent) mesh.renderOrder = 5;
         mesh.receiveShadow = true;
         entry.group.add(mesh);
         slot.aufsatzMeshes.push(mesh);
       }
       if (e.type === 'sight' && eigen.sight) {
-        entry.sight.fromArray(eigen.sight);
+        // Auge so weit hinter der Scheibe, wie es zu diesem Visier passt (eyeRelief der Waffe bleibt, dafuer rueckt der Punkt)
+        entry.sight.set(0, eigen.sight[1], eigen.augeZ - entry.def.eyeRelief);
         const zoom = e.zoom ?? 1;
         if (zoom >= 3) {
           // Fernrohr: beim Zielen zoomt die Kamera und das Fernrohr-Bild legt sich darueber
           w.scope = { zoomFov: 75 / zoom, overlay: this.scopeOverlayUrl };
           entry.optic = null;
         } else {
-          // Reflexvisier: Leuchtpunkt im Glas (Viewmodel._updateReticle), Linse in Visiermitte
-          const hoch = box.max.y - box.min.y;
-          const breit = box.max.x - box.min.x;
-          entry.optic = {
-            center: [0, eigen.sight[1], (box.min.z + box.max.z) / 2],
-            apertureR: Math.max(0.006, Math.min(hoch, breit) * 0.32),
-          };
+          // Reflexvisier: Leuchtpunkt im Glas (Viewmodel._updateReticle), Linse in Visiermitte. Kimme und Korn: keiner
+          entry.optic = e.absehen === 'korn' ? null
+            : { center: eigen.sight.slice(), apertureR: e.fenster?.r ?? e.fenster?.h ?? 0.011, ring: e.absehen === 'ring' };
           if (zoom > 1) w.adsFov = 75 / zoom;
         }
       }
@@ -1870,6 +1987,7 @@ export class Arsenal {
     if (!s) return;
     if (name === 'magout') this.audio?.reloadStart?.();
     else if (name === 'magin') this.audio?.reloadMid?.();
+    else if (name === 'zelle') this.audio?.reloadZelle?.();
     else if (name === 'charge' || name === 'boltrelease') this.audio?.reloadBolt?.();
     else if (name === 'end' && (clip === 'reloadTac' || clip === 'reloadEmpty')) this._finishReload(s);
   }
@@ -1898,7 +2016,18 @@ export class Arsenal {
     this._flash(s);
     this.audio?.shot?.(w.sound, s.mods?.laut < 1 ? { laut: s.mods.laut } : undefined);
     if (w.fireMode === 'bolt') setTimeout(() => this.audio?.reloadBolt?.(), 380);
+    this._huelse(s);
     this.onShotFired?.(w, s.def);
+  }
+
+  /** Huelse am Auswurf der Waffe; Energiewaffen werfen keine. */
+  _huelse(s) {
+    const w = s.definition, h = this.vmCtx?.huelsen;
+    if (!h || w.melee || w.id === RAYGUN_ID || (w.projectile && w.projectile.type !== 'kugel')) return;
+    const vc = this.vmCtx.viewCamera; vc.updateMatrixWorld();
+    this.vm.ejectWorld(_hOrt); vc.worldToLocal(_hOrt);
+    _hDir.set(0, 0, -1).transformDirection(s.entry.group.matrixWorld).transformDirection(_hInv.copy(vc.matrixWorld).invert());
+    h.wirf(_hOrt, _hDir, w.class === 'secondary' ? 'pistole' : w.quelle?.class === 'lmg' ? 'mg' : 'gewehr');
   }
 
   _flash(s) {
@@ -1920,6 +2049,7 @@ export class Arsenal {
     const w = s.definition;
     const st = s.state;
     const meleeing = this.meleeT > 0;
+    this.vmCtx.huelsen?.update(dt);
 
     if (st.reloading && performance.now() > st.reloadEnd) this._finishReload(s);   // Sicherheitsnetz
 
@@ -1952,6 +2082,8 @@ export class Arsenal {
     // Leer nachladen: der Verschluss bleibt offen, bis der Clip ihn vorschnellen laesst
     // (clips.js: bolt/slide 1 -> 0 am Verschlussfang). Vorher sprang er beim ersten Bild zu.
     vm.boltHold = w.boltHold && st.mag === 0 && (!st.reloading || vm.clipName === 'reloadEmpty') ? 1 : 0;
+    vm.dotRing.visible = Boolean(s.entry.optic?.ring);
+    vm.ladung = w.magazineSize ? st.mag / w.magazineSize : 1;   // Zeiger der Raygun
     vm.update(dt, {
       ads: aiming && !w.melee && !meleeing && !st.reloading,
       sprint: sprinting && !meleeing,

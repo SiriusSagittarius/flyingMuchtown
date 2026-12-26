@@ -68,6 +68,8 @@ export class ExploreRoom extends Room<ExploreState> {
   maxClients = 24;
   /** Ereignisse je Spieler begrenzen (Eimer mit 16 Marken, 12 pro Sekunde nachgefüllt; Minigun meldet gebündelt). */
   private fxBucket = new Map<string, { n: number; t: number }>();
+  /** Rammen: wann dieses Paar zuletzt (Rammer>Ziel). */
+  private rammT = new Map<string, number>();
   /** Chat: Sitzung → pseudonyme Konto-Kennung (nur angemeldete), Eimer gegen Spam, Verlauf. */
   private uids = new Map<string, string>();
   private chatBucket = new Map<string, { n: number; t: number }>();
@@ -124,6 +126,13 @@ export class ExploreRoom extends Room<ExploreState> {
       } else if (d.type === 'gl' || d.type === 'gw') {                  // Granate: aus dem Granatwerfer oder von Hand geworfen
         const pos = vec(d.pos), dir = vec(d.dir);
         if (pos && dir) out = { type: d.type, pos, dir };
+      } else if (d.type === 'ram') {                                    // gerammt mit Besen oder Hoverbike (boost.js): nur, wer wirklich daneben ist
+        const dir = vec(d.dir), target = String(d.target ?? '').slice(0, 32), ich = this.state.players.get(from), er = this.state.players.get(target);
+        const k = from + '>' + target;
+        if (dir && ich && er && target !== from && Math.hypot(ich.x - er.x, ich.y - er.y, ich.z - er.z) < 25 && now - (this.rammT.get(k) || 0) > 1200) {
+          this.rammT.set(k, now);
+          out = { type: 'ram', target, art: d.art === 'td' ? 'td' : 'sh', dir };
+        }
       } else if (d.type === 'hit' || d.type === 'shieldHit') {
         const point = vec(d.point), target = String(d.target ?? '').slice(0, 32);
         if (point && this.state.players.has(target)) {

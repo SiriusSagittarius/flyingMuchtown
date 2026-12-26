@@ -18,7 +18,9 @@ function pcHtml({ minigun, kampf }) {
       [`${k('A')} ${k('D')}`, 'seitlich nach links / rechts'],
       [k('Leertaste'), 'steigen'],
       [`${k('C')} oder ${k('Strg')}`, 'sinken'],
-      [k('Shift'), 'Boost: noch schneller (zusammen mit Schub)'],
+      [k('Shift'), 'Boost: schneller, so lange du willst'],
+      [k('Shift') + ' ' + k('Shift'), 'zweimal kurz und halten: Turbo mit Düse, bis die Leiste leer ist. Andere rammen, tief fliegen und Kunststücke laden sie auf'],
+      [k('G'), 'Übungsgegner zum Rammen rufen oder wegschicken'],
       [k('0'), 'Kamera: 3. Person oder Ich-Ansicht (auf dem Besen, zu Fuß und im Auto)'],
     ], 'Gebäude und Bäume halten dich auf, über den Dächern ist frei.'),
     sec('Kunststücke', [

@@ -94,9 +94,13 @@ export class AudioManager {
       ['shot_mg', './audio/sfx/schuss_mg_1.mp3'],
       ['explosion_0', './audio/sfx/explosion_1.mp3'],
       ['explosion_1', './audio/sfx/explosion_2.mp3'],
+      ['boost_start', './audio/sfx/boost_start.mp3'],   // Düse am Besen und Hoverbike (boost.js)
+      ['boost_loop', './audio/sfx/boost_loop.mp3'],
+      ['boost_crash', './audio/sfx/boost_crash.mp3'],
       ['mag_out', './audio/sfx/magazin_raus.mp3'],
       ['mag_in', './audio/reload.mp3'],             // Magazin rein (Pixabay, vom User; vorher sfx/magazin_rein.wav)
       ['bolt', './audio/sfx/verschluss_vor.mp3'],
+      ['raygun_zelle', './audio/sfx/raygun_zelle.mp3'],   // Zelle rastet ein, Schaufelrad klickt weiter
       ['dry_fire', './audio/empty1.mp3'],           // leer geschossen (Pixabay, vom User; vorher sfx/leer_klick.wav)
       ['knife', './audio/sfx/messer_ziehen.mp3'],
       ['knife_slash', './audio/sfx/messer_schwung_1.mp3'],
@@ -247,6 +251,10 @@ export class AudioManager {
 
   reloadMid() {
     this.play('mag_in', { volume: 0.85 });
+  }
+
+  reloadZelle() {
+    this.play('raygun_zelle', { volume: 0.9 });
   }
 
   reloadBolt() {

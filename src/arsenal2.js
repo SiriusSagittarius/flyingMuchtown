@@ -15,16 +15,19 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
 import { clone as klonMitKnochen } from 'three/examples/jsm/utils/SkeletonUtils.js';
-import { messeSitze, fitAttachment, ladeAufsatz, wirkungVon, PLAETZE, passendeAufsaetze } from './attachments.js?v=19';
-import { loadWeaponManifest } from './weapon-manifest.js?v=12';
+import { messeSitze, fitAttachment, ladeAufsatz, wirkungVon, PLAETZE, passendeAufsaetze, SITZ, klappteile } from './attachments.js?v=23';
+import { Huelsen } from './huelsen.js?v=1';
+import { ladeAnzug, anzugAnPaket, HANDSCHUH_FARBE } from './weapons/anzug.js?v=4';
+import { loadWeaponManifest } from './weapon-manifest.js?v=13';
 
 const PFAD = './assets/models/weapons2/';
 const GLB_V = 2;
 
 // RK-4 in Ruhe (defs.js hipPos/hipRot, gemessen mit pruef/refmass.html): die Seelenachse geht in der
 // Augenebene durch SEELE_PUNKT und zeigt nach SEELE_DREH (Euler XYZ wie hipRot).
-const SEELE_PUNKT = [0.097, -0.137, 0];
-const SEELE_DREH = [0.03, 0.04, -0.1];
+// Sven, 26.12.2026: "der haelt die waffe schief" - vorher [0.097, -0.137, 0] und [0.03, 0.04, -0.1]: 6 Grad gekippt.
+const SEELE_PUNKT = [0.065, -0.15, -0.08];
+const SEELE_DREH = [0.03, 0.01, 0];
 const SCHAFT_HINTEN = 0.06;     // so weit ragt der Schaft hinter die Augenebene (m)
 const AUGE_VOR_SCHAFT = 0.14;   // beim Zielen: Auge so weit vor dem Schaftende (m)
 const VM_FOV = 60;              // wie viewmodel.js
@@ -72,6 +75,7 @@ export const ALLE_WAFFEN2 = [
   {
     id: 'w2_kampfgewehr', name: 'Kampfgewehr', rolle: 'Kampfgewehr', datei: 'w2_kampfgewehr', laenge: 1.0,
     titel: 'battle rifle animated', ...DJ, lizenz: 'CC-BY-SA-4.0', quelle: SF + 'battle-rifle-animated-83307e082fe14162960712d22d25b5e4',
+    linie: [0.049, 0.86],
     clips: { idle: 0, fire: [0, 0.23], reloadEmpty: [0.27, 2.93], reload: [2.97, 5.0], inspect: [5.03, 6.6], draw: [7.63, 8.3] },
     werte: { rpm: 500, magSize: 20, reserve: 120, damage: 48, sound: 'sa58', camKick: 1.5 },
   },
@@ -79,6 +83,7 @@ export const ALLE_WAFFEN2 = [
     id: 'w2_sniper', name: 'Scharfschütze', rolle: 'Scharfschützengewehr', datei: 'w2_sniper', laenge: 1.15,
     // Das Zielfernrohr war fest angebaut: es ist weg, dafuer passt jedes Visier aus der Waffenkammer
     weg: /^(scope_sniper|scoperender_|reticle_|lens_lens)/,
+    linie: [0.034, 0.98],   // keine Kimme: Blick knapp ueber die Schiene
     titel: 'sniper animated', ...DJ, lizenz: 'CC-BY-4.0', quelle: SF + 'sniper-animated-eae1ba5b43ae4bc89b0647fb5d8a2d27',
     // Repetierer (Sven, 16.12.2026): 0,4-2,0 s ist das Durchladen nach jedem Schuss, 2,03-3,83 s
     // der Magazinwechsel - auch wenn das Magazin leer ist
@@ -95,8 +100,7 @@ export const ALLE_WAFFEN2 = [
     id: 'w2_granatwerfer',
     ohneUnterlauf: true, name: 'Granatwerfer', rolle: 'Granatwerfer', datei: 'w2_granatwerfer', laenge: 0.7,
     // kurz und dick (Trommel, Leuchtpunkt oben): etwas weiter rechts und tiefer als die Gewehre
-    // Lauf liegt im Modell genau laengs z (der Griff unter dem Lauf verzieht die Messung)
-    seele: [0, 0, 1], lage: { x: 0.035, y: -0.03 }, hinten: 0, visierAbzug: 0.013,
+    lage: { x: 0.02, y: -0.03 }, hinten: 0, linie: [0.0785, 0.56],
     weg: /^(scopebase_|scope_glauncher|lens_lens)/,   // fest angebauter Leuchtpunkt: ab
     titel: 'Grenadelauncher animated', ...DJ, lizenz: 'CC-BY-4.0', quelle: SF + 'grenadelauncher-animated-f05bbd6934c84c1eac6053e0513e3b16',
     clips: { idle: 0, fire: [0, 0.47], reload: [0.47, 7.1], inspect: [7.13, 8.83], draw: [9.53, 10.07] },
@@ -109,7 +113,7 @@ export const ALLE_WAFFEN2 = [
   {
     id: 'w2_lmg',
     ohneUnterlauf: true, name: 'LMG', rolle: 'Leichtes MG', datei: 'w2_lmg', laenge: 1.05,
-    ads: { y: 0.02 },   // Bildlage beim Zielen (pruef/zielbild.html): Waffe stand zu tief
+    linie: [0.0547, 0.88],
     titel: 'LMG animated', ...DJ, lizenz: 'CC-BY-4.0', quelle: SF + 'lmg-animated-50d67a9e586148a49c086fe3127e7abb',
     clips: { idle: 0, fire: [0, 0.2], reload: [0.2, 6.2] },
     werte: { rpm: 750, magSize: 100, reserve: 300, damage: 34, sound: 'mg', camKick: 1.1 },
@@ -118,7 +122,7 @@ export const ALLE_WAFFEN2 = [
     id: 'w2_minigun',
     ohneUnterlauf: true, ohneMuendung: true, name: 'Minigun', rolle: 'Drehrohr-MG', datei: 'w2_minigun', laenge: 0.95,
     // wird an den Tragegriffen oben gehalten: tief an der Huefte, fast waagerecht
-    lage: { y: -0.11, nick: -0.03, x: 0.03 }, hinten: -0.02, ohneVisier: true,
+    lage: { x: 0.062, y: -0.095, z: 0.08, nick: -0.03 }, hinten: -0.02, ohneVisier: true,
     // fireSchleife: fire-Clip laeuft in der Schleife, wird bei jedem Schuss nicht zurueckgesetzt
     fireSchleife: true,
     // drehLauf: Knoten des Laufbuendels - dreht beim Feuern, Muendung an der Spitze des obersten Laufs
@@ -128,9 +132,9 @@ export const ALLE_WAFFEN2 = [
     werte: { rpm: 1500, magSize: 200, reserve: 400, damage: 22, sound: 'mg', camKick: 0.6 },
   },
   {
-    id: 'w2_m16', name: 'Sturmgewehr', rolle: 'Sturmgewehr', datei: 'w2_m16', laenge: 0.99,
-    ads: { y: 0.003 },   // Bildlage beim Zielen (pruef/zielbild.html): Waffe stand zu tief
-    seele: [0, 0, 1],   // liegt im Modell gerade; die Messung laesst sich vom Kornfuss nach oben ziehen
+    id: 'w2_m16', name: 'Sturmgewehr', rolle: 'Sturmgewehr', datei: 'w2_m16', laenge: 0.99, aermel: { schnitt: 1.15, breit: 0.3 },
+    // Kurz auf 0,64 m verkleinert, dann Sven, 26.12.2026: "hat mir vorher besser gefallen" - wieder Groesse und Platz wie bis v463, nur nicht gekippt
+    lage: { x: 0.032, y: 0.013, z: 0.08, gier: 0.03 }, linie: [0.0961, 0.85],
     titel: 'Animated Rifle', autor: 'JUST', profil: 'https://sketchfab.com/teenjust500',
     lizenz: 'CC-BY-4.0', quelle: SF + 'animated-rifle-fabbdb28933b4209a49405a6d7842490',
     clips: {
@@ -141,6 +145,7 @@ export const ALLE_WAFFEN2 = [
   },
   {
     id: 'w2_m4', name: 'M4', rolle: 'Karabiner', datei: 'w2_m4', laenge: 0.84,
+    linie: [0.0669, 0.69],
     titel: 'M4 - FPS Weapon Animations Pack (v.1)', autor: 'BarcodeGames', profil: 'https://sketchfab.com/barcodegames',
     lizenz: 'CC-BY-4.0', quelle: SF + 'm4-fps-weapon-animations-pack-v1-662fc74dda2646cfb48fc610705768ef',
     clips: { idle: { clip: 'Fire', anfang: true }, draw: 'Draw', fire: 'Fire', reload: 'Reload', reloadEmpty: 'Reload_Empty' },
@@ -204,15 +209,15 @@ export const ALLE_WAFFEN2 = [
     werte: { rpm: 750, magSize: 30, reserve: 210, damage: 33, sound: 'xm8' },
   },
   {
-    id: 'w2_pp19', name: 'PP-19-01', rolle: 'Maschinenpistole', klasse: 'secondary', datei: 'w2_pp19', laenge: 0.7,
-    ads: { y: 0.004, z: 0.05 },   // y: Waffe stand zu tief; z: Auge steckte im Schaft
+    id: 'w2_pp19', name: 'PP-19-01', rolle: 'Maschinenpistole', klasse: 'secondary', datei: 'w2_pp19', laenge: 0.7, aermel: { gerade: true },
+    linie: [0.0478, 0.47],
     titel: 'Animated PP-19-01', ...JUST, lizenz: 'CC-BY-4.0', quelle: SF + 'animated-pp-19-01-15c8e4a315da4683976ad67b35f7e965',
     clips: { idle: 'Akito Rig|Idle', draw: 'Akito Rig|Take', fire: 'Akito Rig|Shoot', reload: 'Akito Rig|Reload' },
     werte: { rpm: 800, magSize: 30, reserve: 180, damage: 25, sound: 'kard', camKick: 0.7 },
   },
   {
     id: 'w2_gewehr3', name: 'Gewehr', rolle: 'Sturmgewehr', datei: 'w2_gewehr3', laenge: 0.9,
-    ads: { y: 0.003 },   // Bildlage beim Zielen (pruef/zielbild.html): Waffe stand zu tief
+    linie: [0.0707, 0.73],
     titel: 'Animated Rifle', ...JUST, lizenz: 'CC-BY-4.0', quelle: SF + 'animated-rifle-1cfaabe4c0bd4db189d4768ead272e8a',
     clips: { idle: 'Akito Rig|Idle', draw: 'Akito Rig|Take', fire: 'Akito Rig|Shoot', reload: 'Akito Rig|Reload' },
     werte: { rpm: 700, magSize: 30, reserve: 210, damage: 34, sound: 'm27' },
@@ -246,9 +251,13 @@ export const ALLE_WAFFEN2 = [
     werte: { rpm: 180, magSize: 8, reserve: 40, damage: 90, sound: 'schrot', camKick: 2.1, fireMode: 'semi' },
   },
   {
-    id: 'w2_pistole', name: 'Pistole', rolle: 'Pistole', klasse: 'secondary', datei: 'w2_pistole', laenge: 0.2,
+    id: 'w2_pistole', name: 'Pistole', rolle: 'Pistole', klasse: 'secondary', datei: 'w2_pistole', laenge: 0.165,
+    // Schlittenmitte und Lauf liegen neben der Mitte der vordersten Scheibe (Rueckholfeder darunter): Meter im Waffenrahmen
+    nullpunkt: [-0.0032, 0.011],
     // kurz: weit vor dem Gesicht gehalten, beim Zielen gut einen Unterarm weit weg
-    hinten: -0.3, lage: { x: -0.01, y: 0.02 }, ads: { z: -0.42 },
+    hinten: -0.2, lage: { y: 0.035 }, linie: [0.0154, 0.48],
+    linksNurBeimLaden: true,
+    nahe: 0.13,   // Bildebene weiter vorn: die Oberarme dieses Pakets reichen bis neben das Gesicht
     titel: 'FPS pistol animations', ...CRANSH, lizenz: 'CC-BY-4.0', quelle: SF + 'fps-pistol-animations-0d7a343dcb6f401197a73c91aee93f6d',
     clips: {
       idle: 'Armature|FPS_Pistol_Idle', fire: 'Armature|FPS_Pistol_Fire', reload: 'Armature|FPS_Pistol_Reload_easy',
@@ -432,7 +441,7 @@ function bauClips(gltf, cfg) {
 // sandfarbene Unterarmschiene, Oberarm im dunklen Oliv der Jacke. Welche Farbe ein Punkt bekommt, sagt der
 // Knochen, an dem er haengt (gewichtet, also weiche Uebergaenge). Falten und Naehte des Pakets bleiben als
 // Helligkeit erhalten (Bild geteilt durch seinen weichgezeichneten Mittelwert), damit kein Arm wie Plastik aussieht.
-const ARM_FARBEN = ['#1f1e1e', '#a88666', '#3b3a2e'].map((c) => new THREE.Color(c));   // Hand, Unterarm, Oberarm
+const ARM_FARBEN = [HANDSCHUH_FARBE, '#3d4230', '#3b3a2e'].map((c) => new THREE.Color(c));   // Hand, Unterarm, Oberarm
 const ARM_GELENK = /wrist/i;          // Hand, wenn Finger daran haengen; sonst Drehknochen im Unterarm (M4A4, MP5)
 const ARM_FINGER = /finger|thumb|index|middle|ring|pink|point|metacarp/i;
 const ARM_HAND = /hand|palm|finger|thumb|index|middle|ring|pink|point|knuckle|metacarp/i;
@@ -459,8 +468,8 @@ function armMaterial(m) {
   if (neu) return neu;
   neu = new THREE.MeshStandardMaterial({
     name: m.name, vertexColors: true, color: 0xffffff, map: m.map ?? null,
-    normalMap: m.normalMap ?? null, aoMap: m.aoMap ?? null, roughnessMap: m.roughnessMap ?? null,
-    roughness: 0.85, metalness: 0, side: m.side,
+    normalMap: m.normalMap ?? null, aoMap: m.aoMap ?? null,
+    roughness: 0.85, metalness: 0, side: m.side,   // ohne Glanzbild des Pakets: alle Handschuhe gleich matt
   });
   if (m.normalScale) neu.normalScale.copy(m.normalScale);
   if (neu.map) {
@@ -516,6 +525,24 @@ function einheitsArme(root, w) {
 
 const _v = new THREE.Vector3(), _w = new THREE.Vector3(), _q = new THREE.Quaternion(), _e = new THREE.Euler();
 const _m = new THREE.Matrix4();
+
+/** Die drei Achsen des Bauraums im Modellraum: vom groessten Netz der Waffe, ueber den Knochen, an dem das meiste davon haengt. */
+function bauAchsen(waffe) {
+  const o = waffe.reduce((a, b) => (!a || b.geometry.attributes.position.count > a.geometry.attributes.position.count ? b : a), null);
+  if (!o) return null;
+  const R = o.matrixWorld.clone();
+  if (o.isSkinnedMesh) {
+    const si = o.geometry.attributes.skinIndex, sw = o.geometry.attributes.skinWeight, zahl = new Map();
+    for (let i = 0; i < si.count; i += 7) {
+      let k = 0, best = -1;
+      for (let c = 0; c < 4; c++) { const x = sw.getComponent(i, c); if (x > best) { best = x; k = si.getComponent(i, c); } }
+      zahl.set(k, (zahl.get(k) || 0) + 1);
+    }
+    const k = [...zahl].sort((x, y) => y[1] - x[1])[0][0];
+    R.multiplyMatrices(o.skeleton.bones[k].matrixWorld, o.skeleton.boneInverses[k]).multiply(o.bindMatrix);
+  }
+  return [[1, 0, 0], [0, 1, 0], [0, 0, 1]].map((a) => new THREE.Vector3(...a).transformDirection(R));
+}
 
 function vermesse(root, cfg) {
   root.updateMatrixWorld(true);
@@ -649,7 +676,21 @@ function vermesse(root, cfg) {
     }
   }
   if (cfg.seele) vor.fromArray(cfg.seele).normalize();   // von Hand: Laufrichtung im Modell
-  const oben = new THREE.Vector3(0, 1, 0).addScaledVector(vor, -vor.y).normalize();
+  const oben = new THREE.Vector3(0, 1, 0);
+  // Genauer als jede Messung an den Punkten: Im Bauraum ihres Netzes liegt jede Waffe gerade (laengs einer Achse). Wie dieser
+  // Bauraum in der Ruhehaltung steht, sagt der Knochen, der das Gehaeuse traegt. Kampfgewehr und PP-19 waren 5 und 3 Grad
+  // daneben gemessen, die Pistole wird im Paket 14 Grad gekippt gehalten (Sven, 26.12.2026: "der haelt die waffe schief").
+  const bau = bauAchsen(waffe);
+  if (bau) {
+    const naechste = (r, min) => {
+      let best = null, d = min;
+      for (const a of bau) for (const v of [1, -1]) { const k = a.dot(r) * v; if (k > d) { d = k; best = a.clone().multiplyScalar(v); } }
+      return best;
+    };
+    const v = naechste(achse, 0.9), o = naechste(oben, 0.8);
+    if (v && o && Math.abs(v.dot(o)) < 0.01) { vor.copy(v); oben.copy(o); }
+  }
+  oben.addScaledVector(vor, -oben.dot(vor)).normalize();
   const rechts = new THREE.Vector3().crossVectors(vor, oben);
 
   // Laenge entlang der Seele, Visierhoehe ueber der Seele (Modellmass)
@@ -674,8 +715,10 @@ function vermesse(root, cfg) {
     if (u > 0.2 && u < 0.95 && _w.dot(oben) > visier - Lb * 0.02) { seite += _w.dot(rechts); seiteN++; }
   }
   const s = cfg.laenge / Lb;
-  const visierH = Math.max(0.02, visier * s + (cfg.visierZu ?? 0.01) - (cfg.visierAbzug ?? 0));
-  const visierX = seiteN ? (seite / seiteN) * s : 0;
+  if (cfg.nullpunkt) muendung.addScaledVector(rechts, cfg.nullpunkt[0] / s).addScaledVector(oben, cfg.nullpunkt[1] / s);
+  // linie: [Hoehe von Kimme und Korn ueber dem Lauf, Auge hinter der Muendung], abgelesen am Massblatt - sonst geschaetzt
+  const visierH = cfg.linie?.[0] ?? Math.max(0.02, visier * s + (cfg.visierZu ?? 0.01) - (cfg.visierAbzug ?? 0));
+  const visierX = cfg.linie ? 0 : seiteN ? (seite / seiteN) * s : 0;
 
   // Drehung Modell -> Kamera: Waffenrahmen (rechts, oben, hinten) auf die Ziellage
   const quelle = new THREE.Quaternion().setFromRotationMatrix(
@@ -694,19 +737,20 @@ function vermesse(root, cfg) {
   // Zielen: Seele genau nach vorne, Visierlinie durchs Auge.
   // Als Funktion, weil ein aufgestecktes Visier die Visierlinie hoeher legt (siehe _montiere).
   const ads = cfg.ads ?? {};
-  const zielBau = (hoehe, seitlich) => {
+  // auge: wie weit hinter der Muendung das Auge steht (Meter).
+  const zielBau = (hoehe, seitlich, auge = null) => {
     const z = { quat: quelleInv.clone(), pos: new THREE.Vector3() };
-    const muendungAds = new THREE.Vector3(-seitlich + (ads.x ?? 0), -hoehe + (ads.y ?? 0),
-      -(cfg.laenge - AUGE_VOR_SCHAFT) + (ads.z ?? 0));
+    const muendungAds = auge != null ? new THREE.Vector3(-seitlich, -hoehe, -auge)
+      : new THREE.Vector3(-seitlich + (ads.x ?? 0), -hoehe + (ads.y ?? 0), -(cfg.laenge - AUGE_VOR_SCHAFT) + (ads.z ?? 0));
     z.pos.copy(muendungAds).sub(muendung.clone().multiplyScalar(s).applyQuaternion(z.quat));
     // Ohne Visier (Minigun): beim Zielen bleibt die Huefthaltung, nur etwas hoeher und mittiger
     if (cfg.ohneVisier) {
       z.quat.copy(huefte.quat);
-      z.pos.copy(huefte.pos).add(new THREE.Vector3(-0.035, 0.03, 0.01));
+      z.pos.copy(huefte.pos).add(new THREE.Vector3(-0.005, 0.02, 0));
     }
     return z;
   };
-  const zielen = zielBau(visierH, visierX);
+  const zielen = zielBau(visierH, visierX, cfg.linie?.[1]);
 
   /**
    * Der Knochen, an dem ein Punkt der Waffe haengt.
@@ -716,6 +760,14 @@ function vermesse(root, cfg) {
    * Magazin, Verschluss) bewegt sich das Gehaeuse gegen den Lauf - und der Aufsatz wanderte mit
    * dem falschen Teil davon. Jetzt sucht jeder Aufsatz den Knochen seines eigenen Sitzes.
    */
+  // Lage aller Knochen und Netze JETZT, in der Ruhehaltung: Der Waffenrahmen gilt nur fuer sie. Vorher nahm der Aufsatz die
+  // Lage, die der Knochen beim Anstecken gerade hatte - wer in der Waffenkammer waehrend einer Bewegung ein Visier waehlte,
+  // bekam es verdreht neben die Waffe (Sven, 26.12.2026).
+  const ruhe = new Map();
+  for (const o of waffe) {
+    ruhe.set(o, o.matrixWorld.clone().invert());
+    if (o.isSkinnedMesh) for (const b of o.skeleton.bones) if (!ruhe.has(b)) ruhe.set(b, b.matrixWorld.clone().invert());
+  }
   const knochenBei = (ziel) => {
     let best = Infinity, traeger = 0;
     for (let i = 0; i < N; i++) {
@@ -730,8 +782,7 @@ function vermesse(root, cfg) {
       for (let c = 0; c < 4; c++) { const ww = sw.getComponent(vi, c); if (ww > g) { g = ww; k = si.getComponent(vi, c); } }
       k2 = mesh.skeleton.bones[k] ?? mesh;
     }
-    k2.updateWorldMatrix(true, false);
-    return { knochen: k2, inv: k2.matrixWorld.clone().invert() };
+    return { knochen: k2, inv: ruhe.get(k2).clone() };
   };
   // Knochen, der die Muendung traegt (fuers Muendungsfeuer)
   const { knochen, inv } = knochenBei(muendung);
@@ -759,6 +810,7 @@ function vermesse(root, cfg) {
   return {
     s, Lb, achse: achse.toArray(), vor: vor.toArray(), muendung: muendung.toArray(), huefte, zielen, zielBau,
     knochen, knochenInv: inv.clone(), knochenBei, feuerLokal, feuerRichtung, feuerMass: 1 / (s * knochenMass),
+    netze: waffe, augeZ: cfg.linie?.[1] ?? null,
     rahmenPunkte, rahmen, visierH, visierX, mitteKamera: muendungZiel.clone().addScaledVector(D, -cfg.laenge * 0.6),
   };
 }
@@ -988,6 +1040,7 @@ let _loader = null;
 // Netze mit Draco gepackt (flying_aussortiert/pruef/waffen_klein/klein.mjs), gleicher Entpacker wie in arsenal.js
 const loader = () => (_loader ??= new GLTFLoader().setDRACOLoader(new DRACOLoader().setDecoderPath('./vendor/three/examples/jsm/libs/draco/gltf/')));
 
+const _hOrt = new THREE.Vector3(), _hDir = new THREE.Vector3(), _hM = new THREE.Matrix4();
 export class Arsenal2 {
   /**
    * renderer, camera, audioManager, onShotFired wie bei Arsenal.
@@ -1065,7 +1118,7 @@ export class Arsenal2 {
     const manifest = this.manifest ?? this.vorlage?.manifest;
     if (!entry || !manifest) return;
     const nr = (slot.montageNr = (slot.montageNr ?? 0) + 1);
-    slot.basis ??= { camKick: w.camKick ?? 1, feuer: slot.flash?.scale ?? 1, scope: w.scope ?? null };
+    slot.basis ??= { camKick: w.camKick ?? 1, feuer: slot.flash?.scale ?? 1, scope: w.scope ?? null, adsFov: w.adsFov ?? null };
     // Erst alles laden, dann tauschen - sonst steht die Waffe kurz nackt da
     const teile = [];
     for (const p of PLAETZE) {
@@ -1079,30 +1132,44 @@ export class Arsenal2 {
     slot.aufsatzMeshes = [];
     slot.optik = null;
     w.scope = slot.basis.scope;
+    w.adsFov = slot.basis.adsFov;
     const mass = entry.mass;
-    let visierH = mass.visierH, visierX = mass.visierX;
+    let visierH = mass.visierH, visierX = mass.visierX, augeZ = mass.augeZ;
+    // eigene Kimme und Korn (oder den Tragegriff) wegklappen, solange ein Visier drauf ist
+    for (const k of entry.klappen ?? []) k.visible = !teile.some(([e]) => e.type === 'sight');
+    for (const k of entry.klappenVorn ?? []) k.visible = !teile.some(([e]) => e.type === 'muzzle');
     // Rahmen -> Knochen: der Aufsatz sitzt im Waffenrahmen, haengt aber am Knochen
     const zumKnochen = mass.knochenInv.clone().multiply(mass.rahmen);
     for (const [e, teil] of teile) {
-      const { m4, nodes: eigen, box } = fitAttachment(e, teil.boxen, entry.nodes);
+      const vorn = e.type === 'muzzle' ? entry.vorn : null;
+      const { m4, nodes: eigen, box } = fitAttachment(e, teil.boxen, vorn ? { ...entry.nodes, lauf: [0, entry.nodes.muzzle[1], vorn.z] } : entry.nodes);
       // Jeder Aufsatz haengt an dem Knochen, der sein Stueck Waffe traegt (Gehaeuse, Lauf,
       // Handschutz) - sonst wandert er beim Nachladen oder Schiessen von der Waffe weg.
       const sitz = box.getCenter(new THREE.Vector3()).applyMatrix4(mass.rahmen);
       const { knochen: knBone, inv: knInv } = mass.knochenBei(sitz);
-      // knInv ist die aktuelle Weltmatrix-Inverse des Knochens, mass.rahmen fuehrt in den Messraum
-      // (Modell ohne Eltern). Dazwischen gehoert die Weltmatrix dessen, woran das Modell GERADE haengt:
-      // im Spiel der Halter an der Kamera, in der Waffenkammer der Halter auf dem Drehteller.
-      const eltern = slot.entry.root.parent;
-      const zum = knInv.clone();
-      if (eltern) zum.multiply(eltern.matrixWorld);
-      zum.multiply(mass.rahmen);
-      const m = zum.clone().multiply(m4);
+      // Waffenrahmen -> Modell -> Knochen in Ruhehaltung: unabhaengig davon, was die Waffe gerade macht und woran sie haengt
+      const zum = knInv.multiply(mass.rahmen);
+      const m = zum.clone().multiply(m4), mVorn = eigen.vorn ? zum.clone().multiply(eigen.vorn) : null;
+      if (vorn?.deckel) {
+        const d = new THREE.Mesh(new THREE.CircleGeometry(vorn.deckel, 24).rotateY(Math.PI), new THREE.MeshStandardMaterial({ color: 0x101113, roughness: 0.8, metalness: 0.2 }));
+        d.matrixAutoUpdate = false; d.matrix.copy(zum).multiply(new THREE.Matrix4().makeTranslation(0, 0, vorn.z + 0.001)); d.frustumCulled = false; d.name = 'aufsatz-deckel';
+        knBone.add(d); slot.aufsatzMeshes.push(d);
+      }
+      const halter = e.type === 'light' ? entry.nodes.lampe?.halter : null;
+      if (halter) {   // Schienenstueck unter dem Lauf, an dem die Lampe haengt
+        const [y0, y1, z0, z1] = halter;
+        const h = new THREE.Mesh(new THREE.BoxGeometry(0.017, y1 - y0, z1 - z0).translate(0, (y0 + y1) / 2, (z0 + z1) / 2), new THREE.MeshStandardMaterial({ color: 0x17181a, roughness: 0.7, metalness: 0.35 }));
+        h.matrixAutoUpdate = false; h.matrix.copy(zum); h.frustumCulled = false; h.name = 'aufsatz-halter';
+        knBone.add(h); slot.aufsatzMeshes.push(h);
+      }
       for (const src of teil.meshes) {
+        if (src.vorn && !mVorn) continue;
         const mesh = new THREE.Mesh(src.geometry, src.material);
         mesh.matrixAutoUpdate = false;
-        mesh.matrix.copy(m);
+        mesh.matrix.copy(src.vorn ? mVorn : m);
         mesh.name = `aufsatz-${e.id}`;
         mesh.frustumCulled = false;
+        if (src.material.transparent) mesh.renderOrder = 5;
         knBone.add(mesh);
         slot.aufsatzMeshes.push(mesh);
       }
@@ -1112,27 +1179,28 @@ export class Arsenal2 {
         // eigen.sight ist die Mitte des Visierfensters (attachments.js, fitAttachment)
         visierH = eigen.sight[1];
         visierX = 0;
+        augeZ = eigen.augeZ;
         const zoom = e.zoom ?? 1;
         if (zoom >= 3) w.scope = { zoomFov: 75 / zoom, overlay: this.vorlage?.scopeOverlayUrl ?? '' };
-        else {
+        else if (e.absehen !== 'korn') {
           // Reflexvisier: Mitte des Glases als Punkt am Knochen merken, daran haengt der Leuchtpunkt
           const mitte = new THREE.Object3D();
-          mitte.position.set(0, eigen.sight[1], (box.min.z + box.max.z) / 2).applyMatrix4(zum);
+          mitte.position.fromArray(eigen.sight).applyMatrix4(zum);
           knBone.add(mitte);
           slot.aufsatzMeshes.push(mitte);
-          slot.optik = { mitte, oeffnung: Math.max(0.006, Math.min(box.max.y - box.min.y, box.max.x - box.min.x) * 0.32) };
+          slot.optik = { mitte, oeffnung: e.fenster?.r ?? e.fenster?.h ?? 0.011, ring: e.absehen === 'ring' };
+          if (zoom > 1) w.adsFov = 75 / zoom;   // Lupe hinter dem Holovisier: die Welt rueckt naeher
         }
       }
       if (e.type === 'muzzle' && eigen.muzzle) {
         // Muendungsfeuer wandert ans vordere Ende des Daempfers
-        const vorn = new THREE.Vector3().fromArray(eigen.muzzle).applyMatrix4(zumKnochen);
-        slot.flash?.group.position.copy(vorn);
+        slot.flash?.group.position.copy(new THREE.Vector3().fromArray(eigen.muzzle).applyMatrix4(zumKnochen));
       }
     }
     if (!teile.some(([e]) => e.type === 'muzzle') && slot.flash) {
       slot.flash.group.position.copy(mass.feuerLokal);
     }
-    entry.mass.zielen = mass.zielBau(visierH, visierX);
+    entry.mass.zielen = mass.zielBau(visierH, visierX, augeZ);
     const wk = wirkungVon(wahl);
     w.camKick = slot.basis.camKick * wk.rueckstoss;
     slot.mods = { rueckstoss: wk.rueckstoss, laut: wk.laut };
@@ -1165,18 +1233,18 @@ export class Arsenal2 {
     // Sehachse (0/0 im Kameraraum) und wird schwach, sobald das Auge seitlich am Glas vorbeischaut.
     const punkt = new THREE.Group();
     punkt.name = 'leuchtpunkt';
-    const kern = new THREE.Mesh(new THREE.CircleGeometry(1, 16),
-      new THREE.MeshBasicMaterial({ color: '#ff2a10', transparent: true, opacity: 0.95,
-        depthTest: false, depthWrite: false, toneMapped: false, blending: THREE.AdditiveBlending }));
-    const hof = new THREE.Mesh(new THREE.CircleGeometry(2.6, 16),
-      new THREE.MeshBasicMaterial({ color: '#ff3a14', transparent: true, opacity: 0.22,
-        depthTest: false, depthWrite: false, toneMapped: false, blending: THREE.AdditiveBlending }));
-    punkt.add(hof, kern);
+    // Deckendes Rot: addiert (AdditiveBlending) blieb vor hellem Himmel nur ein blassrosa Fleck uebrig
+    const rot = (deckt) => new THREE.MeshBasicMaterial({ color: '#ff1e0a', transparent: true, opacity: deckt, depthTest: false, depthWrite: false, toneMapped: false });
+    const kern = new THREE.Mesh(new THREE.CircleGeometry(1, 24), rot(1));
+    const hof = new THREE.Mesh(new THREE.CircleGeometry(1.7, 24), rot(0.2));
+    // Holovisiere: Kreis mit Punkt (65 Winkelminuten wie beim echten Vorbild)
+    const ring = new THREE.Mesh(new THREE.RingGeometry(2.6, 3.0, 40), rot(0.9));
+    punkt.add(hof, kern, ring);
     punkt.visible = false;
     punkt.renderOrder = 999;
     viewCamera.add(punkt);
     this.leuchtpunkt = punkt;
-    this.vmCtx = { viewScene, viewCamera };
+    this.vmCtx = { viewScene, viewCamera, huelsen: new Huelsen(viewCamera) };
     this.ready = true;
   }
 
@@ -1244,6 +1312,12 @@ export class Arsenal2 {
   async _lade(w) {
     const { root, mixer, aktionen, mass } = await this._roh(w);
     const drehLauf = w.drehLauf ? drehLaufBauen(root, w, mass) : null;
+    const sitz = SITZ[w.id];
+    const klappen = klappteile(mass.netze, mass.rahmen.clone().invert(), sitz?.klapp);   // root steht noch in Ruhe, ohne Halter
+    // Eigener Daempfer (Sturmgewehr): verschwindet, sobald ein Muendungsteil gewaehlt ist
+    const klappenVorn = klappteile(mass.netze, mass.rahmen.clone().invert(), sitz?.muendung?.klapp);
+    // Kampfanzug: gleicher Aermel an allen Waffen, die Haende des Pakets bleiben (weapons/anzug.js)
+    try { await ladeAnzug(); anzugAnPaket(root, (o) => istArm(o, w), { ...w.aermel, bildMass: 1 / mass.s }); } catch (err) { console.warn(`[waffen2] ${w.name}: Anzug fehlt:`, err?.message ?? err); }
 
     const halter = new THREE.Group();
     halter.name = `waffen2-${w.id}`;
@@ -1265,7 +1339,9 @@ export class Arsenal2 {
       console.warn(`[waffen2] ${w.name}: Steckpunkte nicht gemessen:`, err?.message ?? err);
     }
 
-    const entry = { group: null, root, halter, fuehrung, mixer, aktionen, mass, nodes, muzzle: mass.feuerLokal, drehLauf };
+    if (sitz?.schiene) nodes.schiene = sitz.schiene;
+    if (sitz?.lampe) nodes.lampe = sitz.lampe;
+    const entry = { group: null, root, halter, fuehrung, mixer, aktionen, mass, nodes, muzzle: mass.feuerLokal, drehLauf, klappen, klappenVorn, vorn: sitz?.muendung ?? null };
     let flash = null;
     if (this.feuerBauer) {
       flash = this.feuerBauer({ muzzle: mass.feuerLokal, group: mass.knochen }, w.flashScale ?? 1);
@@ -1482,7 +1558,21 @@ export class Arsenal2 {
     k.vp += 1.2 * ck * (1 - this.adsT * 0.4);
     this._flash(s);
     this.audio?.shot?.(w.sound);
+    if (!s.entry.aktionen.repetieren) this._huelse(s);       // Repetierer: erst wenn der Verschluss aufgeht
     this.onShotFired?.(w, w);
+  }
+
+  /** Huelse rechts am Gehaeuse, auf Hoehe der Visierschiene. Der Granatwerfer behaelt seine in der Trommel. */
+  _huelse(s) {
+    const w = s.definition, h = this.vmCtx?.huelsen;
+    if (!h || w.id === 'w2_granatwerfer') return;
+    const vc = this.vmCtx.viewCamera, m = s.entry.mass, lang = w.laenge ?? 0.8;
+    s.entry.halter.updateWorldMatrix(true, false); vc.updateMatrixWorld();
+    _hM.copy(vc.matrixWorld).invert().multiply(s.entry.halter.matrixWorld).multiply(m.rahmen);
+    const z = w.huelse?.[2] ?? (s.entry.nodes.schiene?.z ?? lang * 0.55);
+    _hOrt.set(w.huelse?.[0] ?? 0.02, w.huelse?.[1] ?? 0.008, z).applyMatrix4(_hM);
+    _hDir.set(0, 0, -1).transformDirection(_hM);
+    h.wirf(_hOrt, _hDir, /Pistole|Maschinenpistole/.test(w.role) ? 'pistole' : /MG/.test(w.role) ? 'mg' : 'gewehr');
   }
 
   _flash(s) {
@@ -1510,9 +1600,13 @@ export class Arsenal2 {
     if (!s) return;
     const w = s.definition, st = s.state, an = s.anim, A = s.entry.aktionen;
     const vc = this.vmCtx.viewCamera;
-    if (Math.abs(vc.aspect - this.camera.aspect) > 1e-3) { vc.aspect = this.camera.aspect; vc.updateProjectionMatrix(); }
+    const nahe = w.nahe ?? 0.01;
+    if (Math.abs(vc.aspect - this.camera.aspect) > 1e-3 || vc.near !== nahe) { vc.aspect = this.camera.aspect; vc.near = nahe; vc.updateProjectionMatrix(); }
 
     if (st.reloading && performance.now() > st.reloadEnd) this._finishReload(s);
+    // Pistole: der linke Arm haengt in Ruhe am Bildrand, sein Aermel ragte unten links herein. Zu sehen nur, wenn er etwas tut.
+    if (w.linksNurBeimLaden) { const l = (s.entry.aermelL ??= s.entry.root.getObjectByName('anzug-L')); if (l) l.visible = st.reloading || this.meleeT > 0; }
+    this.vmCtx.huelsen?.update(dt);
     st.cooldown = Math.max(0, st.cooldown - dt);
     const meleeing = this.meleeT > 0;
     const drawing = an.name === 'draw' && an.t < an.dauer * 0.6;
@@ -1542,6 +1636,7 @@ export class Arsenal2 {
       const u = an.t / Math.max(0.01, an.dauer);
       while (an.ereignis < plan.length && u >= plan[an.ereignis][1]) {
         this._ladeGeraeusch(plan[an.ereignis][0]);
+        if (plan[an.ereignis][0] === 'verschlussAuf') this._huelse(s);
         an.ereignis++;
       }
     }
@@ -1648,9 +1743,11 @@ export class Arsenal2 {
     if (alpha <= 0.02) { p.visible = false; return; }
     p.visible = true;
     p.position.set(0, 0, m.z);
-    p.scale.setScalar(tiefe * 0.005);   // Punkt mit etwa 0,3 Grad - so gross wie in anderen Spielen
-    p.children[0].material.opacity = 0.22 * alpha;
-    p.children[1].material.opacity = 0.95 * alpha;
+    p.scale.setScalar(tiefe * (o.ring ? 0.0036 : 0.0045));   // Punkt mit etwa 0,25 Grad - so gross wie in anderen Spielen
+    p.children[0].material.opacity = 0.2 * alpha;
+    p.children[1].material.opacity = alpha;
+    p.children[2].visible = Boolean(o.ring);
+    p.children[2].material.opacity = 0.9 * alpha;
   }
 
   /** Lage der Waffe: Huefte/Zielen gemischt, dazu Rennen, Schwanken, Wippen, Rueckstoss, Stoss. */

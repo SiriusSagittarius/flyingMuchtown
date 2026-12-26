@@ -238,3 +238,5 @@ schuss_mg_1.mp3 | beetpro "machine gun mgs2 sound effect 8" (11006)
 Explosionen, am 26.12.2026 neu gemischt (knall_bauen.py bei den Originalen in flying_aussortiert/audio/sfx):
 explosion_1.mp3 | unfa „Outdoor Clean Explosions“ (freesound.org, CC0) + Bass und Nachhall aus explosion_*.wav
 explosion_2.mp3 | unfa „Outdoor Clean Explosions“ (freesound.org, CC0) + Bass und Nachhall aus explosion_*.wav
+raygun_zelle.mp3 | selbst erzeugt (tools/blender/raygun/ton.py), 26.12.2026
+boost_start.mp3, boost_loop.mp3, boost_crash.mp3 | Kenney „Sci-fi Sounds“ (kenney.nl, CC0) + selbst erzeugt (tools/boost/ton.py), 26.12.2026

@@ -51,7 +51,7 @@ const POL_R_EINHAND = new THREE.Vector3(0.8, -0.6, 0.05).normalize();
 // Flying Much, 06.12.2026: Svens Wunsch - an Einhandwaffen nur Hand und Waffe, kein Arm.
 // Oberarm und Unterarm werden ausgeblendet, der Handschuh bleibt mit halb so langer Stulpe
 // (Arm.setArmSichtbar in hands.js). false = Arm wieder sichtbar.
-const EINHAND_OHNE_ARM = true;
+const EINHAND_OHNE_ARM = false;   // seit 26.12.2026 mit Aermel (weapons/anzug.js), vorher lose Hand
 // Flying Much, 06.12.2026: Svens nächster Versuch - an Einhandwaffen auch keine Hände, nur die
 // Waffe (auch beim Nachladen nicht). Gelöst werden die Arme weiter, damit sie beim Umschalten
 // richtig stehen. false = Hände wieder sichtbar (dann ohne Arm, siehe EINHAND_OHNE_ARM).
@@ -626,6 +626,9 @@ export class Viewmodel {
         quat: hqi.multiply(entry.magSeatQuat),
       };
     }
+    // Raygun: eigene Nachladebewegung und Spiegelungen (raygun.js)
+    if (model.fertig?.clips) Object.assign(entry.clips, model.fertig.clips);
+    model.fertig?.anbau?.(this.ctx?.viewScene ?? this.anchor.parent);
     this._fitSupportHand(entry);
     this.weapons.set(model.id, entry);
     return entry;
@@ -658,6 +661,13 @@ export class Viewmodel {
     this._handPosL.fromArray(gL.pos);
     handBasis(this._handQuatL, gL.finger ?? [0.82, 0.5, -0.28], gL.back ?? [-0.5, 0.32, -0.8]);
     const poseName = `clamp:${w.id}`;
+    // Fertig gerechnete Haltung an der echten Form des Handschutzes (HAND_L in arsenal.js)
+    if (gL.pose) {
+      this.armL.poses[poseName] = gL.pose;
+      w.lhandPose = poseName;
+      this.armL.setPose(poseName);
+      return;
+    }
     this.armL.setPose('clamp');
     const contacts = this.armL.fitToCylinder(
       this._handPosL,
@@ -1188,6 +1198,7 @@ export class Viewmodel {
 
   _updateParts(w, dt, s, res) {
     const p = w.parts;
+    w.model.fertig?.takt?.(this, dt);
 
     // Bolt / slide cycle: a fast rearward stroke and a slightly slower return.
     if (this.boltCycle > 0) {

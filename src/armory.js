@@ -10,7 +10,7 @@
 // die Ausruestung. Das Modell auf der Buehne ist eine Kopie des Blickfeld-Modells aus arsenal.js,
 // mit genau den Aufsaetzen, die auch im Spiel dranhaengen.
 import * as THREE from 'three';
-import { PLAETZE, GEPLANT, WIRKUNG, passendeAufsaetze, wirkungVon } from './attachments.js?v=19';
+import { PLAETZE, GEPLANT, WIRKUNG, passendeAufsaetze, wirkungVon } from './attachments.js?v=23';
 import { createProjectiles, ARTEN } from './projectiles.js?v=1';
 
 const KATEGORIEN = [
@@ -334,10 +334,11 @@ function erstelleBuehne(canvas) {
  *   modal       das Element #armoryModal
  *   beimSpielen wird beim Knopf "Spielen" aufgerufen (nach dem Schliessen)
  *   beimAendern nach jeder Aenderung an Ausruestung oder Aufsaetzen (HUD auffrischen)
- *   beimAusruesten(id, zweites) nach "Ausruesten"; zweites = true, wenn die Waffe aus
+ *   wahl: { primary, secondary }, die zwei gewaehlten Waffen (beliebige, main.js)
+ *   beimAusruesten(id, platz) nach "Ausruesten"; zweites = true, wenn die Waffe aus
  *               Arsenal 2 kommt (main.js schaltet dann auf dieses Arsenal um)
  */
-export function createArmory({ arsenal, arsenal2 = null, audio, modal, beimSpielen, beimAendern, beimAusruesten }) {
+export function createArmory({ arsenal, arsenal2 = null, audio, modal, wahl = null, beimSpielen, beimAendern, beimAusruesten }) {
   if (!document.getElementById('wk-stil')) {
     const st = document.createElement('style');
     st.id = 'wk-stil';
@@ -364,6 +365,7 @@ export function createArmory({ arsenal, arsenal2 = null, audio, modal, beimSpiel
       <footer class="wk-fuss">
         <div class="wk-lo" data-k="lo"></div>
         <button class="wk-btn" data-k="ruesten"></button>
+        <button class="wk-btn" data-k="ruesten2"></button>
         <button class="wk-btn haupt" data-k="spielen">Spielen ▸</button>
       </footer>
     </div>`;
@@ -371,7 +373,7 @@ export function createArmory({ arsenal, arsenal2 = null, audio, modal, beimSpiel
   const el = {
     zahl: $k('zahl'), filter: $k('filter'), zu: $k('zu'), liste: $k('liste'), buehne: $k('buehne'),
     canvas: $k('canvas'), rolle: $k('rolle'), name: $k('name'), laedt: $k('laedt'), info: $k('info'),
-    lo: $k('lo'), ruesten: $k('ruesten'), spielen: $k('spielen'), abl: $k('abl'), tipp: $k('tipp'),
+    lo: $k('lo'), ruesten: $k('ruesten'), ruesten2: $k('ruesten2'), spielen: $k('spielen'), abl: $k('abl'), tipp: $k('tipp'),
   };
 
   let offen = false;
@@ -405,6 +407,7 @@ export function createArmory({ arsenal, arsenal2 = null, audio, modal, beimSpiel
   /** Das Arsenal, zu dem eine Waffe (oder eine id) gehoert. */
   const arsVon = (w) => (istW2(typeof w === 'string' ? findeWaffe(w) : w) ? arsenal2 : arsenal);
   const findeWaffe = (id) => arsenal.findWeapon(id) ?? arsenal2?.findWeapon(id) ?? null;
+  const ausruestung = () => wahl ?? arsenal.loadout;
   const katalog = () => [
     ...arsenal.weaponsOfClass('primary'), ...arsenal.weaponsOfClass('secondary'),
     ...(arsenal2 ? [...arsenal2.weaponsOfClass('primary'), ...arsenal2.weaponsOfClass('secondary')] : []),
@@ -430,9 +433,9 @@ export function createArmory({ arsenal, arsenal2 = null, audio, modal, beimSpiel
     const liste = katalog().filter((w) => passtZuFilter(w, filter));
     if (!liste.length) { el.liste.innerHTML = '<div class="wk-leer">Keine Waffen in dieser Gruppe.</div>'; return; }
     el.liste.innerHTML = liste.map((w) => {
-      const lo = arsVon(w).loadout;
+      const lo = ausruestung();
       const farbe = w.projectile?.color;
-      const marke = lo.primary === w.id ? 'PRIMÄR' : lo.secondary === w.id ? 'ZWEIT' : '';
+      const marke = lo.primary === w.id ? 'PRIMÄR' : lo.secondary === w.id ? 'SEKUNDÄR' : '';
       const nc = String(w.lizenz || '').includes('NC');
       return `<div class="wk-karte${w.id === gewaehlt ? ' an' : ''}" data-id="${esc(w.id)}">
         ${marke ? `<span class="marke">${marke}</span>` : ''}
@@ -452,13 +455,14 @@ export function createArmory({ arsenal, arsenal2 = null, audio, modal, beimSpiel
         <div><small>${titel}</small><b>${esc(w.name)}${auf ? ` · ${auf} Aufs.` : ''}</b></div></div>`;
     };
     const w = findeWaffe(gewaehlt);
-    const lo = (w ? arsVon(w) : arsenal).loadout;
-    el.lo.innerHTML = teil('PRIMÄRWAFFE', lo.primary) + teil('ZWEITWAFFE', lo.secondary);
-    if (!w) { el.ruesten.disabled = true; el.ruesten.textContent = 'Ausrüsten'; return; }
-    const platz = w.class === 'secondary' ? 'secondary' : 'primary';
-    const schon = lo[platz] === w.id;
-    el.ruesten.disabled = schon;
-    el.ruesten.textContent = schon ? '✓ Ausgerüstet' : (platz === 'primary' ? 'Als Primärwaffe ausrüsten' : 'Als Zweitwaffe ausrüsten');
+    const lo = ausruestung();
+    el.lo.innerHTML = teil('PRIMÄR [1]', lo.primary) + teil('SEKUNDÄR [2]', lo.secondary);
+    // Jede Waffe passt auf jeden der zwei Plaetze (Sven, 26.12.2026)
+    for (const [knopf, platz, name] of [[el.ruesten, 'primary', 'Primär'], [el.ruesten2, 'secondary', 'Sekundär']]) {
+      const schon = Boolean(w) && lo[platz] === w.id;
+      knopf.disabled = !w || schon;
+      knopf.textContent = schon ? `✓ ${name}` : `Als ${name} nehmen`;
+    }
   }
 
   /* ---------------- Werte ---------------------------------------------------------------- */
@@ -850,7 +854,7 @@ export function createArmory({ arsenal, arsenal2 = null, audio, modal, beimSpiel
     gewaehlt = id;
     const nr = ++ladeNr;
     zeichneListe();
-    el.rolle.textContent = [w.role || w.rolle, w.class === 'secondary' ? 'Zweitwaffe' : 'Primärwaffe'].filter(Boolean).join(' · ');
+    el.rolle.textContent = w.role || w.rolle || '';
     el.name.textContent = w.name;
     // Buehne umschalten: Drehteller fuer die eigenen Waffen, Ich-Sicht fuer die animierten
     el.buehne.classList.remove('ichsicht');   // nur beim Zielen (Blick aufs Visier)
@@ -908,20 +912,14 @@ export function createArmory({ arsenal, arsenal2 = null, audio, modal, beimSpiel
     beimAendern?.();
   }
 
-  async function ruesteAus() {
+  async function ruesteAus(platz = 'primary') {
     const w = findeWaffe(gewaehlt);
     if (!w) return;
     const ars = arsVon(w);
-    const platz = w.class === 'secondary' ? 'secondary' : 'primary';
     const s = slotVon(w.id) ?? await ars.loadWeapon(w.id);
     if (!s) return;
-    const warAktiv = ars.activeId === ars.loadout[platz];
-    ars.loadout[platz] = w.id;
-    const schluessel = istW2(w) ? 'fm.loadout2' : 'fm.loadout';
-    try { localStorage.setItem(schluessel, JSON.stringify(ars.loadout)); } catch { /* privat */ }
-    if (warAktiv || !ars.activeId) ars.equip(w.id, true);
     if (istW2(w)) vorher2 = w.id;
-    beimAusruesten?.(w.id, istW2(w));
+    beimAusruesten?.(w.id, platz);         // main.js merkt sich beide Plaetze und nimmt die Waffe in die Hand
     audio?.play?.('bolt', { volume: 0.7 });
     zeichneListe();
     zeichneAusruestung();
@@ -981,7 +979,8 @@ export function createArmory({ arsenal, arsenal2 = null, audio, modal, beimSpiel
     if (c) steckeAuf(c.dataset.platz, c.dataset.auf || null);
   });
   el.zu.addEventListener('click', () => schliessen());
-  el.ruesten.addEventListener('click', () => ruesteAus());
+  el.ruesten.addEventListener('click', () => ruesteAus('primary'));
+  el.ruesten2.addEventListener('click', () => ruesteAus('secondary'));
   el.spielen.addEventListener('click', () => { schliessen(); beimSpielen?.(); });
 
   function taste(e) {
@@ -1058,16 +1057,6 @@ export function createArmory({ arsenal, arsenal2 = null, audio, modal, beimSpiel
 
   /** Gespeicherte Ausruestung beim Start wiederherstellen (Waffen laden, Primaerwaffe in die Hand). */
   async function wiederherstellen() {
-    let lo = null;
-    try { lo = JSON.parse(localStorage.getItem('fm.loadout') || 'null'); } catch { /* kaputt */ }
-    if (!lo || typeof lo !== 'object') return;
-    for (const platz of ['primary', 'secondary']) {
-      const w = lo[platz] && arsenal.findWeapon(lo[platz]);
-      if (!w || (w.class === 'secondary') !== (platz === 'secondary')) continue;
-      const s = slotVon(w.id) ?? await arsenal.loadWeapon(w.id);
-      if (s) arsenal.loadout[platz] = w.id;
-    }
-    if (arsenal.activeId !== arsenal.loadout.primary && slotVon(arsenal.loadout.primary)) arsenal.equip(arsenal.loadout.primary, true);
     // Aufsaetze der Grundwaffen (schon geladen) anstecken; Manifest-Waffen bekommen sie beim Laden
     for (const id of Object.keys(arsenal.aufsatzWahl || {})) {
       const s = slotVon(id);

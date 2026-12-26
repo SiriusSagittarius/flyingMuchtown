@@ -9,7 +9,7 @@
 import * as THREE from 'three';
 import { bakeMasks } from './masks.js';
 import { WeaponMaterials } from './materials.js';
-import { Viewmodel } from './viewmodel.js?v=43';
+import { Viewmodel } from './viewmodel.js?v=46';
 import { stoffTexturen, schieneTextur } from './stoff.js?v=2';
 import { WEAPON_DEFS } from './defs.js?v=4';
 import { buildRifle } from './models/rifle.js?v=2';
@@ -68,7 +68,7 @@ const LOOK = {
   // Platten auf Handruecken, Knoecheln und Fingergliedern der gebauten Haende (hands.js,
   // materials.platte): das Sand vom Handschuh des Soldaten, in seinem Bild [187..194, 146..154,
   // 109..118].
-  platte:       { color: '#bd9771', rough: 0.6,  metal: 0.0,  wear: '#e2cdb0', wearRough: 0.45, wearMetal: 0.0,  grain: [380, 0.3] },
+  platte:       { color: '#2b2d28', rough: 0.6,  metal: 0.0,  wear: '#3d4037', wearRough: 0.6, wearMetal: 0.0,  grain: [380, 0.3] },
 };
 
 const GRIME = new THREE.Color('#0b0a08');

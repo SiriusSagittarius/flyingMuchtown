@@ -128,6 +128,8 @@ export class ArenaRoom extends Room<ArenaState> {
   private beutelNr = 0;
   /** Ereignisse je Spieler begrenzen (wie im Erkundungsflug: 16 Marken, 12 pro Sekunde). */
   private fxBucket = new Map<string, { n: number; t: number }>();
+  /** Rammen: wann dieses Paar zuletzt (Rammer>Ziel). */
+  private rammT = new Map<string, number>();
   private readonly defaultDamage = 50;
   private karte: DmKarte | null = null;
   private bots = new Map<string, BotHirn>();
@@ -221,6 +223,13 @@ export class ArenaRoom extends Room<ArenaState> {
       } else if (d.type === 'gl' || d.type === 'gw') {   // Granate, aus dem Granatwerfer oder von Hand: zum Mitansehen (Schaden kommt über 'hit')
         const pos = vec(d.pos), dir = vec(d.dir);
         if (pos && dir) out = { type: d.type, pos, dir };
+      } else if (d.type === 'ram') {                                    // gerammt mit Besen oder Hoverbike (boost.js): nur, wer wirklich daneben ist
+        const dir = vec(d.dir), target = String(d.target ?? '').slice(0, 32), ich = this.state.players.get(client.sessionId), er = this.state.players.get(target);
+        const k = client.sessionId + '>' + target;
+        if (dir && ich && er && target !== client.sessionId && Math.hypot(ich.x - er.x, ich.y - er.y, ich.z - er.z) < 25 && now - (this.rammT.get(k) || 0) > 1200) {
+          this.rammT.set(k, now);
+          out = { type: 'ram', target, art: d.art === 'td' ? 'td' : 'sh', dir };
+        }
       } else if (d.type === 'hit' || d.type === 'shieldHit') {
         const point = vec(d.point), target = String(d.target ?? '').slice(0, 32);
         if (point && this.state.players.has(target)) {

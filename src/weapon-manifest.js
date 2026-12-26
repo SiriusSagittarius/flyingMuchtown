@@ -4,7 +4,7 @@
 //
 // Was das Manifest NICHT enthalten kann, sind die eingemessenen Knotenpunkte eines Modells
 // (Mündung, Patronenlager, Auswurf, Kimme, Magazinsitz, Handschutz) und die Handhaltung.
-// Die beiden von Hand eingemessenen Waffen (ak_tripo, pistol_meshy) behalten ihre Werte in
+// Die beiden von Hand eingemessenen Waffen (pistol_meshy, hand_pistole) behalten ihre Werte in
 // arsenal.js; alle Manifest-Waffen bekommen sie über `autoFit` aus der Bounding Box geschätzt.
 
 const URL_MANIFEST = './assets/models/weapons/weapons.json';

@@ -114,9 +114,13 @@ export const WEAPON_DEFS = {
      * Waffe läuft steil nach unten rechts auf die Kamera zu; beide Unterarme kommen breit
      * von unten ins Bild. Die alte Lage (unten) legte die Waffe flach und klein rechts unten
      * ab. Eingestellt mit pruef/griffbild.html?vorlage=gewehr, Bild für Bild verglichen.
-     * Vorher: hipPos [0.118, -0.185, -0.3], hipRot [-0.05, 0.081, -0.135]. */
-    hipPos: [0.075, -0.175, -0.215],
-    hipRot: [0.17, 0.07, -0.1],
+     * Vorher: hipPos [0.118, -0.185, -0.3], hipRot [-0.05, 0.081, -0.135].
+     *
+     * 26.12.2026, Sven: "der hält die waffe schief", "mach das mal mit allen waffen", "mache es kleiner":
+     * nicht mehr verkantet (war 6 Grad nach rechts gerollt), flacher und 9 cm weiter weg.
+     * Vorher: hipPos [0.075, -0.175, -0.215], hipRot [0.17, 0.07, -0.1]. */
+    hipPos: [0.07, -0.218, -0.305],
+    hipRot: [0.06, 0.02, 0],
     adsCant: [0, 0, 0.004],
     /* Eye to the rear lens.
      *

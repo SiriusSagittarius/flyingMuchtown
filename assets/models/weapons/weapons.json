@@ -3,70 +3,6 @@
   "basePath": "./assets/models/weapons/",
   "weapons": [
     {
-      "id": "gun_generic",
-      "label": "Gun",
-      "file": "Meshy_AI_gun_20251230_texture.glb",
-      "category": "ballistic",
-      "class": "assault_rifle",
-      "hands": 2,
-      "tier": 1,
-      "slot": "primary",
-      "role": "Sturmgewehr",
-      "sound": "kard",
-      "stats": {
-        "damage": 12,
-        "rpm": 210,
-        "magSize": 12,
-        "reserve": 72,
-        "projectileSpeed": 90,
-        "spread": 0.025
-      },
-      "fireMode": "auto",
-      "autoFit": true,
-      "_offen": "Ist ein kleines Gewehr mit Schaft, keine Pistole (Hand-Pruefung 04.12.2026). Werte geraten.",
-      "len": 0.8,
-      "ammo": "5,56 × 45 mm",
-      "fit": {
-        "mag": [
-          -0.175,
-          -0.07,
-          -0.03
-        ]
-      },
-      "_mag": "Magazin-Schnitt (04.12.2026): [z vorn, z hinten, y gegen die Laufachse]. Alles in diesem Kasten wird beim Laden als eigenes Teil herausgeschnitten, damit die Nachlade-Animation es herausziehen kann. Abgelesen an pruef/magazin.html; Schnittkante steckt im Magazinschacht. Umgerechnet 05.12.2026 auf die neue Groesse (Gewehre bis 25 cm hoch statt 17,5): Faktor 1.000 um die Griff-Hinterkante (z = 0.0642), gemessen war bei voller Ziellaenge 0.8 m; vorher [-0.175, -0.07, -0.03]."
-    },
-    {
-      "id": "ak47",
-      "label": "AK-47",
-      "file": "Meshy_AI_AK_47_20260410_texture.glb",
-      "category": "ballistic",
-      "class": "assault_rifle",
-      "hands": 2,
-      "tier": 2,
-      "slot": "primary",
-      "role": "Sturmgewehr",
-      "sound": "an94",
-      "stats": {
-        "damage": 18,
-        "rpm": 540,
-        "magSize": 30,
-        "reserve": 180,
-        "projectileSpeed": 120,
-        "spread": 0.035
-      },
-      "fireMode": "auto",
-      "autoFit": true,
-      "ammo": "7,62 × 39 mm",
-      "fit": {
-        "mag": [
-          -0.238,
-          -0.052,
-          -0.059
-        ]
-      },
-      "_mag": "Magazin-Schnitt (04.12.2026): [z vorn, z hinten, y gegen die Laufachse]. Alles in diesem Kasten wird beim Laden als eigenes Teil herausgeschnitten, damit die Nachlade-Animation es herausziehen kann. Abgelesen an pruef/magazin.html; Schnittkante steckt im Magazinschacht. Umgerechnet 05.12.2026 auf die neue Groesse (Gewehre bis 25 cm hoch statt 17,5): Faktor 0.978 um die Griff-Hinterkante (z = 0.0642), gemessen war bei voller Ziellaenge 0.86 m; vorher [-0.245, -0.055, -0.06]."
-    },
-    {
       "id": "m249_saw",
       "label": "M249 SAW",
       "file": "Meshy_AI_M249_Saw_20260209_texture.glb",
@@ -138,10 +74,6 @@
   "turrets": [],
   "builtin": [
     {
-      "id": "ak_tripo",
-      "file": "ak_tripo.glb"
-    },
-    {
       "id": "pistol_meshy",
       "file": "pistol_meshy.glb"
     }
@@ -151,79 +83,195 @@
       "id": "red_dot",
       "label": "Rotpunktvisier",
       "file": "Meshy_AI_Red_Dot_Sight_20260112_texture.glb",
-      "optik": {
-        "dx": 0.0,
-        "dy": 0.0119
-      },
       "type": "sight",
       "slot": "rail",
       "zoom": 1.0,
-      "_offen": "Ausrichtung und Sitzpunkt noch nicht eingemessen."
+      "len": 0.066,
+      "fit": {
+        "flipZ": true
+      },
+      "fuss": 0.0037,
+      "fussZ": [
+        -0.03,
+        0.024
+      ],
+      "sicht": [
+        0,
+        0.0275
+      ],
+      "auge": 0.115,
+      "absehen": "punkt",
+      "fenster": {
+        "z": -0.014,
+        "y": 0.0256,
+        "b": 0.0122,
+        "h": 0.0092,
+        "form": [
+          [
+            -0.74,
+            1
+          ],
+          [
+            0.74,
+            1
+          ],
+          [
+            1,
+            0.4
+          ],
+          [
+            1,
+            -0.25
+          ],
+          [
+            0.72,
+            -1
+          ],
+          [
+            -0.72,
+            -1
+          ],
+          [
+            -1,
+            -0.25
+          ],
+          [
+            -1,
+            0.4
+          ]
+        ]
+      },
+      "_mass": "Abgelesen am Massblatt (26.12.2026): sicht = Mitte des Fensters [x ab Huellenmitte, y ueber der Schiene], fuss = Auflage ueber der Unterkante, fussZ = Fuss laengs, auge = Abstand hinter der Scheibe. Alles Meter bei dieser len."
     },
     {
       "id": "holo",
       "label": "Holovisier",
       "file": "Meshy_AI_Holographic_Weapon_Sight_20261115_texture.glb",
-      "optik": {
-        "dx": 0.0,
-        "dy": 0.0164
-      },
       "type": "sight",
       "slot": "rail",
       "zoom": 1.0,
-      "_offen": "Ausrichtung und Sitzpunkt noch nicht eingemessen."
+      "len": 0.095,
+      "fuss": 0.0079,
+      "fussZ": [
+        -0.038,
+        0.046
+      ],
+      "sicht": [
+        0,
+        0.04
+      ],
+      "auge": 0.125,
+      "absehen": "ring",
+      "fenster": {
+        "z": -0.015,
+        "y": 0.04,
+        "b": 0.0168,
+        "h": 0.0157
+      },
+      "_mass": "Abgelesen am Massblatt (26.12.2026): sicht = Mitte des Fensters [x ab Huellenmitte, y ueber der Schiene], fuss = Auflage ueber der Unterkante, fussZ = Fuss laengs, auge = Abstand hinter der Scheibe. Alles Meter bei dieser len."
     },
     {
       "id": "holo_lupe",
       "label": "Holovisier mit Lupe",
       "file": "Meshy_AI_Holographic_Sight_With_Magnifier_20261201_texture.glb",
-      "optik": {
-        "dx": 0.0,
-        "dy": 0.0
-      },
       "type": "sight",
       "slot": "rail",
       "zoom": 2.0,
-      "_offen": "Ausrichtung und Sitzpunkt noch nicht eingemessen."
+      "len": 0.1,
+      "fuss": 0,
+      "fussZ": [
+        -0.029,
+        0.019
+      ],
+      "sicht": [
+        0,
+        0.0278
+      ],
+      "auge": 0.05,
+      "absehen": "ring",
+      "fenster": {
+        "loch": true,
+        "r": 0.0072,
+        "rohr": [
+          0.0174,
+          0.0505
+        ],
+        "z": 0.048,
+        "haube": {
+          "y": 0.0305,
+          "b": 0.0168,
+          "h": 0.0098,
+          "bis": -0.02,
+          "z": -0.044
+        }
+      },
+      "_mass": "Abgelesen am Massblatt (26.12.2026): sicht = Mitte des Fensters [x ab Huellenmitte, y ueber der Schiene], fuss = Auflage ueber der Unterkante, fussZ = Fuss laengs, auge = Abstand hinter der Scheibe. Alles Meter bei dieser len."
     },
     {
       "id": "zf_klein",
       "label": "Zielfernrohr 3x",
       "file": "Meshy_AI_Scope_20260319_texture.glb",
-      "optik": {
-        "dx": 0.0,
-        "dy": 0.0
-      },
       "type": "sight",
       "slot": "rail",
       "zoom": 3.0,
-      "_offen": "Ausrichtung und Sitzpunkt noch nicht eingemessen."
+      "len": 0.205,
+      "fuss": 0.0042,
+      "fussZ": [
+        -0.053,
+        0.052
+      ],
+      "sicht": [
+        0.0005,
+        0.0201
+      ],
+      "auge": 0.17,
+      "_mass": "Abgelesen am Massblatt (26.12.2026): sicht = Mitte des Fensters [x ab Huellenmitte, y ueber der Schiene], fuss = Auflage ueber der Unterkante, fussZ = Fuss laengs, auge = Abstand hinter der Scheibe. Alles Meter bei dieser len."
     },
     {
       "id": "zf_taktisch",
       "label": "Zielfernrohr 4x",
       "file": "Meshy_AI_Tactical_Scope_20261118_texture.glb",
-      "optik": {
-        "dx": 0.0,
-        "dy": 0.0
-      },
       "type": "sight",
       "slot": "rail",
       "zoom": 4.0,
-      "_offen": "Ausrichtung und Sitzpunkt noch nicht eingemessen."
+      "len": 0.14,
+      "fit": {
+        "flipZ": true
+      },
+      "fuss": 0.0114,
+      "fussZ": [
+        -0.034,
+        0.033
+      ],
+      "sicht": [
+        0.0013,
+        0.041
+      ],
+      "auge": 0.14,
+      "_mass": "Abgelesen am Massblatt (26.12.2026): sicht = Mitte des Fensters [x ab Huellenmitte, y ueber der Schiene], fuss = Auflage ueber der Unterkante, fussZ = Fuss laengs, auge = Abstand hinter der Scheibe. Alles Meter bei dieser len."
     },
     {
       "id": "zf_scharf",
       "label": "Scharfschuetzen-ZF 6x",
       "file": "Meshy_AI_sniper_scope_20251228_texture.glb",
-      "optik": {
-        "dx": 0.0,
-        "dy": 0.0
-      },
       "type": "sight",
       "slot": "rail",
       "zoom": 6.0,
-      "_offen": "Ausrichtung und Sitzpunkt noch nicht eingemessen."
+      "len": 0.24,
+      "fit": {
+        "flipZ": true
+      },
+      "fuss": 0.0022,
+      "fussZ": [
+        -0.031,
+        0.04
+      ],
+      "sicht": [
+        0,
+        0.024
+      ],
+      "auge": 0.19,
+      "_mass": "Abgelesen am Massblatt (26.12.2026): sicht = Mitte des Fensters [x ab Huellenmitte, y ueber der Schiene], fuss = Auflage ueber der Unterkante, fussZ = Fuss laengs, auge = Abstand hinter der Scheibe. Alles Meter bei dieser len."
     },
     {
       "id": "schalldaempfer",
@@ -231,7 +279,7 @@
       "file": "Meshy_AI_airsoft_replica_supressor_20260124_texture.glb",
       "type": "muzzle",
       "slot": "muzzle",
-      "_offen": "Ausrichtung und Sitzpunkt noch nicht eingemessen."
+      "len": 0.145
     },
     {
       "id": "muendungsbremse",
@@ -239,7 +287,11 @@
       "file": "Meshy_AI_Muzzle_Brake_Design_MP5_20251031_texture.glb",
       "type": "muzzle",
       "slot": "muzzle",
-      "_offen": "Ausrichtung und Sitzpunkt noch nicht eingemessen."
+      "len": 0.065,
+      "fit": {
+        "flipZ": true
+      },
+      "_fit": "Gewinde gehoert an den Lauf, die Zacken nach vorn"
     },
     {
       "id": "duese",
@@ -247,15 +299,20 @@
       "file": "Meshy_AI_Rocket_nozzle_assembly_20260304_texture.glb",
       "type": "muzzle",
       "slot": "muzzle",
-      "_offen": "Ausrichtung und Sitzpunkt noch nicht eingemessen."
+      "len": 0.11
     },
     {
       "id": "taschenlampe",
       "label": "Taschenlampe",
       "file": "Meshy_AI_Rail_Mount_Tactical_Flashlight_20261130_texture.glb",
       "type": "light",
-      "slot": "schiene_seite",
-      "_offen": "Ausrichtung und Sitzpunkt noch nicht eingemessen."
+      "slot": "unter_lauf",
+      "len": 0.09,
+      "fuss": 0.003,
+      "fit": {
+        "flipZ": true
+      },
+      "_fit": "Zackenring ist vorn; Schienenklemme zeigt nach oben, die Lampe haengt unter dem Lauf"
     },
     {
       "id": "mag_trommel",
@@ -294,24 +351,32 @@
       "id": "holo_gross",
       "label": "Holovisier (großes Fenster)",
       "file": "lqc_holo_gross.glb",
-      "optik": {
-        "dx": 0.0,
-        "dy": 0.0
-      },
       "type": "sight",
       "slot": "rail",
       "zoom": 1.0,
-      "len": 0.12,
-      "_lizenz": "\"Sights Free Kit v2.0\" von LQC (https://sketchfab.com/LowestQualityContent), Lizenz CC-BY-4.0 - https://sketchfab.com/3d-models/sights-free-kit-v20-0326088dab924f92b85f7a193c53d497"
+      "len": 0.085,
+      "_lizenz": "\"Sights Free Kit v2.0\" von LQC (https://sketchfab.com/LowestQualityContent), Lizenz CC-BY-4.0 - https://sketchfab.com/3d-models/sights-free-kit-v20-0326088dab924f92b85f7a193c53d497",
+      "fuss": 0.0083,
+      "fussZ": [
+        -0.04,
+        0.036
+      ],
+      "sicht": [
+        0.0032,
+        0.0326
+      ],
+      "auge": 0.12,
+      "absehen": "ring",
+      "glas": 0.1,
+      "fenster": {
+        "z": 0
+      },
+      "_mass": "Abgelesen am Massblatt (26.12.2026): sicht = Mitte des Fensters [x ab Huellenmitte, y ueber der Schiene], fuss = Auflage ueber der Unterkante, fussZ = Fuss laengs, auge = Abstand hinter der Scheibe. Alles Meter bei dieser len."
     },
     {
       "id": "kimme",
       "label": "Klappkimme",
       "file": "lqc_kimme.glb",
-      "optik": {
-        "dx": 0.0,
-        "dy": 0.0
-      },
       "type": "sight",
       "fit": {
         "lang": "z"
@@ -319,8 +384,20 @@
       "_fit": "Modell ist hoeher (38,4) als lang (29,0): ohne lang z lag die Kimme um 90 Grad gekippt.",
       "slot": "rail",
       "zoom": 1.0,
-      "len": 0.045,
-      "_lizenz": "\"Sights Free Kit v2.0\" von LQC (https://sketchfab.com/LowestQualityContent), Lizenz CC-BY-4.0 - https://sketchfab.com/3d-models/sights-free-kit-v20-0326088dab924f92b85f7a193c53d497"
+      "len": 0.04,
+      "_lizenz": "\"Sights Free Kit v2.0\" von LQC (https://sketchfab.com/LowestQualityContent), Lizenz CC-BY-4.0 - https://sketchfab.com/3d-models/sights-free-kit-v20-0326088dab924f92b85f7a193c53d497",
+      "fuss": 0.0069,
+      "fussZ": [
+        -0.015,
+        0.015
+      ],
+      "sicht": [
+        0,
+        0.0304
+      ],
+      "auge": 0.11,
+      "absehen": "korn",
+      "_mass": "Abgelesen am Massblatt (26.12.2026): sicht = Mitte des Fensters [x ab Huellenmitte, y ueber der Schiene], fuss = Auflage ueber der Unterkante, fussZ = Fuss laengs, auge = Abstand hinter der Scheibe. Alles Meter bei dieser len."
     }
   ],
   "props": [],

@@ -39,7 +39,7 @@ export function createTouch({ onPause, onNav, onMove, onSpit, onAction, onCam, o
   // Zustand: Joystick und gedrückte Tasten. Je Modus (Besen, zu Fuß, Fahrzeug) liegt auf denselben Feldern
   // etwas anderes, main.js liest immer dieselben Namen.
   const st = { sx: 0, sy: 0,                 // Joystick, -1 … 1 (sy positiv = nach vorne)
-    thrust: false, brake: false, boost: false, fire: false, hand: false, jump: false };
+    thrust: false, brake: false, boost: false, turbo: false, fire: false, hand: false, jump: false };
   let mode = 'fly';                      // 'fly' | 'foot' | 'drive'
   // Neigen ist aus, bis man es selbst einschaltet (Knopf 📱): gelenkt wird mit dem Joystick. Die Wahl bleibt
   // gespeichert, und ohne Neigen fragt das Spiel den Sensor gar nicht erst an (kein Erlaubnis-Dialog, kein Ausrichten).
@@ -149,6 +149,8 @@ export function createTouch({ onPause, onNav, onMove, onSpit, onAction, onCam, o
   const DEADZONE = 0.22;            // so weit muss der Daumen aus der Mitte, sonst zaehlt es als Mitte
   const TRICK_MIN = 0.38;           // ab hier gilt der Joystick bei der Trick-Taste als "gedrueckt in Richtung"
   const BOOST_HOLD = 0.9;           // s: so lange Gas halten, dann kommt zusaetzlich Boost
+  const BOOST_TIPP = 0.35;          // s: Gas zweimal kurz nacheinander druecken und halten = Turbo (kostet Boost-Leiste)
+  let schubVorher = -9, doppelt = false;
   const TAP_MAX = 0.26;             // s: kuerzer getippt = Zauber statt Dauerfeuer
   let stickId = null, stickEl = null, knobEl = null, stickR = 60, thrustT0 = 0;
 
@@ -218,7 +220,7 @@ export function createTouch({ onPause, onNav, onMove, onSpit, onAction, onCam, o
         if (on && c.short) holdTimer = setTimeout(() => { if (b.classList.contains('on')) st[c.hold] = true; }, TAP_MAX * 1000);
         else st[c.hold] = on;
       }
-      if (c.hold === 'thrust') thrustT0 = on ? now() : 0;
+      if (c.hold === 'thrust') { if (on) { doppelt = now() - schubVorher < BOOST_TIPP; schubVorher = now(); } thrustT0 = on ? now() : 0; }
       b.classList.toggle('on', on);
     };
     b.addEventListener('pointerdown', (e) => {
@@ -342,8 +344,8 @@ export function createTouch({ onPause, onNav, onMove, onSpit, onAction, onCam, o
 
   const api = {
     get state() {
-      // Gas laenger als BOOST_HOLD gehalten: zusaetzlich Boost (eine Taste fuer beides)
       st.boost = st.thrust && thrustT0 > 0 && now() - thrustT0 > BOOST_HOLD;
+      st.turbo = st.thrust && thrustT0 > 0 && doppelt;          // Doppeltipp und halten
       return st;
     },
     get tiltActive() { return tiltOn && hasTilt; },

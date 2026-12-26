@@ -24,7 +24,7 @@ export const PLAETZE = [
   { id: 'visier', name: 'Visier', typ: 'sight' },
   { id: 'muendung', name: 'Mündung', typ: 'muzzle' },
   { id: 'unterlauf', name: 'Unterlauf', typ: 'grip' },
-  { id: 'seite', name: 'Seitenschiene', typ: 'light' },
+  { id: 'seite', name: 'Lampe', typ: 'light' },
 ];
 
 /**
@@ -118,6 +118,130 @@ export function wirkungVon(wahl) {
 }
 
 /* ---------------------------------------------------------------------------------------------- */
+/*  Sitze je Waffe                                                                                */
+/* ---------------------------------------------------------------------------------------------- */
+
+/**
+ * Wo an jeder Waffe die Aufsaetze sitzen, von Hand auf Massblaettern abgelesen (Seitenriss mit Zentimeter-Netz, Schnitte von
+ * hinten). Meter im Waffenrahmen: x nach rechts, y nach oben, -z nach vorn. Bei den Waffen aus arsenal2.js liegt der Ursprung am
+ * Laufende (y = 0 ist der Lauf), bei denen aus arsenal.js am Griff.
+ *
+ * Sven, 26.12.2026: "passe auch nochmal die aufsaetze richtig an die waffen an das die visire richtig sitzen und funktionieren".
+ * Vorher wurde die Schiene geraten: Am Sturmgewehr stand jedes Visier oben auf der alten Kimme, am M249 auf dem Visierfuss.
+ *
+ *   schiene  y Oberkante, von/bis wo sie laengs liegt, z Wunschplatz fuer die Mitte des Visierfusses
+ *   klapp    Kimme, Korn oder Tragegriff der Waffe: verschwinden, solange ein Visier drauf ist. [z0, z1, y0, y1]
+ *   lampe    haengt unter dem Lauf (Sven, 26.12.2026: "die taschenlampe mach die unter der waffe fest"): y Unterkante der Waffe,
+ *            z Mitte der Lampe, vor der linken Hand; k = Groesse (nur wo wenig Platz ist); halter = Schienenstueck, das vom Handschutz
+ *            nach vorn reicht [y0, y1, z0, z1], weil die Hand bis an sein Ende greift
+ *   muendung die Waffe hat schon einen Daempfer: er weicht dem gewaehlten Muendungsteil (klapp), das bei z sitzt; deckel = Radius
+ *            der dunklen Scheibe, die das offene Ende dahinter schliesst (nur arsenal2.js)
+ *
+ * Nur arsenal.js, eigenes Visier der Waffe (visierRichten dort): mitte = so weit liegt die Mittelebene des Modells neben x = 0,
+ * lauf = echte Hoehe des Laufs, linie = [x, y] Visierlinie, kerbe = Rille durch die Kimme { x: halbe Breite, y: Grund, z: [von, bis],
+ * wand: [[von, bis, Oberkante], ...] }, korn = Stift vorn { y: [Fuss, Spitze], z, b: Dicke }, weg = misslungene Teile des Modells
+ * [z0, z1, y0, y1], klotz = dafuer eingesetzte Quader [x0, x1, y0, y1, z0, z1] (x ab der Visierlinie).
+ */
+export const SITZ = {
+  // arsenal2.js, Ursprung am Laufende
+  w2_kampfgewehr: { schiene: { y: 0.0325, von: 0.505, bis: 0.725, z: 0.63 }, klapp: [[0.715, 0.78, 0.0345]], lampe: { y: -0.019, z: 0.285 } },
+  w2_sniper: { schiene: { y: 0.0222, von: 0.63, bis: 0.815, z: 0.74 }, lampe: { y: -0.0455, z: 0.457, k: 0.85 } },
+  w2_granatwerfer: { schiene: { y: 0.076, von: 0.372, bis: 0.47, z: 0.42 } },
+  w2_lmg: { schiene: { y: 0.0405, von: 0.56, bis: 0.695, z: 0.635 }, klapp: [[0.69, 0.765, 0.0425]] },
+  w2_m16: { schiene: { y: 0.0563, von: 0.232, bis: 0.6574, z: 0.6 }, klapp: [[0.2398, 0.2985, 0.058], [0.5955, 0.6652, 0.058]], lampe: { y: -0.0487, z: 0.0773, halter: [-0.0487, -0.0379, 0.0309, 0.2707] },
+    muendung: { z: 0.232, klapp: [[-0.0464, 0.2305, -1]], deckel: 0.0271 } },
+  w2_m4: { schiene: { y: 0.032, von: 0.392, bis: 0.6, z: 0.475 }, klapp: [[0.53, 0.595, 0.0335], [0.135, 0.205, 0.021]], lampe: { y: -0.0105, z: 0.115 } },
+  w2_gewehr3: { schiene: { y: 0.0355, von: 0.445, bis: 0.63, z: 0.535 }, klapp: [[0.435, 0.635, 0.0372], [0.175, 0.245, 0.024]], lampe: { y: -0.0115, z: 0.125 } },
+  w2_pp19: { schiene: { y: 0.0385, von: 0.27, bis: 0.43, z: 0.345 }, lampe: { y: -0.011, z: 0.012, k: 0.78 } },
+  // arsenal.js, Ursprung am Griff
+  m249_saw: { schiene: { y: 0.133, von: -0.13, bis: 0.06, z: -0.03 }, klapp: [[-0.02, 0.045, 0.1355], [-0.165, -0.065, 0.1405]], lampe: { y: 0.1, z: -0.455 },
+    linie: [0, 0.1538], kerbe: { x: 0.0027, y: 0.1497, z: [0.012, 0.032], wand: [[0.019, 0.026, 0.154]] }, korn: { y: [0.147, 0.1538], z: -0.354, b: 0.002 } },
+};
+
+/**
+ * Rille durch die Kimme schneiden: der Kasten |x - mitte| < k.x, y > k.y, z in k.z kommt sauber heraus, die Waende werden dunkel.
+ * Die erzeugten Modelle haben dort einen vollen Klotz, durch den man beim Zielen nicht sieht. teile: [{ geometry, material }]
+ */
+export function kerbeSchneiden(teile, k, mitte = 0) {
+  const x0 = mitte - k.x, x1 = mitte + k.x, [z0, z1] = k.z, y0 = k.y;
+  const ebenen = [[[1, 0, 0], x1], [[-1, 0, 0], -x0], [[0, -1, 0], -y0], [[0, 0, 1], z1], [[0, 0, -1], -z0]];
+  for (const t of teile) {
+    const g = t.geometry, pos = g.attributes.position, ix = g.index, zahl = ix ? ix.count : pos.count;
+    const namen = ['position', ...Object.keys(g.attributes).filter((n) => n !== 'position')], liste = [], neu = [];
+    const lies = (i) => namen.flatMap((n) => { const a = g.attributes[n], r = []; for (let j = 0; j < a.itemSize; j++) r.push(a.getComponent(i, j)); return r; });
+    for (let q = 0; q + 2 < zahl; q += 3) {
+      const e = [0, 1, 2].map((j) => (ix ? ix.getX(q + j) : q + j));
+      const X = e.map((i) => pos.getX(i)), Y = e.map((i) => pos.getY(i)), Z = e.map((i) => pos.getZ(i));
+      if (Math.min(...X) >= x1 || Math.max(...X) <= x0 || Math.max(...Y) <= y0 || Math.min(...Z) >= z1 || Math.max(...Z) <= z0) { liste.push(...e); continue; }
+      let drin = [e.map(lies)];
+      const raus = [];
+      for (const [n, d] of ebenen) { const weiter = []; for (const x of drin) { const [a, i] = teile3(x, n, d); raus.push(...a); weiter.push(...i); } drin = weiter; if (!drin.length) break; }
+      if (drin.length) neu.push(...raus); else liste.push(...e);
+    }
+    if (!neu.length && liste.length === zahl) continue;    // liegt nicht in der Rille
+    const anz = pos.count, ng = new THREE.BufferGeometry();
+    let ab = 0;
+    for (const n of namen) {
+      const a = g.attributes[n], w = a.itemSize, d = new Float32Array((anz + neu.length * 3) * w);
+      for (let i = 0; i < anz; i++) for (let j = 0; j < w; j++) d[i * w + j] = a.getComponent(i, j);
+      let o = anz * w;
+      for (const tri of neu) for (const p of tri) for (let j = 0; j < w; j++) d[o++] = p[ab + j];
+      ng.setAttribute(n, new THREE.BufferAttribute(d, w)); ab += w;
+    }
+    for (let i = 0; i < neu.length * 3; i++) liste.push(anz + i);
+    ng.setIndex(liste); ng.computeBoundingBox();
+    t.geometry = ng;
+  }
+  const p = [];
+  const flaeche = (a, b, c, d) => p.push(...a, ...b, ...c, ...a, ...c, ...d);
+  for (const [a, b, oben] of k.wand || []) {
+    for (const x of [x0, x1]) flaeche([x, y0, a], [x, y0, b], [x, oben, b], [x, oben, a]);
+    flaeche([x0, y0, a], [x1, y0, a], [x1, y0, b], [x0, y0, b]);
+  }
+  const wand = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
+  wand.computeVertexNormals(); wand.computeBoundingBox();
+  teile.push({ geometry: wand, material: new THREE.MeshStandardMaterial({ color: 0x141517, roughness: 0.85, metalness: 0.1, side: THREE.DoubleSide }) });
+}
+
+/** Eigene Kimme, Korn oder Tragegriff einer Waffe als eigene Netze abtrennen, damit sie sich ausblenden lassen.
+ * netze: Netze der Waffe (mit Skelett: in Ruhehaltung). zumRahmen: Matrix aus dem Raum, in dem matrixWorld der Netze gilt. */
+export function klappteile(netze, zumRahmen, kaesten) {
+  const neu = [], v = new THREE.Vector3();
+  if (!kaesten?.length) return neu;
+  for (const o of netze) {
+    const geo = o.geometry, pos = geo.attributes.position, ix = geo.index;
+    if (Array.isArray(o.material) || !pos) continue;
+    const M = zumRahmen.clone().multiply(o.matrixWorld), y = new Float32Array(pos.count), z = new Float32Array(pos.count);
+    for (let i = 0; i < pos.count; i++) { o.getVertexPosition(i, v).applyMatrix4(M); y[i] = v.y; z[i] = v.z; }
+    const rest = [], weg = [], zahl = ix ? ix.count : pos.count;
+    for (let t = 0; t + 2 < zahl; t += 3) {
+      const a = ix ? ix.getX(t) : t, b = ix ? ix.getX(t + 1) : t + 1, c = ix ? ix.getX(t + 2) : t + 2;
+      const my = (y[a] + y[b] + y[c]) / 3, mz = (z[a] + z[b] + z[c]) / 3;
+      (kaesten.some((k) => mz >= k[0] && mz <= k[1] && my >= k[2] && my <= (k[3] ?? Infinity)) ? weg : rest).push(a, b, c);
+    }
+    if (!weg.length) continue;
+    const teil = (liste) => {                              // gleiche Eckpunkte, nur eine andere Dreiecksliste
+      const g = new THREE.BufferGeometry();
+      for (const [n, a] of Object.entries(geo.attributes)) g.setAttribute(n, a);
+      g.setIndex(liste);
+      g.boundingBox = geo.boundingBox; g.boundingSphere = geo.boundingSphere;
+      return g;
+    };
+    const m = o.isSkinnedMesh ? new THREE.SkinnedMesh(teil(weg), o.material) : new THREE.Mesh(teil(weg), o.material);
+    m.name = `${o.name}-klapp`;
+    m.position.copy(o.position); m.quaternion.copy(o.quaternion); m.scale.copy(o.scale);
+    m.matrixAutoUpdate = o.matrixAutoUpdate; if (!m.matrixAutoUpdate) m.matrix.copy(o.matrix);
+    m.frustumCulled = o.frustumCulled; m.castShadow = o.castShadow; m.receiveShadow = o.receiveShadow; m.renderOrder = o.renderOrder;
+    Object.assign(m.userData, o.userData);
+    if (o.isSkinnedMesh) m.bind(o.skeleton, o.bindMatrix);
+    o.geometry = teil(rest);
+    o.parent.add(m);
+    neu.push(m);
+  }
+  return neu;
+}
+
+/* ---------------------------------------------------------------------------------------------- */
 /*  Laden und Montieren                                                                           */
 /* ---------------------------------------------------------------------------------------------- */
 
@@ -167,7 +291,7 @@ export function ladeAufsatz(e, manifest) {
       // deckende Scheibe statt durch das Visier (Sven, 15.12.2026: "das nennst du zielen?").
       if (src.transparent || (src.opacity ?? 1) < 1 || LINSE.test(src.name || '') || LINSE.test(o.name || '')) {
         mat.transparent = true;
-        mat.opacity = Math.min(src.opacity ?? 1, 0.3);
+        mat.opacity = e.glas ?? Math.min(src.opacity ?? 1, 0.3);
         mat.depthWrite = false;
         mat.side = THREE.DoubleSide;
         mat.roughness = 0.15;
@@ -176,11 +300,8 @@ export function ladeAufsatz(e, manifest) {
       meshes.push({ geometry: geo, material: mat });
     });
     if (!meshes.length) throw new Error(`Aufsatz ${e.id}: kein Mesh`);
-    // Visiere ohne eigenes Glas: Linse aus dem Netz herausloesen und durchsichtig machen.
-    // Nicht bei Zielfernrohren (ab 3-fach): beim Zielen kommt dort das Fernrohr-Bild, und das
-    // freigestellte Glas liess von aussen durch das ganze Rohr schauen (Sven, 16.12.2026:
-    // "das visier ist durchsichtig"). Sie behalten die aufgemalte Linse aus der Datei.
-    if (e.type === 'sight' && (e.zoom ?? 1) < 3 && !meshes.some((m) => m.material.transparent)) schneideLinse(meshes, boxen);
+    if (e.type === 'sight' && e.fenster) fensterBauen(e, meshes, boxen);
+    if (e.absehen === 'korn') kornBauen(e, meshes, boxen);
     return { meshes, boxen };
   });
   _teile.set(e.id, p);
@@ -188,57 +309,110 @@ export function ladeAufsatz(e, manifest) {
   return p;
 }
 
-/**
- * Linse eines Visiers freistellen, das keine eigene Glasscheibe mitbringt.
- *
- * Die Visiere aus dem Meshy-Paket sind EIN Netz mit einer aufgemalten Linse: beim Zielen
- * schaute der Spieler gegen eine deckende Flaeche (Sven, 15.12.2026). Gesucht werden die
- * Dreiecke, die nah an der Sichtachse liegen UND quer dazu stehen - das sind Vorder- und
- * Rueckseite der Linse. Das Gehaeuse ringsum hat dort Normalen nach aussen und bleibt stehen.
- */
-function schneideLinse(meshes, boxen) {
-  const box = new THREE.Box3();
-  for (const b of boxen) box.union(b);
-  const gr = box.getSize(new THREE.Vector3());
-  const mitte = box.getCenter(new THREE.Vector3());
-  const achse = gr.x >= gr.y && gr.x >= gr.z ? 'x' : (gr.y >= gr.z ? 'y' : 'z');
-  const quer = achse === 'x' ? ['y', 'z'] : achse === 'y' ? ['x', 'z'] : ['x', 'y'];
-  const R = 0.34 * Math.min(gr[quer[0]], gr[quer[1]]);
-  const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
-  const n = new THREE.Vector3(), ab = new THREE.Vector3(), ac = new THREE.Vector3();
-  const neu = [];
-  for (const m of meshes) {
-    const geo = m.geometry;
-    const pos = geo.attributes.position;
-    const idx = geo.index;
-    const dreiecke = idx ? idx.count / 3 : pos.count / 3;
-    const koerper = [], glas = [];
-    for (let t = 0; t < dreiecke; t++) {
-      const i0 = idx ? idx.getX(t * 3) : t * 3;
-      const i1 = idx ? idx.getX(t * 3 + 1) : t * 3 + 1;
-      const i2 = idx ? idx.getX(t * 3 + 2) : t * 3 + 2;
-      a.fromBufferAttribute(pos, i0); b.fromBufferAttribute(pos, i1); c.fromBufferAttribute(pos, i2);
-      const mx = (a.x + b.x + c.x) / 3, my = (a.y + b.y + c.y) / 3, mz = (a.z + b.z + c.z) / 3;
-      const d0 = (quer[0] === 'x' ? mx : quer[0] === 'y' ? my : mz) - mitte[quer[0]];
-      const d1 = (quer[1] === 'x' ? mx : quer[1] === 'y' ? my : mz) - mitte[quer[1]];
-      n.crossVectors(ab.subVectors(b, a), ac.subVectors(c, a)).normalize();
-      const laengs = Math.abs(n[achse]);
-      if (Math.hypot(d0, d1) < R && laengs > 0.4) glas.push(i0, i1, i2);
-      else koerper.push(i0, i1, i2);
-    }
-    if (!glas.length || !koerper.length) { neu.push(m); continue; }
-    const glasMat = m.material.clone();
-    glasMat.transparent = true;
-    glasMat.opacity = 0.22;
-    glasMat.depthWrite = false;
-    glasMat.side = THREE.DoubleSide;
-    glasMat.roughness = 0.1;
-    glasMat.metalness = 0;
-    neu.push({ geometry: _teilGeometrie(geo, koerper), material: m.material });
-    neu.push({ geometry: _teilGeometrie(geo, glas), material: glasMat });
+/** Ein Dreieck (drei Ecken mit allen Werten) an einer Ebene teilen: [aussen, innen] als Listen von Dreiecken. n*p > d ist aussen. */
+function teile3(tri, n, d) {
+  const w = tri.map((p) => n[0] * p[0] + n[1] * p[1] + n[2] * p[2] - d);
+  if (w.every((x) => x >= 0)) return [[tri], []];
+  if (w.every((x) => x <= 0)) return [[], [tri]];
+  const aussen = [], innen = [];
+  for (let i = 0; i < 3; i++) {
+    const a = tri[i], b = tri[(i + 1) % 3], wa = w[i], wb = w[(i + 1) % 3];
+    (wa >= 0 ? aussen : innen).push(a);
+    if ((wa >= 0) !== (wb >= 0)) { const t = wa / (wa - wb), m = a.map((x, k) => x + (b[k] - x) * t); aussen.push(m); innen.push(m); }
   }
-  meshes.length = 0;
-  meshes.push(...neu);
+  const faecher = (v) => { const r = []; for (let i = 1; i + 1 < v.length; i++) r.push([v[0], v[i], v[i + 1]]); return r; };
+  return [faecher(aussen), faecher(innen)];
+}
+
+/**
+ * Durchblick und Glas eines Visiers. Vorher suchte eine Regel nach "Linsen" und schnitt ganze Dreiecke heraus: Zacken im Rahmen,
+ * und beim Rotpunkt und beim Holovisier traf sie den Sockel statt des Fensters. Jetzt steht im Manifest, wo das Fenster ist.
+ *
+ *   e.fenster = { x, y, b, h }          offener Rahmen: nur die Scheibe einsetzen (z = Lage laengs, Meter ab Mitte)
+ *             = { r, loch: true, ... }  zugebautes Modell: ein sauberes rundes Loch durch alles hindurch, mit Rohrwand
+ *               haube: {y, b, h, bis}   dazu ein eckiges Loch durch die Vorderwand (alles vor z = bis)
+ * Masse in Metern am fertigen Aufsatz, y ab Auflage (Schienenoberkante).
+ */
+function fensterBauen(e, meshes, boxen) {
+  const f = e.fenster, { m4, nach } = aufsatzGrund(e, boxen), zurueck = m4.clone().invert();
+  const y0 = nach.min.y + (e.fuss ?? 0), x0 = (nach.min.x + nach.max.x) / 2 + (e.sicht?.[0] ?? 0), yS = y0 + (e.sicht?.[1] ?? 0);
+  const dunkel = new THREE.MeshStandardMaterial({ color: 0x0b0c0e, roughness: 0.9, metalness: 0, side: THREE.DoubleSide });
+  const glas = new THREE.MeshStandardMaterial({ color: 0x9cc7dd, roughness: 0.05, metalness: 0, transparent: true, opacity: 0.09, depthWrite: false, side: THREE.DoubleSide });
+  if (f.loch) {
+    const N = 20, ebenen = [];                              // rundes Loch als Zwanzigeck laengs der Sehachse
+    for (let i = 0; i < N; i++) { const a = (i + 0.5) / N * Math.PI * 2, n = [Math.cos(a), Math.sin(a), 0]; ebenen.push([n, n[0] * x0 + n[1] * yS + f.r]); }
+    const schnitte = [[ebenen, Infinity]];
+    if (f.haube) {
+      const h = f.haube, yh = y0 + h.y;
+      schnitte.push([[[[1, 0, 0], x0 + h.b], [[-1, 0, 0], -x0 + h.b], [[0, 1, 0], yh + h.h], [[0, -1, 0], -yh + h.h]], h.bis]);
+    }
+    for (const m of meshes) {
+      if (m.material.transparent) continue;
+      m.geometry.applyMatrix4(m4);
+      const g = m.geometry, namen = Object.keys(g.attributes).filter((n) => n === 'position' || n === 'normal' || n === 'uv');
+      const lies = (i) => namen.flatMap((n) => { const a = g.attributes[n], r = []; for (let k = 0; k < a.itemSize; k++) r.push(a.getComponent(i, k)); return r; });
+      const ix = g.index, zahl = ix ? ix.count : g.attributes.position.count;
+      namen.sort((a, b) => (a === 'position' ? -1 : b === 'position' ? 1 : 0));
+      let alle = [];
+      for (let t = 0; t + 2 < zahl; t += 3) alle.push([0, 1, 2].map((k) => lies(ix ? ix.getX(t + k) : t + k)));
+      for (const [eb, bis] of schnitte) {
+        const bleibt = [];
+        for (const tri of alle) {
+          if (Math.min(tri[0][2], tri[1][2], tri[2][2]) > bis) { bleibt.push(tri); continue; }
+          let drin = [tri];
+          const raus = [];
+          for (const [n, d] of eb) { const weiter = []; for (const x of drin) { const [a, i] = teile3(x, n, d); raus.push(...a); weiter.push(...i); } drin = weiter; if (!drin.length) break; }
+          if (drin.length) bleibt.push(...raus); else bleibt.push(tri);   // nichts getroffen: Dreieck ganz lassen
+        }
+        alle = bleibt;
+      }
+      const neu = new THREE.BufferGeometry();
+      let ab = 0;
+      for (const n of namen) {
+        const k = g.attributes[n].itemSize, d = new Float32Array(alle.length * 3 * k); let q = 0;
+        for (const tri of alle) for (const p of tri) for (let j = 0; j < k; j++) d[q++] = p[ab + j];
+        neu.setAttribute(n, new THREE.BufferAttribute(d, k)); ab += k;
+      }
+      neu.applyMatrix4(zurueck); neu.computeBoundingBox();
+      m.geometry = neu;
+    }
+    // Rohrwand, sonst schaut man von innen durch die Huelle ins Freie
+    const [za, zb] = f.rohr, rohr = new THREE.CylinderGeometry(f.r, f.r, zb - za, 24, 1, true).rotateX(Math.PI / 2).translate(x0, yS, (za + zb) / 2);
+    meshes.push({ geometry: rohr.applyMatrix4(zurueck), material: dunkel });
+    const linse = new THREE.CircleGeometry(f.r, 24).translate(x0, yS, zb - 0.002);
+    meshes.push({ geometry: linse.applyMatrix4(zurueck), material: glas });
+  }
+  const b = f.haube?.b ?? f.b, h = f.haube?.h ?? f.h;
+  if (b) {
+    const pl = (f.form ? new THREE.ShapeGeometry(new THREE.Shape(f.form.map(([x, y]) => new THREE.Vector2(x * b, y * h)))) : new THREE.PlaneGeometry(b * 2, h * 2))
+      .translate(x0 + (f.x ?? 0), y0 + (f.haube?.y ?? f.y ?? e.sicht[1]), f.haube?.z ?? f.z ?? 0);
+    meshes.push({ geometry: pl.applyMatrix4(zurueck), material: glas });
+  }
+}
+/**
+ * Korn zur Klappkimme: derselbe Fuss mit denselben Backen, statt des Lochblatts ein Stift bis auf die Sehachse, Spitze rot.
+ * fitAttachment setzt es ans vordere Ende der Schiene. Vorher gab es nur die Kimme, und durch das Loch sah man ins Leere.
+ */
+function kornBauen(e, meshes, boxen) {
+  const { m4, nach } = aufsatzGrund(e, boxen), zurueck = m4.clone().invert();
+  const h = nach.max.y - nach.min.y, y0 = nach.min.y + (e.fuss ?? 0), yS = y0 + e.sicht[1], v = new THREE.Vector3();
+  for (const m of [...meshes]) {
+    const g = m.geometry, ix = g.index, pos = g.attributes.position, zahl = ix ? ix.count : pos.count, liste = [];
+    for (let t = 0; t + 2 < zahl; t += 3) {
+      const e3 = [0, 1, 2].map((k) => (ix ? ix.getX(t + k) : t + k));
+      let x = 0, y = 0;
+      for (const i of e3) { v.fromBufferAttribute(pos, i).applyMatrix4(m4); x += Math.abs(v.x) / 3; y += v.y / 3; }
+      if (x < h * 0.09 && y > nach.min.y + h * 0.56) continue;   // Lochblatt
+      liste.push(...e3);
+    }
+    meshes.push({ geometry: _teilGeometrie(g, liste), material: m.material, vorn: true });
+  }
+  const stift = (y1, y2, dick, farbe, glueht = 0) => {
+    const g = new THREE.BoxGeometry(dick, y2 - y1, dick).translate(0, (y1 + y2) / 2, 0).applyMatrix4(zurueck);
+    meshes.push({ geometry: g, material: new THREE.MeshStandardMaterial({ color: farbe, roughness: 0.6, metalness: 0.1, emissive: farbe, emissiveIntensity: glueht }), vorn: true });
+  };
+  stift(nach.min.y + h * 0.5, yS - 0.0012, 0.0014, 0x101113);
+  stift(yS - 0.0012, yS + 0.0004, 0.0015, 0xff3b1f, 0.8);
 }
 
 /**
@@ -302,16 +476,8 @@ function achseVon(typ) {
   return (typ === 'grip' || typ === 'magazine') ? 'unten' : 'vorn';
 }
 
-/**
- * Richtet ein Aufsatzmodell aus und setzt es an den Steckpunkt der Waffe.
- *
- * @param {object} e      Manifest-Eintrag des Aufsatzes (id, type, slot, optional fit/len)
- * @param {THREE.Box3[]} boxen  Bounding Boxes der Meshes des Aufsatzes, in Weltlage des GLB
- * @param {object} nodes  Knotenpunkte der Waffe (muzzle, rail, unterlauf, seitenschiene, magSeat)
- * @returns {{ m4: THREE.Matrix4, nodes: object }} Transformation und die Punkte, die der
- *          Aufsatz der Waffe aufzwingt (z. B. eine neue Visierlinie).
- */
-export function fitAttachment(e, boxen, nodes) {
+/** Schritt 1 und 2 von fitAttachment: ausrichten und auf Groesse bringen, Mitte im Ursprung. nach: Huelle danach. */
+function aufsatzGrund(e, boxen) {
   const box = new THREE.Box3();
   for (const b of boxen) box.union(b);
   const size = box.getSize(new THREE.Vector3());
@@ -347,38 +513,44 @@ export function fitAttachment(e, boxen, nodes) {
   if (f.rotY) m4.premultiply(new THREE.Matrix4().makeRotationY(f.rotY));
   if (f.rotZ) m4.premultiply(new THREE.Matrix4().makeRotationZ(f.rotZ));
 
-  // 3. Lage nach dem Drehen ausmessen und an den Steckpunkt schieben
+  // Lage nach dem Drehen ausmessen
   const nach = new THREE.Box3();
   for (const b of boxen) nach.union(b.clone().applyMatrix4(m4));
+  return { m4, nach };
+}
+
+/**
+ * Richtet ein Aufsatzmodell aus und setzt es an den Steckpunkt der Waffe.
+ *
+ * @param {object} e      Manifest-Eintrag des Aufsatzes (id, type, slot, optional fit/len)
+ * @param {THREE.Box3[]} boxen  Bounding Boxes der Meshes des Aufsatzes, in Weltlage des GLB
+ * @param {object} nodes  Knotenpunkte der Waffe (muzzle, rail, unterlauf, lampe, magSeat)
+ * @returns {{ m4: THREE.Matrix4, nodes: object }} Transformation und die Punkte, die der
+ *          Aufsatz der Waffe aufzwingt (z. B. eine neue Visierlinie).
+ */
+export function fitAttachment(e, boxen, nodes) {
+  const f = e.fit || {}, lampe = e.type === 'light' ? nodes.lampe : null;
+  const { m4, nach } = aufsatzGrund(lampe?.k ? { ...e, fit: { ...f, scale: (f.scale ?? 1) * lampe.k } } : e, boxen);
+
+  // 3. an den Steckpunkt schieben
   const bohrung = nodes.muzzle ? nodes.muzzle[1] : 0;
   let ziel = [0, 0, 0];
-  let auflage = null;   // Hoehe, auf der ein Visier aufliegt
+  let auflage = null, vornVersatz = 0;   // auflage: Hoehe, auf der ein Visier aufliegt
 
-  if (e.type === 'sight' || e.type === 'light') {
-    const r = nodes.rail || [0, bohrung + 0.03, nodes.muzzle[2] + 0.35];
-    auflage = r[1];
-    // Ein Visier liegt auf dem hoechsten Punkt der Waffe unter seiner ganzen Laenge auf
-    // (Profil aus messeSitze): nicht hoeher, sonst schwebt es, nicht tiefer, sonst steckt es drin.
-    const p = nodes.railProfil;
-    if (e.type === 'sight' && p) {
-      const halb = (nach.max.z - nach.min.z) / 2;
-      const a = Math.max(0, Math.floor((r[2] - halb - p.z0) / p.bin));
-      const b = Math.min(p.oben.length - 1, Math.floor((r[2] + halb - p.z0) / p.bin));
-      let top = -Infinity;
-      for (let k = a; k <= b; k++) if (p.oben[k] > top) top = p.oben[k];
-      if (Number.isFinite(top)) auflage = Math.max(r[1], top);
-    }
-    // Unterkante auf die Auflage, Mitte ueber den Schienenpunkt
-    ziel = [r[0] - (nach.min.x + nach.max.x) / 2,
-            auflage - nach.min.y,
-            r[2] - (nach.min.z + nach.max.z) / 2];
-    if (e.type === 'light') {
-      // Lampe sitzt seitlich am Handschutz, nicht oben auf dem Gehaeuse
-      const sr = nodes.seitenschiene || [0.03, bohrung, r[2] - 0.12];
-      // Innenflanke der Lampe an die Aussenflanke des Handschutzes, sonst steckt sie im Holz
-      ziel = [sr[0] - nach.min.x, sr[1] - (nach.min.y + nach.max.y) / 2,
-              sr[2] - (nach.min.z + nach.max.z) / 2];
-    }
+  if (e.type === 'sight') {
+    // Der Fuss greift um die Schiene: seine Auflage (e.fuss ueber der Unterkante) kommt genau auf die Oberkante der Schiene.
+    const sch = nodes.schiene ?? schieneGeraten(nodes, nach, bohrung);
+    auflage = sch.y;
+    const [fa, fb] = e.fussZ ?? [nach.min.z, nach.max.z], halb = (fb - fa) / 2;
+    const passt = sch.bis - sch.von > 2 * halb;
+    let zm = passt ? Math.min(sch.bis - halb, Math.max(sch.von + halb, sch.z)) : (sch.von + sch.bis) / 2;
+    // Kimme und Korn: die Kimme ans hintere Ende der Schiene, das Korn ans vordere
+    if (e.absehen === 'korn' && passt) { zm = sch.bis - halb - 0.003; vornVersatz = sch.von + halb + 0.003 - zm; }
+    ziel = [-(nach.min.x + nach.max.x) / 2 - (e.sicht?.[0] ?? 0), auflage - nach.min.y - (e.fuss ?? 0), zm - (fa + fb) / 2];
+  } else if (e.type === 'light') {
+    // Lampe haengt unter dem Lauf: ihre Schienenklemme zeigt nach oben und liegt an der Unterkante der Waffe
+    const u = lampe ?? { y: bohrung - 0.012, z: nodes.muzzle[2] + 0.15 };
+    ziel = [-(nach.min.x + nach.max.x) / 2, u.y - nach.max.y + (e.fuss ?? 0) * (u.k ?? 1), u.z - (nach.min.z + nach.max.z) / 2];
   } else if (e.type === 'muzzle') {
     // Hinterkante an das LAUFENDE, auf der Laufachse, und ein paar Millimeter darueber.
     // nodes.muzzle liegt MUEND_LUFT vor der Geometrie, weil dort das Muendungsfeuer
@@ -402,42 +574,20 @@ export function fitAttachment(e, boxen, nodes) {
   const off = f.offset || [0, 0, 0];
   m4.premultiply(new THREE.Matrix4().makeTranslation(ziel[0] + off[0], ziel[1] + off[1], ziel[2] + off[2]));
 
-  // 3b. Ein Visier wird an seiner Sichtlinie ausgerichtet, nicht an der Mitte seiner Huelle.
-  //
-  // Sven, 15.12.2026, zu zwei Bildern aus dem Spiel: "die waffen liegen beim zielen noch falsch".
-  // Grund: das Auge zielte auf die Mitte des ganzen Aufsatzes. Bei einem Holovisier sitzt das
-  // Fenster aber 16 mm ueber dieser Mitte (der Fuss zieht sie herunter) - der Spieler schaute
-  // also unter dem Fenster durch. Wo das Fenster wirklich liegt, steht je Visier im Manifest
-  // ("optik": { "dx", "dy" }, gemessen mit pruef/visiermitte.html und am Bild nachgeprueft).
-  //
-  // Dazu kommt die Hoehe, gemessen ab der Schiene (dort steht das Visier): ein Rotpunkt zeigt
-  // sein Fenster 25-40 mm ueber der Schiene. Modelle mit riesigem Montagefuss kaemen auf 60 mm
-  // und mehr - die werden heruntergezogen, lieber ein wenig im Gehaeuse als schwebend darueber.
-  // Baut das Gehaeuse selbst hoeher (Blaster, Tragebuegel), versinkt das Visier ganz: solche
-  // Waffen tragen im Manifest "visier": false.
-  let sichtY = 0;
-  if (e.type === 'sight') {
-    const pruef = new THREE.Box3();
-    for (const b of boxen) pruef.union(b.clone().applyMatrix4(m4));
-    const optik = e.optik || {};
-    const achseX = (pruef.min.x + pruef.max.x) / 2 + (optik.dx ?? 0);
-    const achseY = (pruef.min.y + pruef.max.y) / 2 + (optik.dy ?? 0);
-    const schiene = auflage ?? (nodes.rail ? nodes.rail[1] : bohrung + 0.03);
-    const ueber = achseY - schiene;
-    const MAX = 0.038, MIN = 0.022;
-    const hoch = ueber > MAX ? MAX - ueber : ueber < MIN ? MIN - ueber : 0;
-    // Seitlich: die Sichtlinie gehoert ueber die Seele, sonst zielt der Spieler schief
-    m4.premultiply(new THREE.Matrix4().makeTranslation(-achseX, hoch, 0));
-    sichtY = achseY + hoch;
-  }
+  // Sichtlinie: Mitte des Fensters, im Manifest als Hoehe ueber der Schiene ("sicht": [x, y], abgelesen am Massblatt des Visiers).
+  // Sven, 15.12.2026: "die waffen liegen beim zielen noch falsch" - damals zielte das Auge auf die Mitte der ganzen Huelle.
+  const sichtY = e.type === 'sight' ? auflage + (e.sicht?.[1] ?? (nach.max.y - nach.min.y) / 2) : 0;
 
   // 4. Was der Aufsatz der Waffe aufzwingt
   const fertig = new THREE.Box3();
   for (const b of boxen) fertig.union(b.clone().applyMatrix4(m4));
   const eigen = {};
   if (e.type === 'sight') {
-    // Neue Visierlinie: Mitte des Visierfensters, hinteres Viertel (dort schaut das Auge hinein)
-    eigen.sight = [0, sichtY, fertig.max.z - 0.25 * (fertig.max.z - fertig.min.z)];
+    // Neue Visierlinie: Mitte des Fensters. auge: so weit dahinter steht das Auge beim Zielen (Meter, ab der Scheibe)
+    const mz = (fertig.min.z + fertig.max.z) / 2;
+    eigen.sight = [0, sichtY, mz + (e.fenster?.z ?? 0)];
+    eigen.augeZ = eigen.sight[2] + (e.auge ?? 0.16);
+    if (e.absehen === 'korn') eigen.vorn = new THREE.Matrix4().makeTranslation(0, 0, vornVersatz).multiply(m4);
     eigen.ueberLauf = eigen.sight[1] - bohrung;   // zum Nachrechnen gegen die Laufachse
     if (e.zoom) eigen.zoom = e.zoom;
   }
@@ -445,6 +595,20 @@ export function fitAttachment(e, boxen, nodes) {
     eigen.muzzle = [0, bohrung, fertig.min.z - 0.02];   // Muendungsfeuer wandert nach vorn
   }
   return { m4, nodes: eigen, box: fertig };
+}
+
+/** Ersatz fuer Waffen ohne Eintrag in SITZ: Oberkante des Gehaeuses unter dem Visier (Profil aus messeSitze). */
+function schieneGeraten(nodes, nach, bohrung) {
+  const r = nodes.rail || [0, bohrung + 0.03, nodes.muzzle[2] + 0.35], p = nodes.railProfil;
+  let y = r[1];
+  if (p) {
+    const halb = (nach.max.z - nach.min.z) / 2;
+    const a = Math.max(0, Math.floor((r[2] - halb - p.z0) / p.bin)), b = Math.min(p.oben.length - 1, Math.floor((r[2] + halb - p.z0) / p.bin));
+    let top = -Infinity;
+    for (let k = a; k <= b; k++) if (p.oben[k] > top) top = p.oben[k];
+    if (Number.isFinite(top)) y = Math.max(y, top);
+  }
+  return { y, z: r[2], von: r[2] - 0.08, bis: r[2] + 0.08 };
 }
 
 /**
@@ -778,7 +942,7 @@ function _teilGeometrie(geo, liste) {
  * Laufachse auf denen der Referenz liegen - dann greift die Hand dort, wo sie es gelernt hat.
  */
 export const REFERENZ = {
-  gewehr: {                      // Taiga-47 (ak_tripo)
+  gewehr: {                      // REFERENZ: Mass der alten Taiga-47, die Sitze anderer Gewehre haengen daran
     griffHinten: 0.0642,
     bohrung: 0.1077,
     kimmeZ: -0.1578,             // 22 cm vor der Griff-Hinterkante

@@ -602,6 +602,7 @@ export function createVehicleController({ scene, groundAt, audio, onCrash, rende
     get signedSpeed() { return speed; },
     get heading() { return heading; },
     get position() { return pos; },
+    get modell() { return active ? models[active] : null; },
     get radius() { return active ? SPECS[active].radius : 0.4; },
     get spec() { return active ? SPECS[active] : null; },
 
@@ -694,10 +695,10 @@ export function createVehicleController({ scene, groundAt, audio, onCrash, rende
       const rueck = speed >= -0.2 ? 1 : -1;
       const steerIn = maus ? THREE.MathUtils.clamp(camLookYaw / MAUS_VOLL, -1, 1) * rueck : tasten;
       const handbrake = !!inp.handbrake;
-      const top = sp.maxSpeed * (inp.boost ? sp.boostMul : 1);
+      const top = sp.maxSpeed * (inp.turbo ? 1.9 : inp.boost ? sp.boostMul : 1);
 
       if (throttle > 0) {
-        speed += sp.accel * (inp.boost ? 1.28 : 1) * dt;
+        speed += sp.accel * (inp.turbo ? 2.6 : inp.boost ? 1.28 : 1) * dt;
       } else if (throttle < 0) {
         if (speed > 1) speed -= sp.brake * dt;
         else speed -= sp.accel * 0.55 * dt;
@@ -706,7 +707,8 @@ export function createVehicleController({ scene, groundAt, audio, onCrash, rende
         if (Math.abs(speed) < 0.08) speed = 0;
       }
       if (handbrake && speed > 0) speed = Math.max(0, speed - sp.brake * 0.85 * dt);
-      speed = THREE.MathUtils.clamp(speed, -sp.reverseMax, top);
+      if (speed > top && !inp.turbo) speed = Math.max(top, speed - 30 * dt);      // nach dem Turbo ausrollen statt hart abbremsen
+      else speed = THREE.MathUtils.clamp(speed, -sp.reverseMax, top);
 
       // Lenkung: reagiert ab kleiner Fahrt, wird bei hohem Tempo sanfter
       const steerTarget = steerIn * 0.52;
